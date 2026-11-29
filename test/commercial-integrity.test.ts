@@ -5,7 +5,9 @@ import { checkAutomations } from '../src/lib/automations';
 import { roleAllowsPermission } from '../src/lib/permission-matrix';
 
 const mock = vi.hoisted(() => ({ createAdminClient: vi.fn() }));
-vi.mock('../src/lib/supabase/admin', () => ({ createAdminClient: mock.createAdminClient }));
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mock.createAdminClient }));
+vi.mock('@/lib/string-utils', async () => await import('../src/lib/string-utils'));
+vi.mock('@/utils/analytics', async () => await import('../src/utils/analytics'));
 import { LeadService } from '../src/services/LeadService';
 import { SalesService } from '../src/services/SalesService';
 import { DashboardService } from '../src/services/DashboardService';
