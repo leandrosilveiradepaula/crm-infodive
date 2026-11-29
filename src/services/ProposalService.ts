@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { Proposal } from '@/types/proposal';
+import { commercialRpcError } from '@/lib/commercial-rpc-errors';
 
 export class ProposalService {
     static async fetchProposals(userId: string, dealId: string, organizationId: string): Promise<Proposal[]> {
@@ -65,15 +66,10 @@ export class ProposalService {
     }
 
     static async deleteProposal(userId: string, id: string, organizationId: string) {
-        const supabase = createAdminClient();
-
-        const { error } = await supabase
-            .from('proposals')
-            .delete()
-            .eq('id', id)
-            .eq('organization_id', organizationId);
-
-        if (error) throw new Error('Não foi possível excluir a proposta.');
+        const { data, error } = await createAdminClient().rpc('crm_delete_draft_proposal', {
+            p_org: organizationId, p_actor: userId, p_proposal: id,
+        });
+        if (error || data?.success !== true || data.id !== id) throw new Error(commercialRpcError(error, 'Exclusão da proposta não confirmada.'));
         return true;
     }
 

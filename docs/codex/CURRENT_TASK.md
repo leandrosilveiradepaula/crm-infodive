@@ -1,3 +1,9 @@
+### 2026-11-29 — Commission settlement and protected deletion (PR #226)
+
+Owner authorized the next substantial correction block. Baseline 53cd2ae24a3999233a75485ac42f0cdc8e323807; CI, real PostgreSQL and authenticated QA all passed. Implement exact-input settlement, private transition history, draft-only order/proposal deletion, scoped document operations and durable cleanup. Preserve calculator and existing commercial rates. No visual redesign, new PR, hosted database changes, deployment, external services or automatic merge. Verify same-SHA real PG, tests/build and browser QA. Review proposed deletion and settlement restrictions before release. Storage receipts do not prove physical removal without actual Storage test.
+
+---
+
 ### 2026-11-29 — Next consolidated correction block (PR #226)
 
 Owner authorized the next block of corrections in the same PR. Baseline `77b2e15546d00373966775e0cbf353383ef98a10`; all three gates succeeded at baseline. Scope: transactional duplication of opportunities and hierarchy; explicit product mutation permissions, integrity and batch writes; ownership checks on order/installment status mutations; regressions on actual PostgreSQL and existing QA. No production, hosted schema changes, external services, automatic merge or new PR. Preserve currency rules, existing financial formulas and styling. Product writes after sale are denied pending reviewed correction workflow; copies of won/lost opportunities restart at qualification and do not inherit settlement/history. Review these decisions before release. No claim of complete commercial or operational certification.

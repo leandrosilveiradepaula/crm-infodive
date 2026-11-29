@@ -200,7 +200,7 @@ export async function getDealDocumentSignedUrl(documentId: string) {
 
 export async function deleteDealDocument(documentId: string) {
     const { userId, organizationId } = await requirePermission('deals:edit');
-    await DocumentService.deleteDocument(userId, organizationId, documentId);
+    const result = await DocumentService.deleteDocument(userId, organizationId, documentId);
     revalidatePath('/pipeline');
-    return true;
+    return result;
 }

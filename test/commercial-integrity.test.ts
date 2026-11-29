@@ -3,6 +3,7 @@ import { parseInvoiceXml, parseInvoicePdfText, validInvoiceDate } from '../src/l
 import { validateGoalMutation, validateCampaignMutation, validateDistributionWeights } from '../src/lib/goal-mutation-validation';
 import { checkAutomations } from '../src/lib/automations';
 import { roleAllowsPermission } from '../src/lib/permission-matrix';
+import { frozenCommissionValue } from '../src/utils/commissionCalculator';
 
 const mock = vi.hoisted(() => ({ createAdminClient: vi.fn() }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mock.createAdminClient }));
@@ -141,5 +142,15 @@ describe('management payload and automation truthfulness',()=>{
     });
     it('does not report the legacy automation stub as an execution',async()=>{
         expect(await checkAutomations({ event: 'test' })).toBe(false);
+    });
+});
+
+
+describe('frozen commission evidence', () => {
+    it.each([0, '0', '0.00', 12.34, '12.34'])('preserves a recorded finite amount (%s)', value => {
+        expect(frozenCommissionValue(value)).toBe(Number(value));
+    });
+    it.each([null, undefined, '', ' ', 'invalid', Infinity, NaN, false])('does not invent a missing historical amount (%s)', value => {
+        expect(frozenCommissionValue(value)).toBeNull();
     });
 });

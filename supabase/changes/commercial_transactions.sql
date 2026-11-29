@@ -600,5 +600,199 @@ $$;
 REVOKE ALL ON FUNCTION public.crm_update_sales_state(uuid,uuid,uuid,text,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.crm_update_sales_state(uuid,uuid,uuid,text,jsonb) TO service_role;
 
+
+-- Commission settlement uses the existing application calculator on a
+-- database snapshot. Verify the exact calculation inputs again under locks.
+CREATE TABLE IF NOT EXISTS crm_internal.commission_events (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), organization_id uuid NOT NULL,
+ deal_id uuid NOT NULL, actor_id uuid NOT NULL, from_status text NOT NULL,
+ to_status text NOT NULL, previous_value numeric, next_value numeric,
+ created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE crm_internal.commission_events ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON crm_internal.commission_events FROM PUBLIC,anon,authenticated;
+GRANT SELECT,INSERT ON crm_internal.commission_events TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_commission_snapshot(p_org uuid,p_actor uuid,p_deal uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE d public.deals%ROWTYPE; products jsonb; rules jsonb; snapshot jsonb;
+BEGIN
+ PERFORM crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager']);
+ SELECT * INTO d FROM public.deals WHERE id=p_deal AND organization_id=p_org AND stage='won' FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_COMMISSION_DEAL_DENIED'; END IF;
+ SELECT to_jsonb(p)->'commission_rules' INTO rules FROM public.profiles p WHERE id=d.owner_id AND organization_id=p_org FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'CRM_COMMISSION_OWNER_INVALID'; END IF;
+ PERFORM 1 FROM public.deal_products WHERE deal_id=p_deal ORDER BY id FOR SHARE;
+ IF EXISTS(SELECT 1 FROM public.deal_products WHERE deal_id=p_deal AND organization_id IS DISTINCT FROM p_org)
+ THEN RAISE EXCEPTION 'CRM_COMMISSION_PRODUCT_INVALID'; END IF;
+ SELECT coalesce(jsonb_agg(jsonb_build_object('id',p.id,'organization_id',p.organization_id,
+ 'quantity',p.quantity,'unit_price',p.unit_price,'cost',p.cost,'category',p.category,'pricing_model',p.pricing_model) ORDER BY p.id),'[]'::jsonb)
+ INTO products FROM public.deal_products p WHERE p.deal_id=p_deal AND p.organization_id=p_org;
+ snapshot:=jsonb_build_object('deal',jsonb_build_object('id',d.id,'organization_id',p_org,'owner_id',d.owner_id,
+ 'commission_deduction',d.commission_deduction,'is_new_client',to_jsonb(d)->'is_new_client','deal_products',products),
+ 'rules',rules,'status',coalesce(d.commission_status,'pending'),'value',d.commission_value_final,'paid_at',d.commission_paid_at);
+ RETURN snapshot||jsonb_build_object('token',encode(sha256(convert_to(snapshot::text,'UTF8')),'hex'));
+END;
+$$;
+REVOKE ALL ON FUNCTION public.crm_commission_snapshot(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_commission_snapshot(uuid,uuid,uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_commit_commission(p_org uuid,p_actor uuid,p_deal uuid,p_token text,p_target text,p_value numeric)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE snapshot jsonb; previous_status text; previous_value numeric; paid_at timestamptz;
+BEGIN
+ IF p_target IS NULL OR p_target NOT IN ('paid','pending') THEN RAISE EXCEPTION 'CRM_COMMISSION_INVALID'; END IF;
+ snapshot:=public.crm_commission_snapshot(p_org,p_actor,p_deal);
+ IF p_token IS DISTINCT FROM snapshot->>'token' THEN RAISE EXCEPTION 'CRM_COMMISSION_STALE'; END IF;
+ previous_status:=snapshot->>'status'; previous_value:=(snapshot->>'value')::numeric;
+ IF previous_status NOT IN ('paid','pending') THEN RAISE EXCEPTION 'CRM_COMMISSION_INVALID'; END IF;
+ IF previous_status=p_target THEN
+   IF p_target='paid' AND (previous_value IS NULL OR previous_value::text IN ('NaN','Infinity','-Infinity'))
+   THEN RAISE EXCEPTION 'CRM_COMMISSION_HISTORY_INVALID'; END IF;
+   RETURN jsonb_build_object('success',true,'replayed',true,'status',previous_status,'value',previous_value,'paid_at',snapshot->'paid_at');
+ END IF;
+ IF p_target='paid' THEN
+   IF p_value IS NULL OR p_value::text IN ('NaN','Infinity','-Infinity') OR jsonb_array_length(snapshot->'deal'->'deal_products')=0
+   THEN RAISE EXCEPTION 'CRM_COMMISSION_INVALID'; END IF;
+   paid_at:=now();
+ ELSE
+   IF p_value IS NOT NULL THEN RAISE EXCEPTION 'CRM_COMMISSION_INVALID'; END IF;
+   paid_at:=NULL;
+ END IF;
+ UPDATE public.deals SET commission_status=p_target,commission_paid_at=paid_at,commission_value_final=p_value WHERE id=p_deal AND organization_id=p_org;
+ INSERT INTO crm_internal.commission_events(organization_id,deal_id,actor_id,from_status,to_status,previous_value,next_value)
+ VALUES(p_org,p_deal,p_actor,previous_status,p_target,previous_value,p_value);
+ RETURN jsonb_build_object('success',true,'replayed',false,'status',p_target,'value',p_value,'paid_at',paid_at);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.crm_commit_commission(uuid,uuid,uuid,text,text,numeric) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_commit_commission(uuid,uuid,uuid,text,text,numeric) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_delete_draft_order(p_org uuid,p_actor uuid,p_order uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE o public.sales_orders%ROWTYPE; d public.deals%ROWTYPE; deal_id_value uuid;
+BEGIN
+ PERFORM crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager']);
+ SELECT deal_id INTO deal_id_value FROM public.sales_orders WHERE id=p_order AND organization_id=p_org;
+ IF NOT FOUND OR deal_id_value IS NULL THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_SALES_DENIED'; END IF;
+ d:=crm_internal.lock_owned_deal(p_org,p_actor,deal_id_value,false);
+ SELECT * INTO o FROM public.sales_orders WHERE id=p_order AND organization_id=p_org AND deal_id=deal_id_value FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_SALES_DENIED'; END IF;
+ IF d.stage='won' OR EXISTS(SELECT 1 FROM crm_internal.commercial_transaction_receipts WHERE organization_id=p_org AND operation='deal_closure' AND source_id=deal_id_value)
+ OR coalesce(o.status,'') NOT IN ('pending','pedido_gerado') OR coalesce(o.payment_status,'pending')<>'pending'
+ OR coalesce(o.commission_status,'pending')<>'pending' OR nullif(o.invoice_url,'') IS NOT NULL
+ OR nullif(o.tax_invoice_number,'') IS NOT NULL OR o.billed_at IS NOT NULL OR o.shipped_at IS NOT NULL OR o.delivered_at IS NOT NULL
+ OR EXISTS(SELECT 1 FROM public.sales_order_installments WHERE sales_order_id=p_order)
+ OR EXISTS(SELECT 1 FROM public.sales_order_items WHERE sales_order_id=p_order AND organization_id IS DISTINCT FROM p_org)
+ THEN RAISE EXCEPTION 'CRM_ORDER_HISTORY_PROTECTED'; END IF;
+ DELETE FROM public.sales_orders WHERE id=p_order AND organization_id=p_org;
+ RETURN jsonb_build_object('success',true,'id',p_order);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.crm_delete_draft_order(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_delete_draft_order(uuid,uuid,uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_delete_draft_proposal(p_org uuid,p_actor uuid,p_proposal uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE role_value text; p public.proposals%ROWTYPE; deal_id_value uuid; d public.deals%ROWTYPE; j jsonb;
+BEGIN
+ role_value:=crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager','vendedor']);
+ SELECT deal_id INTO deal_id_value FROM public.proposals WHERE id=p_proposal AND organization_id=p_org;
+ IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_PROPOSAL_DENIED'; END IF;
+ IF deal_id_value IS NOT NULL THEN
+   d:=crm_internal.lock_owned_deal(p_org,p_actor,deal_id_value,false);
+   IF d.stage='won' OR EXISTS(SELECT 1 FROM public.sales_orders WHERE deal_id=deal_id_value AND organization_id=p_org)
+   THEN RAISE EXCEPTION 'CRM_PROPOSAL_HISTORY_PROTECTED'; END IF;
+ END IF;
+ SELECT * INTO p FROM public.proposals WHERE id=p_proposal AND organization_id=p_org AND deal_id IS NOT DISTINCT FROM deal_id_value FOR UPDATE;
+ IF NOT FOUND OR (deal_id_value IS NULL AND role_value='vendedor' AND p.created_by IS DISTINCT FROM p_actor)
+ THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_PROPOSAL_DENIED'; END IF;
+ j:=to_jsonb(p);
+ IF p.status IS DISTINCT FROM 'draft' OR nullif(j->>'sent_at','') IS NOT NULL OR nullif(j->>'viewed_at','') IS NOT NULL
+ OR nullif(j->>'signed_at','') IS NOT NULL OR EXISTS(SELECT 1 FROM public.proposal_signatures WHERE proposal_id=p_proposal)
+ OR EXISTS(SELECT 1 FROM public.contracts WHERE proposal_id=p_proposal)
+ OR EXISTS(SELECT 1 FROM public.proposal_versions WHERE proposal_id=p_proposal AND organization_id IS DISTINCT FROM p_org)
+ THEN RAISE EXCEPTION 'CRM_PROPOSAL_HISTORY_PROTECTED'; END IF;
+ DELETE FROM public.proposals WHERE id=p_proposal AND organization_id=p_org;
+ RETURN jsonb_build_object('success',true,'id',p_proposal);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.crm_delete_draft_proposal(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_delete_draft_proposal(uuid,uuid,uuid) TO service_role;
+
+-- Storage operations cannot join a PostgreSQL transaction. Detach first and
+-- retain a private cleanup receipt so a physical removal failure is visible.
+CREATE TABLE IF NOT EXISTS crm_internal.document_cleanup_receipts (
+ organization_id uuid NOT NULL, document_id uuid NOT NULL, actor_id uuid NOT NULL,
+ file_path text NOT NULL, detached_at timestamptz NOT NULL DEFAULT now(), removed_at timestamptz,
+ PRIMARY KEY(organization_id,document_id)
+);
+ALTER TABLE crm_internal.document_cleanup_receipts ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON crm_internal.document_cleanup_receipts FROM PUBLIC,anon,authenticated;
+GRANT SELECT,INSERT,UPDATE ON crm_internal.document_cleanup_receipts TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_detach_document_atomic(p_org uuid,p_actor uuid,p_doc uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE role_value text; doc public.documents%ROWTYPE; entity_type_value text; entity_value uuid;
+ d public.deals%ROWTYPE; receipt crm_internal.document_cleanup_receipts%ROWTYPE; prefix text;
+BEGIN
+ role_value:=crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager','vendedor']);
+ SELECT entity_type,entity_id INTO entity_type_value,entity_value FROM public.documents WHERE id=p_doc AND organization_id=p_org;
+ IF NOT FOUND THEN
+   SELECT * INTO receipt FROM crm_internal.document_cleanup_receipts WHERE organization_id=p_org AND document_id=p_doc FOR UPDATE;
+   IF NOT FOUND OR (role_value='vendedor' AND receipt.actor_id IS DISTINCT FROM p_actor)
+   THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_DOCUMENT_DENIED'; END IF;
+   IF receipt.removed_at IS NULL AND (EXISTS(SELECT 1 FROM public.documents WHERE file_path=receipt.file_path)
+   OR EXISTS(SELECT 1 FROM public.sales_orders WHERE invoice_url=receipt.file_path))
+   THEN RAISE EXCEPTION 'CRM_DOCUMENT_SHARED_PATH'; END IF;
+   RETURN jsonb_build_object('success',true,'file_path',receipt.file_path,'removed',receipt.removed_at IS NOT NULL);
+ END IF;
+ IF entity_type_value='deal' THEN
+   d:=crm_internal.lock_owned_deal(p_org,p_actor,entity_value,false);
+   IF d.stage='won' OR EXISTS(SELECT 1 FROM public.sales_orders WHERE deal_id=entity_value AND organization_id=p_org)
+   OR EXISTS(SELECT 1 FROM crm_internal.commercial_transaction_receipts WHERE organization_id=p_org AND operation='deal_closure' AND result->>'evidence_id'=p_doc::text)
+   THEN RAISE EXCEPTION 'CRM_DOCUMENT_HISTORY_PROTECTED'; END IF;
+ ELSIF entity_type_value='account' THEN
+   PERFORM 1 FROM public.accounts WHERE id=entity_value AND organization_id=p_org FOR SHARE;
+   IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_DOCUMENT_DENIED'; END IF;
+ ELSE
+   RAISE EXCEPTION 'CRM_DOCUMENT_PARENT_REVIEW';
+ END IF;
+ SELECT * INTO doc FROM public.documents WHERE id=p_doc AND organization_id=p_org AND entity_type=entity_type_value AND entity_id=entity_value FOR UPDATE;
+ IF NOT FOUND OR (entity_type_value='account' AND role_value='vendedor' AND doc.created_by IS DISTINCT FROM p_actor)
+ THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_DOCUMENT_DENIED'; END IF;
+ prefix:=p_org::text||'/'||entity_type_value||'/'||entity_value::text||'/';
+ IF doc.file_path IS NULL OR left(doc.file_path,length(prefix))<>prefix
+ OR split_part(doc.file_path,'/',4)='' OR array_length(string_to_array(doc.file_path,'/'),1)<>4
+ OR split_part(doc.file_path,'/',4) IN ('.','..') OR position(chr(92) in doc.file_path)>0
+ OR EXISTS(SELECT 1 FROM public.documents WHERE file_path=doc.file_path AND id<>p_doc)
+ OR EXISTS(SELECT 1 FROM public.sales_orders WHERE invoice_url=doc.file_path)
+ THEN RAISE EXCEPTION 'CRM_DOCUMENT_SHARED_PATH'; END IF;
+ INSERT INTO crm_internal.document_cleanup_receipts(organization_id,document_id,actor_id,file_path)
+ VALUES(p_org,p_doc,p_actor,doc.file_path);
+ DELETE FROM public.documents WHERE id=p_doc AND organization_id=p_org;
+ RETURN jsonb_build_object('success',true,'file_path',doc.file_path,'removed',false);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.crm_detach_document_atomic(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_detach_document_atomic(uuid,uuid,uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_ack_document_cleanup(p_org uuid,p_actor uuid,p_doc uuid,p_path text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE role_value text; receipt crm_internal.document_cleanup_receipts%ROWTYPE;
+BEGIN
+ role_value:=crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager','vendedor']);
+ SELECT * INTO receipt FROM crm_internal.document_cleanup_receipts WHERE organization_id=p_org AND document_id=p_doc FOR UPDATE;
+ IF NOT FOUND OR receipt.file_path IS DISTINCT FROM p_path OR (role_value='vendedor' AND receipt.actor_id IS DISTINCT FROM p_actor)
+ THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_DOCUMENT_DENIED'; END IF;
+ IF EXISTS(SELECT 1 FROM public.documents WHERE file_path=p_path) OR EXISTS(SELECT 1 FROM public.sales_orders WHERE invoice_url=p_path)
+ THEN RAISE EXCEPTION 'CRM_DOCUMENT_SHARED_PATH'; END IF;
+ UPDATE crm_internal.document_cleanup_receipts SET removed_at=coalesce(removed_at,now()) WHERE organization_id=p_org AND document_id=p_doc;
+ RETURN jsonb_build_object('success',true);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.crm_ack_document_cleanup(uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_ack_document_cleanup(uuid,uuid,uuid,text) TO service_role;
+
 NOTIFY pgrst,'reload schema';
 COMMIT;

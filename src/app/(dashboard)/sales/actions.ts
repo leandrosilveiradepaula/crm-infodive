@@ -63,8 +63,8 @@ export async function updateSalesOrder(id: string, updates: Partial<SalesOrder>)
 
 export async function deleteSalesOrder(id: string) {
     try {
-        const { organizationId } = await requirePermission('deals:delete');
-        await SalesService.deleteSalesOrder(organizationId, id);
+        const { organizationId, userId } = await requirePermission('deals:delete');
+        await SalesService.deleteSalesOrder(organizationId, id, userId);
         revalidatePath('/sales');
         return { success: true };
     } catch {
@@ -257,7 +257,7 @@ export async function getSalesOrderDocuments(dealId: string) {
  * Upload a document for a sales order (stored under the deal entity).
  */
 export async function uploadSalesOrderDocument(dealId: string, formData: FormData) {
-    const { userId, organizationId } = await requireSessionContext();
+    const { userId, organizationId } = await requirePermission('deals:edit');
 
     const file = formData.get('file') as File | null;
     if (!file) throw new Error('Nenhum arquivo enviado.');
@@ -291,10 +291,10 @@ export async function getSalesDocumentSignedUrl(documentId: string) {
  * Delete a document linked to a sales order.
  */
 export async function deleteSalesDocument(documentId: string) {
-    const { userId, organizationId } = await requireSessionContext();
-    await DocumentService.deleteDocument(userId, organizationId, documentId);
+    const { userId, organizationId } = await requirePermission('deals:edit');
+    const result = await DocumentService.deleteDocument(userId, organizationId, documentId);
     revalidatePath('/sales');
-    return true;
+    return result;
 }
 
 /**
