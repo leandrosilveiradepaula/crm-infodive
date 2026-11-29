@@ -1,3 +1,9 @@
+### 2026-11-29 — Atomic commercial stabilization continuation (PR #226)
+
+Owner authorized continued substantial implementation, not additional PRs. Candidate after passing CI `3fe2234d7068670c5637765d5ba4068af7dcdf20`. Scope: transaction design and application wiring, isolated PostgreSQL rollback/concurrency/authorization tests, existing authenticated QA, minimal closing wizard behavior integration (no visual redesign). SQL candidate may run ONLY in disposable CI; no versioned migration is ready for production until actual schema preflight, reviewed migration generation, real gates and human release. Keep main and original hosted database untouched. Preserve existing grouping and financial calculation policy; new assumptions are documented. Do not claim production operation, visual acceptance or exhaustive integrity.
+
+---
+
 ### 2026-11-29 — Owner-authorized internal CRM functional stabilization (consolidated block)
 
 The owner explicitly redirected this original B2B CRM to Infodive internal use and authorized substantial concurrent work across the identified functional gaps. No clinic work, generic CRM export, new product or UI redesign. Baseline main `5e3bf3dfcabba6200f02e53ffef0bce919e92675`, tree `de0085db57c53d0f7a324b656c4ce8f219e76be6`, PR #225 merged. Preserve certified Design System, prior journeys, proposals/currency rules, tenancy and existing features. Work on `codex/internal-crm-commercial-integrity-20261129` in one draft PR.

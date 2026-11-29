@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { Lead } from '@/types/lead';
+import { commercialRpcError } from '@/lib/commercial-rpc-errors';
 import { normalizeCasing, normalizeTaxId, normalizePhone, normalizeZip } from '@/lib/string-utils';
 
 export class LeadService {
@@ -78,98 +79,21 @@ export class LeadService {
 
     static async convertLeadToDeal(userId: string, organizationId: string, leadId: string, conversionData: Partial<Lead>) {
         const supabase = createAdminClient();
-
-        // Never trust the ID, organization, status or monetary value in the browser payload.
-        const { data: source, error: sourceError } = await supabase.from('leads')
-            .select('*').eq('id', leadId).eq('organization_id', organizationId).single();
-        if (sourceError || !source || source.status === 'Convertido' || source.status === 'Perdido') {
-            throw new Error('Lead indisponível, já convertido ou perdido.');
-        }
-        const company = normalizeCasing(source.company, 'name');
-        const contactName = normalizeCasing(source.contact_name, 'name');
-        const cnpj = normalizeTaxId(conversionData.cnpj);
-        const cnpjDigits = cnpj.replace(/\D/g, '');
-        if (!company || !contactName || cnpjDigits.length !== 14) {
-            throw new Error('Empresa, contato e CNPJ válido são necessários para converter.');
-        }
-        const value = source.value == null ? 0 : Number(source.value);
-        if (!Number.isFinite(value) || value < 0) throw new Error('Valor do lead inválido.');
-        // A pre-existing company can mean a previous interrupted conversion. Do not
-        // create a duplicate or silently merge different customers.
-        const { data: existing, error: existingError } = await supabase.from('accounts')
-            .select('id').eq('organization_id', organizationId)
-            .in('cnpj', [...new Set([cnpj, cnpjDigits])]).limit(1);
-        if (existingError || !Array.isArray(existing)) throw new Error('Não foi possível verificar o cadastro da empresa.');
-        if (existing.length) throw new Error('Já existe empresa com esse CNPJ. Revise o cadastro antes de converter.');
-        // These PostgREST requests are not a single database transaction. Fail
-        // explicitly on every partial failure; never claim atomicity or retry writes.
-
-        // 2. Create Account
-        const accountData = {
-            organization_id: organizationId,
-            name: company,
-            cnpj,
-            ie: conversionData.ie,
-            zip: normalizeZip(conversionData.zip),
-            street: normalizeCasing(conversionData.street, 'address'),
-            number: conversionData.number,
-            complement: conversionData.complement,
+        // Explicit address fields only. Company, contact, financial value and
+        // status are read inside the transaction from the persisted lead.
+        const details = {
+            cnpj: normalizeTaxId(conversionData.cnpj), ie: conversionData.ie ?? null,
+            zip: normalizeZip(conversionData.zip), street: normalizeCasing(conversionData.street, 'address'),
+            number: conversionData.number ?? null, complement: conversionData.complement ?? null,
             neighborhood: normalizeCasing(conversionData.neighborhood, 'address'),
-            city: normalizeCasing(conversionData.city, 'address'),
-            state: normalizeCasing(conversionData.state, 'address'),
-            segment: normalizeCasing(source.interest, 'name') || 'Novos Negócios',
-            status: 'Ativo'
+            city: normalizeCasing(conversionData.city, 'address'), state: normalizeCasing(conversionData.state, 'address'),
         };
-
-        const { data: newAccount, error: accError } = await supabase
-            .from('accounts')
-            .insert([accountData])
-            .select()
-            .single();
-
-        if (accError || !newAccount?.id) throw new Error('Não foi possível criar a empresa da conversão.');
-
-        // 3. Create Contact for Account
-        const contactData = {
-            organization_id: organizationId,
-            account_id: newAccount.id,
-            name: contactName,
-            email: source.email,
-            mobile_phone: normalizePhone(source.phone),
-            role: 'Contato Comercial',
-            is_primary: true
-        };
-
-        const { error: contactError } = await supabase.from('account_contacts').insert([contactData]);
-        if (contactError) throw new Error('Conversão interrompida após criar a empresa. Revise os cadastros antes de tentar novamente.');
-
-        // 4. Create Deal
-        const dealData = {
-            organization_id: organizationId,
-            title: `Oportunidade: ${source.interest || 'Novos Produtos'}`,
-            account_id: newAccount.id,
-            company,
-            stage: 'qualification',
-            value,
-            probability: 30,
-            expected_close_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
-            owner_id: userId
-        };
-
-        const { error: dealError } = await supabase.from('deals').insert([dealData]);
-        if (dealError) throw new Error('Conversão interrompida após criar empresa/contato. Revise os cadastros antes de tentar novamente.');
-
-        // Mark the source only after all required records were successfully created.
-        let completion = supabase.from('leads').update({
-            cnpj, ie: conversionData.ie, zip: accountData.zip, street: accountData.street,
-            number: accountData.number, complement: accountData.complement,
-            neighborhood: accountData.neighborhood, city: accountData.city, state: accountData.state,
-            status: 'Convertido'
-        }).eq('id', leadId).eq('organization_id', organizationId);
-        completion = source.status == null ? completion.is('status', null) : completion.eq('status', source.status);
-        const { data: completed, error: leadError } = await completion.select('id').single();
-        if (leadError || !completed) throw new Error('Registros criados, mas lead não finalizado. Revise a conversão antes de repetir.');
-
-        return { success: true };
+        const { data, error } = await supabase.rpc('crm_convert_lead_atomic', {
+            p_org: organizationId, p_actor: userId, p_lead: leadId, p_details: details,
+        });
+        if (error || data?.success !== true || !data.account_id || !data.contact_id || !data.deal_id) {
+            throw new Error(commercialRpcError(error, 'Conversão não confirmada. Recarregue e tente novamente.'));
+        }
+        return data as {success: true; account_id: string; contact_id: string; deal_id: string; replayed: boolean};
     }
 }
