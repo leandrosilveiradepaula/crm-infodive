@@ -142,6 +142,12 @@ rpc_names = {
  "crm_duplicate_deal_atomic": "uuid,uuid,uuid",
  "crm_mutate_deal_products": "uuid,uuid,uuid,text,jsonb",
  "crm_update_sales_state": "uuid,uuid,uuid,text,jsonb",
+ "crm_commission_snapshot": "uuid,uuid,uuid",
+ "crm_commit_commission": "uuid,uuid,uuid,text,text,numeric",
+ "crm_delete_draft_order": "uuid,uuid,uuid",
+ "crm_delete_draft_proposal": "uuid,uuid,uuid",
+ "crm_detach_document_atomic": "uuid,uuid,uuid",
+ "crm_ack_document_cleanup": "uuid,uuid,uuid,text",
 }
 for name, sig in rpc_names.items():
     full="public."+name+"("+sig+")"
@@ -372,5 +378,97 @@ check(state_denied(SELLER,installment,"installment",{"status":"paid","amount":1}
 check(rpc("crm_update_sales_state",ORG,SELLER,installment,"installment",Jsonb({"status":"paid"}))["status"]=="paid","owned installment update")
 check(rpc("crm_update_sales_state",ORG,ADMIN,admin_installment,"installment",Jsonb({"status":"paid"}))["status"]=="paid","admin scoped installment update")
 check(query("SELECT amount FROM public.sales_order_installments WHERE id=%s",(admin_installment,))[0]==100,"installment amount preserved")
+
+
+# Commission snapshot and commit are tested against real PostgreSQL, with
+# service-only access, stale input rejection, exact zero and private history.
+commission_deal,_=make_deal(stage="won")
+mutate("UPDATE public.deals SET commission_deduction=21 WHERE id=%s",(commission_deal,))
+check(denied("crm_commission_snapshot",ORG,SELLER,commission_deal,code="42501"),"seller commission settlement denied")
+check(denied("crm_commission_snapshot",OTHER,FOREIGN,commission_deal,code="42501"),"foreign commission denied")
+snap=rpc("crm_commission_snapshot",ORG,ADMIN,commission_deal)
+check(snap["status"]=="pending" and len(snap["deal"]["deal_products"])==1,"authoritative commission snapshot")
+mutate("UPDATE public.profiles SET commission_rules=%s WHERE id=%s",(Jsonb({"hardware":{"base":8,"new":10}}),SELLER))
+check(denied("crm_commit_commission",ORG,ADMIN,commission_deal,snap["token"],"paid",0),"stale commission rule snapshot rejected")
+check(query("SELECT commission_status,commission_value_final FROM public.deals WHERE id=%s",(commission_deal,))==("pending",None),"stale settlement no writes")
+snap=rpc("crm_commission_snapshot",ORG,ADMIN,commission_deal)
+check(denied("crm_commit_commission",ORG,ADMIN,commission_deal,snap["token"],"paid",None),"missing frozen value denied")
+mutate("CREATE FUNCTION crm_internal.qa_fail_commission_event() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''QA_EVENT_FAILURE''; END;'")
+mutate("CREATE TRIGGER qa_fail_event BEFORE INSERT ON crm_internal.commission_events FOR EACH ROW EXECUTE FUNCTION crm_internal.qa_fail_commission_event()")
+try:
+    check(denied("crm_commit_commission",ORG,ADMIN,commission_deal,snap["token"],"paid",0),"injected commission event failure")
+    check(query("SELECT commission_status,commission_value_final FROM public.deals WHERE id=%s",(commission_deal,))==("pending",None),"commission event and settlement rollback")
+finally:
+    mutate("DROP TRIGGER qa_fail_event ON crm_internal.commission_events")
+    mutate("DROP FUNCTION crm_internal.qa_fail_commission_event()")
+r=race(lambda:rpc("crm_commit_commission",ORG,ADMIN,commission_deal,snap["token"],"paid",0),
+       lambda:rpc("crm_commit_commission",ORG,ADMIN,commission_deal,snap["token"],"paid",0))
+check(sorted(x[0] for x in r)==["error","ok"],"concurrent commission one transition")
+check(query("SELECT commission_status,commission_value_final,commission_paid_at IS NOT NULL FROM public.deals WHERE id=%s",(commission_deal,))==("paid",0,True),"zero commission frozen")
+check(query("SELECT count(*) FROM crm_internal.commission_events WHERE deal_id=%s",(commission_deal,))[0]==1,"one commission audit event")
+snap=rpc("crm_commission_snapshot",ORG,ADMIN,commission_deal)
+check(rpc("crm_commit_commission",ORG,ADMIN,commission_deal,snap["token"],"paid",999)["value"]==0,"replay preserves recorded commission")
+check(query("SELECT count(*) FROM crm_internal.commission_events WHERE deal_id=%s",(commission_deal,))[0]==1,"replay no duplicate history")
+check(rpc("crm_commit_commission",ORG,ADMIN,commission_deal,snap["token"],"pending",None)["status"]=="pending","explicit reversal")
+check(query("SELECT previous_value,next_value FROM crm_internal.commission_events WHERE deal_id=%s AND to_status='pending'",(commission_deal,))==(0,None),"reversal retains previous value")
+check(query("SELECT NOT has_table_privilege('authenticated','crm_internal.commission_events','SELECT')")[0],"commission history private")
+
+# Orders: draft-only deletion with no financial trail.
+draft_deal,_=make_deal()
+draft_order=uid()
+mutate("INSERT INTO public.sales_orders(id,organization_id,deal_id,status,total_value) VALUES(%s,%s,%s,'pedido_gerado',100)",(draft_order,ORG,draft_deal))
+mutate("INSERT INTO public.sales_order_items(organization_id,sales_order_id,product_name,quantity,unit_price) VALUES(%s,%s,'Draft item',1,100)",(ORG,draft_order))
+check(denied("crm_delete_draft_order",ORG,SELLER,draft_order,code="42501"),"seller order delete denied")
+check(denied("crm_delete_draft_order",OTHER,FOREIGN,draft_order,code="42501"),"foreign order deletion denied")
+check(denied("crm_delete_draft_order",ORG,ADMIN,order),"invoiced order protected")
+check(denied("crm_delete_draft_order",ORG,ADMIN,admin_order),"order with installment protected")
+check(rpc("crm_delete_draft_order",ORG,ADMIN,draft_order)["success"],"unbilled draft order deleted")
+check(query("SELECT count(*) FROM public.sales_order_items WHERE sales_order_id=%s",(draft_order,))[0]==0,"draft order items removed together")
+check(query("SELECT count(*) FROM public.sales_orders WHERE id IN (%s,%s)",(order,admin_order))[0]==2,"financial orders retained")
+
+# Proposals: issued and signed history cannot be deleted even if status was reverted.
+def test_proposal(deal_id,status,actor=SELLER):
+    p=uid()
+    mutate("INSERT INTO public.proposals(id,organization_id,deal_id,title,status,created_by) VALUES(%s,%s,%s,'Synthetic proposal',%s,%s)",(p,ORG,deal_id,status,actor))
+    return p
+draft=test_proposal(draft_deal,"draft")
+sent=test_proposal(draft_deal,"sent")
+signed_draft=test_proposal(draft_deal,"draft")
+mutate("INSERT INTO public.proposal_signatures(organization_id,proposal_id,signed_at) VALUES(%s,%s,now())",(ORG,signed_draft))
+unowned=test_proposal(foreign_owner,"draft",ADMIN)
+check(denied("crm_delete_draft_proposal",ORG,SELLER,unowned,code="42501"),"unowned proposal delete denied")
+check(denied("crm_delete_draft_proposal",ORG,SELLER,sent),"issued proposal protected")
+check(denied("crm_delete_draft_proposal",ORG,SELLER,signed_draft),"signature protects reverted draft")
+check(rpc("crm_delete_draft_proposal",ORG,SELLER,draft)["success"],"owned draft proposal removed")
+check(query("SELECT count(*) FROM public.proposals WHERE id IN (%s,%s)",(sent,signed_draft))[0]==2,"issued and signed proposals retained")
+
+# Durable metadata detach and cleanup acknowledgment, without claiming
+# that PostgreSQL itself physically deletes Storage objects.
+def test_document(deal_id,owner=SELLER,path=None):
+    doc=uid()
+    file_path=path or str(ORG)+"/deal/"+str(deal_id)+"/"+str(doc)+"-qa.pdf"
+    mutate("INSERT INTO public.documents(id,organization_id,entity_type,entity_id,category,name,file_path,created_by) VALUES(%s,%s,'deal',%s,'outro','QA file',%s,%s)",(doc,ORG,deal_id,file_path,owner))
+    return doc,file_path
+protected,_=test_document(commission_deal)
+unowned_doc,_=test_document(foreign_owner,ADMIN)
+bad_path,_=test_document(draft_deal,path=str(OTHER)+"/deal/"+str(draft_deal)+"/qa.pdf")
+doc,path=test_document(draft_deal)
+check(denied("crm_detach_document_atomic",ORG,SELLER,protected),"closed deal documents protected")
+check(denied("crm_detach_document_atomic",ORG,SELLER,unowned_doc,code="42501"),"unowned document denied")
+check(denied("crm_detach_document_atomic",ORG,SELLER,bad_path),"foreign storage path denied")
+check(denied("crm_detach_document_atomic",OTHER,FOREIGN,doc,code="42501"),"foreign document denied")
+shared,_=test_document(draft_deal,path=path)
+check(denied("crm_detach_document_atomic",ORG,SELLER,doc),"shared object protected")
+mutate("DELETE FROM public.documents WHERE id=%s",(shared,))
+detached=rpc("crm_detach_document_atomic",ORG,SELLER,doc)
+check(detached["file_path"]==path and not detached["removed"],"document detached with pending cleanup receipt")
+check(query("SELECT count(*) FROM public.documents WHERE id=%s",(doc,))[0]==0,"metadata removed")
+check(query("SELECT removed_at IS NULL FROM crm_internal.document_cleanup_receipts WHERE document_id=%s",(doc,))[0],"cleanup pending durable")
+check(rpc("crm_detach_document_atomic",ORG,SELLER,doc)==detached,"retry returns same pending receipt")
+check(denied("crm_ack_document_cleanup",ORG,SELLER,doc,path+"x",code="42501"),"wrong cleanup path denied")
+check(rpc("crm_ack_document_cleanup",ORG,SELLER,doc,path)["success"],"cleanup acknowledgment recorded")
+check(rpc("crm_detach_document_atomic",ORG,SELLER,doc)["removed"],"completed cleanup replay")
+check(query("SELECT NOT has_table_privilege('authenticated','crm_internal.document_cleanup_receipts','SELECT')")[0],"cleanup receipts private")
+check(query("SELECT count(*) FROM public.documents WHERE id IN (%s,%s,%s)",(protected,unowned_doc,bad_path))[0]==3,"protected documents retained")
 
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":16,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))

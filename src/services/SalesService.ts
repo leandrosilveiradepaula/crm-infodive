@@ -81,16 +81,11 @@ export class SalesService {
         return data;
     }
 
-    static async deleteSalesOrder(organizationId: string, id: string) {
-        const supabase = createAdminClient();
-        const { data, error } = await supabase
-            .from('sales_orders')
-            .delete()
-            .eq('id', id)
-            .eq('organization_id', organizationId)
-            .select('id').single();
-
-        if (error || !data) throw new Error('Não foi possível excluir os dados de vendas.');
+    static async deleteSalesOrder(organizationId: string, id: string, userId: string) {
+        const { data, error } = await createAdminClient().rpc('crm_delete_draft_order', {
+            p_org: organizationId, p_actor: userId, p_order: id,
+        });
+        if (error || data?.success !== true || data.id !== id) throw new Error(commercialRpcError(error, 'Exclusão do pedido não confirmada.'));
         return true;
     }
 

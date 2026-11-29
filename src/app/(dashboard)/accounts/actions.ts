@@ -6,6 +6,7 @@ import { Account } from '@/types/account';
 import type { DocumentCategory } from '@/types/document';
 import { revalidatePath } from 'next/cache';
 import { requireSessionContext } from '@/lib/auth-server';
+import { requirePermission } from '@/lib/server-authorization';
 
 export async function getAccounts() {
     const { userId, organizationId } = await requireSessionContext();
@@ -48,7 +49,7 @@ export async function getAccountDocuments(accountId: string) {
 }
 
 export async function uploadAccountDocument(accountId: string, formData: FormData) {
-    const { userId, organizationId } = await requireSessionContext();
+    const { userId, organizationId } = await requirePermission('deals:edit');
 
     const file = formData.get('file') as File | null;
     if (!file) throw new Error('Nenhum arquivo enviado.');
@@ -82,9 +83,9 @@ export async function getAccountDocumentSignedUrl(documentId: string) {
 }
 
 export async function deleteAccountDocument(documentId: string) {
-    const { userId, organizationId } = await requireSessionContext();
-    await DocumentService.deleteDocument(userId, organizationId, documentId);
+    const { userId, organizationId } = await requirePermission('deals:edit');
+    const result = await DocumentService.deleteDocument(userId, organizationId, documentId);
     revalidatePath('/customers');
-    return true;
+    return result;
 }
 

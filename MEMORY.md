@@ -1,3 +1,9 @@
+### 2026-11-29 — PR #226 commission/history correction block
+
+Baseline 53cd2ae24a3999233a75485ac42f0cdc8e323807: [PostgreSQL 118/118](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46281545190), [CI](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46281545191), [QA](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46281545112) all succeeded. Next candidate: commission snapshot and commit with private transition history, draft-only order/proposal deletion, document scope and pending cleanup receipt, paid zero preserved. No hosted changes; exact-SHA checks required.
+
+---
+
 ### 2026-11-29 — PR #226 second functional integrity block
 
 Baseline `77b2e15546d00373966775e0cbf353383ef98a10` CI [46279741663](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46279741663), PostgreSQL [46279741733](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46279741733) and authenticated QA [46279741662](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46279741662) SUCCESS. New candidate adds transactional duplication, remaps hierarchy and resets historical status; protects product mutations and order/installment writes. The same PR remains draft, with exact-SHA tests and migration compatibility required. No hosted change. See docs/operations/COMMERCIAL_TRANSACTIONS.md.
