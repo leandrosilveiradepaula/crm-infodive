@@ -139,6 +139,9 @@ rpc_names = {
  "crm_create_order_atomic": "uuid,uuid,uuid,jsonb,jsonb",
  "crm_link_invoice_atomic": "uuid,uuid,uuid,text,text,text,jsonb",
  "crm_apply_goals_atomic": "uuid,uuid,uuid,jsonb",
+ "crm_duplicate_deal_atomic": "uuid,uuid,uuid",
+ "crm_mutate_deal_products": "uuid,uuid,uuid,text,jsonb",
+ "crm_update_sales_state": "uuid,uuid,uuid,text,jsonb",
 }
 for name, sig in rpc_names.items():
     full="public."+name+"("+sig+")"
@@ -269,4 +272,105 @@ check(rpc("crm_apply_goals_atomic",ORG,ADMIN,scenario,weights)["updated"]==3,"go
 check(query("SELECT sum(monthly_goal),sum(yearly_goal) FROM public.profiles WHERE organization_id=%s",(ORG,))==(900,10800),"goal totals preserve formula")
 check(query("SELECT monthly_goal,quarterly_goals->>'q4' FROM public.profiles WHERE id=%s",(SELLER,))[0]==540,"weighted individual goal")
 check(query("SELECT monthly_goal,yearly_goal FROM public.profiles WHERE id=%s",(FOREIGN,))==(0,0),"foreign goals unchanged")
+
+# Duplicate: historical financial and stage state never copied. Parent links
+# must point to the NEW product IDs, and a failed child copy rolls everything back.
+source,_=make_deal(stage="won")
+mutate("UPDATE public.deals SET won_at=now(),probability=100,commission_status='paid',commission_paid_at=now(),commission_value_final=22 WHERE id=%s",(source,))
+parent=query("SELECT id FROM public.deal_products WHERE deal_id=%s",(source,))[0]
+child=uid()
+mutate("INSERT INTO public.deal_products(id,organization_id,deal_id,parent_id,name,sku,quantity,unit_price,cost,margin,is_usd,exchange_rate,present_in_usd) VALUES(%s,%s,%s,%s,'Copy child','CHILD',1,5,2,30,true,NULL,false)",(child,ORG,source,parent))
+before=counts()
+products_before=query("SELECT count(*) FROM public.deal_products")[0]
+check(denied("crm_duplicate_deal_atomic",ORG,SUPPORT,source,code="42501"),"duplicate unsupported role denied")
+check(denied("crm_duplicate_deal_atomic",OTHER,FOREIGN,source,code="42501"),"duplicate cross tenant denied")
+check(denied("crm_duplicate_deal_atomic",ORG,SELLER,foreign_owner,code="42501"),"duplicate foreign owner denied")
+inject("deal_products","INSERT",sql.SQL("NEW.name='Copy child'"))
+try:
+    check(denied("crm_duplicate_deal_atomic",ORG,SELLER,source),"duplicate injected child failure")
+    check(counts()==before and query("SELECT count(*) FROM public.deal_products")[0]==products_before,"duplicate entire copy rollback")
+finally:
+    uninject("deal_products")
+copy=rpc("crm_duplicate_deal_atomic",ORG,SELLER,source)
+new=uuid.UUID(copy["deal"]["id"])
+check(copy["products"]==2 and new!=source,"duplicate all products")
+check(query("SELECT stage,probability,won_at,lost_at,commission_status,commission_paid_at,commission_value_final,owner_id FROM public.deals WHERE id=%s",(new,))==("qualification",20,None,None,"pending",None,None,SELLER),"duplicate resets closed and settled state")
+check(query("SELECT count(*) FROM public.deal_products c JOIN public.deal_products p ON c.parent_id=p.id WHERE c.deal_id=%s AND p.deal_id=%s AND c.id<>%s AND p.id<>%s",(new,new,child,parent))[0]==1,"duplicate hierarchy remapped")
+check(query("SELECT exchange_rate,present_in_usd FROM public.deal_products WHERE deal_id=%s AND sku='CHILD'",(new,))==(None,False),"duplicate null-safe currency")
+check(query("SELECT count(*) FROM public.documents WHERE entity_id=%s",(new,))[0]==0 and query("SELECT count(*) FROM public.sales_orders WHERE deal_id=%s",(new,))[0]==0,"duplicate no historical orders or documents")
+
+# Product mutation: authorization and complete batch rollback, including IDs
+# that refer to another deal even within the same tenant.
+pdeal,_=make_deal()
+pid=query("SELECT id FROM public.deal_products WHERE deal_id=%s",(pdeal,))[0]
+other_deal,_=make_deal(owner=ADMIN)
+other_item=query("SELECT id FROM public.deal_products WHERE deal_id=%s",(other_deal,))[0]
+foreign_catalog=uid()
+mutate("INSERT INTO public.products(id,organization_id,name) VALUES(%s,%s,'Foreign catalog')",(foreign_catalog,OTHER))
+def product_rpc(mode, payload, deal_id=None, actor=SELLER, org=ORG):
+    return rpc("crm_mutate_deal_products",org,actor,deal_id,mode,Jsonb(payload))
+def product_denied(mode,payload,deal_id=None,actor=SELLER,org=ORG,code=None):
+    return denied("crm_mutate_deal_products",org,actor,deal_id,mode,Jsonb(payload),code=code)
+orig=query("SELECT name,unit_price,quantity,display_order FROM public.deal_products WHERE id=%s",(pid,))
+check(product_denied("update",[{"id":str(pid),"organization_id":str(OTHER)}]),"product rejects immutable organization")
+check(product_denied("update",[{"id":str(pid),"deal_id":str(other_deal)}]),"product rejects immutable deal")
+check(product_denied("update",[{"id":str(other_item),"name":"Forbidden"}],code="42501"),"seller cannot edit another owner")
+check(product_denied("delete",[{"id":str(other_item)}],code="42501"),"seller cannot delete another owner item")
+check(product_denied("reorder",[{"id":str(pid),"display_order":11},{"id":str(other_item),"display_order":12}],code="42501"),"mixed deal reorder denied")
+check(product_denied("delete",[{"id":str(pid)},{"id":str(other_item)}],code="42501"),"mixed deal delete denied")
+check(query("SELECT name,unit_price,quantity,display_order FROM public.deal_products WHERE id=%s",(pid,))==orig,"denied product operations no changes")
+check(product_denied("update",[{"id":str(pid),"parent_id":str(other_item)}]),"foreign parent denied")
+check(product_denied("update",[{"id":str(pid),"parent_id":str(pid)}]),"self parent denied")
+check(product_denied("update",[{"id":str(pid),"quantity":-1}]),"negative quantity denied")
+check(product_denied("add",[{"name":"Foreign catalog","product_id":str(foreign_catalog),"quantity":1,"unit_price":10}],pdeal),"foreign catalog denied")
+check(product_denied("add",[{"name":"No permission","quantity":1,"unit_price":10}],other_deal,code="42501"),"unowned deal add denied")
+check(product_denied("update",[{"id":str(parent),"name":"After sale"}]),"sold deal product frozen")
+check(product_denied("update",[{"id":str(pid),"unit_price":99}],actor=SUPPORT,code="42501"),"stale admin array cannot edit products")
+base_count=query("SELECT count(*) FROM public.deal_products WHERE deal_id=%s",(pdeal,))[0]
+check(product_denied("add",[{"name":"Valid first","quantity":1,"unit_price":10},{"name":"Bad second","quantity":0,"unit_price":20}],pdeal),"batch add second invalid")
+check(query("SELECT count(*) FROM public.deal_products WHERE deal_id=%s",(pdeal,))[0]==base_count,"batch add rollback")
+added=product_rpc("add",[{"name":"New child","quantity":1,"unit_price":12,"parent_id":str(pid),"is_usd":True,"exchange_rate":None,"present_in_usd":True}],pdeal)
+new_child=uuid.UUID(added["items"][0]["id"])
+check(added["processed"]==1 and query("SELECT parent_id,present_in_usd,exchange_rate FROM public.deal_products WHERE id=%s",(new_child,))==(pid,False,None),"add persists valid parent and no invented rate")
+check(product_denied("update",[{"id":str(pid),"parent_id":str(new_child)}]),"multi level cycle denied")
+changed=product_rpc("update",[{"id":str(new_child),"exchange_rate":5.25,"present_in_usd":True}])
+check(changed["items"][0]["present_in_usd"] is True,"valid actual exchange rate enables currency presentation")
+product_rpc("update",[{"id":str(new_child),"exchange_rate":None}])
+check(query("SELECT exchange_rate,present_in_usd FROM public.deal_products WHERE id=%s",(new_child,))==(None,False),"cleared rate disables USD without fallback")
+before_orders=query("SELECT array_agg(display_order ORDER BY id) FROM public.deal_products WHERE deal_id=%s",(pdeal,))[0]
+inject("deal_products","UPDATE",sql.SQL("NEW.id={}").format(sql.Literal(new_child)))
+try:
+    check(product_denied("reorder",[{"id":str(pid),"display_order":1},{"id":str(new_child),"display_order":2}]),"reorder injected second failure")
+    check(query("SELECT array_agg(display_order ORDER BY id) FROM public.deal_products WHERE deal_id=%s",(pdeal,))[0]==before_orders,"reorder batch rollback")
+finally:
+    uninject("deal_products")
+check(product_rpc("reorder",[{"id":str(pid),"display_order":1},{"id":str(new_child),"display_order":2}])["processed"]==2,"reorder all rows")
+check(query("SELECT display_order FROM public.deal_products WHERE id=%s",(new_child,))[0]==2,"reorder persisted")
+check(product_rpc("delete",[{"id":str(new_child)}])["processed"]==1 and query("SELECT count(*) FROM public.deal_products WHERE id=%s",(new_child,))[0]==0,"owned delete persisted")
+
+# Sales state: owner and tenant checks also apply to children; no arbitrary
+# financial fields or fabricated timestamps can enter through these RPCs.
+sale_admin,_=make_deal(owner=ADMIN)
+admin_order=uid()
+mutate("INSERT INTO public.sales_orders(id,organization_id,deal_id,status,total_value) VALUES(%s,%s,%s,'pedido_gerado',100)",(admin_order,ORG,sale_admin))
+admin_installment=uid()
+mutate("INSERT INTO public.sales_order_installments(id,organization_id,sales_order_id,amount,due_date,status) VALUES(%s,%s,%s,100,'2027-01-15','pending')",(admin_installment,ORG,admin_order))
+def state_denied(actor,id,kind,updates,org=ORG,code=None):
+    return denied("crm_update_sales_state",org,actor,id,kind,Jsonb(updates),code=code)
+check(state_denied(SELLER,admin_order,"order",{"status":"entregue"},code="42501"),"seller cannot mutate another owner's order")
+check(state_denied(SELLER,admin_installment,"installment",{"status":"paid"},code="42501"),"seller cannot mutate another owner's installment")
+check(state_denied(SUPPORT,order,"order",{"status":"entregue"},code="42501"),"support cannot mutate sales status")
+check(state_denied(FOREIGN,order,"order",{"status":"entregue"},org=OTHER,code="42501"),"foreign order status denied")
+check(state_denied(SELLER,order,"order",{"total_value":0}),"order amount immutable")
+check(state_denied(SELLER,order,"order",{"status":"fake"}),"invalid order status denied")
+old=query("SELECT total_value,billed_at FROM public.sales_orders WHERE id=%s",(order,))
+saved=rpc("crm_update_sales_state",ORG,SELLER,order,"order",Jsonb({"status":"entregue","billed_at":"2001-01-01T00:00:00Z","delivered_at":"2001-01-01T00:00:00Z"}))
+check(saved["status"]=="entregue" and query("SELECT total_value,billed_at FROM public.sales_orders WHERE id=%s",(order,))==old,"order total and original billing timestamp unchanged")
+check(query("SELECT delivered_at>now()-interval '1 minute' FROM public.sales_orders WHERE id=%s",(order,))[0],"delivery uses actual server time")
+installment=query("SELECT id FROM public.sales_order_installments WHERE sales_order_id=%s LIMIT 1",(order,))[0]
+check(state_denied(SELLER,installment,"installment",{"status":"paid","amount":1}),"installment amount immutable")
+check(rpc("crm_update_sales_state",ORG,SELLER,installment,"installment",Jsonb({"status":"paid"}))["status"]=="paid","owned installment update")
+check(rpc("crm_update_sales_state",ORG,ADMIN,admin_installment,"installment",Jsonb({"status":"paid"}))["status"]=="paid","admin scoped installment update")
+check(query("SELECT amount FROM public.sales_order_installments WHERE id=%s",(admin_installment,))[0]==100,"installment amount preserved")
+
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":16,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))
