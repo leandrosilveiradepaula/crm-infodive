@@ -13,4 +13,8 @@ ALTER TABLE public.deal_products ALTER COLUMN quantity TYPE integer USING quanti
 ALTER TABLE public.deal_products ADD CONSTRAINT qa_observed_billing CHECK(billing_type IN ('direct','indirect'));
 ALTER TABLE public.deal_products ADD CONSTRAINT qa_observed_pricing CHECK(pricing_model IN ('one_time','monthly','annual'));
 ALTER TABLE public.accounts ADD CONSTRAINT qa_observed_cnpj UNIQUE(cnpj);
+-- Confirmed required fields without defaults in the deployed schema.
+ALTER TABLE public.deals ALTER COLUMN company SET NOT NULL;
+ALTER TABLE public.account_contacts ALTER COLUMN email SET NOT NULL;
+ALTER TABLE public.sales_orders ALTER COLUMN deal_id SET NOT NULL;
 COMMIT;

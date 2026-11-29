@@ -58,7 +58,7 @@ BEGIN
     v_cnpj := p_details->>'cnpj';
     v_digits := regexp_replace(coalesce(v_cnpj,''),'[^0-9]','','g');
     IF length(v_digits)<>14 OR nullif(btrim(v_lead.company),'') IS NULL
-       OR nullif(btrim(v_lead.contact_name),'') IS NULL THEN
+       OR nullif(btrim(v_lead.contact_name),'') IS NULL OR nullif(btrim(v_lead.email),'') IS NULL THEN
         RAISE EXCEPTION 'CRM_LEAD_REQUIRED_FIELDS';
     END IF;
     v_cnpj := substr(v_digits,1,2)||'.'||substr(v_digits,3,3)||'.'||substr(v_digits,6,3)||'/'||substr(v_digits,9,4)||'-'||substr(v_digits,13,2);
@@ -879,7 +879,9 @@ BEGIN
    IF NOT FOUND THEN RAISE EXCEPTION 'CRM_DEAL_OWNER_INVALID'; END IF;
    v_payload:=v_payload||jsonb_build_object('owner',v_owner);
  END IF;
- IF v_payload?'title' AND nullif(btrim(v_payload->>'title'),'') IS NULL THEN RAISE EXCEPTION 'CRM_DEAL_UPDATE_INVALID'; END IF;
+ IF (v_payload?'title' AND nullif(btrim(v_payload->>'title'),'') IS NULL)
+ OR (v_payload?'company' AND nullif(btrim(v_payload->>'company'),'') IS NULL)
+ THEN RAISE EXCEPTION 'CRM_DEAL_UPDATE_INVALID'; END IF;
  IF v_payload?'value' AND (v_payload->>'value' IS NULL OR (v_payload->>'value')::numeric<0 OR v_payload->>'value' IN ('NaN','Infinity','-Infinity'))
  OR v_payload?'probability' AND (v_payload->>'probability' IS NULL OR (v_payload->>'probability')::numeric NOT BETWEEN 0 AND 100)
  OR v_payload?'commission_deduction' AND (v_payload->>'commission_deduction' IS NULL OR (v_payload->>'commission_deduction')::numeric NOT BETWEEN 0 AND 100)
