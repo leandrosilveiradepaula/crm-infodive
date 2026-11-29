@@ -3,9 +3,10 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireSessionContext } from '@/lib/auth-server';
 import { requirePermission } from '@/lib/server-authorization';
-import { validateGoalMutation, validateCampaignMutation, validateDistributionWeights } from '@/lib/goal-mutation-validation';
+import { validateGoalMutation, validateCampaignMutation } from '@/lib/goal-mutation-validation';
 import { revalidatePath } from 'next/cache';
 import { Campaign, Scenario, UserGoalData } from '@/types/goal';
+import { commercialRpcError } from '@/lib/commercial-rpc-errors';
 
 export async function getUsersWithGoals() {
     const { organizationId } = await requireSessionContext();
@@ -151,74 +152,13 @@ export async function applyScenarioToGoals(
     customWeights?: { user_id: string; weight: number }[]
 ) {
     const { organizationId, userId } = await requirePermission('goals:manage');
-    const supabase = createAdminClient();
-
-    const { data: scenario, error: scenarioError } = await supabase
-        .from('scenarios')
-        .select('*')
-        .eq('id', scenarioId)
-        .eq('organization_id', organizationId)
-        .eq('user_id', userId)
-        .single();
-    if (scenarioError || !scenario) return { success: false, error: 'Cenário não encontrado.' };
-
-    const { data: users, error: usersError } = await supabase
-        .from('profiles').select('id').eq('organization_id', organizationId);
-    if (usersError || !users || users.length === 0)
-        return { success: false, error: 'Nenhum usuário encontrado.' };
-
-    const totalGoal = Number(scenario.revenue_goal);
-    if (!Number.isFinite(totalGoal) || totalGoal <= 0) return { success: false, error: 'Cenário sem meta de faturamento definida.' };
-
-    const qPct = scenario.quarterly_percentages || { q1: 25, q2: 25, q3: 25, q4: 25 };
-    const quarterly = [qPct.q1, qPct.q2, qPct.q3, qPct.q4];
-    if (quarterly.some(p => typeof p !== 'number' || !Number.isFinite(p) || p < 0 || p > 100) ||
-        Math.abs(quarterly.reduce((sum, p) => sum + p, 0) - 100) >= 0.5) {
-        return { success: false, error: 'Distribuição trimestral inválida.' };
-    }
-    const useCustomWeights = customWeights !== undefined;
-    if (useCustomWeights && !validateDistributionWeights(customWeights, users.map(u => u.id))) {
-        return { success: false, error: 'Distribuição de metas inválida. Revise os usuários e percentuais.' };
-    }
-
-    const weightMap = new Map<string, number>();
-    if (useCustomWeights) for (const w of customWeights!) weightMap.set(w.user_id, w.weight / 100);
-
-    const updatePromises = users.map(async (user) => {
-        const ratio = useCustomWeights ? (weightMap.get(user.id) ?? 0) : 1 / users.length;
-        const individualMonthly = totalGoal * ratio;
-        const individualYearly = individualMonthly * 12;
-        const payload = {
-            monthly_goal: individualMonthly,
-            yearly_goal: individualYearly,
-            quarterly_goals: {
-                q1: individualYearly * (qPct.q1 / 100),
-                q2: individualYearly * (qPct.q2 / 100),
-                q3: individualYearly * (qPct.q3 / 100),
-                q4: individualYearly * (qPct.q4 / 100),
-            }
-        };
-        return supabase
-            .from('profiles')
-            .update(payload)
-            .eq('id', user.id)
-            .eq('organization_id', organizationId)
-            .select();
+    const { data, error } = await createAdminClient().rpc('crm_apply_goals_atomic', {
+        p_org: organizationId, p_actor: userId, p_scenario: scenarioId,
+        p_weights: customWeights ?? null,
     });
-
-    try {
-        const results = await Promise.all(updatePromises);
-        const hasErrors = results.some(r => r.error);
-        if (hasErrors) {
-            return { success: false, error: 'Não foi possível processar a meta.' };
-        }
-        const totalRowsAffected = results.reduce((sum, res) => sum + (res.data?.length || 0), 0);
-        if (totalRowsAffected !== users.length)
-            return { success: false, error: 'Distribuição incompleta. Revise as metas antes de repetir.' };
-    } catch {
-        return { success: false, error: 'Não foi possível processar a meta.' };
+    if (error || data?.success !== true || !Number.isInteger(data.updated) || data.updated <= 0) {
+        return { success: false, error: commercialRpcError(error, 'Distribuição não confirmada. Recarregue e revise as metas.') };
     }
-
     revalidatePath('/goals');
     revalidatePath('/goals-commissions');
     return { success: true };

@@ -36,7 +36,7 @@ import { toast } from 'sonner';
 import { formatCurrency } from '@/utils/format';
 import type { Deal } from '@/types/deal';
 import { convertDealToSalesOrdersAction, downloadDistributorOrderAction } from '@/app/(dashboard)/sales/actions';
-import { updateDealStage, uploadDealDocument, getDealDetails } from '@/app/(dashboard)/pipeline/actions';
+import { uploadDealDocument, getDealDetails } from '@/app/(dashboard)/pipeline/actions';
 import { getOrgSettings as fetchOrgSettings } from '@/app/(dashboard)/settings/actions';
 import { useAuth } from '@/hooks/useAuth';
 import { type OrgSettings } from '@/services/SettingsService';
@@ -57,7 +57,7 @@ export function WonDealWizard({ deal, isOpen, onClose, onSuccess }: WonDealWizar
     const [uploadedDoc, setUploadedDoc] = useState<any | null>(null);
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
     const [isDownloading, setIsDownloading] = useState(false);
-    const [hasConsolidated, setHasConsolidated] = useState(false);
+    const [closedAt, setClosedAt] = useState<string | null>(null);
 
     // Comprehensive Order State
     const [formData, setFormData] = useState({
@@ -174,17 +174,17 @@ export function WonDealWizard({ deal, isOpen, onClose, onSuccess }: WonDealWizar
         setIsLoading(true);
         try {
             // 1. Create Sales Orders in DB + Save Excel Document
-            const result = await convertDealToSalesOrdersAction(deal.id, formData) as any;
+            const result = await convertDealToSalesOrdersAction(deal.id, formData, uploadedDoc.id) as any;
 
             if (!result.success) {
                 throw new Error(result.error || 'Erro ao gerar pedidos');
             }
 
-            // 2. Update Deal Stage to Won (final consolidation)
-            await updateDealStage(deal.id, 'won', 100);
-
-            toast.success('Parabéns! Venda consolidada e pedidos gerados.');
-            setHasConsolidated(true);
+            // The database receipt covers both orders and the won stage.
+            if (!result.won_at) throw new Error('Fechamento não confirmado. Recarregue a oportunidade.');
+            setClosedAt(result.won_at);
+            if (result.warning) toast.warning(result.warning);
+            else toast.success('Parabéns! Venda consolidada e pedidos gerados.');
             setStep(4); // Move to success step
         } catch (error: any) {
             toast.error(error.message || 'Erro ao processar fechamento');
@@ -727,7 +727,7 @@ export function WonDealWizard({ deal, isOpen, onClose, onSuccess }: WonDealWizar
                                     ...deal,
                                     stage: 'won',
                                     probability: 100,
-                                    won_at: new Date().toISOString()
+                                    won_at: closedAt || deal.won_at
                                 });
                                 onClose();
                             }}

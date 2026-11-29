@@ -75,6 +75,33 @@ jobs:
       - name: Install actual public RPCs and product journey fixture compatibility
         if: github.head_ref == 'codex/issue-214-ux-recovery-product-readiness-20261126' || github.head_ref == 'codex/internal-crm-commercial-integrity-20261129'
         run: node test/e2e/local-qa/bootstrap-product-journeys.mjs
+      - name: Install transaction candidate and prepare migration file (disposable only)
+        if: github.head_ref == 'codex/internal-crm-commercial-integrity-20261129'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$NEXT_PUBLIC_SUPABASE_URL" = "http://127.0.0.1:54321"
+          test "$CRM_E2E_BACKEND_ISOLATED" = true
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f test/e2e/local-qa/commercial-transaction-fixture.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f supabase/changes/commercial_transactions.sql
+          mkdir -p "$RUNNER_TEMP/crm-generated-migration"
+          cd "$RUNNER_TEMP/crm-b4-local-stack"
+          supabase migration new crm_commercial_transactions
+          mapfile -t migrations < <(find supabase/migrations -maxdepth 1 -type f -name '*_crm_commercial_transactions.sql')
+          test "${#migrations[@]}" -eq 1
+          cp "$GITHUB_WORKSPACE/supabase/changes/commercial_transactions.sql" "${migrations[0]}"
+          cp "${migrations[0]}" "$RUNNER_TEMP/crm-generated-migration/"
+          (cd "$RUNNER_TEMP/crm-generated-migration" && sha256sum *.sql > SHA256SUMS)
+        env:
+          PGPASSWORD: postgres
+      - name: Upload CLI-generated migration candidate for schema review
+        if: github.head_ref == 'codex/internal-crm-commercial-integrity-20261129'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: crm-commercial-migration-candidate-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/crm-generated-migration
+          if-no-files-found: error
+          retention-days: 7
       - name: Provision four real local Auth users and two isolated tenants
         run: node test/e2e/local-qa/provision-local-auth.mjs
       - name: Compile real Next.js application against local-only backend

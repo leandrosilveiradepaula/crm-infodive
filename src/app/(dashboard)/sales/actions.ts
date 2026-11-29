@@ -10,6 +10,7 @@ import type { DocumentCategory } from '@/types/document';
 import { SalesOrder, SalesOrderItem } from '@/hooks/useSalesOrders';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { InvoiceExtractionError, parseInvoicePdfText, parseInvoiceXml } from '@/lib/invoice-extraction';
+import { commercialRpcError } from '@/lib/commercial-rpc-errors';
 
 export async function getSalesOrders(dealId?: string) {
     try {
@@ -22,10 +23,10 @@ export async function getSalesOrders(dealId?: string) {
     }
 }
 
-export async function createSalesOrder(order: Partial<SalesOrder>, items: Partial<SalesOrderItem>[]) {
+export async function createSalesOrder(order: Partial<SalesOrder>, items: Partial<SalesOrderItem>[], requestId?: string) {
     try {
         const { organizationId, userId } = await requirePermission('deals:edit');
-        const data = await SalesService.createSalesOrder(organizationId, order, items, userId);
+        const data = await SalesService.createSalesOrder(organizationId, order, items, userId, requestId);
         revalidatePath('/sales');
         return { success: true, data };
     } catch {
@@ -134,30 +135,22 @@ export async function processInvoiceAction(orderId: string, formData: FormData) 
             .upload(fileName, arrayBuffer, { contentType, upsert: false });
         if (uploadError) return { success: false, error: 'Não foi possível armazenar a nota fiscal.' };
 
-        // Compare-and-set prevents a retry from replacing an existing invoice
-        // or rolling back a concurrently advanced order status.
-        let mutation = supabase.from('sales_orders').update({
-            status: ['pending', 'pedido_gerado'].includes(order.status) ? 'nf_emitida' : order.status,
-            invoice_url: fileName,
-            billed_at: order.billed_at || new Date().toISOString(),
-            tax_invoice_number: extractedData.number,
-        }).eq('id', orderId).eq('organization_id', organizationId);
-        mutation = order.invoice_url == null ? mutation.is('invoice_url', null) : mutation.eq('invoice_url', order.invoice_url);
-        mutation = order.status == null ? mutation.is('status', null) : mutation.eq('status', order.status);
-        const { data: saved, error: saveError } = await mutation.select('id').maybeSingle();
-        if (saveError) return { success: false, error: 'Gravação da nota não confirmada. Recarregue o pedido antes de tentar novamente.' };
-        if (!saved) {
-            // A definitive zero-row CAS result means this unique object was not linked.
-            await supabase.storage.from('documents').remove([fileName]);
-            return { success: false, error: 'O pedido foi alterado. Recarregue antes de confirmar.' };
-        }
-        if (extractedData.boletos.length) {
-            try {
-                await SalesService.createInstallments(organizationId, orderId, extractedData.boletos);
-            } catch {
-                revalidatePath('/sales');
-                return { success: false, error: 'Nota vinculada ao pedido, mas parcelas não confirmadas. Revise o pedido; não repita a importação.' };
+        const installments = extractedData.boletos.map(i => ({
+            dueDate: i.dueDate.split('/').reverse().join('-'), amount: i.amount,
+        }));
+        const { data: linked, error: linkError } = await supabase.rpc('crm_link_invoice_atomic', {
+            p_org: organizationId, p_actor: userId, p_order: orderId,
+            p_expected_status: order.status, p_path: fileName, p_number: extractedData.number,
+            p_installments: installments,
+        });
+        if (linkError || linked?.success !== true) {
+            // Storage is not part of the relational transaction. On ambiguous
+            // transport failure retain the object, never delete a possibly linked invoice.
+            if (linkError?.code === 'P0001' || linkError?.code === '42501' || linkError?.code?.startsWith('22') || linkError?.code?.startsWith('23')) {
+                await supabase.storage.from('documents').remove([fileName]);
             }
+            revalidatePath('/sales');
+            return { success: false, error: commercialRpcError(linkError, 'Gravação da nota não confirmada. Recarregue o pedido antes de tentar novamente.') };
         }
         let warning: string | undefined;
         if (order.deal_id) {
@@ -178,15 +171,17 @@ export async function processInvoiceAction(orderId: string, formData: FormData) 
     }
 }
 
-export async function convertDealToSalesOrdersAction(dealId: string, extraData?: any) {
+export async function convertDealToSalesOrdersAction(dealId: string, extraData: any, evidenceId: string) {
     try {
         const { userId, organizationId } = await requirePermission('deals:edit');
 
         // 1. Convert Deal to Sales Orders (Internal Records)
-        const result = await SalesService.convertDealToSalesOrders(userId, organizationId, dealId);
+        const result = await SalesService.convertDealToSalesOrders(userId, organizationId, dealId, evidenceId);
+        let warning: string | undefined;
 
-        // 2. Automatically Generate and Save Distributor Excel Order
+        // Avoid duplicate document writes on a replay of the committed closure.
         try {
+            if (result.replayed) return { ...result, warning: 'Fechamento já registrado. Se necessário, baixe o formulário do distribuidor novamente.' };
             const { buffer, fileName } = await DistributorOrderService.generateIngramHWOrder(dealId, organizationId, extraData);
 
             await DocumentService.uploadDocument(
@@ -207,12 +202,12 @@ export async function convertDealToSalesOrdersAction(dealId: string, extraData?:
             );
         } catch {
             console.error('[SalesActions] distributor order generation failed');
-            // Non-blocking for the transaction
+            warning = 'Venda e pedidos registrados. O arquivo do distribuidor não foi salvo; use a opção de baixar novamente.';
         }
 
         revalidatePath('/sales');
         revalidatePath('/pipeline');
-        return result;
+        return { ...result, warning };
     } catch {
         console.error('[SalesActions] deal conversion failed');
         return { success: false, error: 'Não foi possível processar a operação de vendas.' };

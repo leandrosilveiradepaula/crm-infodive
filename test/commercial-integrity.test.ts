@@ -8,6 +8,7 @@ const mock = vi.hoisted(() => ({ createAdminClient: vi.fn() }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mock.createAdminClient }));
 vi.mock('@/lib/string-utils', async () => await import('../src/lib/string-utils'));
 vi.mock('@/utils/analytics', async () => await import('../src/utils/analytics'));
+vi.mock('@/lib/commercial-rpc-errors', async () => await import('../src/lib/commercial-rpc-errors'));
 import { LeadService } from '../src/services/LeadService';
 import { SalesService } from '../src/services/SalesService';
 import { DashboardService } from '../src/services/DashboardService';
@@ -36,64 +37,49 @@ function script(calls: Call[]) {
 }
 const ok = (table: string, data: unknown = null): Call => ({table, result:{data, error:null}});
 const failure = (table: string): Call => ({table,result:{data:null,error:{message:'synthetic failure'}}});
-const source = {id:'lead',organization_id:ORG,company:'ACME',contact_name:'Contato',status:'Novo',value:750,interest:'Produto',email:'test@example.invalid',phone:'51999999999'};
 const conversion = {cnpj:'12345678000199'};
-const deal = {id:'deal',owner_id:USER,organization_id:ORG,billing_type:'direct',deal_products:[{organization_id:ORG,name:'Produto',sku:'SKU',quantity:2,unit_price:10,distributor_id:null}]};
-const actor = {role:'vendedor',status:'active'};
-
 beforeEach(() => vi.resetAllMocks());
-
-describe('commercial write failure and retry boundaries', () => {
-    it('converts only after dependent writes and uses stored value instead of payload or default', async () => {
-        const {log,pending} = script([ok('leads',source),ok('accounts',[]),ok('accounts',{id:'account'}),ok('account_contacts'),ok('deals'),ok('leads',{id:'lead'})]);
-        expect(await LeadService.convertLeadToDeal(USER,ORG,'lead',{...conversion,value:99999})).toEqual({success:true});
-        expect(pending).toHaveLength(0);
-        const writes = log.filter(c=>['insert','update'].includes(c.method));
-        expect(writes.map(c=>c.table)).toEqual(['accounts','account_contacts','deals','leads']);
-        expect(writes[2].args[0][0]).toMatchObject({value:750,stage:'qualification',organization_id:ORG,owner_id:USER});
-        expect(writes[3].args[0].status).toBe('Convertido');
+describe('commercial transaction RPC boundaries', () => {
+    it('sends one conversion RPC with only normalized address details, never caller-controlled value or identity', async () => {
+        const rpc = vi.fn().mockResolvedValue({data:{success:true,account_id:'account',contact_id:'contact',deal_id:'deal',replayed:false},error:null});
+        const from = vi.fn();
+        mock.createAdminClient.mockReturnValue({rpc,from});
+        await expect(LeadService.convertLeadToDeal(USER,ORG,'lead',{...conversion,value:99999,organization_id:'other'} as any)).resolves.toMatchObject({success:true});
+        expect(rpc).toHaveBeenCalledTimes(1);
+        expect(rpc).toHaveBeenCalledWith('crm_convert_lead_atomic',expect.objectContaining({p_org:ORG,p_actor:USER,p_lead:'lead',p_details:expect.objectContaining({cnpj:'12.345.678/0001-99'})}));
+        expect(rpc.mock.calls[0][1].p_details).not.toHaveProperty('value');
+        expect(rpc.mock.calls[0][1].p_details).not.toHaveProperty('organization_id');
+        expect(from).not.toHaveBeenCalled();
     });
-    it('does not mark converted when contact insertion fails', async () => {
-        const {log,pending}=script([ok('leads',source),ok('accounts',[]),ok('accounts',{id:'account'}),failure('account_contacts')]);
+    it.each([{data:null,error:{message:'CRM_LEAD_ACCOUNT_EXISTS'}},{data:{success:true},error:null},{data:null,error:{message:'database unavailable'}}])('rejects a failed or incomplete conversion receipt (%#)',async response=>{
+        const rpc=vi.fn().mockResolvedValue(response);
+        const from=vi.fn();
+        mock.createAdminClient.mockReturnValue({rpc,from});
         await expect(LeadService.convertLeadToDeal(USER,ORG,'lead',conversion)).rejects.toThrow();
-        expect(pending).toHaveLength(0);
-        expect(log.some(c=>c.table==='leads'&&c.method==='update')).toBe(false);
+        expect(from).not.toHaveBeenCalled();
     });
-    it('rejects missing, already converted and existing-account retries before any writes', async () => {
-        for (const calls of [[ok('leads',null)],[ok('leads',{...source,status:'Convertido'})],[ok('leads',source),ok('accounts',[{id:'existing'}])]]) {
-            const {log,pending}=script(calls);
-            await expect(LeadService.convertLeadToDeal(USER,ORG,'lead',conversion)).rejects.toThrow();
-            expect(pending).toHaveLength(0);
-            expect(log.some(c=>['insert','update'].includes(c.method))).toBe(false);
-        }
+    it('uses a single closure RPC including the selected evidence, accepts a durable replay',async()=>{
+        const rpc=vi.fn().mockResolvedValue({data:{success:true,orders:[{id:'order'}],won_at:'2026-11-29T12:00:00Z',replayed:true},error:null});
+        const from=vi.fn();
+        mock.createAdminClient.mockReturnValue({rpc,from});
+        await expect(SalesService.convertDealToSalesOrders(USER,ORG,'deal','evidence')).resolves.toMatchObject({success:true,replayed:true});
+        expect(rpc).toHaveBeenCalledExactlyOnceWith('crm_close_deal_atomic',{p_org:ORG,p_actor:USER,p_deal:'deal',p_evidence:'evidence'});
+        expect(from).not.toHaveBeenCalled();
     });
-    it('returns failure for order insert or item insert errors', async () => {
-        const initial=[ok('deals',deal),ok('profiles',actor),ok('sales_orders',[])];
-        for (const suffix of [[failure('sales_orders')],[ok('sales_orders',{id:'order'}),failure('sales_order_items')]]) {
-            const {pending}=script([...initial,...suffix]);
-            await expect(SalesService.convertDealToSalesOrders(USER,ORG,'deal')).rejects.toThrow();
-            expect(pending).toHaveLength(0);
-        }
+    it.each([{data:null,error:{message:'CRM_DEAL_DENIED'}},{data:{success:true,orders:[]},error:null},{data:{success:true,orders:[{id:'order'}]},error:null}])('rejects a failed or incomplete closure receipt (%#)',async response=>{
+        const rpc=vi.fn().mockResolvedValue(response);
+        const from=vi.fn();
+        mock.createAdminClient.mockReturnValue({rpc,from});
+        await expect(SalesService.convertDealToSalesOrders(USER,ORG,'deal','evidence')).rejects.toThrow();
+        expect(from).not.toHaveBeenCalled();
     });
-    it('rejects existing orders, foreign owner, foreign product and invalid price', async () => {
-        const scenarios=[
-            [ok('deals',deal),ok('profiles',actor),ok('sales_orders',[{id:'existing'}])],
-            [ok('deals',{...deal,owner_id:'other'}),ok('profiles',actor)],
-            [ok('deals',{...deal,deal_products:[{...deal.deal_products[0],organization_id:'other'}]}),ok('profiles',actor),ok('sales_orders',[])],
-            [ok('deals',{...deal,deal_products:[{...deal.deal_products[0],unit_price:-10}]}),ok('profiles',actor),ok('sales_orders',[])],
-        ];
-        for (const calls of scenarios) {
-            const {log,pending}=script(calls);
-            await expect(SalesService.convertDealToSalesOrders(USER,ORG,'deal')).rejects.toThrow();
-            expect(pending).toHaveLength(0);
-            expect(log.some(c=>c.method==='insert')).toBe(false);
-        }
-    });
-    it('keeps the existing quantity-times-price calculation', async () => {
-        const {log,pending}=script([ok('deals',deal),ok('profiles',actor),ok('sales_orders',[]),ok('sales_orders',{id:'order'}),ok('sales_order_items')]);
-        expect(await SalesService.convertDealToSalesOrders(USER,ORG,'deal')).toEqual({success:true,orders:[{id:'order'}]});
-        expect(pending).toHaveLength(0);
-        expect(log.find(c=>c.table==='sales_orders'&&c.method==='insert')?.args[0][0]).toMatchObject({total_value:20,organization_id:ORG,billing_entity:'infodive'});
+    it('passes a stable manual request id through the atomic RPC',async()=>{
+        const rpc=vi.fn().mockResolvedValue({data:{id:'order'},error:null});
+        mock.createAdminClient.mockReturnValue({rpc});
+        const order={deal_id:'deal',total_value:20};
+        const items=[{product_name:'Product',quantity:2,unit_price:10}];
+        await SalesService.createSalesOrder(ORG,order,items,USER,'request');
+        expect(rpc).toHaveBeenCalledExactlyOnceWith('crm_create_order_atomic',{p_org:ORG,p_actor:USER,p_request:'request',p_order:order,p_items:items});
     });
     it('propagates failed database reads instead of inventing zero dashboard metrics', async () => {
         const {pending}=script([failure('deals')]);

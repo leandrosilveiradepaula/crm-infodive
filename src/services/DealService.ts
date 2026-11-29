@@ -26,13 +26,11 @@ export class DealService {
         // 1. Fetch current user profile to check role
         const { data: currentUserProfile } = await supabase
             .from('profiles')
-            .select('role, roles')
-            .eq('id', userId)
+            .select('role,status')
+            .eq('id', userId).eq('organization_id', organizationId).eq('status','active')
             .single();
 
-        const isAdminOrManager = currentUserProfile?.role === 'admin' || 
-                               currentUserProfile?.role === 'manager' ||
-                               (currentUserProfile?.roles || []).some((r: string) => ['admin', 'manager'].includes(r));
+        const isAdminOrManager = ['admin','manager'].includes(currentUserProfile?.role);
 
         // 2. Fetch Deals with conditional filtering
         let query = supabase
@@ -59,7 +57,7 @@ export class DealService {
         // 3. Fetch Profiles for mapping
         const { data: allProfiles } = await supabase
             .from('profiles')
-            .select('id, full_name, avatar_url, commission_rules');
+            .select('id, full_name, avatar_url, commission_rules').eq('organization_id', organizationId);
 
         const profilesMap = (allProfiles || []).reduce((acc: Record<string, Profile>, p) => {
             acc[p.id] = p as Profile;
@@ -111,10 +109,10 @@ export class DealService {
         const supabase = createAdminClient();
 
         // 1. Get user role
-        const { data: profile_role } = await supabase.from('profiles').select('role, roles').eq('id', userId).single();
-        const isAdminOrManager = profile_role?.role === 'admin' || 
-                               profile_role?.role === 'manager' ||
-                               (profile_role?.roles || []).some((r: string) => ['admin', 'manager'].includes(r));
+        const { data: profile_role, error: profileError } = await supabase.from('profiles')
+            .select('role,status').eq('id',userId).eq('organization_id',organizationId).single();
+        if (profileError || profile_role?.status !== 'active') throw new Error('Perfil indisponível.');
+        const isAdminOrManager = ['admin','manager'].includes(profile_role.role);
 
         // 2. Fetch deal with role-based restriction
         let query = supabase
@@ -190,6 +188,7 @@ export class DealService {
     static async createDeal(userId: string, organizationId: string, dealData: Partial<Deal>): Promise<Deal> {
         const supabase = createAdminClient();
 
+        if (dealData.stage === 'won') throw new Error('Conclua a oportunidade pelo fluxo de fechamento.');
         const payload = {
             title: normalizeCasing(dealData.title || '', 'title'),
             account_id: dealData.account_id || null,
@@ -236,11 +235,21 @@ export class DealService {
             return null;
         }
 
-        const { data: profile_role } = await supabase.from('profiles').select('role, roles').eq('id', userId).single();
-        const isAdminOrManager = profile_role?.role === 'admin' || 
-                               profile_role?.role === 'manager' ||
-                               (profile_role?.roles || []).some((r: string) => ['admin', 'manager'].includes(r));
+        const { data: profile_role, error: profileError } = await supabase.from('profiles')
+            .select('role,status').eq('id',userId).eq('organization_id',organizationId).single();
+        if (profileError || profile_role?.status !== 'active') throw new Error('Perfil indisponível.');
+        const isAdminOrManager = ['admin','manager'].includes(profile_role.role);
 
+        if (sanitizedUpdates.stage === 'won') {
+            // An ordinary edit of an already won opportunity may retain its
+            // stage; transitioning into won must use the transactional closure.
+            const { data: existing, error: existingError } = await supabase.from('deals').select('stage')
+                .eq('id', dealId).eq('organization_id', organizationId).single();
+            if (existingError || existing?.stage !== 'won') throw new Error('Conclua a oportunidade pelo fluxo de fechamento.');
+            delete sanitizedUpdates.stage;
+            delete sanitizedUpdates.won_at;
+        }
+        if (sanitizedUpdates.won_at !== undefined) throw new Error('Data de fechamento é definida pelo fluxo de fechamento.');
         let query = supabase
             .from('deals')
             .update(sanitizedUpdates)
@@ -262,13 +271,13 @@ export class DealService {
         const updates: any = { stage: newStage };
 
         if (probability !== undefined) updates.probability = probability;
-        if (newStage === 'won') { updates.won_at = new Date().toISOString(); updates.probability = 100; }
-        else if (newStage === 'lost') { updates.lost_at = new Date().toISOString(); updates.probability = 0; }
+        if (newStage === 'won') throw new Error('Conclua a oportunidade pelo fluxo de fechamento.');
+        if (newStage === 'lost') { updates.lost_at = new Date().toISOString(); updates.probability = 0; }
 
-        const { data: profile_role } = await supabase.from('profiles').select('role, roles').eq('id', userId).single();
-        const isAdminOrManager = profile_role?.role === 'admin' || 
-                               profile_role?.role === 'manager' ||
-                               (profile_role?.roles || []).some((r: string) => ['admin', 'manager'].includes(r));
+        const { data: profile_role, error: profileError } = await supabase.from('profiles')
+            .select('role,status').eq('id',userId).eq('organization_id',organizationId).single();
+        if (profileError || profile_role?.status !== 'active') throw new Error('Perfil indisponível.');
+        const isAdminOrManager = ['admin','manager'].includes(profile_role.role);
 
         let query = supabase
             .from('deals')
