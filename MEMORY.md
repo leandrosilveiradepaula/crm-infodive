@@ -1,3 +1,9 @@
+### 2026-11-29 — PR #226 schema compatibility and safety consolidation
+
+Baseline d19414cf2a439f7c287a403f29bfae7d9ef33784: [PostgreSQL 172/172](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46284772505), [CI](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46284772501), [QA](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46284772534) SUCCESS. Read-only metadata audit identified real mismatches: scenarios and proposal_versions lack organization_id, proposals.created_by text, lead value absent, integer product quantity and direct/indirect billing constraint, sales order/document cascade and broad authenticated commercial DML. New candidate adapts those contracts and adds actual dual-schema test and local Storage proof. No hosted data rows read or changed. See docs/operations/COMMERCIAL_TRANSACTIONS.md.
+
+---
+
 ### 2026-11-29 — PR #226 commission/history correction block
 
 Baseline 53cd2ae24a3999233a75485ac42f0cdc8e323807: [PostgreSQL 118/118](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46281545190), [CI](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46281545191), [QA](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46281545112) all succeeded. Next candidate: commission snapshot and commit with private transition history, draft-only order/proposal deletion, document scope and pending cleanup receipt, paid zero preserved. No hosted changes; exact-SHA checks required.

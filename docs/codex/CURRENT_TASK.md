@@ -1,3 +1,9 @@
+### 2026-11-29 — Consolidated compatibility, security and operational proof (PR #226)
+
+Owner requested all independent possible corrections in the same candidate. Baseline d19414cf2a439f7c287a403f29bfae7d9ef33784; 172 PG checks and all three gates passed. Read-only metadata inspection of identified crm-infodive hosted schema is authorized by the requested compatibility review; no customer rows, hosted writes, migrations, deploy or external calls. Correct observed schema mismatches, transactional deal mutation and reference-protected deletion, scenario ownership, attachment and direct authenticated write restrictions, financial reconciliation validation, PostgreSQL 16/17 and actual local Storage/PostgREST proofs. Keep PR draft until new exact-SHA gates and release dependencies are resolved. Existing rates and visual identity unchanged. No automatic merge. Document decisions and compatibility limits.
+
+---
+
 ### 2026-11-29 — Commission settlement and protected deletion (PR #226)
 
 Owner authorized the next substantial correction block. Baseline 53cd2ae24a3999233a75485ac42f0cdc8e323807; CI, real PostgreSQL and authenticated QA all passed. Implement exact-input settlement, private transition history, draft-only order/proposal deletion, scoped document operations and durable cleanup. Preserve calculator and existing commercial rates. No visual redesign, new PR, hosted database changes, deployment, external services or automatic merge. Verify same-SHA real PG, tests/build and browser QA. Review proposed deletion and settlement restrictions before release. Storage receipts do not prove physical removal without actual Storage test.

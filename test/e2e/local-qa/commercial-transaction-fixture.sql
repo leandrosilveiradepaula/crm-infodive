@@ -25,4 +25,18 @@ ALTER TABLE public.deal_products ADD COLUMN IF NOT EXISTS is_usd boolean DEFAULT
     ADD COLUMN IF NOT EXISTS distributor_branch_id uuid, ADD COLUMN IF NOT EXISTS distributor_cnpj text,
     ADD COLUMN IF NOT EXISTS is_bid boolean DEFAULT false, ADD COLUMN IF NOT EXISTS bid_number text,
     ADD COLUMN IF NOT EXISTS bid_validity date;
+-- Match actual production columns where the synthetic baseline was incomplete.
+ALTER TABLE public.deal_products ALTER COLUMN billing_type SET DEFAULT 'indirect';
+UPDATE public.deal_products SET billing_type='indirect' WHERE billing_type='one_time';
+ALTER TABLE public.deal_products ADD COLUMN IF NOT EXISTS duration numeric, ADD COLUMN IF NOT EXISTS duration_unit text,
+    ADD COLUMN IF NOT EXISTS notes text, ADD COLUMN IF NOT EXISTS tech_details text;
+ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS distributor_id uuid, ADD COLUMN IF NOT EXISTS supplier_id uuid,
+    ADD COLUMN IF NOT EXISTS client_contact_id uuid, ADD COLUMN IF NOT EXISTS distributor_contact_id uuid,
+    ADD COLUMN IF NOT EXISTS manufacturer_contact_id uuid, ADD COLUMN IF NOT EXISTS custom_fields jsonb;
+ALTER TABLE public.scenarios ADD COLUMN IF NOT EXISTS fixed_costs jsonb, ADD COLUMN IF NOT EXISTS variable_costs jsonb,
+    ADD COLUMN IF NOT EXISTS desired_margin numeric, ADD COLUMN IF NOT EXISTS headcount integer,
+    ADD COLUMN IF NOT EXISTS staff jsonb, ADD COLUMN IF NOT EXISTS payroll_tax numeric,
+    ADD COLUMN IF NOT EXISTS input_goal_value numeric, ADD COLUMN IF NOT EXISTS goal_mode text;
+ALTER TABLE public.documents ADD COLUMN IF NOT EXISTS parent_id uuid REFERENCES public.documents(id) ON DELETE CASCADE,
+    ADD COLUMN IF NOT EXISTS quote_id uuid REFERENCES public.deal_quotes(id) ON DELETE CASCADE;
 COMMIT;

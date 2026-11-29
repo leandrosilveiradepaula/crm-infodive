@@ -1,4 +1,4 @@
-name: CRM commercial transactions PostgreSQL 16
+name: CRM commercial transactions PostgreSQL
 on:
   pull_request:
     branches: [main]
@@ -7,6 +7,7 @@ on:
       - 'supabase/migrations/**'
       - 'scripts/verify_crm_commercial_transactions_pg.py'
       - 'test/e2e/local-qa/commercial-transaction-fixture.sql'
+      - 'test/e2e/local-qa/commercial-observed-shape.sql'
       - 'docs/ui/QA_SUPABASE_*.sql'
       - 'src/services/LeadService.ts'
       - 'src/services/SalesService.ts'
@@ -22,9 +23,17 @@ jobs:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - postgres: '16'
+            shape: synthetic
+          - postgres: '17'
+            shape: observed
     services:
       postgres:
-        image: postgres:16
+        image: postgres:${{ matrix.postgres }}
         env:
           POSTGRES_USER: crm_ci
           POSTGRES_PASSWORD: crm_ci
@@ -48,6 +57,7 @@ jobs:
       - name: Actual transaction rollback, concurrent replay, tenant and ACL proof
         env:
           CRM_TRANSACTIONS_ISOLATED: 'true'
+          CRM_TRANSACTIONS_SCHEMA_SHAPE: ${{ matrix.shape }}
           CRM_TRANSACTIONS_DSN: 'postgresql://crm_ci:crm_ci@127.0.0.1:5432/crm_transactions_test'
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
         run: python scripts/verify_crm_commercial_transactions_pg.py

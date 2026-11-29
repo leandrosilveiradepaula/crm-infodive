@@ -64,6 +64,13 @@ export async function updateDeal(dealId: string, updates: Partial<Deal>): Promis
     return true;
 }
 
+export async function deleteDealEntry(dealId: string) {
+    const { userId, organizationId } = await requirePermission('deals:delete');
+    await DealService.deleteDeal(userId, dealId, organizationId);
+    revalidatePath('/pipeline');
+    return true;
+}
+
 export async function duplicateDealEntry(dealId: string) {
     const { userId, organizationId } = await requirePermission('deals:create');
     const result = await DealService.duplicateDeal(userId, dealId, organizationId);

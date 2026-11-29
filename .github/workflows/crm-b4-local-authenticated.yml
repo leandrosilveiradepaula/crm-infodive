@@ -105,6 +105,9 @@ jobs:
           retention-days: 7
       - name: Provision four real local Auth users and two isolated tenants
         run: node test/e2e/local-qa/provision-local-auth.mjs
+      - name: Verify actual PostgREST, authenticated DML restriction and private Storage
+        if: github.head_ref == 'codex/internal-crm-commercial-integrity-20261129'
+        run: node test/e2e/local-qa/verify-commercial-storage.mjs
       - name: Compile real Next.js application against local-only backend
         run: npm run build
       - name: Install pinned browser QA tools with runtime integrity verification

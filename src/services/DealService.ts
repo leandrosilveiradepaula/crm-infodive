@@ -189,16 +189,27 @@ export class DealService {
     static async createDeal(userId: string, organizationId: string, dealData: Partial<Deal>): Promise<Deal> {
         const supabase = createAdminClient();
 
-        if (dealData.stage === 'won') throw new Error('Conclua a oportunidade pelo fluxo de fechamento.');
+        if (dealData.stage === 'won' || dealData.stage === 'lost') throw new Error('Use o fluxo de fechamento da oportunidade.');
+        const { data: actor, error: actorError } = await supabase.from('profiles').select('full_name,role,status')
+            .eq('id',userId).eq('organization_id',organizationId).single();
+        if (actorError || actor?.status !== 'active' || !['admin','manager','vendedor'].includes(actor.role)) throw new Error('Operação não autorizada.');
+        if (dealData.account_id) {
+            const { data: account, error: accountError } = await supabase.from('accounts').select('id')
+                .eq('id',dealData.account_id).eq('organization_id',organizationId).maybeSingle();
+            if (accountError || !account) throw new Error('Cliente não encontrado ou acesso negado.');
+        }
+        if (!dealData.title?.trim() || (dealData.value != null && (!Number.isFinite(dealData.value) || dealData.value < 0)) ||
+            (dealData.probability != null && (!Number.isInteger(dealData.probability) || dealData.probability < 0 || dealData.probability > 100)))
+            throw new Error('Dados inválidos da oportunidade.');
         const payload = {
             title: normalizeCasing(dealData.title || '', 'title'),
             account_id: dealData.account_id || null,
             owner_id: userId,
-            owner: dealData.owner || 'Me',
+            owner: actor.full_name || 'Vendedor',
             company: normalizeCasing(dealData.company || '', 'name') || null,
             value: dealData.value || 0,
             stage: dealData.stage || 'qualification',
-            probability: dealData.probability || 20,
+            probability: dealData.probability ?? 20,
             expected_close_date: dealData.expected_close_date || null,
             description: dealData.description || null,
             organization_id: organizationId
@@ -209,90 +220,37 @@ export class DealService {
         return data as Deal;
     }
 
-    static async updateDeal(userId: string, dealId: string, organizationId: string, updates: Partial<Deal>): Promise<Deal | null> {
-        const supabase = createAdminClient();
-
-        // Valid columns for the 'deals' table
-        const allowedColumns = [
-            'title', 'account_id', 'owner_id', 'owner', 'company', 'value', 'stage',
-            'probability', 'expected_close_date', 'description', 'won_at', 'lost_at',
-            'loss_reason', 'health_score', 'health_trend', 'risk_factors', 'tags',
-            'billing_type', 'distributor_id', 'client_contact_id', 'lead_source',
-            'next_step', 'commission_deduction', 'custom_fields'
-        ];
-
-        const sanitizedUpdates = Object.entries(updates).reduce((acc, [key, value]) => {
-            if (allowedColumns.includes(key)) {
-                let val = value === '' ? null : value;
-                if (key === 'title') val = normalizeCasing(val as string, 'title');
-                if (key === 'company') val = normalizeCasing(val as string, 'name');
-                acc[key] = val;
-            }
-            return acc;
-        }, {} as Record<string, any>);
-
-        if (Object.keys(sanitizedUpdates).length === 0) {
-            console.warn('⚠️ No valid columns provided for deal update');
-            return null;
-        }
-
-        const { data: profile_role, error: profileError } = await supabase.from('profiles')
-            .select('role,status').eq('id',userId).eq('organization_id',organizationId).single();
-        if (profileError || profile_role?.status !== 'active') throw new Error('Perfil indisponível.');
-        const isAdminOrManager = ['admin','manager'].includes(profile_role.role);
-
-        if (sanitizedUpdates.stage === 'won') {
-            // An ordinary edit of an already won opportunity may retain its
-            // stage; transitioning into won must use the transactional closure.
-            const { data: existing, error: existingError } = await supabase.from('deals').select('stage')
-                .eq('id', dealId).eq('organization_id', organizationId).single();
-            if (existingError || existing?.stage !== 'won') throw new Error('Conclua a oportunidade pelo fluxo de fechamento.');
-            delete sanitizedUpdates.stage;
-            delete sanitizedUpdates.won_at;
-        }
-        if (sanitizedUpdates.won_at !== undefined) throw new Error('Data de fechamento é definida pelo fluxo de fechamento.');
-        let query = supabase
-            .from('deals')
-            .update(sanitizedUpdates)
-            .eq('id', dealId)
-            .eq('organization_id', organizationId);
-            
-        if (!isAdminOrManager) {
-            query = query.eq('owner_id', userId);
-        }
-
-        const { data, error } = await query.select().single();
-
-        if (error) throw new Error('Não foi possível atualizar a oportunidade.');
+    static async updateDeal(userId: string, dealId: string, organizationId: string, updates: Partial<Deal>): Promise<Deal> {
+        if (!updates || typeof updates !== 'object' || Array.isArray(updates)) throw new Error('Alteração inválida.');
+        const allowedColumns = new Set([
+            'title','account_id','owner_id','owner','company','value','stage','probability','expected_close_date',
+            'description','loss_reason','health_score','health_trend','risk_factors','tags','billing_type',
+            'distributor_id','distributor_contact_id','manufacturer_contact_id','supplier_id','client_contact_id',
+            'lead_source','next_step','commission_deduction','custom_fields','client_contact_role','client_contact_notes',
+            'distributor_contact_role','distributor_contact_notes','manufacturer_contact_role','manufacturer_contact_notes',
+            'client_contact_last_interaction','distributor_contact_last_interaction','manufacturer_contact_last_interaction',
+        ]);
+        const payload = Object.fromEntries(Object.entries(updates).filter(([key, value]) => allowedColumns.has(key) && value !== undefined)
+            .map(([key, value]) => [key, key === 'title' && typeof value === 'string' ? normalizeCasing(value, 'title')
+                : key === 'company' && typeof value === 'string' ? normalizeCasing(value, 'name') : value === '' ? null : value]));
+        if (!Object.keys(payload).length) throw new Error('Nenhum campo válido para alterar.');
+        const { data, error } = await createAdminClient().rpc('crm_update_deal_atomic', {
+            p_org: organizationId, p_actor: userId, p_deal: dealId, p_updates: payload,
+        });
+        if (error || !data?.id) throw new Error(commercialRpcError(error, 'Não foi possível atualizar a oportunidade.'));
         return data as Deal;
     }
 
     static async updateDealStage(userId: string, dealId: string, organizationId: string, newStage: string, probability?: number) {
-        const supabase = createAdminClient();
-        const updates: any = { stage: newStage };
+        return this.updateDeal(userId, dealId, organizationId, { stage: newStage, ...(probability === undefined ? {} : { probability }) });
+    }
 
-        if (probability !== undefined) updates.probability = probability;
-        if (newStage === 'won') throw new Error('Conclua a oportunidade pelo fluxo de fechamento.');
-        if (newStage === 'lost') { updates.lost_at = new Date().toISOString(); updates.probability = 0; }
-
-        const { data: profile_role, error: profileError } = await supabase.from('profiles')
-            .select('role,status').eq('id',userId).eq('organization_id',organizationId).single();
-        if (profileError || profile_role?.status !== 'active') throw new Error('Perfil indisponível.');
-        const isAdminOrManager = ['admin','manager'].includes(profile_role.role);
-
-        let query = supabase
-            .from('deals')
-            .update(updates)
-            .eq('id', dealId)
-            .eq('organization_id', organizationId);
-
-        if (!isAdminOrManager) {
-            query = query.eq('owner_id', userId);
-        }
-
-        const { data, error } = await query.select().single();
-        if (error) throw new Error('Não foi possível atualizar a etapa da oportunidade.');
-        return data;
+    static async deleteDeal(userId: string, dealId: string, organizationId: string) {
+        const { data, error } = await createAdminClient().rpc('crm_delete_empty_record', {
+            p_org: organizationId, p_actor: userId, p_kind: 'deal', p_id: dealId,
+        });
+        if (error || data?.success !== true || data.id !== dealId) throw new Error(commercialRpcError(error, 'Exclusão não confirmada.'));
+        return true;
     }
 
     static async duplicateDeal(userId: string, dealId: string, organizationId: string): Promise<Deal> {

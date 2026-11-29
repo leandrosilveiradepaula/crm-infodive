@@ -194,29 +194,16 @@ export class DocumentService {
             throw new Error('Não foi possível enviar o documento.');
         }
 
-        // --- Save metadata in DB ---
-        const { data, error: dbError } = await supabase
-            .from('documents')
-            .insert([
-                {
-                    organization_id: organizationId,
-                    entity_type: entityType,
-                    entity_id: entityId,
-                    created_by: userId,
-                    name: file.name,
-                    description: meta.description ?? null,
-                    file_path: filePath,
-                    file_type: file.type,
-                    file_size: file.size,
-                    category: meta.category ?? 'outro',
-                },
-            ])
-            .select()
-            .single();
+        // The metadata write holds the same parent lock as deletion.
+        const { data, error: dbError } = await supabase.rpc('crm_attach_document', {
+            p_org: organizationId, p_actor: userId, p_type: entityType, p_entity: entityId,
+            p_doc: { name:file.name, description:meta.description ?? null, file_path:filePath,
+                file_type:file.type, file_size:file.size, category:meta.category ?? 'outro' },
+        });
 
         if (dbError || !data?.id) {
             // Do not delete an object whose metadata may have committed despite a timeout.
-            if (dbError?.code === '42501' || dbError?.code?.startsWith('22') || dbError?.code?.startsWith('23')) {
+            if (dbError?.code === 'P0001' || dbError?.code === '42501' || dbError?.code?.startsWith('22') || dbError?.code?.startsWith('23')) {
                 await supabase.storage.from(BUCKET).remove([filePath]);
             }
             console.error('[DocumentService] document metadata insert not confirmed');
