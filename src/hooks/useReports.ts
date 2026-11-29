@@ -97,7 +97,7 @@ export const useReports = () => {
     }, [filteredDeals]);
 
     const stats = useMemo(() => {
-        if (loading) return null;
+        if (loading || error) return null;
 
         return {
             dealMetrics: calculateDealMetrics(mappedDeals),
@@ -107,7 +107,7 @@ export const useReports = () => {
             revenueForecast: calculateRevenueForecast(mappedDeals),
             lossReasons: calculateLossReasonMetrics(mappedDeals)
         };
-    }, [mappedDeals, loading]);
+    }, [mappedDeals, loading, error]);
 
     const allSellers = useMemo(() => Array.from(new Set(deals.map(d => d.owner))).sort(), [deals]);
     const allBillingTypes = useMemo(() => Array.from(new Set(deals.map((d: any) => d.billing_type).filter(Boolean))).sort(), [deals]);

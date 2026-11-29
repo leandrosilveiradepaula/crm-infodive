@@ -2,6 +2,8 @@
 
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireSessionContext } from '@/lib/auth-server';
+import { requirePermission } from '@/lib/server-authorization';
+import { validateGoalMutation, validateCampaignMutation, validateDistributionWeights } from '@/lib/goal-mutation-validation';
 import { revalidatePath } from 'next/cache';
 import { Campaign, Scenario, UserGoalData } from '@/types/goal';
 
@@ -32,14 +34,17 @@ export async function getUsersWithGoals() {
 }
 
 export async function updateUserGoals(userId: string, data: Partial<UserGoalData>) {
-    const { organizationId } = await requireSessionContext();
+    const { organizationId } = await requirePermission('goals:manage');
     const supabase = createAdminClient();
-    const { error } = await supabase
+    const payload = validateGoalMutation(data);
+    if (!payload) return { success: false, error: 'Campos de metas ou comissões inválidos.' };
+    const { data: saved, error } = await supabase
         .from('profiles')
-        .update(data)
+        .update(payload)
         .eq('id', userId)
-        .eq('organization_id', organizationId);
-    if (error) return { success: false, error: 'Não foi possível processar a meta.' };
+        .eq('organization_id', organizationId)
+        .select('id').maybeSingle();
+    if (error || !saved) return { success: false, error: 'Não foi possível processar a meta.' };
     revalidatePath('/goals');
     return { success: true };
 }
@@ -58,42 +63,49 @@ export async function getCampaigns(): Promise<Campaign[]> {
 }
 
 export async function createCampaign(campaign: Partial<Campaign>) {
-    const { organizationId } = await requireSessionContext();
+    const { organizationId } = await requirePermission('goals:manage');
     const supabase = createAdminClient();
-    const { error } = await supabase.from('campaigns').insert([{ ...campaign, organization_id: organizationId }]);
+    const payload = validateCampaignMutation(campaign);
+    if (!payload?.name) return { success: false, error: 'Campos da campanha inválidos.' };
+    const { error } = await supabase.from('campaigns').insert([{ ...payload, organization_id: organizationId }]);
     if (error) return { success: false, error: 'Não foi possível processar a meta.' };
     revalidatePath('/goals');
     return { success: true };
 }
 
 export async function updateCampaign(id: string, updates: Partial<Campaign>) {
-    const { organizationId } = await requireSessionContext();
+    const { organizationId } = await requirePermission('goals:manage');
     const supabase = createAdminClient();
-    const { error } = await supabase
+    const payload = validateCampaignMutation(updates);
+    if (!payload) return { success: false, error: 'Campos da campanha inválidos.' };
+    const { data: saved, error } = await supabase
         .from('campaigns')
-        .update(updates)
+        .update(payload)
         .eq('id', id)
-        .eq('organization_id', organizationId);
-    if (error) return { success: false, error: 'Não foi possível processar a meta.' };
+        .eq('organization_id', organizationId)
+        .select('id').maybeSingle();
+    if (error || !saved) return { success: false, error: 'Não foi possível processar a meta.' };
     revalidatePath('/goals');
     return { success: true };
 }
 
 export async function deleteCampaign(id: string) {
-    const { organizationId } = await requireSessionContext();
+    const { organizationId } = await requirePermission('goals:manage');
     const supabase = createAdminClient();
-    const { error } = await supabase
+    const { data: deleted, error } = await supabase
         .from('campaigns')
         .delete()
         .eq('id', id)
-        .eq('organization_id', organizationId);
-    if (error) return { success: false, error: 'Não foi possível processar a meta.' };
+        .eq('organization_id', organizationId)
+        .select('id').maybeSingle();
+    if (error || !deleted) return { success: false, error: 'Não foi possível processar a meta.' };
     revalidatePath('/goals');
     return { success: true };
 }
 
 export async function getScenarios(userId: string): Promise<Scenario[]> {
-    const { organizationId } = await requireSessionContext();
+    const { organizationId, userId: actorId } = await requireSessionContext();
+    if (actorId !== userId) throw new Error('Acesso negado ao cenário.');
     const supabase = createAdminClient();
     const { data, error } = await supabase
         .from('scenarios')
@@ -120,14 +132,16 @@ export async function saveScenario(scenario: Partial<Scenario>) {
 }
 
 export async function deleteScenario(id: string) {
-    const { organizationId } = await requireSessionContext();
+    const { organizationId, userId } = await requireSessionContext();
     const supabase = createAdminClient();
-    const { error } = await supabase
+    const { data: deleted, error } = await supabase
         .from('scenarios')
         .delete()
         .eq('id', id)
-        .eq('organization_id', organizationId);
-    if (error) return { success: false, error: 'Não foi possível processar a meta.' };
+        .eq('organization_id', organizationId)
+        .eq('user_id', userId)
+        .select('id').maybeSingle();
+    if (error || !deleted) return { success: false, error: 'Não foi possível processar a meta.' };
     revalidatePath('/goals');
     return { success: true };
 }
@@ -136,7 +150,7 @@ export async function applyScenarioToGoals(
     scenarioId: string,
     customWeights?: { user_id: string; weight: number }[]
 ) {
-    const { organizationId } = await requireSessionContext();
+    const { organizationId, userId } = await requirePermission('goals:manage');
     const supabase = createAdminClient();
 
     const { data: scenario, error: scenarioError } = await supabase
@@ -144,6 +158,7 @@ export async function applyScenarioToGoals(
         .select('*')
         .eq('id', scenarioId)
         .eq('organization_id', organizationId)
+        .eq('user_id', userId)
         .single();
     if (scenarioError || !scenario) return { success: false, error: 'Cenário não encontrado.' };
 
@@ -152,12 +167,19 @@ export async function applyScenarioToGoals(
     if (usersError || !users || users.length === 0)
         return { success: false, error: 'Nenhum usuário encontrado.' };
 
-    const totalGoal = Number(scenario.revenue_goal) || 0;
-    if (totalGoal <= 0) return { success: false, error: 'Cenário sem meta de faturamento definida.' };
+    const totalGoal = Number(scenario.revenue_goal);
+    if (!Number.isFinite(totalGoal) || totalGoal <= 0) return { success: false, error: 'Cenário sem meta de faturamento definida.' };
 
     const qPct = scenario.quarterly_percentages || { q1: 25, q2: 25, q3: 25, q4: 25 };
-    const useCustomWeights = customWeights && customWeights.length > 0 &&
-        Math.abs(customWeights.reduce((s, w) => s + w.weight, 0) - 100) < 0.5;
+    const quarterly = [qPct.q1, qPct.q2, qPct.q3, qPct.q4];
+    if (quarterly.some(p => typeof p !== 'number' || !Number.isFinite(p) || p < 0 || p > 100) ||
+        Math.abs(quarterly.reduce((sum, p) => sum + p, 0) - 100) >= 0.5) {
+        return { success: false, error: 'Distribuição trimestral inválida.' };
+    }
+    const useCustomWeights = customWeights !== undefined;
+    if (useCustomWeights && !validateDistributionWeights(customWeights, users.map(u => u.id))) {
+        return { success: false, error: 'Distribuição de metas inválida. Revise os usuários e percentuais.' };
+    }
 
     const weightMap = new Map<string, number>();
     if (useCustomWeights) for (const w of customWeights!) weightMap.set(w.user_id, w.weight / 100);
@@ -191,8 +213,8 @@ export async function applyScenarioToGoals(
             return { success: false, error: 'Não foi possível processar a meta.' };
         }
         const totalRowsAffected = results.reduce((sum, res) => sum + (res.data?.length || 0), 0);
-        if (totalRowsAffected === 0)
-            return { success: false, error: 'Nenhum perfil foi alterado. Verifique as permissões.' };
+        if (totalRowsAffected !== users.length)
+            return { success: false, error: 'Distribuição incompleta. Revise as metas antes de repetir.' };
     } catch {
         return { success: false, error: 'Não foi possível processar a meta.' };
     }

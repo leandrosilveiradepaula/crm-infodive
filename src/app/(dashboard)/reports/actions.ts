@@ -19,6 +19,7 @@ export async function getDealsForReports() {
             owner_id,
             billing_type,
             created_at,
+            expected_close_date,
             won_at,
             lost_at,
             loss_reason,
@@ -38,14 +39,15 @@ export async function getDealsForReports() {
         .eq('organization_id', organizationId);
 
     if (dealsError) {
-        console.error('[ReportsActions] report deals fetch failed');
-        return [];
+        throw new Error('Não foi possível carregar os relatórios.');
     }
 
     // Fetch profiles to map owner names (since FK join is failing)
-    const { data: profiles } = await supabase
+    const { data: profiles, error: profileError } = await supabase
         .from('profiles')
-        .select('id, full_name');
+        .select('id, full_name')
+        .eq('organization_id', organizationId);
+    if (profileError) throw new Error('Não foi possível carregar os responsáveis do relatório.');
 
     const profileMap = (profiles || []).reduce((acc: any, p: any) => {
         acc[p.id] = p.full_name;
