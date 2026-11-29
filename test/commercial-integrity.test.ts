@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseInvoiceXml, parseInvoicePdfText, validInvoiceDate } from '../src/lib/invoice-extraction';
 import { validateGoalMutation, validateCampaignMutation, validateDistributionWeights } from '../src/lib/goal-mutation-validation';
 import { checkAutomations } from '../src/lib/automations';
+import { roleAllowsPermission } from '../src/lib/permission-matrix';
 
 const mock = vi.hoisted(() => ({ createAdminClient: vi.fn() }));
 vi.mock('../src/lib/supabase/admin', () => ({ createAdminClient: mock.createAdminClient }));
@@ -135,6 +136,13 @@ describe('management payload and automation truthfulness',()=>{
         expect(validateCampaignMutation({name:'Campaign',organization_id:ORG})).toBeNull();
         expect(validateCampaignMutation({commission_percent:101})).toBeNull();
     });
+    it('requires an authorized management role for goals',()=>{
+        expect(roleAllowsPermission('admin','goals:manage')).toBe(true);
+        expect(roleAllowsPermission('manager','goals:manage')).toBe(true);
+        expect(roleAllowsPermission('vendedor','goals:manage')).toBe(false);
+        expect(roleAllowsPermission('support','goals:manage')).toBe(false);
+        expect(roleAllowsPermission('unknown','goals:manage')).toBe(false);
+    });
     it('validates exact recipient set and distribution total',()=>{
         expect(validateDistributionWeights([{user_id:'a',weight:40},{user_id:'b',weight:60}],['a','b'])).toBe(true);
         expect(validateDistributionWeights([{user_id:'a',weight:40},{user_id:'a',weight:60}],['a','b'])).toBe(false);
@@ -142,6 +150,6 @@ describe('management payload and automation truthfulness',()=>{
         expect(validateDistributionWeights([{user_id:'a',weight:-10},{user_id:'b',weight:110}],['a','b'])).toBe(false);
     });
     it('does not report the legacy automation stub as an execution',async()=>{
-        expect(await checkAutomations('test',{})).toBe(false);
+        expect(await checkAutomations({ event: 'test' })).toBe(false);
     });
 });
