@@ -26,27 +26,12 @@ export function StatementTab({ deals, users }: StatementTabProps) {
         // The source code logic:
         const currentStatus = (deal as any).commission_status || 'pending';
         const newStatus = currentStatus === 'paid' ? 'pending' : 'paid';
-        const paidAt = newStatus === 'paid' ? new Date().toISOString() : null;
-
-        // Calculate final value to freeze it
-        const dealOwner = users.find(u => u.user_id === deal.owner || u.user_id === deal.owner_id);
-        const { commission } = calculateDealCommission(
-            deal,
-            dealOwner?.commission_rules,
-            0 // Legacy rate logic if needed, passing 0 for now
-        );
-
-        const updateData = {
-            commission_status: newStatus,
-            commission_paid_at: paidAt || undefined,
-            commission_value_final: newStatus === 'paid' ? commission : null // Unfreeze if unmarking? Source said undefined.
-        };
-
-        const result = await updateDealCommissionStatus(deal.id, updateData);
-        if (result.success) {
+        try {
+            const result = await updateDealCommissionStatus(deal.id, { commission_status: newStatus });
+            if (!result.success) throw new Error(result.error);
             router.refresh();
-        } else {
-            alert('Erro ao atualizar pagamento: ' + result.error);
+        } catch {
+            alert('Pagamento não confirmado. Recarregue a página antes de repetir.');
         }
     };
 

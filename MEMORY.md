@@ -1,3 +1,9 @@
+### 2026-11-29 — Internal CRM stabilization, consolidated candidate
+
+Owner redirected the original B2B CRM to internal Infodive operation and authorized one substantial implementation block, not small PRs. Branch `codex/internal-crm-commercial-integrity-20261129` on main `5e3bf3dfcabba6200f02e53ffef0bce919e92675`. Lead/order conversion failures, fiscal extraction and confirmation, scoped management writes, error states in dashboards/reports and automation truthfulness addressed in code. Draft candidate; no release or hosted database changes authorized. Atomic multi-table transactions, concurrency/idempotency and remaining authorization, real vendor document validation, external integrations, automation engine and Service Desk remain open. Do not represent this source work as a complete operational certification. See docs/operations/INTERNAL_CRM_STABILIZATION.md.
+
+---
+
 ### 2026-11-26 — Owner-authorized complementary product readiness (one consolidated block)
 
 Base main `382cabde622c4712fb1b3a15e4ff63e7c49ef266`, branch `codex/issue-214-ux-recovery-product-readiness-20261126`. Previous #224 is merged and its exact tree verified. Owner cannot perform visual acceptance personally and explicitly authorized recommendations: complementary UI, integrated commercial journeys, reusable-base readiness. Scope and plan: `docs/ux/PRODUCT_READINESS_AUDIT.md`. Authorizes one cohesive candidate and draft PR, targeted UI and data-format compatibility fixes, isolated QA fixtures and real existing-action mutations on disposable backend, portability documentation/inventory. No hosted database, production deployment, external services, migrations, credentials, financial calculations, public token authorization or RBAC changes; no clone or new app. Require both prior gates plus complementary journey gate, direct screenshot review, independent persistence proof; maintain fail-closed outcomes. Human merge/release only; no fabricated personal acceptance.

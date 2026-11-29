@@ -46,7 +46,7 @@ function invoiceNumber(value: string): string {
 /** Read a single well-formed NF-e. This extracts data; it does not verify fiscal signatures. */
 export function parseInvoiceXml(xml: string): InvoiceExtraction {
     if (typeof xml !== 'string' || !xml.trim() || xml.length > 25 * 1024 * 1024) throw new InvoiceExtractionError();
-    const parser = new SaxesParser({ xmlns: true });
+    const parser = new SaxesParser({ xmlns: true as const });
     const stack: { name: string; text: string }[] = [];
     const fields = new Map<string, string>();
     let invoices = 0;
@@ -76,7 +76,7 @@ export function parseInvoiceXml(xml: string): InvoiceExtraction {
         const index = stack.findIndex(node => node.name === 'infNFe');
         const path = index >= 0 ? stack.slice(index + 1).map(node => node.name).join('/') : '';
         const node = stack.pop();
-        const key = relevant[path];
+        const key = Object.hasOwn(relevant, path) ? relevant[path] : undefined;
         if (key && node) {
             if (fields.has(key)) throw new InvoiceExtractionError('Campos fiscais duplicados no XML.');
             fields.set(key, node.text.trim());
