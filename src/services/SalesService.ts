@@ -36,7 +36,8 @@ export class SalesService {
                 const { data: profiles } = await supabase
                     .from('profiles')
                     .select('id, full_name, commission_rules')
-                    .in('id', Array.from(userIds));
+                    .in('id', Array.from(userIds))
+                    .eq('organization_id', organizationId);
                 
                 if (profiles) {
                     profilesMap = (profiles as any[]).reduce((acc, p) => {
@@ -114,13 +115,14 @@ export class SalesService {
 
     static async deleteSalesOrder(organizationId: string, id: string) {
         const supabase = createAdminClient();
-        const { error } = await supabase
+        const { data, error } = await supabase
             .from('sales_orders')
             .delete()
             .eq('id', id)
-            .eq('organization_id', organizationId);
+            .eq('organization_id', organizationId)
+            .select('id').single();
 
-        if (error) throw new Error('Não foi possível excluir os dados de vendas.');
+        if (error || !data) throw new Error('Não foi possível excluir os dados de vendas.');
         return true;
     }
 
@@ -142,7 +144,34 @@ export class SalesService {
         if (dealError || !deal) throw new Error('Negócio não encontrado ou acesso negado.');
 
         const products = deal.deal_products || [];
-        if (products.length === 0) return { success: true, message: 'No products to convert' };
+        if (products.length === 0) throw new Error('A oportunidade não possui produtos para gerar pedidos.');
+        // The salesperson may close only an owned opportunity; use the current
+        // authoritative profile role, never the legacy roles[] array.
+        const { data: actor, error: actorError } = await supabase.from('profiles')
+            .select('role,status').eq('id', userId).eq('organization_id', organizationId).single();
+        if (actorError || actor?.status !== 'active' ||
+            !['admin', 'manager', 'vendedor'].includes(actor.role) ||
+            (actor.role === 'vendedor' && deal.owner_id !== userId)) {
+            throw new Error('Acesso negado ao fechamento da oportunidade.');
+        }
+        const { data: existing, error: existingError } = await supabase.from('sales_orders')
+            .select('id').eq('organization_id', organizationId).eq('deal_id', dealId).limit(1);
+        if (existingError || !Array.isArray(existing)) throw new Error('Não foi possível verificar pedidos existentes.');
+        if (existing.length) throw new Error('Já existem pedidos para esta oportunidade. Revise-os antes de repetir o fechamento.');
+        if (products.some((p: DealProduct) => p.organization_id !== organizationId ||
+            typeof p.name !== 'string' || !p.name.trim() ||
+            p.quantity == null || !Number.isFinite(Number(p.quantity)) || Number(p.quantity) <= 0 ||
+            p.unit_price == null || !Number.isFinite(Number(p.unit_price)) || Number(p.unit_price) < 0)) {
+            throw new Error('Produtos com quantidade, preço ou vínculo inválido.');
+        }
+        const distributorIds = [...new Set<string>(products.map((p: DealProduct) => p.distributor_id).filter((id: unknown): id is string => typeof id === 'string' && id.length > 0))];
+        if (distributorIds.length) {
+            const { data: distributors, error: distributorError } = await supabase.from('accounts')
+                .select('id').eq('organization_id', organizationId).in('id', distributorIds);
+            if (distributorError || !distributors || distributors.length !== distributorIds.length) {
+                throw new Error('Distribuidor indisponível ou de outra organização.');
+            }
+        }
 
         // 2. Group products by distributor_id
         const groups: Record<string, DealProduct[]> = {};
@@ -174,9 +203,8 @@ export class SalesService {
                 .select()
                 .single();
 
-            if (orderError) {
-                console.error('[SalesService] sales order creation failed');
-                continue;
+            if (orderError || !order?.id) {
+                throw new Error('Fechamento interrompido na criação de pedidos. Revise os pedidos já gerados antes de repetir.');
             }
 
             // Create Items
@@ -197,7 +225,7 @@ export class SalesService {
                 .insert(itemsToInsert);
 
             if (itemsError) {
-                console.error('[SalesService] order item creation failed');
+                throw new Error('Fechamento interrompido na gravação dos itens. Revise os pedidos já gerados antes de repetir.');
             }
 
             results.push(order);
@@ -212,6 +240,12 @@ export class SalesService {
 
     static async createInstallments(organizationId: string, orderId: string, installments: { dueDate: string; amount: number }[]) {
         const supabase = createAdminClient();
+        const { data: order, error: orderError } = await supabase.from('sales_orders')
+            .select('id').eq('id', orderId).eq('organization_id', organizationId).single();
+        if (orderError || !order) throw new Error('Pedido não encontrado.');
+        if (!Array.isArray(installments) || installments.some(i => !Number.isFinite(i.amount) || i.amount <= 0)) {
+            throw new Error('Parcelas inválidas.');
+        }
 
         const itemsToInsert = installments.map(inst => {
             // Convert DD/MM/YYYY or YYYY-MM-DD to ISO date string or valid Date string for postgres
@@ -240,6 +274,7 @@ export class SalesService {
     }
 
     static async updateInstallmentStatus(organizationId: string, installmentId: string, newStatus: string) {
+        if (!['pending', 'paid', 'cancelled', 'overdue'].includes(newStatus)) throw new Error('Status de parcela inválido.');
         const supabase = createAdminClient();
         const { data, error } = await supabase
             .from('sales_order_installments')

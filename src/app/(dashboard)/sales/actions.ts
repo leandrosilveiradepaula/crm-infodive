@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { SalesService } from '@/services/SalesService';
 import { requireSessionContext } from '@/lib/auth-server';
+import { requirePermission } from '@/lib/server-authorization';
 import { DistributorOrderService } from '@/services/DistributorOrderService';
 import { DocumentService } from '@/services/DocumentService';
 import type { DocumentCategory } from '@/types/document';
@@ -22,7 +23,7 @@ export async function getSalesOrders(dealId?: string) {
 
 export async function createSalesOrder(order: Partial<SalesOrder>, items: Partial<SalesOrderItem>[]) {
     try {
-        const { organizationId } = await requireSessionContext();
+        const { organizationId } = await requirePermission('deals:edit');
         const data = await SalesService.createSalesOrder(organizationId, order, items);
         revalidatePath('/sales');
         return { success: true, data };
@@ -34,7 +35,21 @@ export async function createSalesOrder(order: Partial<SalesOrder>, items: Partia
 
 export async function updateSalesOrder(id: string, updates: Partial<SalesOrder>) {
     try {
-        const { organizationId } = await requireSessionContext();
+        const { organizationId } = await requirePermission('deals:edit');
+        const allowed = new Set(['status', 'payment_status', 'commission_status', 'billed_at', 'shipped_at', 'delivered_at']);
+        if (!updates || typeof updates !== 'object' || !Object.keys(updates).length ||
+            Object.keys(updates).some(key => !allowed.has(key))) {
+            return { success: false, error: 'Campos de alteração do pedido inválidos.' };
+        }
+        if (updates.status !== undefined && !['pedido_gerado', 'nf_emitida', 'entregue', 'cliente_pagou', 'distribuidor_pagou', 'comissao_paga'].includes(updates.status)) {
+            return { success: false, error: 'Status de pedido inválido.' };
+        }
+        if (updates.commission_status !== undefined && !['pending', 'paid'].includes(updates.commission_status)) {
+            return { success: false, error: 'Status de comissão inválido.' };
+        }
+        if (updates.payment_status !== undefined && !['pending', 'paid', 'partial'].includes(updates.payment_status)) {
+            return { success: false, error: 'Status de pagamento inválido.' };
+        }
         const data = await SalesService.updateSalesOrder(organizationId, id, updates);
         revalidatePath('/sales');
         return { success: true, data };
@@ -46,7 +61,7 @@ export async function updateSalesOrder(id: string, updates: Partial<SalesOrder>)
 
 export async function deleteSalesOrder(id: string) {
     try {
-        const { organizationId } = await requireSessionContext();
+        const { organizationId } = await requirePermission('deals:delete');
         await SalesService.deleteSalesOrder(organizationId, id);
         revalidatePath('/sales');
         return { success: true };
@@ -58,7 +73,7 @@ export async function deleteSalesOrder(id: string) {
 
 export async function updateInstallmentStatusAction(installmentId: string, status: string) {
     try {
-        const { userId, organizationId } = await requireSessionContext();
+        const { userId, organizationId } = await requirePermission('deals:edit');
         if (!userId || !organizationId) throw new Error('Unauthorized');
 
         await SalesService.updateInstallmentStatus(organizationId, installmentId, status);
@@ -72,7 +87,7 @@ export async function updateInstallmentStatusAction(installmentId: string, statu
 
 export async function processInvoiceAction(orderId: string, formData: FormData) {
     try {
-        const { organizationId, userId } = await requireSessionContext();
+        const { organizationId, userId } = await requirePermission('deals:edit');
         const file = formData.get('file') as File;
         const confirmSave = formData.get('confirmSave') === 'true';
         if (!file) throw new Error('Arquivo não encontrado');
@@ -248,7 +263,7 @@ export async function processInvoiceAction(orderId: string, formData: FormData) 
 
 export async function convertDealToSalesOrdersAction(dealId: string, extraData?: any) {
     try {
-        const { userId, organizationId } = await requireSessionContext();
+        const { userId, organizationId } = await requirePermission('deals:edit');
 
         // 1. Convert Deal to Sales Orders (Internal Records)
         const result = await SalesService.convertDealToSalesOrders(userId, organizationId, dealId);
