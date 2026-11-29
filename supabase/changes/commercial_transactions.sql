@@ -346,10 +346,10 @@ GRANT EXECUTE ON FUNCTION public.crm_apply_goals_atomic(uuid,uuid,uuid,jsonb) TO
 -- Explicit business fields only; never carry over identity, timestamps, signed
 -- proposal metadata, commission settlement, foreign parents or other history.
 CREATE OR REPLACE FUNCTION crm_internal.copy_business_fields(p_row jsonb, p_keys text[])
-RETURNS jsonb LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path='' AS $
+RETURNS jsonb LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path='' AS $$
     SELECT coalesce(jsonb_object_agg(key,value),'{}'::jsonb)
     FROM jsonb_each(p_row) WHERE key=ANY(p_keys)
-$;
+$$;
 REVOKE ALL ON FUNCTION crm_internal.copy_business_fields(jsonb,text[]) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION crm_internal.copy_business_fields(jsonb,text[]) TO service_role;
 
@@ -357,7 +357,7 @@ GRANT EXECUTE ON FUNCTION crm_internal.copy_business_fields(jsonb,text[]) TO ser
 -- remaining fields. Table identifiers are restricted; JSON keys are quoted and
 -- checked against the actual table, and all values are passed as parameters.
 CREATE OR REPLACE FUNCTION crm_internal.insert_commercial_row(p_table regclass,p_row jsonb)
-RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE v_columns text; v_result jsonb;
 BEGIN
     IF p_table NOT IN ('public.deals'::regclass,'public.deal_products'::regclass)
@@ -373,12 +373,12 @@ BEGIN
         p_table,v_columns,v_columns,p_table) INTO v_result USING p_row;
     RETURN v_result;
 END;
-$;
+$$;
 REVOKE ALL ON FUNCTION crm_internal.insert_commercial_row(regclass,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION crm_internal.insert_commercial_row(regclass,jsonb) TO service_role;
 
 CREATE OR REPLACE FUNCTION crm_internal.lock_owned_deal(p_org uuid,p_actor uuid,p_deal uuid,p_edit boolean)
-RETURNS public.deals LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
+RETURNS public.deals LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE v_role text; v_deal public.deals%ROWTYPE;
 BEGIN
     v_role:=crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager','vendedor']);
@@ -391,23 +391,23 @@ BEGIN
     END IF;
     RETURN v_deal;
 END;
-$;
+$$;
 REVOKE ALL ON FUNCTION crm_internal.lock_owned_deal(uuid,uuid,uuid,boolean) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION crm_internal.lock_owned_deal(uuid,uuid,uuid,boolean) TO service_role;
 
 CREATE OR REPLACE FUNCTION crm_internal.product_business_keys() RETURNS text[]
-LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path='' AS $
+LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path='' AS $$
  SELECT ARRAY['product_id','name','display_name','sku','description','quantity','unit_price','cost','margin',
  'category','subcategory','manufacturer','brand','is_bid','bid_number','bid_validity','is_usd','usd_cost','exchange_rate',
  'present_in_usd','billing_type','distributor_id','distributor_branch_id','distributor_cnpj','is_optional',
  'parent_id','show_sku_on_proposal','show_description_on_proposal','catalog_description','display_order',
  'custom_label','tech_details','pricing_model','duration_months','external_id','ncm','icms','ipi','expiration_date']::text[]
-$;
+$$;
 REVOKE ALL ON FUNCTION crm_internal.product_business_keys() FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION crm_internal.product_business_keys() TO service_role;
 
 CREATE OR REPLACE FUNCTION crm_internal.validate_commercial_product(p_org uuid,p_deal uuid,p_id uuid,p_row jsonb)
-RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE v_product public.deal_products%ROWTYPE; v_parent uuid; v_seen uuid[]:=ARRAY[p_id]; v_next uuid;
 BEGIN
     v_product:=jsonb_populate_record(NULL::public.deal_products,p_row);
@@ -441,12 +441,12 @@ BEGIN
     END IF;
     RETURN p_row;
 END;
-$;
+$$;
 REVOKE ALL ON FUNCTION crm_internal.validate_commercial_product(uuid,uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION crm_internal.validate_commercial_product(uuid,uuid,uuid,jsonb) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.crm_duplicate_deal_atomic(p_org uuid,p_actor uuid,p_deal uuid)
-RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE v_deal public.deals%ROWTYPE; v_new uuid:=gen_random_uuid(); v_owner text; v_result jsonb;
     v_item public.deal_products%ROWTYPE; v_id uuid; v_map jsonb:='{}'::jsonb; v_payload jsonb; v_count integer:=0;
 BEGIN
@@ -487,12 +487,12 @@ BEGIN
     END LOOP;
     RETURN jsonb_build_object('success',true,'deal',v_result,'products',v_count);
 END;
-$;
+$$;
 REVOKE ALL ON FUNCTION public.crm_duplicate_deal_atomic(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.crm_duplicate_deal_atomic(uuid,uuid,uuid) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.crm_mutate_deal_products(p_org uuid,p_actor uuid,p_deal uuid,p_mode text,p_payload jsonb)
-RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE v_deal public.deals%ROWTYPE; v_item public.deal_products%ROWTYPE; v_entry jsonb; v_values jsonb;
     v_id uuid; v_ids uuid[]; v_count integer; v_result jsonb:='[]'::jsonb; v_row jsonb; v_set text;
 BEGIN
@@ -553,14 +553,14 @@ BEGIN
     END LOOP;
     RETURN jsonb_build_object('success',true,'items',v_result,'processed',jsonb_array_length(p_payload));
 END;
-$;
+$$;
 REVOKE ALL ON FUNCTION public.crm_mutate_deal_products(uuid,uuid,uuid,text,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.crm_mutate_deal_products(uuid,uuid,uuid,text,jsonb) TO service_role;
 
 -- Scope status mutations to the current authoritative role and owner. Financial
 -- state changes remain at the existing status vocabulary, not a new state machine.
 CREATE OR REPLACE FUNCTION public.crm_update_sales_state(p_org uuid,p_actor uuid,p_id uuid,p_kind text,p_updates jsonb)
-RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE v_role text; v_order public.sales_orders%ROWTYPE; v_order_id uuid; v_set text; v_row jsonb;
 BEGIN
     v_role:=crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager','vendedor']);
@@ -596,7 +596,7 @@ BEGIN
     IF v_row IS NULL THEN RAISE EXCEPTION 'CRM_SALES_STATE_INVALID'; END IF;
     RETURN v_row;
 END;
-$;
+$$;
 REVOKE ALL ON FUNCTION public.crm_update_sales_state(uuid,uuid,uuid,text,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.crm_update_sales_state(uuid,uuid,uuid,text,jsonb) TO service_role;
 
