@@ -1,3 +1,9 @@
+### 2026-11-29 — Next consolidated correction block (PR #226)
+
+Owner authorized the next block of corrections in the same PR. Baseline `77b2e15546d00373966775e0cbf353383ef98a10`; all three gates succeeded at baseline. Scope: transactional duplication of opportunities and hierarchy; explicit product mutation permissions, integrity and batch writes; ownership checks on order/installment status mutations; regressions on actual PostgreSQL and existing QA. No production, hosted schema changes, external services, automatic merge or new PR. Preserve currency rules, existing financial formulas and styling. Product writes after sale are denied pending reviewed correction workflow; copies of won/lost opportunities restart at qualification and do not inherit settlement/history. Review these decisions before release. No claim of complete commercial or operational certification.
+
+---
+
 ### 2026-11-29 — Atomic commercial stabilization continuation (PR #226)
 
 Owner authorized continued substantial implementation, not additional PRs. Candidate after passing CI `3fe2234d7068670c5637765d5ba4068af7dcdf20`. Scope: transaction design and application wiring, isolated PostgreSQL rollback/concurrency/authorization tests, existing authenticated QA, minimal closing wizard behavior integration (no visual redesign). SQL candidate may run ONLY in disposable CI; no versioned migration is ready for production until actual schema preflight, reviewed migration generation, real gates and human release. Keep main and original hosted database untouched. Preserve existing grouping and financial calculation policy; new assumptions are documented. Do not claim production operation, visual acceptance or exhaustive integrity.

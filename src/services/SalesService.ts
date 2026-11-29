@@ -73,17 +73,11 @@ export class SalesService {
         return data as SalesOrder;
     }
 
-    static async updateSalesOrder(organizationId: string, id: string, updates: Partial<SalesOrder>) {
-        const supabase = createAdminClient();
-        const { data, error } = await supabase
-            .from('sales_orders')
-            .update(updates)
-            .eq('id', id)
-            .eq('organization_id', organizationId)
-            .select()
-            .single();
-
-        if (error) throw new Error('Não foi possível atualizar os dados de vendas.');
+    static async updateSalesOrder(organizationId: string, id: string, updates: Partial<SalesOrder>, userId: string) {
+        const { data, error } = await createAdminClient().rpc('crm_update_sales_state', {
+            p_org: organizationId, p_actor: userId, p_id: id, p_kind: 'order', p_updates: updates,
+        });
+        if (error || !data?.id) throw new Error(commercialRpcError(error, 'Não foi possível atualizar o pedido.'));
         return data;
     }
 
@@ -114,57 +108,11 @@ export class SalesService {
         return data as { success: true; orders: SalesOrder[]; won_at: string; replayed: boolean };
     }
 
-    static async updateOrderStatus(organizationId: string, orderId: string, updates: Partial<SalesOrder>) {
-        return await this.updateSalesOrder(organizationId, orderId, updates);
-    }
-
-    static async createInstallments(organizationId: string, orderId: string, installments: { dueDate: string; amount: number }[]) {
-        const supabase = createAdminClient();
-        const { data: order, error: orderError } = await supabase.from('sales_orders')
-            .select('id').eq('id', orderId).eq('organization_id', organizationId).single();
-        if (orderError || !order) throw new Error('Pedido não encontrado.');
-        if (!Array.isArray(installments) || installments.some(i => !Number.isFinite(i.amount) || i.amount <= 0)) {
-            throw new Error('Parcelas inválidas.');
-        }
-
-        const itemsToInsert = installments.map(inst => {
-            // Convert DD/MM/YYYY or YYYY-MM-DD to ISO date string or valid Date string for postgres
-            let isoDate = inst.dueDate;
-            if (isoDate.includes('/')) {
-                const parts = isoDate.split('/');
-                isoDate = `${parts[2]}-${parts[1]}-${parts[0]}`;
-            }
-
-            return {
-                organization_id: organizationId,
-                sales_order_id: orderId,
-                due_date: isoDate,
-                amount: inst.amount,
-                status: 'pending'
-            };
+    static async updateInstallmentStatus(organizationId: string, installmentId: string, newStatus: string, userId: string) {
+        const { data, error } = await createAdminClient().rpc('crm_update_sales_state', {
+            p_org: organizationId, p_actor: userId, p_id: installmentId, p_kind: 'installment', p_updates: { status: newStatus },
         });
-
-        const { data, error } = await supabase
-            .from('sales_order_installments')
-            .insert(itemsToInsert)
-            .select();
-
-        if (error) throw new Error('Não foi possível salvar os dados de vendas.');
-        return data;
-    }
-
-    static async updateInstallmentStatus(organizationId: string, installmentId: string, newStatus: string) {
-        if (!['pending', 'paid', 'cancelled', 'overdue'].includes(newStatus)) throw new Error('Status de parcela inválido.');
-        const supabase = createAdminClient();
-        const { data, error } = await supabase
-            .from('sales_order_installments')
-            .update({ status: newStatus })
-            .eq('id', installmentId)
-            .eq('organization_id', organizationId)
-            .select()
-            .single();
-
-        if (error) throw new Error('Não foi possível atualizar os dados de vendas.');
+        if (error || !data?.id) throw new Error(commercialRpcError(error, 'Não foi possível atualizar a parcela.'));
         return data;
     }
 
