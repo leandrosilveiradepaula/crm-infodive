@@ -140,7 +140,7 @@ export class DocumentService {
         }
     ): Promise<EntityDocument> {
         // --- Validation ---
-        if (!ALLOWED_MIME_TYPES.includes(file.type)) {
+        if (!ALLOWED_MIME_TYPES.includes(file.type) && !(meta.category === 'nf' && ['application/xml', 'text/xml'].includes(file.type))) {
             throw new Error('Tipo de arquivo não permitido.');
         }
         if (file.size > MAX_SIZE_BYTES) {
