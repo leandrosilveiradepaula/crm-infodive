@@ -37,7 +37,7 @@ export async function createSalesOrder(order: Partial<SalesOrder>, items: Partia
 
 export async function updateSalesOrder(id: string, updates: Partial<SalesOrder>) {
     try {
-        const { organizationId } = await requirePermission('deals:edit');
+        const { organizationId, userId } = await requirePermission('deals:edit');
         const allowed = new Set(['status', 'payment_status', 'commission_status', 'billed_at', 'shipped_at', 'delivered_at']);
         if (!updates || typeof updates !== 'object' || !Object.keys(updates).length ||
             Object.keys(updates).some(key => !allowed.has(key))) {
@@ -52,7 +52,7 @@ export async function updateSalesOrder(id: string, updates: Partial<SalesOrder>)
         if (updates.payment_status !== undefined && !['pending', 'paid', 'partial'].includes(updates.payment_status)) {
             return { success: false, error: 'Status de pagamento inválido.' };
         }
-        const data = await SalesService.updateSalesOrder(organizationId, id, updates);
+        const data = await SalesService.updateSalesOrder(organizationId, id, updates, userId);
         revalidatePath('/sales');
         return { success: true, data };
     } catch {
@@ -78,7 +78,7 @@ export async function updateInstallmentStatusAction(installmentId: string, statu
         const { userId, organizationId } = await requirePermission('deals:edit');
         if (!userId || !organizationId) throw new Error('Unauthorized');
 
-        await SalesService.updateInstallmentStatus(organizationId, installmentId, status);
+        await SalesService.updateInstallmentStatus(organizationId, installmentId, status, userId);
         revalidatePath('/sales');
         return { success: true };
     } catch {

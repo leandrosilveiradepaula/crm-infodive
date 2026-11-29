@@ -1,3 +1,9 @@
+### 2026-11-29 — PR #226 second functional integrity block
+
+Baseline `77b2e15546d00373966775e0cbf353383ef98a10` CI [46279741663](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46279741663), PostgreSQL [46279741733](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46279741733) and authenticated QA [46279741662](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46279741662) SUCCESS. New candidate adds transactional duplication, remaps hierarchy and resets historical status; protects product mutations and order/installment writes. The same PR remains draft, with exact-SHA tests and migration compatibility required. No hosted change. See docs/operations/COMMERCIAL_TRANSACTIONS.md.
+
+---
+
 ### 2026-11-29 — PR #226 transaction candidate
 
 Intermediate CI [46278956013](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46278956013) SUCCESS at `3fe2234d7068670c5637765d5ba4068af7dcdf20`; authenticated QA [46278955689](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46278955689) was in progress at continuation. Recovered exact checkout and verified tree `b899b2a826f2ec4dcfc57ff4599675d5b65e07a9`. New SQL candidate is additive and uses service-role-only SECURITY INVOKER RPCs, explicit current profile/tenant checks, row locks, transaction receipts and one relational transaction per conversion/order/invoice/goals operation. Application must not fall back to old multiple writes. No production migration or deploy. The new candidate requires its own real PG and authenticated QA. CLI-generated file is only a candidate; the hosted schema has not been inspected. See docs/operations/COMMERCIAL_TRANSACTIONS.md.

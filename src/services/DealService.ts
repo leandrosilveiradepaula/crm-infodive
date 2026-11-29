@@ -5,7 +5,8 @@ import { Deal, DealProduct } from '@/types/deal';
 import { Profile } from '@/types/profile';
 import { Account } from '@/types/account';
 import { Activity } from '@/types/activity';
-import { mergeDealProductCurrencyFields, normalizeDealProductCurrencyFields } from './dealProductCurrencyPayload';
+import { normalizeDealProductCurrencyFields } from './dealProductCurrencyPayload';
+import { commercialRpcError } from '@/lib/commercial-rpc-errors';
 
 export interface PipelineData {
     deals: Deal[];
@@ -295,88 +296,30 @@ export class DealService {
     }
 
     static async duplicateDeal(userId: string, dealId: string, organizationId: string): Promise<Deal> {
-        const supabase = createAdminClient();
-
-        // 1. Fetch original deal
-        const { data: originalDeal, error: dealError } = await supabase
-            .from('deals')
-            .select('*')
-            .eq('id', dealId)
-            .eq('organization_id', organizationId)
-            .single();
-
-        if (dealError || !originalDeal) {
-            throw new Error('Não foi possível duplicar a oportunidade.');
+        const { data, error } = await createAdminClient().rpc('crm_duplicate_deal_atomic', {
+            p_org: organizationId, p_actor: userId, p_deal: dealId,
+        });
+        if (error || data?.success !== true || !data.deal?.id) {
+            throw new Error(commercialRpcError(error, 'Não foi possível duplicar a oportunidade.'));
         }
+        return data.deal as Deal;
+    }
 
-        // 2. Fetch original products
-        const { data: originalProducts, error: productsError } = await supabase
-            .from('deal_products')
-            .select('*')
-            .eq('deal_id', dealId)
-            .eq('organization_id', organizationId);
-
-        if (productsError) {
-            throw new Error('Não foi possível duplicar os produtos da oportunidade.');
+    private static async mutateProducts(userId: string, organizationId: string, dealId: string | null,
+        mode: 'add' | 'update' | 'delete' | 'reorder', payload: Record<string, unknown>[]) {
+        const { data, error } = await createAdminClient().rpc('crm_mutate_deal_products', {
+            p_org: organizationId, p_actor: userId, p_deal: dealId, p_mode: mode, p_payload: payload,
+        });
+        if (error || data?.success !== true || data.processed !== payload.length || !Array.isArray(data.items) ||
+            (mode !== 'delete' && data.items.length !== payload.length)) {
+            throw new Error(commercialRpcError(error, 'Alteração dos produtos não confirmada. Recarregue a oportunidade.'));
         }
-
-        // 3. Prepare duplicated deal data
-        const { id, created_at, updated_at, ...baseDealData } = originalDeal;
-
-        const duplicatedDealPayload = {
-            ...baseDealData,
-            title: `Cópia de ${originalDeal.title}`,
-            owner_id: userId, // Current user becomes the owner of the copy
-            won_at: null,
-            lost_at: null,
-            loss_reason: null,
-            days_in_stage: 0,
-            organization_id: organizationId // Explicit SaaS Multitenant attribution
-            // Stage remains the same as requested, and other relation IDs remain untouched
-        };
-
-        const { data: newDeal, error: insertDealError } = await supabase
-            .from('deals')
-            .insert([duplicatedDealPayload])
-            .select()
-            .single();
-
-        if (insertDealError || !newDeal) {
-            throw new Error('Não foi possível duplicar a oportunidade.');
-        }
-
-        // 4. Duplicate Products if any
-        if (originalProducts && originalProducts.length > 0) {
-            const duplicatedProductsPayload = originalProducts.map(p => {
-                const { id, created_at, updated_at, ...baseProductData } = p;
-                return {
-                    ...baseProductData,
-                    ...normalizeDealProductCurrencyFields(p),
-                    deal_id: newDeal.id, // Link to the newly duplicated deal
-                    organization_id: organizationId // Explicit SaaS Multitenant attribution
-                };
-            });
-
-            const { error: insertProductsError } = await supabase
-                .from('deal_products')
-                .insert(duplicatedProductsPayload);
-
-            if (insertProductsError) {
-                console.error('[DealService] deal product duplication failed');
-                // Return deal even if products fail to avoid complete block
-            }
-        }
-
-        return newDeal as Deal;
+        return data.items as DealProduct[];
     }
 
     static async addDealProduct(userId: string, dealId: string, organizationId: string, productData: Partial<DealProduct>): Promise<DealProduct> {
-        const supabase = createAdminClient();
-
         const payload = {
-            deal_id: dealId,
-            organization_id: organizationId,
-            product_id: productData.product_id || productData.id,
+            product_id: productData.product_id || productData.id || null,
             name: productData.name,
             unit_price: productData.unit_price || 0,
             quantity: typeof productData.quantity === 'number' ? productData.quantity : 1,
@@ -395,83 +338,31 @@ export class DealService {
             pricing_model: productData.pricing_model || 'one_time'
         };
 
-        const { data, error } = await supabase.from('deal_products').insert([payload]).select().single();
-        if (error) throw new Error('Não foi possível adicionar o produto à oportunidade.');
-        return data as DealProduct;
+        const [data] = await this.mutateProducts(userId, organizationId, dealId, 'add', [payload]);
+        return data;
     }
 
     static async updateDealProduct(userId: string, itemId: string, organizationId: string, updates: Partial<DealProduct>): Promise<DealProduct> {
-        const supabase = createAdminClient();
-        const currencyKeys: Array<keyof DealProduct> = ['is_usd', 'usd_cost', 'exchange_rate', 'present_in_usd'];
-        const touchesCurrencyState = currencyKeys.some(key => Object.prototype.hasOwnProperty.call(updates, key));
-
-        let safeUpdates: Record<string, unknown> = { ...updates };
-
-        if (touchesCurrencyState) {
-            const { data: current, error: currentError } = await supabase
-                .from('deal_products')
-                .select('is_usd, usd_cost, exchange_rate, present_in_usd')
-                .eq('id', itemId)
-                .eq('organization_id', organizationId)
-                .single();
-
-            if (currentError || !current) {
-                throw new Error('Não foi possível atualizar o produto da oportunidade.');
-            }
-
-            safeUpdates = {
-                ...safeUpdates,
-                ...mergeDealProductCurrencyFields(current, updates),
-            };
+        if (!updates || typeof updates !== 'object' || Array.isArray(updates) || Object.hasOwn(updates, 'id')) {
+            throw new Error('Campos de produto inválidos.');
         }
-
-        const { data, error } = await supabase
-            .from('deal_products')
-            .update(safeUpdates)
-            .eq('id', itemId)
-            .eq('organization_id', organizationId)
-            .select()
-            .single();
-        if (error) throw new Error('Não foi possível atualizar o produto da oportunidade.');
-        return data as DealProduct;
+        const [data] = await this.mutateProducts(userId, organizationId, null, 'update', [{ ...updates, id: itemId }]);
+        return data;
     }
 
     static async removeDealProduct(userId: string, itemId: string, organizationId: string) {
-        const supabase = createAdminClient();
-        const { error } = await supabase
-            .from('deal_products')
-            .delete()
-            .eq('id', itemId)
-            .eq('organization_id', organizationId);
-        if (error) throw new Error('Não foi possível remover o produto da oportunidade.');
+        await this.mutateProducts(userId, organizationId, null, 'delete', [{ id: itemId }]);
         return true;
     }
 
     static async bulkRemoveDealProducts(userId: string, itemIds: string[], organizationId: string) {
-        const supabase = createAdminClient();
-        const { error } = await supabase
-            .from('deal_products')
-            .delete()
-            .in('id', itemIds)
-            .eq('organization_id', organizationId);
-        if (error) throw new Error('Não foi possível atualizar os produtos da oportunidade.');
+        await this.mutateProducts(userId, organizationId, null, 'delete', itemIds.map(id => ({ id })));
         return true;
     }
 
     static async reorderDealProducts(userId: string, organizationId: string, items: { id: string, display_order: number }[]) {
-        const supabase = createAdminClient();
-        try {
-            await Promise.all(items.map(item =>
-                supabase
-                    .from('deal_products')
-                    .update({ display_order: item.display_order })
-                    .eq('id', item.id)
-                    .eq('organization_id', organizationId)
-            ));
-            return true;
-        } catch (error) {
-            throw new Error('Falha ao reordenar alguns produtos');
-        }
+        await this.mutateProducts(userId, organizationId, null, 'reorder', items);
+        return true;
     }
 
     static async bulkAddDealProducts(userId: string, dealId: string, organizationId: string, products: any[]): Promise<DealProduct[]> {
@@ -489,7 +380,8 @@ export class DealService {
                 .select('id')
                 .in('id', potentialProductIds)
                 .eq('organization_id', organizationId);
-            if (!verifyError && existingProducts) existingProducts.forEach(p => validProductIds.add(p.id));
+            if (verifyError) throw new Error('Não foi possível verificar os produtos do catálogo.');
+            if (existingProducts) existingProducts.forEach(p => validProductIds.add(p.id));
         }
 
         const payload = products.map(p => {
@@ -502,8 +394,6 @@ export class DealService {
             const margin = typeof p.margin === 'number' ? p.margin : (parseFloat(String(p.margin || 0)) || 0);
 
             return {
-                deal_id: dealId,
-                organization_id: organizationId,
                 product_id: finalProductId,
                 external_id: finalExternalId,
                 name: p.name || 'Produto Sem Nome',
@@ -528,9 +418,7 @@ export class DealService {
             };
         });
 
-        const { data, error } = await supabase.from('deal_products').insert(payload).select();
-        if (error) throw new Error('Não foi possível atualizar os produtos da oportunidade.');
-        return (data || []) as DealProduct[];
+        return await this.mutateProducts(userId, organizationId, dealId, 'add', payload);
     }
 
     static async getOrCreateRoom(userId: string, dealId: string, organizationId: string): Promise<{ room?: any, error?: string }> {

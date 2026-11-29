@@ -342,5 +342,261 @@ $$;
 REVOKE ALL ON FUNCTION public.crm_apply_goals_atomic(uuid,uuid,uuid,jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.crm_apply_goals_atomic(uuid,uuid,uuid,jsonb) TO service_role;
 
+
+-- Explicit business fields only; never carry over identity, timestamps, signed
+-- proposal metadata, commission settlement, foreign parents or other history.
+CREATE OR REPLACE FUNCTION crm_internal.copy_business_fields(p_row jsonb, p_keys text[])
+RETURNS jsonb LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path='' AS $
+    SELECT coalesce(jsonb_object_agg(key,value),'{}'::jsonb)
+    FROM jsonb_each(p_row) WHERE key=ANY(p_keys)
+$;
+REVOKE ALL ON FUNCTION crm_internal.copy_business_fields(jsonb,text[]) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION crm_internal.copy_business_fields(jsonb,text[]) TO service_role;
+
+-- Insert only explicitly supplied columns, allowing database defaults for all
+-- remaining fields. Table identifiers are restricted; JSON keys are quoted and
+-- checked against the actual table, and all values are passed as parameters.
+CREATE OR REPLACE FUNCTION crm_internal.insert_commercial_row(p_table regclass,p_row jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
+DECLARE v_columns text; v_result jsonb;
+BEGIN
+    IF p_table NOT IN ('public.deals'::regclass,'public.deal_products'::regclass)
+       OR jsonb_typeof(p_row) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'CRM_ROW_INVALID'; END IF;
+    IF EXISTS(SELECT 1 FROM jsonb_object_keys(p_row) AS k(key)
+      WHERE NOT EXISTS(SELECT 1 FROM pg_catalog.pg_attribute a WHERE a.attrelid=p_table AND a.attname=k.key
+        AND a.attnum>0 AND NOT a.attisdropped AND a.attgenerated='' AND a.attidentity='')) THEN
+      RAISE EXCEPTION 'CRM_ROW_COLUMN_INVALID';
+    END IF;
+    SELECT string_agg(format('%I',key),',' ORDER BY key) INTO v_columns FROM jsonb_object_keys(p_row) AS k(key);
+    IF v_columns IS NULL THEN RAISE EXCEPTION 'CRM_ROW_INVALID'; END IF;
+    EXECUTE format('INSERT INTO %s AS t (%s) SELECT %s FROM jsonb_populate_record(NULL::%s,$1) RETURNING to_jsonb(t)',
+        p_table,v_columns,v_columns,p_table) INTO v_result USING p_row;
+    RETURN v_result;
+END;
+$;
+REVOKE ALL ON FUNCTION crm_internal.insert_commercial_row(regclass,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION crm_internal.insert_commercial_row(regclass,jsonb) TO service_role;
+
+CREATE OR REPLACE FUNCTION crm_internal.lock_owned_deal(p_org uuid,p_actor uuid,p_deal uuid,p_edit boolean)
+RETURNS public.deals LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
+DECLARE v_role text; v_deal public.deals%ROWTYPE;
+BEGIN
+    v_role:=crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager','vendedor']);
+    SELECT * INTO v_deal FROM public.deals WHERE id=p_deal AND organization_id=p_org FOR UPDATE;
+    IF NOT FOUND OR (v_role='vendedor' AND v_deal.owner_id IS DISTINCT FROM p_actor) THEN
+      RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_DEAL_DENIED';
+    END IF;
+    IF p_edit AND (v_deal.stage='won' OR EXISTS(SELECT 1 FROM public.sales_orders WHERE deal_id=p_deal AND organization_id=p_org)) THEN
+      RAISE EXCEPTION 'CRM_DEAL_PRODUCTS_FROZEN';
+    END IF;
+    RETURN v_deal;
+END;
+$;
+REVOKE ALL ON FUNCTION crm_internal.lock_owned_deal(uuid,uuid,uuid,boolean) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION crm_internal.lock_owned_deal(uuid,uuid,uuid,boolean) TO service_role;
+
+CREATE OR REPLACE FUNCTION crm_internal.product_business_keys() RETURNS text[]
+LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path='' AS $
+ SELECT ARRAY['product_id','name','display_name','sku','description','quantity','unit_price','cost','margin',
+ 'category','subcategory','manufacturer','brand','is_bid','bid_number','bid_validity','is_usd','usd_cost','exchange_rate',
+ 'present_in_usd','billing_type','distributor_id','distributor_branch_id','distributor_cnpj','is_optional',
+ 'parent_id','show_sku_on_proposal','show_description_on_proposal','catalog_description','display_order',
+ 'custom_label','tech_details','pricing_model','duration_months','external_id','ncm','icms','ipi','expiration_date']::text[]
+$;
+REVOKE ALL ON FUNCTION crm_internal.product_business_keys() FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION crm_internal.product_business_keys() TO service_role;
+
+CREATE OR REPLACE FUNCTION crm_internal.validate_commercial_product(p_org uuid,p_deal uuid,p_id uuid,p_row jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
+DECLARE v_product public.deal_products%ROWTYPE; v_parent uuid; v_seen uuid[]:=ARRAY[p_id]; v_next uuid;
+BEGIN
+    v_product:=jsonb_populate_record(NULL::public.deal_products,p_row);
+    IF nullif(btrim(v_product.name),'') IS NULL
+       OR v_product.quantity IS NULL OR v_product.quantity<=0 OR v_product.quantity::text IN ('NaN','Infinity','-Infinity')
+       OR v_product.unit_price IS NULL OR v_product.unit_price<0 OR v_product.unit_price::text IN ('NaN','Infinity','-Infinity')
+       OR v_product.cost<0 OR v_product.cost::text IN ('NaN','Infinity','-Infinity')
+       OR v_product.margin::text IN ('NaN','Infinity','-Infinity')
+       OR (v_product.product_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.products WHERE id=v_product.product_id AND organization_id=p_org))
+       OR (v_product.distributor_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.accounts WHERE id=v_product.distributor_id AND organization_id=p_org))
+       OR (nullif(p_row->>'distributor_branch_id','') IS NOT NULL AND NOT EXISTS(
+          SELECT 1 FROM public.account_branches WHERE id=(p_row->>'distributor_branch_id')::uuid AND organization_id=p_org AND account_id=v_product.distributor_id))
+       OR (p_row->>'pricing_model' IS NOT NULL AND p_row->>'pricing_model' NOT IN ('one_time','monthly','annual'))
+       OR (p_row->>'billing_type' IS NOT NULL AND p_row->>'billing_type' NOT IN ('direct','indirect','one_time'))
+       OR (p_row->>'exchange_rate' IS NOT NULL AND ((p_row->>'exchange_rate')::numeric<=0 OR (p_row->>'exchange_rate') IN ('NaN','Infinity','-Infinity')))
+       OR (p_row->>'usd_cost' IS NOT NULL AND ((p_row->>'usd_cost')::numeric<0 OR (p_row->>'usd_cost') IN ('NaN','Infinity','-Infinity')))
+    THEN RAISE EXCEPTION 'CRM_PRODUCT_INVALID'; END IF;
+    -- Follow the full ancestor chain, refusing cycles and foreign links.
+    v_parent:=v_product.parent_id;
+    WHILE v_parent IS NOT NULL LOOP
+        IF v_parent=ANY(v_seen) THEN RAISE EXCEPTION 'CRM_PRODUCT_PARENT_CYCLE'; END IF;
+        v_seen:=array_append(v_seen,v_parent);
+        SELECT parent_id INTO v_next FROM public.deal_products WHERE id=v_parent AND deal_id=p_deal AND organization_id=p_org;
+        IF NOT FOUND THEN RAISE EXCEPTION 'CRM_PRODUCT_PARENT_INVALID'; END IF;
+        v_parent:=v_next;
+    END LOOP;
+    -- Keep the existing null-safe currency contract. No fabricated rate.
+    IF p_row ? 'present_in_usd' THEN
+      p_row:=p_row||jsonb_build_object('present_in_usd',coalesce((p_row->>'present_in_usd')::boolean,false)
+        AND coalesce((p_row->>'is_usd')::boolean,false) AND coalesce((p_row->>'exchange_rate')::numeric,0)>0);
+    END IF;
+    RETURN p_row;
+END;
+$;
+REVOKE ALL ON FUNCTION crm_internal.validate_commercial_product(uuid,uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION crm_internal.validate_commercial_product(uuid,uuid,uuid,jsonb) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_duplicate_deal_atomic(p_org uuid,p_actor uuid,p_deal uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
+DECLARE v_deal public.deals%ROWTYPE; v_new uuid:=gen_random_uuid(); v_owner text; v_result jsonb;
+    v_item public.deal_products%ROWTYPE; v_id uuid; v_map jsonb:='{}'::jsonb; v_payload jsonb; v_count integer:=0;
+BEGIN
+    v_deal:=crm_internal.lock_owned_deal(p_org,p_actor,p_deal,false);
+    IF v_deal.account_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.accounts WHERE id=v_deal.account_id AND organization_id=p_org)
+    THEN RAISE EXCEPTION 'CRM_DEAL_ACCOUNT_INVALID'; END IF;
+    SELECT full_name INTO v_owner FROM public.profiles WHERE id=p_actor AND organization_id=p_org;
+    PERFORM 1 FROM public.deal_products WHERE deal_id=p_deal ORDER BY id FOR UPDATE;
+    IF EXISTS(SELECT 1 FROM public.deal_products WHERE deal_id=p_deal AND organization_id IS DISTINCT FROM p_org)
+    THEN RAISE EXCEPTION 'CRM_DEAL_PRODUCT_INVALID'; END IF;
+    v_payload:=crm_internal.copy_business_fields(to_jsonb(v_deal),
+      ARRAY['account_id','company','value','probability','stage','tags','description','expected_close_date',
+        'billing_type','distributor_id','distributor_contact_id','manufacturer_contact_id','supplier_id',
+        'client_contact_id','lead_source','next_step','commission_deduction','is_new_client','custom_fields']);
+    IF (v_payload->>'distributor_id' IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.accounts WHERE id=(v_payload->>'distributor_id')::uuid AND organization_id=p_org))
+       OR (v_payload->>'supplier_id' IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.accounts WHERE id=(v_payload->>'supplier_id')::uuid AND organization_id=p_org))
+       OR EXISTS(SELECT 1 FROM unnest(ARRAY['client_contact_id','distributor_contact_id','manufacturer_contact_id']) AS k(key)
+          WHERE v_payload->>k.key IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.account_contacts c WHERE c.id=(v_payload->>k.key)::uuid AND c.organization_id=p_org))
+    THEN RAISE EXCEPTION 'CRM_DEAL_ACCOUNT_INVALID'; END IF;
+    IF v_deal.stage IN ('won','lost') THEN v_payload:=v_payload||jsonb_build_object('stage','qualification','probability',20); END IF;
+    v_result:=crm_internal.insert_commercial_row('public.deals'::regclass,
+        v_payload||jsonb_build_object('id',v_new,'organization_id',p_org,'owner_id',p_actor,
+        'owner',v_owner,'title','Cópia de '||v_deal.title,'days_in_stage',0));
+    FOR v_item IN SELECT * FROM public.deal_products WHERE deal_id=p_deal AND organization_id=p_org ORDER BY id LOOP
+      v_id:=gen_random_uuid();
+      v_payload:=crm_internal.copy_business_fields(to_jsonb(v_item),crm_internal.product_business_keys());
+      -- Validate the original chain; copy parents in a second pass using new IDs.
+      v_payload:=crm_internal.validate_commercial_product(p_org,p_deal,v_item.id,v_payload);
+      PERFORM crm_internal.insert_commercial_row('public.deal_products'::regclass,
+        v_payload||jsonb_build_object('id',v_id,'organization_id',p_org,'deal_id',v_new,'parent_id',NULL));
+      v_map:=v_map||jsonb_build_object(v_item.id::text,v_id);
+      v_count:=v_count+1;
+    END LOOP;
+    FOR v_item IN SELECT * FROM public.deal_products WHERE deal_id=p_deal AND organization_id=p_org AND parent_id IS NOT NULL LOOP
+      IF v_map->>v_item.parent_id::text IS NULL THEN RAISE EXCEPTION 'CRM_PRODUCT_PARENT_INVALID'; END IF;
+      UPDATE public.deal_products SET parent_id=(v_map->>v_item.parent_id::text)::uuid
+        WHERE id=(v_map->>v_item.id::text)::uuid AND deal_id=v_new AND organization_id=p_org;
+    END LOOP;
+    RETURN jsonb_build_object('success',true,'deal',v_result,'products',v_count);
+END;
+$;
+REVOKE ALL ON FUNCTION public.crm_duplicate_deal_atomic(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_duplicate_deal_atomic(uuid,uuid,uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_mutate_deal_products(p_org uuid,p_actor uuid,p_deal uuid,p_mode text,p_payload jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
+DECLARE v_deal public.deals%ROWTYPE; v_item public.deal_products%ROWTYPE; v_entry jsonb; v_values jsonb;
+    v_id uuid; v_ids uuid[]; v_count integer; v_result jsonb:='[]'::jsonb; v_row jsonb; v_set text;
+BEGIN
+    IF p_mode NOT IN ('add','update','delete','reorder') OR jsonb_typeof(p_payload) IS DISTINCT FROM 'array'
+      OR jsonb_array_length(p_payload)=0 OR jsonb_array_length(p_payload)>5000 THEN RAISE EXCEPTION 'CRM_PRODUCT_INPUT_INVALID'; END IF;
+    IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_payload) AS j(value) WHERE jsonb_typeof(j.value) IS DISTINCT FROM 'object')
+    THEN RAISE EXCEPTION 'CRM_PRODUCT_INPUT_INVALID'; END IF;
+    IF p_mode<>'add' THEN
+        SELECT array_agg((j.value->>'id')::uuid),count(DISTINCT (j.value->>'id')::uuid) INTO v_ids,v_count FROM jsonb_array_elements(p_payload) AS j(value);
+        IF v_count<>jsonb_array_length(p_payload) THEN RAISE EXCEPTION 'CRM_PRODUCT_INPUT_INVALID'; END IF;
+        SELECT deal_id INTO p_deal FROM public.deal_products WHERE id=v_ids[1] AND organization_id=p_org;
+        IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_DEAL_DENIED'; END IF;
+    END IF;
+    v_deal:=crm_internal.lock_owned_deal(p_org,p_actor,p_deal,true);
+    -- After the parent lock, recheck every target and use one transaction.
+    IF p_mode<>'add' THEN
+        PERFORM 1 FROM public.deal_products WHERE id=ANY(v_ids) AND deal_id=p_deal AND organization_id=p_org ORDER BY id FOR UPDATE;
+        GET DIAGNOSTICS v_count=ROW_COUNT;
+        IF v_count<>cardinality(v_ids) THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_DEAL_DENIED'; END IF;
+    END IF;
+    FOR v_entry IN SELECT value FROM jsonb_array_elements(p_payload) LOOP
+        IF p_mode='add' THEN
+            IF EXISTS(SELECT 1 FROM jsonb_object_keys(v_entry) AS k(key) WHERE NOT (k.key=ANY(crm_internal.product_business_keys())))
+            THEN RAISE EXCEPTION 'CRM_PRODUCT_INPUT_INVALID'; END IF;
+            v_id:=gen_random_uuid();
+            v_values:=crm_internal.validate_commercial_product(p_org,p_deal,v_id,v_entry);
+            v_row:=crm_internal.insert_commercial_row('public.deal_products'::regclass,
+                v_values||jsonb_build_object('id',v_id,'deal_id',p_deal,'organization_id',p_org));
+        ELSE
+            v_id:=(v_entry->>'id')::uuid;
+            IF p_mode='delete' THEN
+                IF v_entry-'id'<>'{}'::jsonb THEN RAISE EXCEPTION 'CRM_PRODUCT_INPUT_INVALID'; END IF;
+                DELETE FROM public.deal_products WHERE id=v_id AND deal_id=p_deal AND organization_id=p_org;
+                CONTINUE;
+            END IF;
+            v_values:=v_entry-'id';
+            IF v_values='{}'::jsonb OR (p_mode='reorder' AND (v_values-'display_order'<>'{}'::jsonb OR NOT v_values?'display_order'))
+              OR EXISTS(SELECT 1 FROM jsonb_object_keys(v_values) AS k(key) WHERE NOT (k.key=ANY(crm_internal.product_business_keys())))
+            THEN RAISE EXCEPTION 'CRM_PRODUCT_INPUT_INVALID'; END IF;
+            IF v_values?'display_order' AND ((v_values->>'display_order')::integer<0 OR v_values->>'display_order' IS NULL) THEN RAISE EXCEPTION 'CRM_PRODUCT_INPUT_INVALID'; END IF;
+            SELECT * INTO v_item FROM public.deal_products WHERE id=v_id AND deal_id=p_deal AND organization_id=p_org;
+            v_row:=crm_internal.validate_commercial_product(p_org,p_deal,v_id,to_jsonb(v_item)||v_values);
+            -- Normalize currency only when its state was edited.
+            IF v_values ?| ARRAY['is_usd','usd_cost','exchange_rate','present_in_usd'] AND v_row?'present_in_usd' THEN
+                v_values:=v_values||jsonb_build_object('present_in_usd',v_row->'present_in_usd');
+            END IF;
+            IF EXISTS(SELECT 1 FROM jsonb_object_keys(v_values) AS k(key)
+              WHERE NOT EXISTS(SELECT 1 FROM pg_catalog.pg_attribute a WHERE a.attrelid='public.deal_products'::regclass
+                AND a.attname=k.key AND a.attnum>0 AND NOT a.attisdropped AND a.attgenerated='' AND a.attidentity=''))
+            THEN RAISE EXCEPTION 'CRM_ROW_COLUMN_INVALID'; END IF;
+            SELECT string_agg(format('%I=r.%I',key,key),',' ORDER BY key) INTO v_set FROM jsonb_object_keys(v_values) AS k(key);
+            EXECUTE format('UPDATE public.deal_products AS t SET %s FROM jsonb_populate_record(NULL::public.deal_products,$1) AS r WHERE t.id=$2 AND t.deal_id=$3 AND t.organization_id=$4 RETURNING to_jsonb(t)',v_set)
+              INTO v_row USING v_values,v_id,p_deal,p_org;
+        END IF;
+        v_result:=v_result||jsonb_build_array(v_row);
+    END LOOP;
+    RETURN jsonb_build_object('success',true,'items',v_result,'processed',jsonb_array_length(p_payload));
+END;
+$;
+REVOKE ALL ON FUNCTION public.crm_mutate_deal_products(uuid,uuid,uuid,text,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_mutate_deal_products(uuid,uuid,uuid,text,jsonb) TO service_role;
+
+-- Scope status mutations to the current authoritative role and owner. Financial
+-- state changes remain at the existing status vocabulary, not a new state machine.
+CREATE OR REPLACE FUNCTION public.crm_update_sales_state(p_org uuid,p_actor uuid,p_id uuid,p_kind text,p_updates jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
+DECLARE v_role text; v_order public.sales_orders%ROWTYPE; v_order_id uuid; v_set text; v_row jsonb;
+BEGIN
+    v_role:=crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager','vendedor']);
+    IF jsonb_typeof(p_updates) IS DISTINCT FROM 'object' OR p_updates='{}'::jsonb THEN RAISE EXCEPTION 'CRM_SALES_STATE_INVALID'; END IF;
+    IF p_kind='installment' THEN
+      SELECT sales_order_id INTO v_order_id FROM public.sales_order_installments WHERE id=p_id AND organization_id=p_org;
+      IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_SALES_DENIED'; END IF;
+    ELSIF p_kind='order' THEN v_order_id:=p_id;
+    ELSE RAISE EXCEPTION 'CRM_SALES_STATE_INVALID'; END IF;
+    SELECT * INTO v_order FROM public.sales_orders WHERE id=v_order_id AND organization_id=p_org FOR UPDATE;
+    IF NOT FOUND OR (v_role='vendedor' AND NOT EXISTS(SELECT 1 FROM public.deals WHERE id=v_order.deal_id AND organization_id=p_org AND owner_id=p_actor))
+       OR (v_order.deal_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.deals WHERE id=v_order.deal_id AND organization_id=p_org)) THEN
+      RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_SALES_DENIED';
+    END IF;
+    IF p_kind='installment' THEN
+      IF p_updates-'status'<>'{}'::jsonb OR coalesce(p_updates->>'status','') NOT IN ('pending','paid','cancelled','overdue') THEN RAISE EXCEPTION 'CRM_SALES_STATE_INVALID'; END IF;
+      UPDATE public.sales_order_installments AS i SET status=p_updates->>'status' WHERE id=p_id AND sales_order_id=v_order_id AND organization_id=p_org RETURNING to_jsonb(i) INTO v_row;
+    ELSE
+      IF EXISTS(SELECT 1 FROM jsonb_object_keys(p_updates) AS k(key) WHERE k.key NOT IN ('status','payment_status','commission_status','billed_at','shipped_at','delivered_at'))
+         OR (p_updates?'status' AND coalesce(p_updates->>'status','') NOT IN ('pedido_gerado','nf_emitida','entregue','cliente_pagou','distribuidor_pagou','comissao_paga'))
+         OR (p_updates?'payment_status' AND coalesce(p_updates->>'payment_status','') NOT IN ('pending','paid','partial'))
+         OR (p_updates?'commission_status' AND coalesce(p_updates->>'commission_status','') NOT IN ('pending','paid'))
+      THEN RAISE EXCEPTION 'CRM_SALES_STATE_INVALID'; END IF;
+      -- Dates are generated by the server rather than accepted from browser.
+      -- Preserve previously recorded timestamps.
+      IF p_updates?'billed_at' THEN p_updates:=p_updates||jsonb_build_object('billed_at',coalesce(v_order.billed_at,now())); END IF;
+      IF p_updates?'shipped_at' THEN p_updates:=p_updates||jsonb_build_object('shipped_at',coalesce(v_order.shipped_at,now())); END IF;
+      IF p_updates?'delivered_at' THEN p_updates:=p_updates||jsonb_build_object('delivered_at',coalesce(v_order.delivered_at,now())); END IF;
+      SELECT string_agg(format('%I=r.%I',key,key),',' ORDER BY key) INTO v_set FROM jsonb_object_keys(p_updates) AS k(key);
+      EXECUTE format('UPDATE public.sales_orders AS t SET %s FROM jsonb_populate_record(NULL::public.sales_orders,$1) AS r WHERE t.id=$2 AND t.organization_id=$3 RETURNING to_jsonb(t)',v_set)
+        INTO v_row USING p_updates,p_id,p_org;
+    END IF;
+    IF v_row IS NULL THEN RAISE EXCEPTION 'CRM_SALES_STATE_INVALID'; END IF;
+    RETURN v_row;
+END;
+$;
+REVOKE ALL ON FUNCTION public.crm_update_sales_state(uuid,uuid,uuid,text,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_update_sales_state(uuid,uuid,uuid,text,jsonb) TO service_role;
+
 NOTIFY pgrst,'reload schema';
 COMMIT;
