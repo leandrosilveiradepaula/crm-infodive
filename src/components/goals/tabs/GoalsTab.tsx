@@ -95,7 +95,7 @@ export function GoalsTab({ users: initialUsers, deals = [] }: GoalsTabProps) {
 
     const handleUpdate = async (userId: string, data: Partial<UserGoalData>) => {
         const payload = data.quarterly_goals
-            ? { ...data, quarterly_goals: { q1: 0, q2: 0, q3: 0, q4: 0, ...data.quarterly_goals } }
+            ? { ...data, quarterly_goals: Object.assign({ q1: 0, q2: 0, q3: 0, q4: 0 }, data.quarterly_goals) }
             : data;
         try {
             const result = await updateUserGoals(userId, payload);
