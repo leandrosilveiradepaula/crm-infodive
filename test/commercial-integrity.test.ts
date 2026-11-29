@@ -63,7 +63,8 @@ describe('commercial transaction RPC boundaries', () => {
         const from=vi.fn();
         mock.createAdminClient.mockReturnValue({rpc,from});
         await expect(SalesService.convertDealToSalesOrders(USER,ORG,'deal','evidence')).resolves.toMatchObject({success:true,replayed:true});
-        expect(rpc).toHaveBeenCalledExactlyOnceWith('crm_close_deal_atomic',{p_org:ORG,p_actor:USER,p_deal:'deal',p_evidence:'evidence'});
+        expect(rpc).toHaveBeenCalledTimes(1);
+        expect(rpc).toHaveBeenCalledWith('crm_close_deal_atomic',{p_org:ORG,p_actor:USER,p_deal:'deal',p_evidence:'evidence'});
         expect(from).not.toHaveBeenCalled();
     });
     it.each([{data:null,error:{message:'CRM_DEAL_DENIED'}},{data:{success:true,orders:[]},error:null},{data:{success:true,orders:[{id:'order'}]},error:null}])('rejects a failed or incomplete closure receipt (%#)',async response=>{
@@ -79,7 +80,8 @@ describe('commercial transaction RPC boundaries', () => {
         const order={deal_id:'deal',total_value:20};
         const items=[{product_name:'Product',quantity:2,unit_price:10}];
         await SalesService.createSalesOrder(ORG,order,items,USER,'request');
-        expect(rpc).toHaveBeenCalledExactlyOnceWith('crm_create_order_atomic',{p_org:ORG,p_actor:USER,p_request:'request',p_order:order,p_items:items});
+        expect(rpc).toHaveBeenCalledTimes(1);
+        expect(rpc).toHaveBeenCalledWith('crm_create_order_atomic',{p_org:ORG,p_actor:USER,p_request:'request',p_order:order,p_items:items});
     });
     it('propagates failed database reads instead of inventing zero dashboard metrics', async () => {
         const {pending}=script([failure('deals')]);

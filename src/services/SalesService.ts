@@ -65,7 +65,7 @@ export class SalesService {
         return mappedData as SalesOrder[];
     }
 
-    static async createSalesOrder(organizationId: string, order: Partial<SalesOrder>, items: Partial<SalesOrderItem>[], userId: string, requestId = crypto.randomUUID()) {
+    static async createSalesOrder(organizationId: string, order: Partial<SalesOrder>, items: Partial<SalesOrderItem>[], userId: string, requestId: string = crypto.randomUUID()) {
         const { data, error } = await createAdminClient().rpc('crm_create_order_atomic', {
             p_org: organizationId, p_actor: userId, p_request: requestId, p_order: order, p_items: items,
         });
