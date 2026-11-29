@@ -18,8 +18,8 @@ export async function getDashboardDeals() {
         .select('id, title, company, stage, value, probability, expected_close_date, won_at, created_at, owner_id')
         .eq('organization_id', organizationId)
         .order('created_at', { ascending: false });
-    if (error) return [];
-    return data || [];
+    if (error || !Array.isArray(data)) throw new Error('Não foi possível carregar as oportunidades do dashboard.');
+    return data;
 }
 
 export async function getRecentDeals() {

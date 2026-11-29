@@ -12,23 +12,8 @@ export class DashboardService {
             .eq('organization_id', organizationId)
             .order('created_at', { ascending: false });
 
-        if (error) {
-            console.error('[DashboardService] dashboard metrics fetch failed');
-            return {
-                totalPipeline: 0,
-                weightedForecast: 0,
-                wonThisMonth: 0,
-                winRate: 0,
-                avgDealSize: 0,
-                stagnantDeals: 0,
-                totalDeals: 0,
-                wonDeals: 0,
-                lostDeals: 0,
-                healthScore: 0,
-                dealsByStage: [],
-                dealsByOwner: [],
-                monthlyRevenue: []
-            };
+        if (error || !Array.isArray(deals)) {
+            throw new Error('Não foi possível carregar os indicadores comerciais.');
         }
 
         // 2. Fetch Owners manually
@@ -147,10 +132,7 @@ export class DashboardService {
             .order('created_at', { ascending: false })
             .limit(5);
 
-        if (error) {
-            console.error('[DashboardService] recent deals fetch failed');
-            return [];
-        }
+        if (error || !Array.isArray(deals)) throw new Error('Não foi possível carregar as oportunidades recentes.');
 
         // Fetch Owners and Accounts manually
         const ownerIds = Array.from(new Set(deals.map((d: any) => d.owner_id).filter(Boolean)));

@@ -14,6 +14,7 @@ import { ThemeSelect, ThemeInput } from '@/components/ui/theme/ThemeComponents';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatsGrid, type StatItem } from '@/components/layout/StatsGrid';
 import { FilterBar } from '@/components/layout/FilterBar';
+import { UnavailableWorkspaceState } from '@/components/layout/UnavailableWorkspaceState';
 
 export function ReportsClientPage() {
     const {
@@ -36,7 +37,8 @@ export function ReportsClientPage() {
         allSellers,
         allBillingTypes,
         allSources,
-        loading
+        loading,
+        error
     } = useReports();
 
     const handleExportReport = () => {
@@ -77,6 +79,9 @@ export function ReportsClientPage() {
         link.click();
     };
 
+    if (error) {
+        return <div className="space-y-6"><PageHeader title="Relatórios & Insights" /><UnavailableWorkspaceState description="Não foi possível consultar os dados. Recarregue a página; os indicadores não foram calculados." /></div>;
+    }
     if (loading || !stats) {
         return (
             <div className="flex items-center justify-center h-full min-h-[400px]">
