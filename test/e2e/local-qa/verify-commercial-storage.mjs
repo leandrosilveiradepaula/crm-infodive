@@ -17,7 +17,7 @@ const auth=result(await client.auth.signInWithPassword({email:creds.email,passwo
 const actor=auth.user.id;
 const profile=result(await db.from('profiles').select('organization_id').eq('id',actor).single(),'QA_PROFILE');
 const org=profile.organization_id;
-const deal=result(await db.from('deals').insert({organization_id:org,owner_id:actor,title:'QA storage transaction',stage:'qualification'}).select('id').single(),'QA_DEAL');
+const deal=result(await db.from('deals').insert({organization_id:org,owner_id:actor,title:'QA storage transaction',company:'Synthetic company',stage:'qualification'}).select('id').single(),'QA_DEAL');
 const unauth=await client.from('deals').update({title:'Unauthorized direct write'}).eq('id',deal.id).select('id');
 ok(!!unauth.error,'direct authenticated DML denied');
 const unauthorizedRpc=await client.rpc('crm_update_deal_atomic',{p_org:org,p_actor:actor,p_deal:deal.id,p_updates:{title:'Forbidden RPC'}});

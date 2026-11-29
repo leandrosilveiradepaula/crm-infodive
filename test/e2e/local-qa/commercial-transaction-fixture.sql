@@ -39,4 +39,8 @@ ALTER TABLE public.scenarios ADD COLUMN IF NOT EXISTS fixed_costs jsonb, ADD COL
     ADD COLUMN IF NOT EXISTS input_goal_value numeric, ADD COLUMN IF NOT EXISTS goal_mode text;
 ALTER TABLE public.documents ADD COLUMN IF NOT EXISTS parent_id uuid REFERENCES public.documents(id) ON DELETE CASCADE,
     ADD COLUMN IF NOT EXISTS quote_id uuid REFERENCES public.deal_quotes(id) ON DELETE CASCADE;
+-- Reproduce the observed hosted Data API grants before testing their restriction.
+-- This is only the isolated fixture; RLS remains enabled.
+GRANT SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON public.deals,public.deal_products,
+ public.sales_orders,public.sales_order_items,public.sales_order_installments,public.documents,public.proposals,public.accounts TO authenticated;
 COMMIT;

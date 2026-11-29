@@ -193,11 +193,14 @@ export class DealService {
         const { data: actor, error: actorError } = await supabase.from('profiles').select('full_name,role,status')
             .eq('id',userId).eq('organization_id',organizationId).single();
         if (actorError || actor?.status !== 'active' || !['admin','manager','vendedor'].includes(actor.role)) throw new Error('Operação não autorizada.');
+        let company = dealData.company?.trim();
         if (dealData.account_id) {
-            const { data: account, error: accountError } = await supabase.from('accounts').select('id')
+            const { data: account, error: accountError } = await supabase.from('accounts').select('id,name')
                 .eq('id',dealData.account_id).eq('organization_id',organizationId).maybeSingle();
             if (accountError || !account) throw new Error('Cliente não encontrado ou acesso negado.');
+            company = account.name;
         }
+        if (!company) throw new Error('Informe a empresa da oportunidade.');
         if (!dealData.title?.trim() || (dealData.value != null && (!Number.isFinite(dealData.value) || dealData.value < 0)) ||
             (dealData.probability != null && (!Number.isInteger(dealData.probability) || dealData.probability < 0 || dealData.probability > 100)))
             throw new Error('Dados inválidos da oportunidade.');
@@ -206,7 +209,7 @@ export class DealService {
             account_id: dealData.account_id || null,
             owner_id: userId,
             owner: actor.full_name || 'Vendedor',
-            company: normalizeCasing(dealData.company || '', 'name') || null,
+            company: normalizeCasing(company, 'name'),
             value: dealData.value || 0,
             stage: dealData.stage || 'qualification',
             probability: dealData.probability ?? 20,

@@ -120,7 +120,7 @@ def lead(cnpj, org=ORG, value=750):
 
 def make_deal(owner=SELLER, org=ORG, products=True, stage="negotiation"):
     key, evidence = uid(), uid()
-    mutate("INSERT INTO public.deals(id,organization_id,title,owner_id,stage,billing_type,value) VALUES(%s,%s,'Synthetic deal',%s,%s,'direct',20)", (key,org,owner,stage))
+    mutate("INSERT INTO public.deals(id,organization_id,title,company,owner_id,stage,billing_type,value) VALUES(%s,%s,'Synthetic deal','Synthetic company',%s,%s,'direct',20)", (key,org,owner,stage))
     mutate("INSERT INTO public.documents(id,organization_id,entity_type,entity_id,category,file_path) VALUES(%s,%s,'deal',%s,'ordem_compra','synthetic-evidence')",(evidence,org,key))
     if products:
         mutate("INSERT INTO public.deal_products(organization_id,deal_id,name,sku,quantity,unit_price,cost,margin) VALUES(%s,%s,'Synthetic product','QA',2,10,5,50)", (org,key))
@@ -510,7 +510,7 @@ check(denied("crm_delete_empty_record",ORG,ADMIN,"account",empty_account),"linke
 check(denied("crm_delete_empty_record",ORG,ADMIN,"deal",deal),"won deal and orders protected")
 check(denied("crm_delete_empty_record",ORG,SELLER,"deal",editable,code="42501"),"seller delete denied")
 no_links=uid()
-mutate("INSERT INTO public.deals(id,organization_id,title,owner_id,stage) VALUES(%s,%s,'Empty synthetic deal',%s,'qualification')",(no_links,ORG,ADMIN))
+mutate("INSERT INTO public.deals(id,organization_id,title,company,owner_id,stage) VALUES(%s,%s,'Empty synthetic deal','Synthetic company',%s,'qualification')",(no_links,ORG,ADMIN))
 check(rpc("crm_delete_empty_record",ORG,ADMIN,"deal",no_links)["success"],"empty draft deal deleted")
 check(query("SELECT count(*) FROM public.deals WHERE id=%s",(no_links,))[0]==0,"empty deal absent")
 check(rpc("crm_update_deal_atomic",ORG,SELLER,editable,Jsonb({"stage":"lost"}))["probability"]==0,"lost stage server probability")
