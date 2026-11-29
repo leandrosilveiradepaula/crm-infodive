@@ -23,6 +23,9 @@ if (os.environ.get("CRM_TRANSACTIONS_ISOLATED") != "true"
         or u.username != "crm_ci"):
     raise SystemExit("CRM_TRANSACTIONS_UNSAFE_TARGET")
 ROOT = Path(__file__).resolve().parents[1]
+shape = os.environ.get("CRM_TRANSACTIONS_SCHEMA_SHAPE", "synthetic")
+if shape not in ("synthetic", "observed"):
+    raise SystemExit("CRM_TRANSACTIONS_UNKNOWN_SHAPE")
 sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
 if os.environ.get("EXPECTED_SHA") != sha:
     raise SystemExit("CRM_TRANSACTIONS_SHA_MISMATCH")
@@ -49,9 +52,12 @@ with connect() as c:
         "docs/ui/QA_SUPABASE_IDENTITY_BASELINE.sql",
         "docs/ui/QA_SUPABASE_COMMERCIAL_SCHEMA.sql",
         "test/e2e/local-qa/commercial-transaction-fixture.sql",
-        "supabase/changes/commercial_transactions.sql",
     ):
         c.execute((ROOT / file).read_text(encoding="utf-8"))
+    if shape == "observed":
+        c.execute((ROOT / "test/e2e/local-qa/commercial-observed-shape.sql").read_text(encoding="utf-8"))
+    c.execute((ROOT / "supabase/changes/commercial_transactions.sql").read_text(encoding="utf-8"))
+    postgres_major = c.info.server_version // 10000
 
 ORG, OTHER = uid(), uid()
 ADMIN, SELLER, SUPPORT, FOREIGN = uid(), uid(), uid(), uid()
@@ -106,7 +112,10 @@ def race(*calls):
 
 def lead(cnpj, org=ORG, value=750):
     key = uid()
-    mutate("INSERT INTO public.leads(id,organization_id,company,contact_name,email,phone,interest,status,value) VALUES(%s,%s,'Synthetic company','Synthetic contact','qa@example.invalid','51999999999','Product','Novo',%s)", (key,org,value))
+    if shape == "observed":
+        mutate("INSERT INTO public.leads(id,organization_id,company,contact_name,email,phone,interest,status) VALUES(%s,%s,'Synthetic company','Synthetic contact','qa@example.invalid','51999999999','Product','Novo')", (key,org))
+    else:
+        mutate("INSERT INTO public.leads(id,organization_id,company,contact_name,email,phone,interest,status,value) VALUES(%s,%s,'Synthetic company','Synthetic contact','qa@example.invalid','51999999999','Product','Novo',%s)", (key,org,value))
     return key, Jsonb({"cnpj":cnpj})
 
 def make_deal(owner=SELLER, org=ORG, products=True, stage="negotiation"):
@@ -148,6 +157,10 @@ rpc_names = {
  "crm_delete_draft_proposal": "uuid,uuid,uuid",
  "crm_detach_document_atomic": "uuid,uuid,uuid",
  "crm_ack_document_cleanup": "uuid,uuid,uuid,text",
+ "crm_update_deal_atomic": "uuid,uuid,uuid,jsonb",
+ "crm_delete_empty_record": "uuid,uuid,text,uuid",
+ "crm_save_personal_scenario": "uuid,uuid,jsonb",
+ "crm_attach_document": "uuid,uuid,text,uuid,jsonb",
 }
 for name, sig in rpc_names.items():
     full="public."+name+"("+sig+")"
@@ -175,7 +188,7 @@ r=race(lambda:rpc("crm_convert_lead_atomic",ORG,SELLER,l,details),lambda:rpc("cr
 check(all(x[0]=="ok" for x in r),"same lead concurrent replay succeeds")
 a,b=r[0][1],r[1][1]
 check({a["replayed"],b["replayed"]}=={True,False} and a["deal_id"]==b["deal_id"] and a["account_id"]==b["account_id"],"same lead one durable receipt")
-check(query("SELECT d.value,d.stage,l.status FROM public.deals d CROSS JOIN public.leads l WHERE d.id=%s AND l.id=%s",(a["deal_id"],l))==(750,"qualification","Convertido"),"lead persisted value and final stage")
+check(query("SELECT d.value,d.stage,l.status FROM public.deals d CROSS JOIN public.leads l WHERE d.id=%s AND l.id=%s",(a["deal_id"],l))==((0 if shape=="observed" else 750),"qualification","Convertido"),"lead persisted value and final stage")
 check(query("SELECT count(*) FROM public.account_contacts WHERE id=%s AND account_id=%s AND organization_id=%s",(a["contact_id"],a["account_id"],ORG))[0]==1,"lead linked contact")
 l1,d1=lead("22222222000122"); l2,d2=lead("22222222000122")
 r=race(lambda:rpc("crm_convert_lead_atomic",ORG,SELLER,l1,d1),lambda:rpc("crm_convert_lead_atomic",ORG,SELLER,l2,d2))
@@ -262,7 +275,10 @@ check(query("SELECT count(*) FROM public.sales_order_installments WHERE sales_or
 
 # Goal distribution: one SQL statement, real rollback on one of several profiles.
 scenario=uid()
-mutate("INSERT INTO public.scenarios(id,organization_id,user_id,name,revenue_goal,quarterly_percentages) VALUES(%s,%s,%s,'Synthetic scenario',900,%s)",(scenario,ORG,ADMIN,Jsonb({"q1":10,"q2":20,"q3":30,"q4":40})))
+if shape=="observed":
+    mutate("INSERT INTO public.scenarios(id,user_id,name,revenue_goal,quarterly_percentages) VALUES(%s,%s,'Synthetic scenario',900,%s)",(scenario,ADMIN,Jsonb({"q1":10,"q2":20,"q3":30,"q4":40})))
+else:
+    mutate("INSERT INTO public.scenarios(id,organization_id,user_id,name,revenue_goal,quarterly_percentages) VALUES(%s,%s,%s,'Synthetic scenario',900,%s)",(scenario,ORG,ADMIN,Jsonb({"q1":10,"q2":20,"q3":30,"q4":40})))
 baseline=query("SELECT sum(monthly_goal),sum(yearly_goal) FROM public.profiles WHERE organization_id=%s",(ORG,))
 check(denied("crm_apply_goals_atomic",ORG,SELLER,scenario,None,code="42501"),"seller cannot distribute goals")
 check(denied("crm_apply_goals_atomic",OTHER,FOREIGN,scenario,None,code="42501"),"foreign scenario denied")
@@ -471,4 +487,58 @@ check(rpc("crm_detach_document_atomic",ORG,SELLER,doc)["removed"],"completed cle
 check(query("SELECT NOT has_table_privilege('authenticated','crm_internal.document_cleanup_receipts','SELECT')")[0],"cleanup receipts private")
 check(query("SELECT count(*) FROM public.documents WHERE id IN (%s,%s,%s)",(protected,unowned_doc,bad_path))[0]==3,"protected documents retained")
 
-print(json.dumps({"status":"PASS","sha":sha,"postgres_major":16,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))
+
+# The verified application server path must not be bypassable via raw authenticated DML.
+for table in ("deals","deal_products","sales_orders","sales_order_items","sales_order_installments","documents","proposals","accounts"):
+    check(query("SELECT has_table_privilege('authenticated',%s,'SELECT') AND NOT has_table_privilege('authenticated',%s,'INSERT') AND NOT has_table_privilege('authenticated',%s,'UPDATE') AND NOT has_table_privilege('authenticated',%s,'DELETE') AND NOT has_table_privilege('authenticated',%s,'TRUNCATE')",(table,table,table,table,table))[0],"direct authenticated write denied:"+table)
+    check(query("SELECT has_table_privilege('service_role',%s,'INSERT') AND has_table_privilege('service_role',%s,'UPDATE') AND has_table_privilege('service_role',%s,'DELETE')",(table,table,table))[0],"server writes retained:"+table)
+
+editable,_=make_deal()
+empty_account=uid()
+mutate("INSERT INTO public.accounts(id,organization_id,name) VALUES(%s,%s,'Unlinked synthetic account')",(empty_account,ORG))
+foreign_account=uid()
+mutate("INSERT INTO public.accounts(id,organization_id,name) VALUES(%s,%s,'Foreign synthetic account')",(foreign_account,OTHER))
+check(denied("crm_update_deal_atomic",ORG,SELLER,editable,Jsonb({"owner_id":str(ADMIN)}),code="42501"),"seller cannot reassign own deal")
+check(denied("crm_update_deal_atomic",ORG,ADMIN,editable,Jsonb({"owner_id":str(FOREIGN)})),"foreign owner rejected")
+check(denied("crm_update_deal_atomic",ORG,SELLER,editable,Jsonb({"account_id":str(foreign_account)})),"foreign account rejected")
+check(denied("crm_update_deal_atomic",ORG,SELLER,editable,Jsonb({"stage":"won"})),"cannot bypass close RPC")
+check(denied("crm_update_deal_atomic",ORG,SELLER,editable,Jsonb({"value":-1})),"negative value rejected")
+check(denied("crm_update_deal_atomic",ORG,ADMIN,deal,Jsonb({"stage":"negotiation"})),"closed sale cannot reopen")
+check(denied("crm_update_deal_atomic",ORG,ADMIN,deal,Jsonb({"commission_deduction":99})),"closed sale commission inputs frozen")
+check(rpc("crm_update_deal_atomic",ORG,SELLER,editable,Jsonb({"account_id":str(empty_account),"probability":0}))["probability"]==0,"valid zero probability preserved")
+check(denied("crm_delete_empty_record",ORG,ADMIN,"account",empty_account),"linked account protected")
+check(denied("crm_delete_empty_record",ORG,ADMIN,"deal",deal),"won deal and orders protected")
+check(denied("crm_delete_empty_record",ORG,SELLER,"deal",editable,code="42501"),"seller delete denied")
+no_links=uid()
+mutate("INSERT INTO public.deals(id,organization_id,title,owner_id,stage) VALUES(%s,%s,'Empty synthetic deal',%s,'qualification')",(no_links,ORG,ADMIN))
+check(rpc("crm_delete_empty_record",ORG,ADMIN,"deal",no_links)["success"],"empty draft deal deleted")
+check(query("SELECT count(*) FROM public.deals WHERE id=%s",(no_links,))[0]==0,"empty deal absent")
+check(rpc("crm_update_deal_atomic",ORG,SELLER,editable,Jsonb({"stage":"lost"}))["probability"]==0,"lost stage server probability")
+check(query("SELECT lost_at IS NOT NULL FROM public.deals WHERE id=%s",(editable,))[0],"lost timestamp server generated")
+check(rpc("crm_update_deal_atomic",ORG,SELLER,editable,Jsonb({"stage":"qualification"}))["lost_at"] is None,"reopen lost draft clears lost timestamp")
+check(rpc("crm_update_deal_atomic",ORG,ADMIN,editable,Jsonb({"owner_id":str(ADMIN)}))["owner_id"]==str(ADMIN),"manager reassignment scoped")
+check(denied("crm_update_deal_atomic",ORG,SELLER,editable,Jsonb({"title":"No"}),code="42501"),"previous owner cannot mutate reassigned deal")
+created_scenario=rpc("crm_save_personal_scenario",ORG,ADMIN,Jsonb({"name":"Private planning","revenue_goal":900,"goal_mode":"revenue","quarterly_percentages":{"q1":25,"q2":25,"q3":25,"q4":25}}))
+check(created_scenario["user_id"]==str(ADMIN),"personal scenario persisted under actor")
+check(denied("crm_save_personal_scenario",ORG,ADMIN,Jsonb({"name":"Invalid","user_id":str(FOREIGN)})),"scenario spoofed owner rejected")
+check(denied("crm_apply_goals_atomic",ORG,SELLER,created_scenario["id"],None,code="42501"),"unauthorized scenario distribution")
+# The actual deployed proposal_versions table is parent-scoped, and proposals.created_by is text.
+personal=uid()
+mutate("INSERT INTO public.proposals(id,organization_id,title,status,created_by) VALUES(%s,%s,'Unlinked draft','draft',%s)",(personal,ORG,SELLER))
+check(rpc("crm_delete_draft_proposal",ORG,SELLER,personal)["success"],"personal draft proposal correct creator type")
+parent_doc,parent_path=test_document(draft_deal)
+child_doc,_=test_document(draft_deal)
+mutate("UPDATE public.documents SET parent_id=%s WHERE id=%s",(parent_doc,child_doc))
+check(denied("crm_detach_document_atomic",ORG,SELLER,parent_doc),"parent document cascade prevented")
+check(query("SELECT count(*) FROM public.documents WHERE id IN (%s,%s)",(parent_doc,child_doc))[0]==2,"document children preserved")
+attach_path=str(ORG)+"/deal/"+str(draft_deal)+"/"+str(uid())+"-qa.pdf"
+doc_payload=Jsonb({"name":"QA file","file_path":attach_path,"file_type":"application/pdf","file_size":12,"category":"outro"})
+check(denied("crm_attach_document",ORG,SELLER, "deal", foreign_owner,doc_payload,code="42501"),"attach unowned deal denied")
+attached=rpc("crm_attach_document",ORG,SELLER,"deal",draft_deal,doc_payload)
+check(attached["file_path"]==attach_path,"scoped document attached")
+check(denied("crm_attach_document",ORG,SELLER,"deal",draft_deal,doc_payload),"path reuse denied")
+check(rpc("crm_detach_document_atomic",ORG,SELLER,attached["id"])["success"],"attached document detached")
+check(denied("crm_attach_document",ORG,SELLER,"deal",draft_deal,doc_payload),"detached path cannot be reused")
+check(product_denied("add",[{"name":"Fraction","quantity":1.5,"unit_price":10}],pdeal),"fractional quantity rejected before integer cast")
+
+print(json.dumps({"status":"PASS","sha":sha,"postgres_major":postgres_major,"schema_shape":shape,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))

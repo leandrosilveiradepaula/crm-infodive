@@ -106,39 +106,28 @@ export async function deleteCampaign(id: string) {
 }
 
 export async function getScenarios(userId: string): Promise<Scenario[]> {
-    const { organizationId, userId: actorId } = await requireSessionContext();
+    const { userId: actorId } = await requireSessionContext();
     if (actorId !== userId) throw new Error('Acesso negado ao cenário.');
-    const supabase = createAdminClient();
-    const { data, error } = await supabase
-        .from('scenarios')
-        .select('*')
-        .eq('user_id', userId)
-        .eq('organization_id', organizationId)
-        .order('created_at', { ascending: false });
-    if (error) return [];
+    const { data, error } = await createAdminClient().from('scenarios').select('*').eq('user_id', actorId).order('created_at', { ascending: false });
+    if (error) throw new Error('Não foi possível carregar os cenários.');
     return data as Scenario[];
 }
 
 export async function saveScenario(scenario: Partial<Scenario>) {
     const { userId, organizationId } = await requireSessionContext();
-    const supabase = createAdminClient();
-    const { error } = await supabase.from('scenarios').insert([{ ...scenario, user_id: userId, organization_id: organizationId }]);
-    if (error) return { success: false, error: 'Não foi possível processar a comissão.' };
+    if (!scenario || typeof scenario !== 'object' || Array.isArray(scenario) || !scenario.name?.trim()) return { success: false, error: 'Cenário inválido.' };
+    const fields = ['name','fixed_costs','variable_costs','desired_margin','headcount','staff','quarterly_percentages','payroll_tax','revenue_goal','input_goal_value','goal_mode'];
+    const payload = Object.fromEntries(Object.entries(scenario).filter(([key, value]) => fields.includes(key) && value !== undefined));
+    const { data, error } = await createAdminClient().rpc('crm_save_personal_scenario', { p_org: organizationId, p_actor: userId, p_fields: payload });
+    if (error || !data?.id) return { success: false, error: 'Não foi possível salvar o cenário.' };
     revalidatePath('/goals-commissions');
     return { success: true };
 }
 
 export async function deleteScenario(id: string) {
-    const { organizationId, userId } = await requireSessionContext();
-    const supabase = createAdminClient();
-    const { data: deleted, error } = await supabase
-        .from('scenarios')
-        .delete()
-        .eq('id', id)
-        .eq('organization_id', organizationId)
-        .eq('user_id', userId)
-        .select('id').maybeSingle();
-    if (error || !deleted) return { success: false, error: 'Não foi possível processar a comissão.' };
+    const { userId } = await requireSessionContext();
+    const { data: deleted, error } = await createAdminClient().from('scenarios').delete().eq('id', id).eq('user_id', userId).select('id').maybeSingle();
+    if (error || !deleted) return { success: false, error: 'Não foi possível excluir o cenário.' };
     revalidatePath('/goals-commissions');
     return { success: true };
 }

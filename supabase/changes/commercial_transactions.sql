@@ -297,7 +297,8 @@ BEGIN
     -- Serialize tenant-wide distributions before acquiring any profile locks.
     PERFORM pg_advisory_xact_lock(hashtextextended('crm:goals:'||p_org::text,0));
     PERFORM crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager']);
-    SELECT * INTO v_scenario FROM public.scenarios WHERE id=p_scenario AND organization_id=p_org AND user_id=p_actor FOR SHARE;
+    SELECT * INTO v_scenario FROM public.scenarios WHERE id=p_scenario AND user_id=p_actor
+      AND (to_jsonb(scenarios)->>'organization_id' IS NULL OR to_jsonb(scenarios)->>'organization_id'=p_org::text) FOR SHARE;
     IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_GOALS_SCENARIO_DENIED'; END IF;
     v_total := v_scenario.revenue_goal;
     v_q := coalesce(v_scenario.quarterly_percentages,'{"q1":25,"q2":25,"q3":25,"q4":25}'::jsonb);
@@ -398,7 +399,7 @@ GRANT EXECUTE ON FUNCTION crm_internal.lock_owned_deal(uuid,uuid,uuid,boolean) T
 CREATE OR REPLACE FUNCTION crm_internal.product_business_keys() RETURNS text[]
 LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path='' AS $$
  SELECT ARRAY['product_id','name','display_name','sku','description','quantity','unit_price','cost','margin',
- 'category','subcategory','manufacturer','brand','is_bid','bid_number','bid_validity','is_usd','usd_cost','exchange_rate',
+ 'category','subcategory','manufacturer','brand','notes','duration','duration_unit','is_bid','bid_number','bid_validity','is_usd','usd_cost','exchange_rate',
  'present_in_usd','billing_type','distributor_id','distributor_branch_id','distributor_cnpj','is_optional',
  'parent_id','show_sku_on_proposal','show_description_on_proposal','catalog_description','display_order',
  'custom_label','tech_details','pricing_model','duration_months','external_id','ncm','icms','ipi','expiration_date']::text[]
@@ -413,6 +414,7 @@ BEGIN
     v_product:=jsonb_populate_record(NULL::public.deal_products,p_row);
     IF nullif(btrim(v_product.name),'') IS NULL
        OR v_product.quantity IS NULL OR v_product.quantity<=0 OR v_product.quantity::text IN ('NaN','Infinity','-Infinity')
+       OR (p_row->>'quantity')::numeric<>trunc((p_row->>'quantity')::numeric)
        OR v_product.unit_price IS NULL OR v_product.unit_price<0 OR v_product.unit_price::text IN ('NaN','Infinity','-Infinity')
        OR v_product.cost<0 OR v_product.cost::text IN ('NaN','Infinity','-Infinity')
        OR v_product.margin::text IN ('NaN','Infinity','-Infinity')
@@ -421,7 +423,7 @@ BEGIN
        OR (nullif(p_row->>'distributor_branch_id','') IS NOT NULL AND NOT EXISTS(
           SELECT 1 FROM public.account_branches WHERE id=(p_row->>'distributor_branch_id')::uuid AND organization_id=p_org AND account_id=v_product.distributor_id))
        OR (p_row->>'pricing_model' IS NOT NULL AND p_row->>'pricing_model' NOT IN ('one_time','monthly','annual'))
-       OR (p_row->>'billing_type' IS NOT NULL AND p_row->>'billing_type' NOT IN ('direct','indirect','one_time'))
+       OR (p_row->>'billing_type' IS NOT NULL AND p_row->>'billing_type' NOT IN ('direct','indirect'))
        OR (p_row->>'exchange_rate' IS NOT NULL AND ((p_row->>'exchange_rate')::numeric<=0 OR (p_row->>'exchange_rate') IN ('NaN','Infinity','-Infinity')))
        OR (p_row->>'usd_cost' IS NOT NULL AND ((p_row->>'usd_cost')::numeric<0 OR (p_row->>'usd_cost') IN ('NaN','Infinity','-Infinity')))
     THEN RAISE EXCEPTION 'CRM_PRODUCT_INVALID'; END IF;
@@ -668,6 +670,34 @@ $$;
 REVOKE ALL ON FUNCTION public.crm_commit_commission(uuid,uuid,uuid,text,text,numeric) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.crm_commit_commission(uuid,uuid,uuid,text,text,numeric) TO service_role;
 
+
+-- Inspect the actual FK graph, not just the synthetic list of dependents.
+-- A locked parent blocks new referencing FK inserts. Never cascade history.
+CREATE OR REPLACE FUNCTION crm_internal.has_external_reference(p_table regclass,p_id uuid,p_allowed regclass[])
+RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE f record; found_reference boolean;
+BEGIN
+ IF p_table NOT IN ('public.accounts'::regclass,'public.deals'::regclass,'public.sales_orders'::regclass,'public.documents'::regclass)
+ THEN RAISE EXCEPTION 'CRM_REFERENCE_TARGET_INVALID'; END IF;
+ FOR f IN SELECT c.conrelid::regclass AS child,c.conkey,c.confkey,a.attname AS child_column,b.attname AS parent_column
+    FROM pg_catalog.pg_constraint c
+    LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=c.conkey[1]
+    LEFT JOIN pg_catalog.pg_attribute b ON b.attrelid=c.confrelid AND b.attnum=c.confkey[1]
+    WHERE c.contype='f' AND c.confrelid=p_table
+      AND NOT(c.conrelid::regclass=ANY(p_allowed))
+ LOOP
+   IF cardinality(f.conkey)<>1 OR cardinality(f.confkey)<>1 OR f.parent_column<>'id' OR f.child_column IS NULL THEN
+     RAISE EXCEPTION 'CRM_REFERENCE_REVIEW';
+   END IF;
+   EXECUTE format('SELECT EXISTS(SELECT 1 FROM %s WHERE %I=$1)',f.child,f.child_column) INTO found_reference USING p_id;
+   IF found_reference THEN RETURN true; END IF;
+ END LOOP;
+ RETURN false;
+END;
+$$;
+REVOKE ALL ON FUNCTION crm_internal.has_external_reference(regclass,uuid,regclass[]) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION crm_internal.has_external_reference(regclass,uuid,regclass[]) TO service_role;
+
 CREATE OR REPLACE FUNCTION public.crm_delete_draft_order(p_org uuid,p_actor uuid,p_order uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE o public.sales_orders%ROWTYPE; d public.deals%ROWTYPE; deal_id_value uuid;
@@ -684,6 +714,7 @@ BEGIN
  OR nullif(o.tax_invoice_number,'') IS NOT NULL OR o.billed_at IS NOT NULL OR o.shipped_at IS NOT NULL OR o.delivered_at IS NOT NULL
  OR EXISTS(SELECT 1 FROM public.sales_order_installments WHERE sales_order_id=p_order)
  OR EXISTS(SELECT 1 FROM public.sales_order_items WHERE sales_order_id=p_order AND organization_id IS DISTINCT FROM p_org)
+ OR crm_internal.has_external_reference('public.sales_orders'::regclass,p_order,ARRAY['public.sales_order_items'::regclass,'public.sales_order_installments'::regclass])
  THEN RAISE EXCEPTION 'CRM_ORDER_HISTORY_PROTECTED'; END IF;
  DELETE FROM public.sales_orders WHERE id=p_order AND organization_id=p_org;
  RETURN jsonb_build_object('success',true,'id',p_order);
@@ -705,13 +736,13 @@ BEGIN
    THEN RAISE EXCEPTION 'CRM_PROPOSAL_HISTORY_PROTECTED'; END IF;
  END IF;
  SELECT * INTO p FROM public.proposals WHERE id=p_proposal AND organization_id=p_org AND deal_id IS NOT DISTINCT FROM deal_id_value FOR UPDATE;
- IF NOT FOUND OR (deal_id_value IS NULL AND role_value='vendedor' AND p.created_by IS DISTINCT FROM p_actor)
+ IF NOT FOUND OR (deal_id_value IS NULL AND role_value='vendedor' AND p.created_by::text IS DISTINCT FROM p_actor::text)
  THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_PROPOSAL_DENIED'; END IF;
  j:=to_jsonb(p);
  IF p.status IS DISTINCT FROM 'draft' OR nullif(j->>'sent_at','') IS NOT NULL OR nullif(j->>'viewed_at','') IS NOT NULL
- OR nullif(j->>'signed_at','') IS NOT NULL OR EXISTS(SELECT 1 FROM public.proposal_signatures WHERE proposal_id=p_proposal)
+ OR nullif(j->>'signed_at','') IS NOT NULL OR coalesce(j->>'interaction_status','draft')<>'draft' OR EXISTS(SELECT 1 FROM public.proposal_signatures WHERE proposal_id=p_proposal)
  OR EXISTS(SELECT 1 FROM public.contracts WHERE proposal_id=p_proposal)
- OR EXISTS(SELECT 1 FROM public.proposal_versions WHERE proposal_id=p_proposal AND organization_id IS DISTINCT FROM p_org)
+ OR EXISTS(SELECT 1 FROM public.proposal_versions pv WHERE proposal_id=p_proposal AND to_jsonb(pv)->>'organization_id' IS NOT NULL AND to_jsonb(pv)->>'organization_id' IS DISTINCT FROM p_org::text)
  THEN RAISE EXCEPTION 'CRM_PROPOSAL_HISTORY_PROTECTED'; END IF;
  DELETE FROM public.proposals WHERE id=p_proposal AND organization_id=p_org;
  RETURN jsonb_build_object('success',true,'id',p_proposal);
@@ -765,6 +796,8 @@ BEGIN
  IF doc.file_path IS NULL OR left(doc.file_path,length(prefix))<>prefix
  OR split_part(doc.file_path,'/',4)='' OR array_length(string_to_array(doc.file_path,'/'),1)<>4
  OR split_part(doc.file_path,'/',4) IN ('.','..') OR position(chr(92) in doc.file_path)>0
+ OR crm_internal.has_external_reference('public.documents'::regclass,p_doc,ARRAY[]::regclass[])
+ OR nullif(to_jsonb(doc)->>'quote_id','') IS NOT NULL
  OR EXISTS(SELECT 1 FROM public.documents WHERE file_path=doc.file_path AND id<>p_doc)
  OR EXISTS(SELECT 1 FROM public.sales_orders WHERE invoice_url=doc.file_path)
  THEN RAISE EXCEPTION 'CRM_DOCUMENT_SHARED_PATH'; END IF;
@@ -793,6 +826,167 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.crm_ack_document_cleanup(uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.crm_ack_document_cleanup(uuid,uuid,uuid,text) TO service_role;
+
+
+-- Protect existing history and lock the parent before checking all inbound FKs.
+CREATE OR REPLACE FUNCTION public.crm_delete_empty_record(p_org uuid,p_actor uuid,p_kind text,p_id uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE d public.deals%ROWTYPE;
+BEGIN
+ PERFORM crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager']);
+ IF p_kind='deal' THEN
+   d:=crm_internal.lock_owned_deal(p_org,p_actor,p_id,false);
+   IF d.stage IN ('won','lost') OR d.won_at IS NOT NULL OR d.lost_at IS NOT NULL
+    OR EXISTS(SELECT 1 FROM crm_internal.commercial_transaction_receipts WHERE organization_id=p_org
+       AND (source_id=p_id OR result->>'deal_id'=p_id::text))
+    OR EXISTS(SELECT 1 FROM public.documents WHERE entity_type='deal' AND entity_id=p_id)
+    OR crm_internal.has_external_reference('public.deals'::regclass,p_id,ARRAY[]::regclass[])
+   THEN RAISE EXCEPTION 'CRM_RECORD_HISTORY_PROTECTED'; END IF;
+   DELETE FROM public.deals WHERE id=p_id AND organization_id=p_org;
+ ELSIF p_kind='account' THEN
+   PERFORM 1 FROM public.accounts WHERE id=p_id AND organization_id=p_org FOR UPDATE;
+   IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_RECORD_DENIED'; END IF;
+   IF EXISTS(SELECT 1 FROM public.documents WHERE entity_type='account' AND entity_id=p_id)
+    OR EXISTS(SELECT 1 FROM crm_internal.commercial_transaction_receipts WHERE organization_id=p_org AND result->>'account_id'=p_id::text)
+    OR crm_internal.has_external_reference('public.accounts'::regclass,p_id,ARRAY[]::regclass[])
+   THEN RAISE EXCEPTION 'CRM_RECORD_HISTORY_PROTECTED'; END IF;
+   DELETE FROM public.accounts WHERE id=p_id AND organization_id=p_org;
+ ELSE RAISE EXCEPTION 'CRM_RECORD_DENIED'; END IF;
+ RETURN jsonb_build_object('success',true,'id',p_id);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.crm_delete_empty_record(uuid,uuid,text,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_delete_empty_record(uuid,uuid,text,uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_update_deal_atomic(p_org uuid,p_actor uuid,p_deal uuid,p_updates jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE d public.deals%ROWTYPE; r text; v_payload jsonb; v_set text; v_result jsonb; v_owner text; v_stage text;
+BEGIN
+ r:=crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager','vendedor']);
+ d:=crm_internal.lock_owned_deal(p_org,p_actor,p_deal,false);
+ IF jsonb_typeof(p_updates) IS DISTINCT FROM 'object' OR p_updates='{}'::jsonb OR EXISTS(
+   SELECT 1 FROM jsonb_object_keys(p_updates) k(key) WHERE k.key NOT IN ('title','account_id','owner_id','owner','company','value','stage',
+    'probability','expected_close_date','description','loss_reason','health_score','health_trend','risk_factors','tags','billing_type',
+    'distributor_id','distributor_contact_id','manufacturer_contact_id','supplier_id','client_contact_id','lead_source','next_step',
+    'commission_deduction','custom_fields','client_contact_role','client_contact_notes','distributor_contact_role','distributor_contact_notes',
+    'manufacturer_contact_role','manufacturer_contact_notes','client_contact_last_interaction','distributor_contact_last_interaction','manufacturer_contact_last_interaction'))
+ THEN RAISE EXCEPTION 'CRM_DEAL_UPDATE_INVALID'; END IF;
+ v_payload:=p_updates-'owner';
+ IF v_payload?'owner_id' THEN
+   IF r='vendedor' AND (v_payload->>'owner_id')::uuid IS DISTINCT FROM p_actor
+   THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_DEAL_DENIED'; END IF;
+   SELECT full_name INTO v_owner FROM public.profiles WHERE id=(v_payload->>'owner_id')::uuid AND organization_id=p_org AND status='active' FOR SHARE;
+   IF NOT FOUND THEN RAISE EXCEPTION 'CRM_DEAL_OWNER_INVALID'; END IF;
+   v_payload:=v_payload||jsonb_build_object('owner',v_owner);
+ END IF;
+ IF v_payload?'title' AND nullif(btrim(v_payload->>'title'),'') IS NULL THEN RAISE EXCEPTION 'CRM_DEAL_UPDATE_INVALID'; END IF;
+ IF v_payload?'value' AND (v_payload->>'value' IS NULL OR (v_payload->>'value')::numeric<0 OR v_payload->>'value' IN ('NaN','Infinity','-Infinity'))
+ OR v_payload?'probability' AND (v_payload->>'probability' IS NULL OR (v_payload->>'probability')::numeric NOT BETWEEN 0 AND 100)
+ OR v_payload?'commission_deduction' AND (v_payload->>'commission_deduction' IS NULL OR (v_payload->>'commission_deduction')::numeric NOT BETWEEN 0 AND 100)
+ THEN RAISE EXCEPTION 'CRM_DEAL_UPDATE_INVALID'; END IF;
+ IF EXISTS(SELECT 1 FROM unnest(ARRAY['account_id','distributor_id','supplier_id']) AS k(key) WHERE v_payload->>k.key IS NOT NULL
+   AND NOT EXISTS(SELECT 1 FROM public.accounts WHERE id=(v_payload->>k.key)::uuid AND organization_id=p_org))
+ OR EXISTS(SELECT 1 FROM unnest(ARRAY['client_contact_id','distributor_contact_id','manufacturer_contact_id']) AS k(key) WHERE v_payload->>k.key IS NOT NULL
+   AND NOT EXISTS(SELECT 1 FROM public.account_contacts WHERE id=(v_payload->>k.key)::uuid AND organization_id=p_org))
+ THEN RAISE EXCEPTION 'CRM_DEAL_ACCOUNT_INVALID'; END IF;
+ -- Equal values supplied by a full edit form are harmless; protected fields
+ -- may not change once the sale exists. Preserve current financial snapshot.
+ IF d.stage='won' OR EXISTS(SELECT 1 FROM public.sales_orders WHERE deal_id=p_deal AND organization_id=p_org)
+ OR EXISTS(SELECT 1 FROM crm_internal.commercial_transaction_receipts WHERE organization_id=p_org AND operation='deal_closure' AND source_id=p_deal)
+ THEN
+   IF EXISTS(SELECT 1 FROM jsonb_each(v_payload) AS k(key,val)
+     WHERE k.key IN ('owner_id','account_id','company','value','stage','probability','billing_type','distributor_id','supplier_id','commission_deduction')
+       AND (to_jsonb(d)->k.key) IS DISTINCT FROM k.val)
+   THEN RAISE EXCEPTION 'CRM_DEAL_FINANCIAL_FROZEN'; END IF;
+   v_payload:=v_payload-ARRAY['owner_id','owner','account_id','company','value','stage','probability','billing_type','distributor_id','supplier_id','commission_deduction'];
+ END IF;
+ IF v_payload?'stage' THEN
+   v_stage:=v_payload->>'stage';
+   IF nullif(btrim(v_stage),'') IS NULL OR length(v_stage)>100 OR v_stage='won' THEN RAISE EXCEPTION 'CRM_DEAL_UPDATE_INVALID'; END IF;
+   IF v_stage='lost' THEN v_payload:=v_payload||jsonb_build_object('probability',0,'lost_at',coalesce(d.lost_at,now()));
+   ELSIF d.stage='lost' THEN v_payload:=v_payload||jsonb_build_object('lost_at',NULL); END IF;
+ END IF;
+ IF v_payload='{}'::jsonb THEN RETURN to_jsonb(d); END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_object_keys(v_payload) AS k(key) WHERE NOT EXISTS(
+   SELECT 1 FROM pg_catalog.pg_attribute a WHERE a.attrelid='public.deals'::regclass AND a.attname=k.key AND a.attnum>0 AND NOT a.attisdropped AND a.attgenerated='' AND a.attidentity=''))
+ THEN RAISE EXCEPTION 'CRM_ROW_COLUMN_INVALID'; END IF;
+ SELECT string_agg(format('%I=r.%I',key,key),',' ORDER BY key) INTO v_set FROM jsonb_object_keys(v_payload) AS k(key);
+ EXECUTE format('UPDATE public.deals AS t SET %s FROM jsonb_populate_record(NULL::public.deals,$1) AS r WHERE t.id=$2 AND t.organization_id=$3 RETURNING to_jsonb(t)',v_set)
+ INTO v_result USING v_payload,p_deal,p_org;
+ IF v_result IS NULL THEN RAISE EXCEPTION 'CRM_DEAL_UPDATE_INVALID'; END IF;
+ RETURN v_result;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.crm_update_deal_atomic(uuid,uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_update_deal_atomic(uuid,uuid,uuid,jsonb) TO service_role;
+
+-- Commercial writes have migrated to authenticated server actions. Do not let
+-- an ordinary Data API token bypass owner, stage, document and receipt checks.
+-- Candidate only: exact browser and API QA, external client review required.
+REVOKE INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON public.deals,public.deal_products,
+ public.sales_orders,public.sales_order_items,public.sales_order_installments,public.documents,public.proposals,public.accounts
+ FROM PUBLIC,anon,authenticated;
+
+
+-- Deployed scenarios belong to the user, not a fictitious tenant column.
+CREATE OR REPLACE FUNCTION public.crm_save_personal_scenario(p_org uuid,p_actor uuid,p_fields jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE payload jsonb; columns_list text; saved jsonb;
+BEGIN
+ PERFORM crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager','vendedor','support']);
+ IF jsonb_typeof(p_fields) IS DISTINCT FROM 'object' OR nullif(btrim(p_fields->>'name'),'') IS NULL OR EXISTS(
+   SELECT 1 FROM jsonb_object_keys(p_fields) AS k(key) WHERE k.key NOT IN ('name','fixed_costs','variable_costs','desired_margin','headcount',
+   'staff','quarterly_percentages','payroll_tax','revenue_goal','input_goal_value','goal_mode'))
+ THEN RAISE EXCEPTION 'CRM_GOALS_SCENARIO_INVALID'; END IF;
+ IF EXISTS(SELECT 1 FROM unnest(ARRAY['desired_margin','headcount','payroll_tax','revenue_goal','input_goal_value']) AS k(key)
+   WHERE p_fields?k.key AND (jsonb_typeof(p_fields->k.key) IS DISTINCT FROM 'number' OR (p_fields->>k.key)::numeric<0))
+ THEN RAISE EXCEPTION 'CRM_GOALS_SCENARIO_INVALID'; END IF;
+ payload:=p_fields||jsonb_build_object('user_id',p_actor);
+ IF EXISTS(SELECT 1 FROM pg_catalog.pg_attribute WHERE attrelid='public.scenarios'::regclass AND attname='organization_id' AND NOT attisdropped)
+ THEN payload:=payload||jsonb_build_object('organization_id',p_org); END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_object_keys(payload) AS k(key) WHERE NOT EXISTS(SELECT 1 FROM pg_catalog.pg_attribute a
+    WHERE a.attrelid='public.scenarios'::regclass AND a.attname=k.key AND a.attnum>0 AND NOT a.attisdropped))
+ THEN RAISE EXCEPTION 'CRM_GOALS_SCENARIO_INVALID'; END IF;
+ SELECT string_agg(format('%I',key),',' ORDER BY key) INTO columns_list FROM jsonb_object_keys(payload) AS k(key);
+ EXECUTE format('INSERT INTO public.scenarios AS t (%s) SELECT %s FROM jsonb_populate_record(NULL::public.scenarios,$1) RETURNING to_jsonb(t)',columns_list,columns_list)
+ INTO saved USING payload;
+ RETURN saved;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.crm_save_personal_scenario(uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_save_personal_scenario(uuid,uuid,jsonb) TO service_role;
+
+-- Attach metadata while holding the same parent lock used by deletion.
+CREATE OR REPLACE FUNCTION public.crm_attach_document(p_org uuid,p_actor uuid,p_type text,p_entity uuid,p_doc jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE prefix text; d public.deals%ROWTYPE; saved public.documents%ROWTYPE;
+BEGIN
+ PERFORM crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager','vendedor']);
+ IF p_type='deal' THEN d:=crm_internal.lock_owned_deal(p_org,p_actor,p_entity,false);
+ ELSIF p_type='account' THEN
+   PERFORM 1 FROM public.accounts WHERE id=p_entity AND organization_id=p_org FOR UPDATE;
+   IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_DOCUMENT_DENIED'; END IF;
+ ELSE RAISE EXCEPTION 'CRM_DOCUMENT_PARENT_REVIEW'; END IF;
+ prefix:=p_org::text||'/'||p_type||'/'||p_entity::text||'/';
+ IF jsonb_typeof(p_doc) IS DISTINCT FROM 'object' OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_doc) AS k(key)
+   WHERE k.key NOT IN ('name','description','file_path','file_type','file_size','category'))
+ OR nullif(btrim(p_doc->>'name'),'') IS NULL OR length(p_doc->>'name')>512
+ OR p_doc->>'file_path' IS NULL OR left(p_doc->>'file_path',length(prefix))<>prefix
+ OR array_length(string_to_array(p_doc->>'file_path','/'),1)<>4
+ OR split_part(p_doc->>'file_path','/',4) !~ '^[0-9a-f-]{36}-[A-Za-z0-9._-]+$'
+ OR (p_doc->>'file_size')::bigint IS NULL OR (p_doc->>'file_size')::bigint NOT BETWEEN 1 AND 26214400
+ OR nullif(p_doc->>'file_type','') IS NULL
+ OR EXISTS(SELECT 1 FROM public.documents WHERE file_path=p_doc->>'file_path')
+ OR EXISTS(SELECT 1 FROM crm_internal.document_cleanup_receipts WHERE file_path=p_doc->>'file_path')
+ THEN RAISE EXCEPTION 'CRM_DOCUMENT_LINK_INVALID'; END IF;
+ INSERT INTO public.documents(organization_id,entity_type,entity_id,created_by,name,description,file_path,file_type,file_size,category)
+ VALUES(p_org,p_type,p_entity,p_actor,p_doc->>'name',p_doc->>'description',p_doc->>'file_path',p_doc->>'file_type',(p_doc->>'file_size')::bigint,coalesce(p_doc->>'category','outro'))
+ RETURNING * INTO saved;
+ RETURN to_jsonb(saved);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.crm_attach_document(uuid,uuid,text,uuid,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_attach_document(uuid,uuid,text,uuid,jsonb) TO service_role;
 
 NOTIFY pgrst,'reload schema';
 COMMIT;

@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { type Account } from '@/types/account';
 import { normalizeCasing, normalizeTaxId, normalizeZip } from '@/lib/string-utils';
+import { commercialRpcError } from '@/lib/commercial-rpc-errors';
 
 export class AccountService {
     static async getAccounts(userId: string, organizationId: string): Promise<Account[]> {
@@ -227,19 +228,11 @@ export class AccountService {
     }
 
     static async deleteAccount(userId: string, organization_id: string, id: string) {
-        const supabase = createAdminClient();
-        try {
-            const { error } = await supabase
-                .from('accounts')
-                .delete()
-                .eq('id', id)
-                .eq('organization_id', organization_id);
-            if (error) throw error;
-            return { success: true };
-        } catch {
-            console.error('[AccountService] account deletion failed');
-            return { success: false, error: 'Não foi possível excluir a conta.' };
-        }
+        const { data, error } = await createAdminClient().rpc('crm_delete_empty_record', {
+            p_org: organization_id, p_actor: userId, p_kind: 'account', p_id: id,
+        });
+        if (error || data?.success !== true || data.id !== id) return { success: false, error: commercialRpcError(error, 'Exclusão não confirmada.') };
+        return { success: true };
     }
 
     static async bulkCreateAccounts(userId: string, organizationId: string, accounts: any[]) {

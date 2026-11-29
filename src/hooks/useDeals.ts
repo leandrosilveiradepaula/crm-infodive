@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { getPipelineData, updateDealStage as updateDealStageAction, createDeal as createDealAction, updateDeal as updateDealAction, duplicateDealEntry } from '@/app/(dashboard)/pipeline/actions';
+import { getPipelineData, updateDealStage as updateDealStageAction, createDeal as createDealAction, updateDeal as updateDealAction, duplicateDealEntry, deleteDealEntry } from '@/app/(dashboard)/pipeline/actions';
 import { checkAutomations } from '@/lib/automations';
 import { PRODUCT_CATEGORIES } from '@/lib/constants';
 
@@ -104,16 +104,13 @@ export const useDeals = () => {
 
     const deleteDeal = async (id: string) => {
         try {
-            // Placeholder: Assume DealService.deleteDeal or API route handles this.
-            const fetchReq = await fetch(`/api/deals/${id}`, {
-                method: 'DELETE',
-            });
-            if (!fetchReq.ok) throw new Error('API request failed');
+            await deleteDealEntry(id);
 
             setDeals(prev => prev.filter(d => d.id !== id));
             return true;
         } catch (err: any) {
             setError(err.message);
+            return false;
         }
     };
 

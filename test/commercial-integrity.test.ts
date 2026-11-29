@@ -154,3 +154,12 @@ describe('frozen commission evidence', () => {
         expect(frozenCommissionValue(value)).toBeNull();
     });
 });
+
+
+import { validateReconciliationResponse } from '../src/lib/reconciliation-validation';
+describe('financial reconciliation suggestions', () => {
+    const match = { installment_id:'id1', statement_entry:'Entrada 100,00',confidence:0.95,reason:'Mesmo valor' };
+    it('accepts only scoped suggestions citing an existing statement line', () => expect(validateReconciliationResponse({ matches:[match] },['id1'],'Entrada 100,00')).toEqual({matches:[match]}));
+    it.each([{...match,installment_id:'foreign'},{...match,confidence:1.1},{...match,confidence:'0.99'},{...match,statement_entry:'Invented'}])('rejects invalid suggestions', m=>expect(validateReconciliationResponse({matches:[m]},['id1'],'Entrada 100,00')).toBeNull());
+    it('rejects duplicate statement entries',()=>expect(validateReconciliationResponse({matches:[match,{...match,installment_id:'id2'}]},['id1','id2'],'Entrada 100,00')).toBeNull());
+});
