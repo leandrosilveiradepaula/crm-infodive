@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { toast } from 'sonner';
+import { useRouter } from 'next/navigation';
 import { UserGoalData } from '@/types/goal';
 import { updateUserGoals } from '@/app/(dashboard)/goals/actions';
 import { DollarSign, TrendingUp, Calculator, Cpu, Code, Wrench } from 'lucide-react';
@@ -11,6 +13,7 @@ interface CommissionsTabProps {
 }
 
 export function CommissionsTab({ users }: CommissionsTabProps) {
+    const router = useRouter();
     const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
     const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
 
@@ -18,7 +21,18 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
 
     const handleUpdateRules = async (newRules: any) => {
         if (!selectedUserId) return;
-        await updateUserGoals(selectedUserId, { commission_rules: newRules });
+        const rules = {
+            hardware: { base: 0, new: 0, ...newRules.hardware },
+            software: { base: 0, new: 0, ...newRules.software },
+            services: { base: 0, new: 0, ...newRules.services },
+        };
+        try {
+            const result = await updateUserGoals(selectedUserId, { commission_rules: rules });
+            if (!result.success) throw new Error(result.error);
+            router.refresh();
+        } catch {
+            toast.error('Regra não gravada. Atualize a página antes de tentar novamente.');
+        }
     };
 
     // Product type configuration

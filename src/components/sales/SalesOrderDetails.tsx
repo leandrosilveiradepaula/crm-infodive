@@ -80,8 +80,12 @@ export const SalesOrderDetails: React.FC<SalesOrderDetailsProps> = ({ order, onC
         try {
             const formData = new FormData();
             formData.append('file', file);
-            formData.append('confirmSave', 'true');
-
+            formData.append('confirmSave', 'false');
+            const preview = await processInvoiceAction(order.id, formData);
+            if (!preview.success || !preview.extractedData) throw new Error(preview.error || 'Não foi possível analisar a nota.');
+            const extracted = preview.extractedData;
+            if (!window.confirm('Confirme a importação da NF ' + extracted.number + ', emitida em ' + extracted.date + ', valor R$ ' + extracted.total.toFixed(2) + '.')) return;
+            formData.set('confirmSave', 'true');
             const result = await processInvoiceAction(order.id, formData);
 
             if (!result.success) throw new Error(result.error);
