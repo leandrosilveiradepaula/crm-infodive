@@ -1,3 +1,9 @@
+### 2026-11-29 — Release candidate and durable Storage recovery (PR #226)
+
+Owner requested remaining resolvable work. Baseline d7f8297cd796e1767455b42f5c22e6b046ba90ed: all exact-SHA gates passed (226 per PG, 491 authenticated checks, 12 Storage/API checks). Authorized next block: version the previously CLI-generated commercial migration, minimum read-only schema preflight, isolate CLI migration rehearsal and registration, record durable upload intent before documents and invoice Storage writes, bounded receipt-only recovery with report-by-default operator command, and local/PG tests. Existing candidate branch only; no hosted writes, migration application, scheduler activation, deployment or automatic merge. Ambiguous uploads remain review-only. No changes to commission formula or UI styling. Require same-SHA evidence and human release review, preserve prior task history.
+
+---
+
 ### 2026-11-29 — Consolidated compatibility, security and operational proof (PR #226)
 
 Owner requested all independent possible corrections in the same candidate. Baseline d19414cf2a439f7c287a403f29bfae7d9ef33784; 172 PG checks and all three gates passed. Read-only metadata inspection of identified crm-infodive hosted schema is authorized by the requested compatibility review; no customer rows, hosted writes, migrations, deploy or external calls. Correct observed schema mismatches, transactional deal mutation and reference-protected deletion, scenario ownership, attachment and direct authenticated write restrictions, financial reconciliation validation, PostgreSQL 16/17 and actual local Storage/PostgREST proofs. Keep PR draft until new exact-SHA gates and release dependencies are resolved. Existing rates and visual identity unchanged. No automatic merge. Document decisions and compatibility limits.
