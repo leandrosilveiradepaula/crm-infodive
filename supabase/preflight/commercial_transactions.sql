@@ -1,0 +1,46 @@
+-- Read-only schema rehearsal preflight; no customer rows, no DDL/DML.
+-- A PASS proves presence of required columns, RLS and service grants; it is
+-- not an exhaustive compatibility certificate or permission to deploy.
+WITH required(table_name,columns) AS (
+ VALUES
+ ('accounts',ARRAY['id','organization_id','name','cnpj','ie','zip','street','number','complement','neighborhood','city','state','segment','status']),
+ ('account_contacts',ARRAY['id','organization_id','account_id','name','email','mobile_phone','role','is_primary']),
+ ('account_branches',ARRAY['id','organization_id','account_id']),
+ ('profiles',ARRAY['id','organization_id','role','status','full_name','commission_rules','monthly_goal','yearly_goal','quarterly_goals']),
+ ('leads',ARRAY['id','organization_id','company','contact_name','email','phone','interest','status','cnpj','ie','zip','street','number','complement','neighborhood','city','state']),
+ ('deals',ARRAY['id','organization_id','account_id','owner_id','title','company','stage','value','probability','expected_close_date','owner','days_in_stage','won_at','lost_at','billing_type','commission_status','commission_paid_at','commission_value_final','commission_deduction']),
+ ('deal_products',ARRAY['id','organization_id','deal_id','product_id','name','quantity','unit_price','cost','margin','category','pricing_model','billing_type','distributor_id','parent_id','display_order','is_usd','exchange_rate','present_in_usd']),
+ ('products',ARRAY['id','organization_id']),
+ ('documents',ARRAY['id','organization_id','entity_type','entity_id','category','name','file_path','file_type','file_size','created_by','description']),
+ ('sales_orders',ARRAY['id','organization_id','deal_id','status','total_value','billing_entity','distributor_id','invoice_url','tax_invoice_number','billed_at','shipped_at','delivered_at','payment_status','commission_status']),
+ ('sales_order_items',ARRAY['id','organization_id','sales_order_id','product_name','product_sku','quantity','unit_price','cost','margin']),
+ ('sales_order_installments',ARRAY['id','organization_id','sales_order_id','amount','due_date','status']),
+ ('proposals',ARRAY['id','organization_id','deal_id','status','created_by']),
+ ('proposal_signatures',ARRAY['proposal_id']),
+ ('proposal_versions',ARRAY['proposal_id']),
+ ('contracts',ARRAY['proposal_id']),
+ ('scenarios',ARRAY['id','user_id','name','revenue_goal','quarterly_percentages'])
+), missing AS (
+ SELECT r.table_name||'.'||c.column_name AS name
+ FROM required r CROSS JOIN LATERAL unnest(r.columns) c(column_name)
+ LEFT JOIN information_schema.columns s ON s.table_schema='public' AND s.table_name=r.table_name AND s.column_name=c.column_name
+ WHERE s.column_name IS NULL
+), commercial AS (
+ SELECT unnest(ARRAY['accounts','deals','deal_products','documents','proposals','sales_orders','sales_order_items','sales_order_installments']) AS table_name
+), bad_acl AS (
+ SELECT t.table_name FROM commercial t
+ LEFT JOIN pg_catalog.pg_class c ON c.oid=to_regclass('public.'||t.table_name)
+ WHERE c.oid IS NULL OR NOT c.relrowsecurity
+    OR NOT coalesce(has_table_privilege('service_role',c.oid,'SELECT'),false)
+    OR NOT coalesce(has_table_privilege('service_role',c.oid,'INSERT'),false)
+    OR NOT coalesce(has_table_privilege('service_role',c.oid,'UPDATE'),false)
+    OR NOT coalesce(has_table_privilege('service_role',c.oid,'DELETE'),false)
+)
+SELECT jsonb_build_object(
+ 'status',CASE WHEN NOT EXISTS(SELECT 1 FROM missing) AND NOT EXISTS(SELECT 1 FROM bad_acl) THEN 'READY_FOR_REHEARSAL' ELSE 'BLOCKED' END,
+ 'migration','20261129171349',
+ 'missing_columns',coalesce((SELECT jsonb_agg(name ORDER BY name) FROM missing),'[]'::jsonb),
+ 'commercial_rls_or_service_acl_failures',coalesce((SELECT jsonb_agg(table_name ORDER BY table_name) FROM bad_acl),'[]'::jsonb),
+ 'scope','catalog_only',
+ 'release_authorized',false
+);

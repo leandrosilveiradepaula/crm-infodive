@@ -30,6 +30,8 @@ else ok(buckets.find(b=>b.name==='documents').public===false,'documents bucket p
 const bytes=Buffer.from('Synthetic CRM Storage proof');
 const path=[org,'deal',deal.id,randomUUID()+'-qa.txt'].join('/');
 const bucket=db.storage.from('documents');
+const reservation=result(await db.rpc('crm_reserve_storage_upload',{p_org:org,p_actor:actor,p_type:'deal',p_entity:deal.id,p_path:path}),'QA_RESERVE');
+ok(reservation.success===true,'upload intent reserved before physical write');
 result(await bucket.upload(path,bytes,{contentType:'text/plain',upsert:false}),'QA_UPLOAD');
 const doc=result(await db.rpc('crm_attach_document',{p_org:org,p_actor:actor,p_type:'deal',p_entity:deal.id,p_doc:{name:'qa.txt',file_path:path,file_type:'text/plain',file_size:bytes.length,category:'outro'}}),'QA_ATTACH');
 ok(doc.file_path===path,'metadata linked to uploaded object');
@@ -51,5 +53,24 @@ const done=result(await db.rpc('crm_detach_document_atomic',{p_org:org,p_actor:a
 ok(done.removed===true,'completed cleanup replay');
 const absent=result(await db.from('documents').select('id').eq('id',doc.id),'QA_METADATA_ABSENT');
 ok(absent.length===0,'metadata no longer exists');
+// Recover a definite orphan via the same bounded maintenance runner used
+// by an operator; leave an uncertain object untouched for manual review.
+const orphanPath=[org,'deal',deal.id,randomUUID()+'-orphan.txt'].join('/');
+const uncertainPath=[org,'deal',deal.id,randomUUID()+'-uncertain.txt'].join('/');
+const orphan=result(await db.rpc('crm_reserve_storage_upload',{p_org:org,p_actor:actor,p_type:'deal',p_entity:deal.id,p_path:orphanPath}),'QA_ORPHAN_RESERVE');
+result(await db.rpc('crm_reserve_storage_upload',{p_org:org,p_actor:actor,p_type:'deal',p_entity:deal.id,p_path:uncertainPath}),'QA_UNCERTAIN_RESERVE');
+result(await bucket.upload(orphanPath,bytes,{contentType:'text/plain',upsert:false}),'QA_ORPHAN_UPLOAD');
+result(await bucket.upload(uncertainPath,bytes,{contentType:'text/plain',upsert:false}),'QA_UNCERTAIN_UPLOAD');
+result(await db.rpc('crm_abandon_storage_upload',{p_org:org,p_actor:actor,p_intent:orphan.id}),'QA_ORPHAN_QUEUE');
+const {runStorageMaintenance}=await import('../../../scripts/lib/storage-maintenance.mjs');
+const report=await runStorageMaintenance(db,{organizationId:org,actorId:actor,limit:10,apply:false});
+ok(report.orphanCount===1&&report.completed===0,'report-only leaves orphan untouched');
+ok(!(await bucket.download(orphanPath)).error,'dry run has no physical deletion');
+const recovered=await runStorageMaintenance(db,{organizationId:org,actorId:actor,limit:10,apply:true});
+ok(recovered.completed===1&&recovered.failed===0,'known orphan recovered by maintenance runner');
+ok(!!(await bucket.download(orphanPath)).error,'known orphan physically removed');
+ok(!(await bucket.download(uncertainPath)).error,'uncertain object not purged');
+const replay=await runStorageMaintenance(db,{organizationId:org,actorId:actor,limit:10,apply:true});
+ok(replay.completed===0&&replay.orphanCount===0,'maintenance replay is empty');
 result(await db.rpc('crm_delete_empty_record',{p_org:org,p_actor:actor,p_kind:'deal',p_id:deal.id}),'QA_REMOVE_EMPTY_DEAL');
 console.log(JSON.stringify({status:'PASS',sha:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),checks:checks.length,passed:checks,isolated:true,storage:true}));

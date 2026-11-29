@@ -56,7 +56,7 @@ with connect() as c:
         c.execute((ROOT / file).read_text(encoding="utf-8"))
     if shape == "observed":
         c.execute((ROOT / "test/e2e/local-qa/commercial-observed-shape.sql").read_text(encoding="utf-8"))
-    c.execute((ROOT / "supabase/changes/commercial_transactions.sql").read_text(encoding="utf-8"))
+    c.execute((ROOT / "supabase/migrations/20261129171349_crm_commercial_transactions.sql").read_text(encoding="utf-8"))
     postgres_major = c.info.server_version // 10000
 
 ORG, OTHER = uid(), uid()
@@ -161,6 +161,10 @@ rpc_names = {
  "crm_delete_empty_record": "uuid,uuid,text,uuid",
  "crm_save_personal_scenario": "uuid,uuid,jsonb",
  "crm_attach_document": "uuid,uuid,text,uuid,jsonb",
+ "crm_reserve_storage_upload": "uuid,uuid,text,uuid,text",
+ "crm_abandon_storage_upload": "uuid,uuid,uuid",
+ "crm_storage_maintenance_snapshot": "uuid,uuid,integer",
+ "crm_orphan_cleanup": "uuid,uuid,uuid,boolean,text",
 }
 for name, sig in rpc_names.items():
     full="public."+name+"("+sig+")"
@@ -255,6 +259,8 @@ check(denied("crm_create_order_atomic",ORG,SELLER,request,Jsonb({**payload,"tota
 # with two distinct uploaded object names. Storage itself is outside this test.
 path=lambda: str(ORG)+"/invoices/"+str(order)+"_"+str(uid())+".xml"
 p1,p2=path(),path()
+for p in (p1,p2):
+    check(rpc("crm_reserve_storage_upload",ORG,SELLER,"invoice",order,p)["success"],"invoice reserved before upload")
 inst=Jsonb([{"dueDate":"2027-01-15","amount":10},{"dueDate":"2027-02-15","amount":10}])
 before=counts()
 inject("sales_orders","UPDATE",sql.SQL("NEW.invoice_url IS NOT NULL"))
@@ -534,11 +540,44 @@ check(query("SELECT count(*) FROM public.documents WHERE id IN (%s,%s)",(parent_
 attach_path=str(ORG)+"/deal/"+str(draft_deal)+"/"+str(uid())+"-qa.pdf"
 doc_payload=Jsonb({"name":"QA file","file_path":attach_path,"file_type":"application/pdf","file_size":12,"category":"outro"})
 check(denied("crm_attach_document",ORG,SELLER, "deal", foreign_owner,doc_payload,code="42501"),"attach unowned deal denied")
+check(denied("crm_attach_document",ORG,SELLER,"deal",draft_deal,doc_payload),"attach without reservation denied")
+receipt=rpc("crm_reserve_storage_upload",ORG,SELLER,"deal",draft_deal,attach_path)
 attached=rpc("crm_attach_document",ORG,SELLER,"deal",draft_deal,doc_payload)
+check(query("SELECT state,linked_id FROM crm_internal.storage_upload_intents WHERE id=%s",(receipt["id"],))==("linked",uuid.UUID(attached["id"])),"document and upload receipt linked atomically")
 check(attached["file_path"]==attach_path,"scoped document attached")
 check(denied("crm_attach_document",ORG,SELLER,"deal",draft_deal,doc_payload),"path reuse denied")
 check(rpc("crm_detach_document_atomic",ORG,SELLER,attached["id"])["success"],"attached document detached")
 check(denied("crm_attach_document",ORG,SELLER,"deal",draft_deal,doc_payload),"detached path cannot be reused")
 check(product_denied("add",[{"name":"Fraction","quantity":1.5,"unit_price":10}],pdeal),"fractional quantity rejected before integer cast")
+
+
+# Recovery only removes known, definitively rejected uploads. A stale,
+# transport-ambiguous reservation must stay outside the deletion queue.
+orphan_path=str(ORG)+"/deal/"+str(draft_deal)+"/"+str(uid())+"-orphan.pdf"
+uncertain_path=str(ORG)+"/deal/"+str(draft_deal)+"/"+str(uid())+"-uncertain.pdf"
+check(denied("crm_reserve_storage_upload",ORG,SELLER,"deal",draft_deal,str(OTHER)+"/deal/"+str(draft_deal)+"/"+str(uid())+"-qa.pdf"),"foreign path reservation denied")
+orphan=rpc("crm_reserve_storage_upload",ORG,SELLER,"deal",draft_deal,orphan_path)
+uncertain=rpc("crm_reserve_storage_upload",ORG,SELLER,"deal",draft_deal,uncertain_path)
+check(denied("crm_reserve_storage_upload",ORG,SELLER,"deal",draft_deal,orphan_path),"path reserved only once")
+check(denied("crm_abandon_storage_upload",ORG,ADMIN,orphan["id"],code="42501"),"different actor cannot declare definitive upload rejection")
+check(denied("crm_orphan_cleanup",ORG,ADMIN,uncertain["id"],False,None),"ambiguous upload not removable")
+check(denied("crm_abandon_storage_upload",ORG,SELLER,receipt["id"]),"linked upload never abandoned")
+check(rpc("crm_abandon_storage_upload",ORG,SELLER,orphan["id"])["success"],"definite failure queued")
+check(denied("crm_attach_document",ORG,SELLER,"deal",draft_deal,Jsonb({"name":"orphan.pdf","file_path":orphan_path,"file_type":"application/pdf","file_size":12,"category":"outro"})),"abandoned path cannot attach")
+mutate("UPDATE crm_internal.storage_upload_intents SET created_at=now()-interval '25 hours' WHERE id=%s",(uncertain["id"],))
+check(denied("crm_storage_maintenance_snapshot",ORG,SELLER,10,code="42501"),"seller cannot manage maintenance")
+check(denied("crm_storage_maintenance_snapshot",ORG,ADMIN,101),"maintenance bounded")
+snapshot=rpc("crm_storage_maintenance_snapshot",ORG,ADMIN,100)
+check(snapshot["orphan_count"]==1 and snapshot["uncertain_count"]==1,"known orphan separated from uncertain upload")
+check({"kind":"orphan","id":orphan["id"]} in snapshot["pending"] and all(x["id"]!=uncertain["id"] for x in snapshot["pending"]),"only definitive orphan queued")
+check(rpc("crm_storage_maintenance_snapshot",OTHER,FOREIGN,100)["orphan_count"]==0,"maintenance tenant scope")
+prepared=rpc("crm_orphan_cleanup",ORG,ADMIN,orphan["id"],False,None)
+check(prepared["file_path"]==orphan_path and not prepared["removed"],"orphan prepared from authoritative receipt")
+check(denied("crm_orphan_cleanup",ORG,ADMIN,orphan["id"],True,uncertain_path),"wrong ack path denied")
+check(rpc("crm_orphan_cleanup",ORG,ADMIN,orphan["id"],True,orphan_path)["removed"],"physical cleanup ack persisted")
+check(rpc("crm_orphan_cleanup",ORG,ADMIN,orphan["id"],False,None)["removed"],"orphan cleanup replay")
+check(rpc("crm_storage_maintenance_snapshot",ORG,ADMIN,100)["orphan_count"]==0,"completed orphan removed from queue")
+check(query("SELECT state FROM crm_internal.storage_upload_intents WHERE id=%s",(uncertain["id"],))[0]=="reserved","uncertain object never altered")
+check(query("SELECT NOT has_table_privilege('authenticated','crm_internal.storage_upload_intents','SELECT')")[0],"upload intents private")
 
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":postgres_major,"schema_shape":shape,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))

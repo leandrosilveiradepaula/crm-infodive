@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { EntityDocument, DocumentCategory, EntityType } from '@/types/document';
 import { commercialRpcError } from '@/lib/commercial-rpc-errors';
+import { reserveStorageUpload, confirmedStorageLinkRejection, queueRejectedStorageUpload } from '@/lib/storage-upload-intent';
 
 const BUCKET = 'documents';
 const MAX_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB
@@ -179,7 +180,9 @@ export class DocumentService {
         // Unique path: documents/{orgId}/{entityType}/{entityId}/{uuid}-{name}
         const uuid = crypto.randomUUID();
         const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const filePath = `${organizationId}/${entityType}/${entityId}/${uuid}-${safeFileName}`;
+        const filePath = `${organizationId}/${entityType}/${entityId}/${uuid}-${safeFileName.slice(0, 240)}`;
+        if (entityType !== 'account' && entityType !== 'deal') throw new Error('Vínculo do documento requer revisão.');
+        const intent = await reserveStorageUpload(supabase, { organizationId, userId, entityType, entityId, path: filePath });
 
         // --- Upload to Storage ---
         const { error: storageError } = await supabase.storage
@@ -202,9 +205,10 @@ export class DocumentService {
         });
 
         if (dbError || !data?.id) {
-            // Do not delete an object whose metadata may have committed despite a timeout.
-            if (dbError?.code === 'P0001' || dbError?.code === '42501' || dbError?.code?.startsWith('22') || dbError?.code?.startsWith('23')) {
-                await supabase.storage.from(BUCKET).remove([filePath]);
+            // A definitive database rejection enters the durable cleanup queue.
+            // Ambiguous failures remain reserved and are never purged automatically.
+            if (confirmedStorageLinkRejection(dbError)) {
+                await queueRejectedStorageUpload(supabase, organizationId, userId, intent);
             }
             console.error('[DocumentService] document metadata insert not confirmed');
             throw new Error('Documento não confirmado. Recarregue a lista antes de repetir o envio.');

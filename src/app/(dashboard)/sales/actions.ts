@@ -11,6 +11,7 @@ import { SalesOrder, SalesOrderItem } from '@/hooks/useSalesOrders';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { InvoiceExtractionError, parseInvoicePdfText, parseInvoiceXml } from '@/lib/invoice-extraction';
 import { commercialRpcError } from '@/lib/commercial-rpc-errors';
+import { reserveStorageUpload, confirmedStorageLinkRejection, queueRejectedStorageUpload } from '@/lib/storage-upload-intent';
 
 export async function getSalesOrders(dealId?: string) {
     try {
@@ -131,6 +132,7 @@ export async function processInvoiceAction(orderId: string, formData: FormData) 
         }
         const fileName = `${organizationId}/invoices/${orderId}_${crypto.randomUUID()}.${fileExt}`;
         const contentType = fileExt === 'xml' ? 'application/xml' : 'application/pdf';
+        const intent = await reserveStorageUpload(supabase, { organizationId, userId, entityType: 'invoice', entityId: orderId, path: fileName });
         const { error: uploadError } = await supabase.storage.from('documents')
             .upload(fileName, arrayBuffer, { contentType, upsert: false });
         if (uploadError) return { success: false, error: 'Não foi possível armazenar a nota fiscal.' };
@@ -146,8 +148,8 @@ export async function processInvoiceAction(orderId: string, formData: FormData) 
         if (linkError || linked?.success !== true) {
             // Storage is not part of the relational transaction. On ambiguous
             // transport failure retain the object, never delete a possibly linked invoice.
-            if (linkError?.code === 'P0001' || linkError?.code === '42501' || linkError?.code?.startsWith('22') || linkError?.code?.startsWith('23')) {
-                await supabase.storage.from('documents').remove([fileName]);
+            if (confirmedStorageLinkRejection(linkError)) {
+                await queueRejectedStorageUpload(supabase, organizationId, userId, intent);
             }
             revalidatePath('/sales');
             return { success: false, error: commercialRpcError(linkError, 'Gravação da nota não confirmada. Recarregue o pedido antes de tentar novamente.') };
