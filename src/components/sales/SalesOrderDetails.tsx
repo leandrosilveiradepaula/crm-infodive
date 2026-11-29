@@ -62,12 +62,11 @@ export const SalesOrderDetails: React.FC<SalesOrderDetailsProps> = ({ order, onC
             if (newStatus === 'nf_emitida' && !order.billed_at) updates.billed_at = now;
             if (newStatus === 'entregue' && !order.delivered_at) updates.delivered_at = now;
 
-            if (newStatus === 'nf_emitida' && invoiceUrl && invoiceUrl !== order.invoice_url) {
-                updates.invoice_url = invoiceUrl;
-            }
-
-            await updateSalesOrder(order.id, updates);
+            const result = await updateSalesOrder(order.id, updates);
+            if (!result.success) throw new Error(result.error);
             onUpdate();
+        } catch {
+            alert('Não foi possível atualizar o status. Recarregue o pedido.');
         } finally {
             setLoading(false);
         }
@@ -87,8 +86,9 @@ export const SalesOrderDetails: React.FC<SalesOrderDetailsProps> = ({ order, onC
 
             if (!result.success) throw new Error(result.error);
 
-            setInvoiceUrl(result.fileUrl!);
-            // updateSalesOrder already done inside processInvoiceAction when confirmSave is true
+            if (!result.fileUrl) throw new Error('Nota fiscal não confirmada.');
+            setInvoiceUrl(result.fileUrl);
+            if (result.warning) alert(result.warning);
             onUpdate();
 
         } catch (err) {

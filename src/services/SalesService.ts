@@ -65,8 +65,39 @@ export class SalesService {
         return mappedData as SalesOrder[];
     }
 
-    static async createSalesOrder(organizationId: string, order: Partial<SalesOrder>, items: Partial<SalesOrderItem>[]) {
+    static async createSalesOrder(organizationId: string, order: Partial<SalesOrder>, items: Partial<SalesOrderItem>[], userId: string) {
         const supabase = createAdminClient();
+        const orderFields = new Set(['deal_id', 'distributor_id', 'distributor_branch_id', 'status', 'billing_entity', 'total_value']);
+        const itemFields = new Set(['product_sku', 'product_name', 'quantity', 'unit_price', 'cost', 'margin', 'external_id']);
+        if (!order || typeof order !== 'object' || Object.keys(order).some(k => !orderFields.has(k)) ||
+            !order.deal_id || (order.status !== undefined && order.status !== 'pedido_gerado') ||
+            (order.billing_entity !== undefined && !['infodive','distributor'].includes(order.billing_entity)) ||
+            order.total_value == null || !Number.isFinite(Number(order.total_value)) || Number(order.total_value) < 0 ||
+            !Array.isArray(items) || !items.length || items.some(item => !item || typeof item !== 'object' ||
+                Object.keys(item).some(k => !itemFields.has(k)) ||
+                typeof item.product_name !== 'string' || !item.product_name.trim() ||
+                item.quantity == null || !Number.isFinite(Number(item.quantity)) || Number(item.quantity) <= 0 ||
+                item.unit_price == null || !Number.isFinite(Number(item.unit_price)) || Number(item.unit_price) < 0)) {
+            throw new Error('Dados do pedido ou itens inválidos.');
+        }
+        const { data: deal, error: dealError } = await supabase.from('deals')
+            .select('id, owner_id').eq('id', order.deal_id).eq('organization_id', organizationId).single();
+        const { data: actor, error: actorError } = await supabase.from('profiles')
+            .select('role,status').eq('id', userId).eq('organization_id', organizationId).single();
+        if (dealError || !deal || actorError || actor?.status !== 'active' ||
+            !['admin','manager','vendedor'].includes(actor.role) ||
+            (actor.role === 'vendedor' && deal.owner_id !== userId)) throw new Error('Oportunidade indisponível ou acesso negado.');
+        if (order.distributor_id) {
+            const { data, error } = await supabase.from('accounts').select('id')
+                .eq('id', order.distributor_id).eq('organization_id', organizationId).single();
+            if (error || !data) throw new Error('Distribuidor indisponível.');
+        }
+        if (order.distributor_branch_id) {
+            if (!order.distributor_id) throw new Error('Filial sem distribuidor.');
+            const { data, error } = await supabase.from('account_branches').select('id')
+                .eq('id', order.distributor_branch_id).eq('organization_id', organizationId).eq('account_id', order.distributor_id).single();
+            if (error || !data) throw new Error('Filial indisponível.');
+        }
 
         // 1. Create Order
         const { data: orderData, error: orderError } = await supabase
@@ -74,12 +105,13 @@ export class SalesService {
             .insert([{
                 ...order,
                 organization_id: organizationId,
-                status: order.status || 'pedido_gerado'
+                created_by: userId,
+                status: 'pedido_gerado'
             }])
             .select()
             .single();
 
-        if (orderError) throw new Error('Não foi possível salvar os dados de vendas.');
+        if (orderError || !orderData?.id) throw new Error('Não foi possível salvar os dados de vendas.');
 
         // 2. Create Items
         if (items && items.length > 0) {
@@ -93,7 +125,7 @@ export class SalesService {
                 .from('sales_order_items')
                 .insert(itemsToInsert);
 
-            if (itemsError) throw new Error('Não foi possível salvar os dados de vendas.');
+            if (itemsError) throw new Error('Pedido criado sem confirmação dos itens. Revise o registro antes de repetir.');
         }
 
         return orderData;

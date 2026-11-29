@@ -9,6 +9,7 @@ import { DocumentService } from '@/services/DocumentService';
 import type { DocumentCategory } from '@/types/document';
 import { SalesOrder, SalesOrderItem } from '@/hooks/useSalesOrders';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { InvoiceExtractionError, parseInvoicePdfText, parseInvoiceXml } from '@/lib/invoice-extraction';
 
 export async function getSalesOrders(dealId?: string) {
     try {
@@ -23,8 +24,8 @@ export async function getSalesOrders(dealId?: string) {
 
 export async function createSalesOrder(order: Partial<SalesOrder>, items: Partial<SalesOrderItem>[]) {
     try {
-        const { organizationId } = await requirePermission('deals:edit');
-        const data = await SalesService.createSalesOrder(organizationId, order, items);
+        const { organizationId, userId } = await requirePermission('deals:edit');
+        const data = await SalesService.createSalesOrder(organizationId, order, items, userId);
         revalidatePath('/sales');
         return { success: true, data };
     } catch {
@@ -88,176 +89,92 @@ export async function updateInstallmentStatusAction(installmentId: string, statu
 export async function processInvoiceAction(orderId: string, formData: FormData) {
     try {
         const { organizationId, userId } = await requirePermission('deals:edit');
-        const file = formData.get('file') as File;
+        const file = formData.get('file');
         const confirmSave = formData.get('confirmSave') === 'true';
-        if (!file) throw new Error('Arquivo não encontrado');
-
-        const supabase = createAdminClient();
-
-        // 1. Upload to Storage (Using 'invoices' bucket from migration)
-        const fileExt = file.name.split('.').pop()?.toLowerCase();
-        const fileName = `${organizationId}/invoices/${orderId}_${Date.now()}.${fileExt}`;
-
-        const arrayBuffer = await file.arrayBuffer();
-        const { data: uploadData, error: uploadError } = await supabase.storage
-            .from('documents')
-            .upload(fileName, arrayBuffer, {
-                contentType: file.type,
-                upsert: true
-            });
-
-        if (uploadError) {
-            console.error('[SalesActions] invoice upload failed');
-            throw new Error('Não foi possível processar a operação de vendas.');
+        if (!(file instanceof File) || !file.size || file.size > 25 * 1024 * 1024) {
+            return { success: false, error: 'Arquivo ausente ou acima do limite permitido.' };
         }
-
-        // 2. Extract Info
-        let extractedData: any = null;
-        if (fileExt === 'xml') {
-            const text = Buffer.from(arrayBuffer).toString('utf-8');
-            // Improved Regex for server-side too
-            const nNFMatch = text.match(/<nNF>(\d+)<\/nNF>/);
-            const dhEmiMatch = text.match(/<dhEmi>([^<|T]+)/);
-            const vNFMatch = text.match(/<vNF>(\d+\.\d+)<\/vNF>/);
-            const emitMatch = text.match(/<emit>[\s\S]*?<xNome>([^<]+)<\/xNome>/);
-
-            extractedData = {
-                number: nNFMatch ? nNFMatch[1] : '',
-                date: dhEmiMatch ? new Date(dhEmiMatch[1]).toLocaleDateString('pt-BR') : '',
-                total: vNFMatch ? parseFloat(vNFMatch[1]) : 0,
-                issuer: emitMatch ? emitMatch[1] : ''
-            };
-        } else if (fileExt === 'pdf') {
-            try {
-                // 1. Parse Access Key from filename (most reliable for Number/CNPJ)
-                const keyMatch = file.name.match(/\d{44}/);
-                let extractedNumber = 'Não encontrado';
-                let extractedCNPJ = '';
-
-                if (keyMatch) {
-                    const key = keyMatch[0];
-                    const rawCNPJ = key.substring(6, 20); // Pos 7-20 is CNPJ
-                    extractedCNPJ = rawCNPJ.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5");
-                    extractedNumber = parseInt(key.substring(25, 34), 10).toString(); // Pos 26-34 is nNF
-                }
-
-                // 2. Parse text to find Date, Total Value and Name
-                let extractedTotal = 0;
-                let extractedDate = new Date().toLocaleDateString('pt-BR');
-                let extractedIssuer = extractedCNPJ ? `CNPJ Emitente: ${extractedCNPJ}` : 'Desconhecido';
-                const extractedBoletos: { dueDate: string, amount: number }[] = [];
-
+        const fileExt = file.name.split('.').pop()?.toLowerCase();
+        if (fileExt !== 'xml' && fileExt !== 'pdf') {
+            return { success: false, error: 'Somente XML de NF-e ou DANFE PDF são aceitos.' };
+        }
+        const supabase = createAdminClient();
+        // Validate the order and tenant before parsing or writing any files.
+        const { data: order, error: orderError } = await supabase.from('sales_orders')
+            .select('id, deal_id, status, invoice_url, billed_at')
+            .eq('id', orderId).eq('organization_id', organizationId).single();
+        if (orderError || !order) return { success: false, error: 'Pedido não encontrado ou acesso negado.' };
+        const arrayBuffer = await file.arrayBuffer();
+        const bytes = Buffer.from(arrayBuffer);
+        const extractedData = fileExt === 'xml'
+            ? parseInvoiceXml(bytes.toString('utf8'))
+            : await (async () => {
+                if (bytes.subarray(0,5).toString('ascii') !== '%PDF-') throw new InvoiceExtractionError('PDF inválido.');
                 try {
                     const pdfParse = require('pdf-parse');
-                    const data = await pdfParse(Buffer.from(arrayBuffer));
-                    const text = data.text;
-
-                    // 1. Find Date (NFe Emission Date)
-                    const emissionMatch = text.match(/DATA DE EMISS.O[\s\S]*?(\d{2}\/\d{2}\/\d{4})/i) ||
-                        text.match(/EMISSAO:\s*(\d{2}\/\d{2}\/\d{4})/i) ||
-                        text.match(/(?:^|\s)(\d{2}\/\d{2}\/\d{4})(?:\s|$)/);
-                    if (emissionMatch) {
-                        extractedDate = emissionMatch[1];
-                    }
-
-                    // 2. Look for Total Value
-                    const totalMatch = text.match(/VALOR TOTAL DA NOTA[\s\S]{0,150}?([\d\.,]{5,})/i) ||
-                        text.match(/VALOR TOTAL DOS PRODUTOS[\s\S]{0,150}?([\d\.,]{5,})/i) ||
-                        text.match(/R\$\s*([\d\.,]{5,})/i);
-
-                    if (totalMatch) {
-                        const cleanValue = totalMatch[1].replace(/[^\d,]/g, '').replace(',', '.');
-                        extractedTotal = parseFloat(cleanValue) || 0;
-                    }
-
-                    // 3. Issuer Name (usually extracted from CNPJ mapping or text heuristics)
-                    if (text.match(/INGRAM MICRO/i)) {
-                        extractedIssuer = 'INGRAM MICRO BRASIL LTDA';
-                    } else {
-                        const lines = text.split('\n').map((l: string) => l.trim()).filter((l: string) => l.length > 5);
-                        if (lines.length > 0 && lines[0].length > 10) {
-                            if (!lines[0].toLowerCase().includes("danfe")) {
-                                extractedIssuer = lines[0].substring(0, 40);
-                            } else if (lines.length > 1) {
-                                extractedIssuer = lines[1].substring(0, 40);
-                            }
-                        }
-                    }
-
-                    // 4. Extract Boletos (specific to Ingram Micro embedded boletos)
-                    const blocks = text.split(/PAGAVEL EM QUALQUER BANCO ATE VENCIMENTO/i);
-                    for (let i = 1; i < blocks.length; i++) {
-                        const block = blocks[i];
-                        const dateMatch = block.match(/^(\d{2}\/\d{2}\/\d{4})/);
-                        const valMatch = block.match(/109R\$\s*([\d\.,]+)/);
-                        if (dateMatch && valMatch) {
-                            extractedBoletos.push({
-                                dueDate: dateMatch[1],
-                                amount: parseFloat(valMatch[1].replace(/[^\d,]/g, '').replace(',', '.'))
-                            });
-                        }
-                    }
-
-                } catch {
-                    console.error('[SalesActions] pdf text extraction fallback used');
+                    const data = await pdfParse(bytes);
+                    return parseInvoicePdfText(data.text);
+                } catch (error) {
+                    if (error instanceof InvoiceExtractionError) throw error;
+                    throw new InvoiceExtractionError('Não foi possível ler o PDF. Utilize o XML da NF-e.');
                 }
-
-                extractedData = {
-                    number: extractedNumber,
-                    date: extractedDate,
-                    total: extractedTotal,
-                    issuer: extractedIssuer,
-                    boletos: extractedBoletos
-                };
-            } catch {
-                console.error('[SalesActions] pdf extraction failed');
-                // Fallback if completely fails
-                extractedData = {
-                    number: `PDF-${Math.floor(Math.random() * 10000)}`,
-                    date: new Date().toLocaleDateString('pt-BR'),
-                    total: 0,
-                    issuer: 'Erro na leitura do arquivo',
-                    boletos: []
-                };
-            }
+            })();
+        // Analysis is read-only; confirmation re-parses the supplied bytes.
+        if (!confirmSave) return { success: true, extractedData, fileUrl: null, warning: undefined };
+        if (order.invoice_url) return { success: false, error: 'O pedido já possui nota fiscal. Revise o registro antes de importar novamente.' };
+        if (extractedData.boletos.length) {
+            const { data: existing, error } = await supabase.from('sales_order_installments')
+                .select('id').eq('sales_order_id', orderId).eq('organization_id', organizationId).limit(1);
+            if (error || !Array.isArray(existing)) return { success: false, error: 'Não foi possível verificar as parcelas do pedido.' };
+            if (existing.length) return { success: false, error: 'Já existem parcelas no pedido. Revise-as antes de importar a nota.' };
         }
+        const fileName = `${organizationId}/invoices/${orderId}_${crypto.randomUUID()}.${fileExt}`;
+        const contentType = fileExt === 'xml' ? 'application/xml' : 'application/pdf';
+        const { error: uploadError } = await supabase.storage.from('documents')
+            .upload(fileName, arrayBuffer, { contentType, upsert: false });
+        if (uploadError) return { success: false, error: 'Não foi possível armazenar a nota fiscal.' };
 
-        // 3. Update Sales Order (ONLY if confirmSave is true)
-        if (confirmSave) {
-            const updates: any = {
-                status: 'nf_emitida',
-                invoice_url: fileName,
-                billed_at: new Date().toISOString()
-            };
-
-            if (extractedData?.number) updates.tax_invoice_number = extractedData.number;
-
-            await SalesService.updateSalesOrder(organizationId, orderId, updates);
-
-            if (extractedData?.boletos && extractedData.boletos.length > 0) {
+        // Compare-and-set prevents a retry from replacing an existing invoice
+        // or rolling back a concurrently advanced order status.
+        let mutation = supabase.from('sales_orders').update({
+            status: ['pending', 'pedido_gerado'].includes(order.status) ? 'nf_emitida' : order.status,
+            invoice_url: fileName,
+            billed_at: order.billed_at || new Date().toISOString(),
+            tax_invoice_number: extractedData.number,
+        }).eq('id', orderId).eq('organization_id', organizationId);
+        mutation = order.invoice_url == null ? mutation.is('invoice_url', null) : mutation.eq('invoice_url', order.invoice_url);
+        mutation = order.status == null ? mutation.is('status', null) : mutation.eq('status', order.status);
+        const { data: saved, error: saveError } = await mutation.select('id').maybeSingle();
+        if (saveError) return { success: false, error: 'Gravação da nota não confirmada. Recarregue o pedido antes de tentar novamente.' };
+        if (!saved) {
+            // A definitive zero-row CAS result means this unique object was not linked.
+            await supabase.storage.from('documents').remove([fileName]);
+            return { success: false, error: 'O pedido foi alterado. Recarregue antes de confirmar.' };
+        }
+        if (extractedData.boletos.length) {
+            try {
                 await SalesService.createInstallments(organizationId, orderId, extractedData.boletos);
+            } catch {
+                revalidatePath('/sales');
+                return { success: false, error: 'Nota vinculada ao pedido, mas parcelas não confirmadas. Revise o pedido; não repita a importação.' };
             }
-
-            // 4. Register as Document
-            const { data: order } = await supabase.from('sales_orders').select('deal_id').eq('id', orderId).single();
-            if (order?.deal_id) {
-                await DocumentService.uploadDocument(userId, organizationId, 'deal', order.deal_id, {
-                    name: file.name,
-                    type: file.type,
-                    size: file.size,
-                    arrayBuffer
-                }, {
-                    category: 'outro',
-                    description: `Nota Fiscal do pedido ${orderId}`
-                });
-            }
-            revalidatePath('/sales');
         }
-
-        return { success: true, extractedData, fileUrl: fileName };
-    } catch {
+        let warning: string | undefined;
+        if (order.deal_id) {
+            try {
+                await DocumentService.uploadDocument(userId, organizationId, 'deal', order.deal_id, {
+                    name: file.name, type: contentType, size: file.size, arrayBuffer,
+                }, { category: 'nf', description: `Nota Fiscal do pedido ${orderId}` });
+            } catch {
+                warning = 'Nota vinculada ao pedido; cópia na pasta de documentos da oportunidade não confirmada.';
+            }
+        }
+        revalidatePath('/sales');
+        return { success: true, extractedData, fileUrl: fileName, warning };
+    } catch (error) {
+        if (error instanceof InvoiceExtractionError) return { success: false, error: error.message };
         console.error('[SalesActions] invoice processing failed');
-        return { success: false, error: 'Não foi possível processar a operação de vendas.' };
+        return { success: false, error: 'Não foi possível processar a nota fiscal.' };
     }
 }
 
@@ -398,6 +315,9 @@ export async function getSignedUrlForRawPath(filePath: string) {
     }
 
     const supabase = createAdminClient();
+    const { data: order, error: orderError } = await supabase.from('sales_orders')
+        .select('id').eq('organization_id', organizationId).eq('invoice_url', filePath).limit(1).maybeSingle();
+    if (orderError || !order) throw new Error('Nota fiscal não encontrada ou acesso negado.');
     const { data, error } = await supabase.storage
         .from('documents')
         .createSignedUrl(filePath, 300);

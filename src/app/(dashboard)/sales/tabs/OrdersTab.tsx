@@ -93,91 +93,17 @@ export function OrdersTab({ orders, onStatusUpdate, onInstallmentUpdate, onReloa
         return matchesStatus && matchesSearch;
     });
 
-    const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        setInvoiceFile(file);
         setCapturedData(null);
-        setUploadingInvoice(true);
-
-        if (file.name.toLowerCase().endsWith('.xml')) {
-            const reader = new FileReader();
-            reader.onload = (event) => {
-                try {
-                    const text = event.target?.result as string;
-                    const parser = new DOMParser();
-                    const xmlDoc = parser.parseFromString(text, "text/xml");
-
-                    const findTag = (doc: Document | Element, tagName: string): string | null => {
-                        const all = doc.querySelectorAll('*');
-                        const tag = Array.from(all).find(el => el.localName.toLowerCase() === tagName.toLowerCase());
-                        return tag ? tag.textContent : null;
-                    };
-
-                    const findInParent = (parentTag: string, childTag: string): string | null => {
-                        const all = xmlDoc.querySelectorAll('*');
-                        const parent = Array.from(all).find(el => el.localName.toLowerCase() === parentTag.toLowerCase());
-                        if (parent) {
-                            const children = parent.querySelectorAll('*');
-                            const child = Array.from(children).find(el => el.localName.toLowerCase() === childTag.toLowerCase());
-                            return child ? child.textContent : null;
-                        }
-                        return null;
-                    };
-
-                    let nNF = findTag(xmlDoc, 'nNF');
-                    let dhEmi = findTag(xmlDoc, 'dhEmi') || findTag(xmlDoc, 'dEmi');
-                    let vNF = findTag(xmlDoc, 'vNF');
-                    let xNome = findInParent('emit', 'xNome') || findTag(xmlDoc, 'xNome');
-
-                    const getRegex = (tag: string) => {
-                        const regex = new RegExp(`<[^>:]*:?${tag}[^>]*>([^<]+)</[^>:]*:?${tag}>`, 'i');
-                        return text.match(regex)?.[1] || null;
-                    };
-
-                    nNF = nNF || getRegex('nNF');
-                    dhEmi = dhEmi || getRegex('dhEmi') || getRegex('dEmi');
-                    vNF = vNF || getRegex('vNF');
-                    xNome = xNome || getRegex('xNome');
-
-                    if (!nNF) {
-                        toast.error('Número da NF não encontrado no XML.');
-                        setUploadingInvoice(false);
-                        return;
-                    }
-
-                    let dateLabel = '---';
-                    if (dhEmi) {
-                        try {
-                            const dateObj = new Date(dhEmi);
-                            if (!isNaN(dateObj.getTime())) {
-                                dateLabel = dateObj.toLocaleDateString('pt-BR');
-                            } else {
-                                dateLabel = dhEmi.substring(0, 10);
-                            }
-                        } catch {
-                            dateLabel = dhEmi.substring(0, 10);
-                        }
-                    }
-
-                    setCapturedData({
-                        number: nNF || '',
-                        date: dateLabel,
-                        total: vNF ? parseFloat(vNF) : 0,
-                        issuer: xNome || 'Não identificado'
-                    });
-                    toast.success('Leitura completa! Dados capturados.');
-                } catch (err) {
-                    toast.error('Falha técnica ao tentar ler o XML.');
-                } finally {
-                    setUploadingInvoice(false);
-                }
-            };
-            reader.readAsText(file);
-        } else {
-            setUploadingInvoice(false);
-            toast.info('PDF selecionado. Clique em Analisar para capturar dados.');
+        if (!/\.(xml|pdf)$/i.test(file.name)) {
+            setInvoiceFile(null);
+            toast.error('Selecione XML de NF-e ou DANFE PDF.');
+            return;
         }
+        setInvoiceFile(file);
+        toast.info('Arquivo selecionado. Clique em Analisar para validar os dados.');
     };
 
     const handleProcessInvoice = async (isConfirmation = false) => {
@@ -192,7 +118,8 @@ export function OrdersTab({ orders, onStatusUpdate, onInstallmentUpdate, onReloa
 
             if (result.success) {
                 if (isConfirmation) {
-                    toast.success('Nota Fiscal salva e pedido atualizado!');
+                    if (result.warning) toast.warning(result.warning);
+                    else toast.success('Nota Fiscal salva e pedido atualizado!');
                     setIsUploadModalOpen(false);
                     setCapturedData(null);
                     setInvoiceFile(null);
@@ -569,10 +496,10 @@ export function OrdersTab({ orders, onStatusUpdate, onInstallmentUpdate, onReloa
                             Cancelar
                         </Button>
 
-                        {invoiceFile && !capturedData && invoiceFile.name.toLowerCase().endsWith('.pdf') && (
+                        {invoiceFile && !capturedData && (
                             <Button className="bg-primary hover:bg-primary/90 text-white font-bold px-6 shadow-overlay-ui shadow-primary/20" disabled={uploadingInvoice} onClick={() => handleProcessInvoice(false)}>
                                 {uploadingInvoice ? (
-                                    <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Analisando PDF...</>
+                                    <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Analisando documento...</>
                                 ) : (
                                     <><Sparkles className="w-4 h-4 mr-2" />Analisar XML/PDF</>
                                 )}
