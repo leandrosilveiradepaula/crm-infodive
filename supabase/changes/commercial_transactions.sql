@@ -496,7 +496,7 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
 DECLARE v_deal public.deals%ROWTYPE; v_item public.deal_products%ROWTYPE; v_entry jsonb; v_values jsonb;
     v_id uuid; v_ids uuid[]; v_count integer; v_result jsonb:='[]'::jsonb; v_row jsonb; v_set text;
 BEGIN
-    IF p_mode NOT IN ('add','update','delete','reorder') OR jsonb_typeof(p_payload) IS DISTINCT FROM 'array'
+    IF p_mode IS NULL OR p_mode NOT IN ('add','update','delete','reorder') OR jsonb_typeof(p_payload) IS DISTINCT FROM 'array'
       OR jsonb_array_length(p_payload)=0 OR jsonb_array_length(p_payload)>5000 THEN RAISE EXCEPTION 'CRM_PRODUCT_INPUT_INVALID'; END IF;
     IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_payload) AS j(value) WHERE jsonb_typeof(j.value) IS DISTINCT FROM 'object')
     THEN RAISE EXCEPTION 'CRM_PRODUCT_INPUT_INVALID'; END IF;
@@ -525,6 +525,8 @@ BEGIN
             v_id:=(v_entry->>'id')::uuid;
             IF p_mode='delete' THEN
                 IF v_entry-'id'<>'{}'::jsonb THEN RAISE EXCEPTION 'CRM_PRODUCT_INPUT_INVALID'; END IF;
+                IF EXISTS(SELECT 1 FROM public.deal_products c WHERE c.parent_id=v_id AND (c.deal_id IS DISTINCT FROM p_deal OR c.organization_id IS DISTINCT FROM p_org))
+                THEN RAISE EXCEPTION 'CRM_PRODUCT_PARENT_INVALID'; END IF;
                 DELETE FROM public.deal_products WHERE id=v_id AND deal_id=p_deal AND organization_id=p_org;
                 CONTINUE;
             END IF;
