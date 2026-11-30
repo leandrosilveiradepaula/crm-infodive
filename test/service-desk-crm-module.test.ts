@@ -6,7 +6,7 @@ vi.mock('../src/lib/supabase/admin',()=>({createAdminClient:mocks.admin}));
 import { createServiceDeskTicket,listServiceDeskTickets,
   transitionServiceDeskTicket,listServiceDeskAccounts,listServiceDeskContracts,
   addServiceDeskComment,recordServiceDeskTime,
-  listServiceDeskAttachments,getServiceDeskAttachmentUrl,getServiceDeskWorkspace,getServiceDeskTicketDetail,getServiceDeskAccountContext,assignServiceDeskTicket
+  listServiceDeskAttachments,getServiceDeskAttachmentUrl,getServiceDeskWorkspace,getServiceDeskTicketDetail,getServiceDeskAccountContext,assignServiceDeskTicket,acknowledgeServiceDeskEscalation
 } from '../src/app/(dashboard)/service-desk/actions';
 
 const USER='11111111-1111-4111-8111-111111111111';
@@ -136,7 +136,7 @@ describe('CRM-owned Service Desk server authorization',()=>{
   });
   it('rejects missing or inconsistent SLA review instead of fabricating no attention',async()=>{
     const {rpc}=setup();
-    const t={id:TICKET};
+    const t={id:TICKET,escalations_pending:0};
     const envelope={success:true,tickets:[t],accounts:[],ticket_count:1,account_count:0};
     rpc.mockResolvedValue({data:envelope,error:null});
     await expect(getServiceDeskWorkspace()).rejects.toThrow();
@@ -146,6 +146,17 @@ describe('CRM-owned Service Desk server authorization',()=>{
     await expect(getServiceDeskWorkspace()).rejects.toThrow();
     rpc.mockResolvedValue({data:{...envelope,tickets:[{...t,sla_review:{...review,needs_attention:true}}]},error:null});
     await expect(getServiceDeskWorkspace()).resolves.toMatchObject({tickets:[{id:TICKET,sla_review:{needs_attention:true}}]});
+  });
+  it('blocks support acknowledgement and requires the exact managerial receipt',async()=>{
+    const {rpc}=setup();
+    await expect(acknowledgeServiceDeskEscalation(TICKET,CONTRACT)).rejects.toThrow();
+    expect(rpc).not.toHaveBeenCalled();
+    const manager=setup({id:USER,role:'manager',status:'active',organization_id:ORG});
+    manager.rpc.mockResolvedValue({data:{success:true,id:CONTRACT,ticket_id:TICKET,acknowledged_at:'2026-11-30T12:00:00Z',acknowledged_by:USER,replayed:false},error:null});
+    await expect(acknowledgeServiceDeskEscalation(TICKET,CONTRACT)).resolves.toMatchObject({id:CONTRACT});
+    expect(manager.rpc).toHaveBeenCalledWith('crm_sd_acknowledge_escalation',{p_organization:ORG,p_actor:USER,p_ticket:TICKET,p_escalation:CONTRACT});
+    manager.rpc.mockResolvedValue({data:{success:true,id:OTHER,ticket_id:TICKET},error:null});
+    await expect(acknowledgeServiceDeskEscalation(TICKET,CONTRACT)).rejects.toThrow();
   });
   it('rejects wrong ticket and account context receipts',async()=>{
     const {rpc}=setup();

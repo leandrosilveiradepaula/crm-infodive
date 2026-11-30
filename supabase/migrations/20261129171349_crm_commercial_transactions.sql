@@ -2642,6 +2642,117 @@ $sla_review$;
 REVOKE ALL ON FUNCTION service_desk.sla_review(uuid,uuid,timestamptz) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION service_desk.sla_review(uuid,uuid,timestamptz) TO service_role;
 
+-- Internal SLA escalation is a durable review item, never a contractual verdict,
+-- automatic reassignment, external notification or change to the original target.
+CREATE TABLE IF NOT EXISTS service_desk.sla_escalations (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ organization_id uuid NOT NULL,
+ ticket_id uuid NOT NULL,
+ milestone text NOT NULL CHECK(milestone IN ('first_response','update','resolution')),
+ due_at timestamptz NOT NULL,
+ recipient_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+ created_by uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ acknowledged_at timestamptz,
+ acknowledged_by uuid REFERENCES public.profiles(id) ON DELETE RESTRICT,
+ FOREIGN KEY(organization_id,ticket_id) REFERENCES service_desk.tickets(organization_id,id) ON DELETE RESTRICT,
+ UNIQUE(organization_id,ticket_id,milestone),
+ CHECK((acknowledged_at IS NULL)=(acknowledged_by IS NULL)),
+ CHECK(acknowledged_at IS NULL OR acknowledged_at>=created_at)
+);
+ALTER TABLE service_desk.sla_escalations ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON service_desk.sla_escalations FROM PUBLIC,anon,authenticated,service_role;
+GRANT SELECT,INSERT ON service_desk.sla_escalations TO service_role;
+GRANT UPDATE(acknowledged_at,acknowledged_by) ON service_desk.sla_escalations TO service_role;
+CREATE INDEX IF NOT EXISTS crm_sd_escalations_pending_idx
+ ON service_desk.sla_escalations(organization_id,recipient_id,ticket_id) WHERE acknowledged_at IS NULL;
+
+CREATE OR REPLACE FUNCTION public.crm_sd_plan_escalations(p_organization uuid,p_actor uuid,p_recipient uuid,p_limit integer)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $sd_escalation$
+DECLARE v_now timestamptz:=statement_timestamp(); v_items jsonb; n integer;
+BEGIN
+ PERFORM crm_internal.require_commercial_actor(p_organization,p_actor,ARRAY['admin','manager']);
+ PERFORM crm_internal.require_commercial_actor(p_organization,p_recipient,ARRAY['admin','manager']);
+ IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION 'CRM_SD_ESCALATION_LIMIT'; END IF;
+ IF (SELECT count(*) FROM (SELECT 1 FROM service_desk.tickets t WHERE t.organization_id=p_organization
+    AND t.status IN ('new','open','in_progress') LIMIT 1001) q)>1000
+ THEN RAISE EXCEPTION 'CRM_SD_ESCALATION_SCOPE_LIMIT'; END IF;
+ WITH reviewed AS MATERIALIZED (
+   SELECT t.id,service_desk.sla_review(p_organization,t.id,v_now) AS review
+   FROM service_desk.tickets t WHERE t.organization_id=p_organization AND t.status IN ('new','open','in_progress')
+ ), candidates AS (
+   SELECT r.id AS ticket_id,m.key AS milestone,(r.review->m.key->>'due_at')::timestamptz AS due_at
+   FROM reviewed r CROSS JOIN (VALUES('first_response'),('update'),('resolution')) m(key)
+   WHERE r.review->m.key->>'state'='overdue' AND NOT EXISTS(
+     SELECT 1 FROM service_desk.sla_escalations e WHERE e.organization_id=p_organization
+       AND e.ticket_id=r.id AND e.milestone=m.key)
+   ORDER BY due_at,r.id,m.key LIMIT p_limit+1
+ ), ranked AS (SELECT *,row_number() OVER(ORDER BY due_at,ticket_id,milestone) AS rn FROM candidates)
+ SELECT count(*)::integer,coalesce(jsonb_agg(jsonb_build_object('ticket_id',ticket_id,'milestone',milestone,'due_at',due_at)
+    ORDER BY rn) FILTER(WHERE rn<=p_limit),'[]'::jsonb) INTO n,v_items FROM ranked;
+ RETURN jsonb_build_object('success',true,'recipient_id',p_recipient,'count',least(n,p_limit),'has_more',n>p_limit,'items',v_items);
+END;
+$sd_escalation$;
+REVOKE ALL ON FUNCTION public.crm_sd_plan_escalations(uuid,uuid,uuid,integer) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_sd_plan_escalations(uuid,uuid,uuid,integer) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_sd_execute_escalation(p_organization uuid,p_actor uuid,p_recipient uuid,p_ticket uuid,p_milestone text,p_due_at timestamptz)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $sd_escalation$
+DECLARE t service_desk.tickets%ROWTYPE; e service_desk.sla_escalations%ROWTYPE; r jsonb;
+BEGIN
+ PERFORM crm_internal.require_commercial_actor(p_organization,p_actor,ARRAY['admin','manager']);
+ PERFORM crm_internal.require_commercial_actor(p_organization,p_recipient,ARRAY['admin','manager']);
+ IF p_milestone IS NULL OR p_milestone NOT IN ('first_response','update','resolution') OR p_due_at IS NULL
+ THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='CRM_SD_ESCALATION_INVALID'; END IF;
+ SELECT * INTO t FROM service_desk.tickets WHERE id=p_ticket AND organization_id=p_organization FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_SD_TICKET_SCOPE'; END IF;
+ SELECT * INTO e FROM service_desk.sla_escalations
+  WHERE organization_id=p_organization AND ticket_id=p_ticket AND milestone=p_milestone;
+ IF FOUND THEN
+   IF e.due_at IS DISTINCT FROM p_due_at THEN RAISE EXCEPTION 'CRM_SD_ESCALATION_STALE'; END IF;
+   RETURN jsonb_build_object('success',true,'status','recorded','id',e.id,'ticket_id',p_ticket,
+     'milestone',p_milestone,'recipient_id',e.recipient_id,'replayed',true);
+ END IF;
+ r:=service_desk.sla_review(p_organization,p_ticket,clock_timestamp())->p_milestone;
+ IF t.status NOT IN ('new','open','in_progress') OR r->>'state' IS DISTINCT FROM 'overdue'
+    OR (r->>'due_at')::timestamptz IS DISTINCT FROM p_due_at
+ THEN RETURN jsonb_build_object('success',true,'status','deferred','id',NULL,'ticket_id',p_ticket,
+     'milestone',p_milestone,'recipient_id',p_recipient,'replayed',false); END IF;
+ INSERT INTO service_desk.sla_escalations(organization_id,ticket_id,milestone,due_at,recipient_id,created_by)
+ VALUES(p_organization,p_ticket,p_milestone,p_due_at,p_recipient,p_actor) RETURNING * INTO e;
+ INSERT INTO service_desk.ticket_events(organization_id,ticket_id,actor_user_id,event_type,detail)
+ VALUES(p_organization,p_ticket,p_actor,'sla_escalated',jsonb_build_object('escalation_id',e.id,'milestone',p_milestone));
+ RETURN jsonb_build_object('success',true,'status','recorded','id',e.id,'ticket_id',p_ticket,
+     'milestone',p_milestone,'recipient_id',e.recipient_id,'replayed',false);
+END;
+$sd_escalation$;
+REVOKE ALL ON FUNCTION public.crm_sd_execute_escalation(uuid,uuid,uuid,uuid,text,timestamptz) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_sd_execute_escalation(uuid,uuid,uuid,uuid,text,timestamptz) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_sd_acknowledge_escalation(p_organization uuid,p_actor uuid,p_ticket uuid,p_escalation uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $sd_escalation$
+DECLARE e service_desk.sla_escalations%ROWTYPE; v_replayed boolean;
+BEGIN
+ PERFORM crm_internal.require_commercial_actor(p_organization,p_actor,ARRAY['admin','manager']);
+ PERFORM 1 FROM service_desk.tickets WHERE id=p_ticket AND organization_id=p_organization FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_SD_TICKET_SCOPE'; END IF;
+ SELECT * INTO e FROM service_desk.sla_escalations WHERE id=p_escalation AND ticket_id=p_ticket
+    AND organization_id=p_organization FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_SD_ESCALATION_SCOPE'; END IF;
+ v_replayed:=e.acknowledged_at IS NOT NULL;
+ IF NOT v_replayed THEN
+   UPDATE service_desk.sla_escalations SET acknowledged_by=p_actor,acknowledged_at=clock_timestamp()
+    WHERE id=e.id AND organization_id=p_organization RETURNING * INTO e;
+   INSERT INTO service_desk.ticket_events(organization_id,ticket_id,actor_user_id,event_type,detail)
+   VALUES(p_organization,p_ticket,p_actor,'sla_escalation_acknowledged',jsonb_build_object('escalation_id',e.id,'milestone',e.milestone));
+ END IF;
+ RETURN jsonb_build_object('success',true,'id',e.id,'ticket_id',p_ticket,'acknowledged_at',e.acknowledged_at,
+   'acknowledged_by',e.acknowledged_by,'replayed',v_replayed);
+END;
+$sd_escalation$;
+REVOKE ALL ON FUNCTION public.crm_sd_acknowledge_escalation(uuid,uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_sd_acknowledge_escalation(uuid,uuid,uuid,uuid) TO service_role;
+
 CREATE OR REPLACE FUNCTION public.crm_sd_workspace_v2(p_actor uuid,p_organization uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $sd$
 DECLARE v_tickets jsonb; v_accounts jsonb; n bigint; a_count bigint;
@@ -2650,7 +2761,8 @@ BEGIN
  SELECT count(*),coalesce(jsonb_agg(jsonb_build_object('id',s.id,'ticket_number',s.ticket_number,
      'subject',s.subject,'priority',s.priority,'status',s.status,'account_name',a.name,
      'contract_title',c.title,'created_at',s.created_at,
-     'sla_review',service_desk.sla_review(p_organization,s.id,statement_timestamp())) ORDER BY s.created_at DESC,s.id DESC),'[]'::jsonb)
+     'sla_review',service_desk.sla_review(p_organization,s.id,statement_timestamp()),
+     'escalations_pending',(SELECT count(*) FROM service_desk.sla_escalations e WHERE e.organization_id=p_organization AND e.ticket_id=s.id AND e.acknowledged_at IS NULL)) ORDER BY s.created_at DESC,s.id DESC),'[]'::jsonb)
  INTO n,v_tickets FROM (
    SELECT t.* FROM service_desk.tickets t WHERE t.organization_id=p_organization
    ORDER BY created_at DESC,id DESC LIMIT 1001
@@ -2746,6 +2858,15 @@ BEGIN
    'assignee_id',t.assignee_user_id,'assignee',v_assignee,'comments',v_comments,'time_entries',v_time,'events',v_events,
    'attachments',v_attachments,'knowledge',v_articles,'assignees',v_options,'total_minutes',v_total,'sla',v_sla,
    'sla_review',service_desk.sla_review(p_organization,t.id,statement_timestamp()),
+   'escalations',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',e.id,'milestone',e.milestone,'due_at',e.due_at,
+       'created_at',e.created_at,'recipient_id',e.recipient_id,'recipient',coalesce(nullif(btrim(p.full_name),''),'Gestor histórico'),
+       'acknowledged_at',e.acknowledged_at,'acknowledged_by',e.acknowledged_by,
+       'acknowledger',CASE WHEN e.acknowledged_at IS NULL THEN NULL ELSE coalesce(nullif(btrim(ap.full_name),''),'Gestor histórico') END)
+       ORDER BY e.created_at,e.id),'[]'::jsonb)
+     FROM service_desk.sla_escalations e
+     LEFT JOIN public.profiles p ON p.id=e.recipient_id AND p.organization_id=p_organization
+     LEFT JOIN public.profiles ap ON ap.id=e.acknowledged_by AND ap.organization_id=p_organization
+     WHERE e.organization_id=p_organization AND e.ticket_id=t.id),
    'can_assign',t.status<>'closed','can_manage_assignment',v_role IN ('admin','manager'),'actor_id',p_actor);
 END;
 $sd$;

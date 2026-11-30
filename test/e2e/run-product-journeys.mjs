@@ -569,6 +569,18 @@ try {
         check(ticket&&ticket.contract_title===contractTitle&&ticket.status==='new','SD_TICKET_PERSISTED');
         await detail.getByText('Prazo vencido sem registro',{exact:true}).first().waitFor({state:'visible'});
         check(ticket.sla_review?.needs_attention===true,'SD_SLA_REVIEW_PERSISTED_DEADLINE');
+        const plan=read(await db.rpc('crm_sd_plan_escalations',{p_organization:org,p_actor:actor.id,p_recipient:actor.id,p_limit:100}),'SD_ESCALATION_PLAN');
+        const candidate=plan.items.find(i=>i.ticket_id===ticket.id&&i.milestone==='first_response');
+        check(candidate,'SD_ESCALATION_ELIGIBLE');
+        const params={p_organization:org,p_actor:actor.id,p_recipient:actor.id,p_ticket:ticket.id,p_milestone:candidate.milestone,p_due_at:candidate.due_at};
+        const escalation=read(await db.rpc('crm_sd_execute_escalation',params),'SD_ESCALATION_EXECUTION');
+        const replay=read(await db.rpc('crm_sd_execute_escalation',params),'SD_ESCALATION_REPLAY');
+        check(escalation.status==='recorded'&&replay.replayed&&escalation.id===replay.id,'SD_ESCALATION_IDEMPOTENT');
+        await detail.getByRole('button',{name:'Atualizar histórico',exact:true}).click();
+        await detail.getByRole('button',{name:'Registrar ciência — Primeira resposta',exact:true}).click();
+        await detail.getByText('Ciência do escalonamento confirmada.',{exact:true}).waitFor({state:'visible'});
+        const acknowledged=read(await db.rpc('crm_sd_ticket_detail_v2',{p_actor:actor.id,p_organization:org,p_ticket:ticket.id}),'SD_ESCALATION_ACK');
+        check(acknowledged.escalations.some(e=>e.id===escalation.id&&e.acknowledged_by===actor.id)&&acknowledged.status==='new'&&acknowledged.sla_review.first_response.state==='overdue','SD_ESCALATION_ACK_PERSISTED');
         await page.getByLabel('Filtrar revisão de SLA').selectOption('attention');
         await page.getByRole('button',{name:'Abrir chamado '+ticket.ticket_number,exact:true}).waitFor({state:'visible'});
         await detail.getByLabel('Responsável pelo chamado').selectOption(actor.id);

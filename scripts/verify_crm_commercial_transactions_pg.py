@@ -186,6 +186,9 @@ rpc_names = {
  "crm_ingest_mail_senders": "uuid,uuid,jsonb",
  "crm_manage_integration_registration": "uuid,uuid,text,text,uuid,jsonb",
  "crm_sd_workspace_v2": "uuid,uuid",
+ "crm_sd_plan_escalations": "uuid,uuid,uuid,integer",
+ "crm_sd_execute_escalation": "uuid,uuid,uuid,uuid,text,timestamp with time zone",
+ "crm_sd_acknowledge_escalation": "uuid,uuid,uuid,uuid",
  "crm_sd_account_context_v2": "uuid,uuid,uuid",
  "crm_sd_ticket_detail_v2": "uuid,uuid,uuid",
  "crm_sd_assign_ticket_v2": "uuid,uuid,uuid,uuid,uuid",
@@ -1247,6 +1250,37 @@ rpc("crm_sd_create_sla_rule_v1",ADMIN,ORG,sd_contract,sla_calendar,"urgent",0,0,
 review_ticket=uuid.UUID(rpc("crm_sd_create_ticket_v1",ADMIN,ORG,acc_id,sd_contract,"QA SLA overdue",None,"urgent")["id"])
 review=rpc("crm_sd_ticket_detail_v2",ADMIN,ORG,review_ticket)["sla_review"]
 check(review["needs_attention"] and all(review[k]["state"]=="overdue" for k in ("first_response","update","resolution")),"elapsed SLA targets without evidence require attention")
+# Escalation stores one historical review item per original milestone.
+from datetime import datetime
+check(denied("crm_sd_plan_escalations",ORG,SUPPORT,ADMIN,25,code="42501"),"support cannot schedule managerial escalation")
+check(denied("crm_sd_plan_escalations",ORG,ADMIN,FOREIGN,25,code="42501"),"cross tenant supervisor denied")
+check(denied("crm_sd_plan_escalations",ORG,ADMIN,SELLER,25,code="42501"),"recipient must have management role")
+plan=rpc("crm_sd_plan_escalations",ORG,ADMIN,ADMIN,100)
+candidates=[i for i in plan["items"] if i["ticket_id"]==str(review_ticket)]
+check(len(candidates)==3,"actual expired milestones independently eligible")
+check(not any(i["ticket_id"]==str(review_ticket) for i in rpc("crm_sd_plan_escalations",OTHER,FOREIGN,FOREIGN,100)["items"]),"tenant scoped escalation plan")
+first=next(i for i in candidates if i["milestone"]=="first_response")
+deadline=datetime.fromisoformat(first["due_at"])
+args=(ORG,ADMIN,ADMIN,review_ticket,"first_response",deadline)
+check(denied("crm_sd_execute_escalation",OTHER,FOREIGN,FOREIGN,review_ticket,"first_response",deadline,code="42501"),"foreign execution denied")
+check(rpc("crm_sd_execute_escalation",ORG,ADMIN,ADMIN,review_ticket,"first_response",deadline+timedelta(seconds=1))["status"]=="deferred","forged target does not escalate")
+race_escalation=race(lambda:rpc("crm_sd_execute_escalation",*args),lambda:rpc("crm_sd_execute_escalation",*args))
+check(all(x[0]=="ok" and x[1]["status"]=="recorded" for x in race_escalation),"concurrent escalation returns recorded receipt")
+check(sum(not x[1]["replayed"] for x in race_escalation)==1 and len(set(x[1]["id"] for x in race_escalation))==1,"concurrent escalation creates one receipt")
+eid=uuid.UUID(race_escalation[0][1]["id"])
+check(query("SELECT count(*) FROM service_desk.ticket_events WHERE ticket_id=%s AND event_type='sla_escalated'",(review_ticket,))[0]==1,"one escalation event")
+check(not any(i["ticket_id"]==str(review_ticket) and i["milestone"]=="first_response" for i in rpc("crm_sd_plan_escalations",ORG,ADMIN,ADMIN,100)["items"]),"planned milestone suppressed after recording")
+check(any(t["id"]==str(review_ticket) and t["escalations_pending"]==1 for t in rpc("crm_sd_workspace_v2",ADMIN,ORG)["tickets"]),"workspace exposes actual pending escalation")
+check(denied("crm_sd_acknowledge_escalation",ORG,SUPPORT,review_ticket,eid,code="42501"),"support cannot acknowledge")
+check(denied("crm_sd_acknowledge_escalation",OTHER,FOREIGN,review_ticket,eid,code="42501"),"foreign acknowledgement denied")
+check(denied("crm_sd_acknowledge_escalation",ORG,ADMIN,review_ticket,eid,role="authenticated",code="42501"),"browser cannot invoke privileged acknowledgement")
+acks=race(lambda:rpc("crm_sd_acknowledge_escalation",ORG,ADMIN,review_ticket,eid),lambda:rpc("crm_sd_acknowledge_escalation",ORG,ADMIN,review_ticket,eid))
+check(all(x[0]=="ok" for x in acks) and sum(not x[1]["replayed"] for x in acks)==1,"acknowledgement is idempotent")
+check(query("SELECT count(*) FROM service_desk.ticket_events WHERE ticket_id=%s AND event_type='sla_escalation_acknowledged'",(review_ticket,))[0]==1,"one acknowledgement event")
+esc_detail=rpc("crm_sd_ticket_detail_v2",SUPPORT,ORG,review_ticket)
+check(esc_detail["escalations"][0]["acknowledged_by"]==str(ADMIN) and esc_detail["status"]=="new" and esc_detail["sla_review"]["first_response"]["state"]=="overdue","acknowledgement does not change ticket or SLA")
+check(query("SELECT NOT has_table_privilege('authenticated','service_desk.sla_escalations','SELECT') AND NOT has_table_privilege('service_role','service_desk.sla_escalations','DELETE')")[0],"private escalation history protected")
+
 rpc("crm_sd_add_comment_v1",ADMIN,ORG,review_ticket,"Internal note only","internal")
 check(rpc("crm_sd_ticket_detail_v2",ADMIN,ORG,review_ticket)["sla_review"]["first_response"]["state"]=="overdue","internal notes do not count as public communication")
 rpc("crm_sd_add_comment_v1",ADMIN,ORG,review_ticket,"First public note","public")
@@ -1258,6 +1292,9 @@ check(rpc("crm_sd_ticket_detail_v2",ADMIN,ORG,review_ticket)["sla_review"]["reso
 rpc("crm_sd_transition_ticket_v1",ADMIN,ORG,review_ticket,"resolved","reopened")
 review=rpc("crm_sd_ticket_detail_v2",ADMIN,ORG,review_ticket)["sla_review"]
 check(all(review[k]["state"]=="review_required" for k in ("first_response","update","resolution")),"reopening requires manual SLA review")
+check(not any(i["ticket_id"]==str(review_ticket) for i in rpc("crm_sd_plan_escalations",ORG,ADMIN,ADMIN,100)["items"]),"reopened tickets not automatically escalated")
+resolution=next(i for i in candidates if i["milestone"]=="resolution")
+check(rpc("crm_sd_execute_escalation",ORG,ADMIN,ADMIN,review_ticket,"resolution",datetime.fromisoformat(resolution["due_at"]))["status"]=="deferred","stale escalation candidate rechecked after reopening")
 check(any(t["id"]==str(review_ticket) and t["sla_review"]["needs_attention"] for t in rpc("crm_sd_workspace_v2",ADMIN,ORG)["tickets"]),"workspace exposes actual SLA review flag")
 check(not any(t["id"]==str(review_ticket) for t in rpc("crm_sd_workspace_v2",FOREIGN,OTHER)["tickets"]),"SLA list excludes other tenant")
 rpc("crm_sd_create_sla_rule_v1",ADMIN,ORG,sd_contract,sla_calendar,"normal",60,120,180)
