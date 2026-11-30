@@ -679,7 +679,7 @@ CREATE OR REPLACE FUNCTION crm_internal.has_external_reference(p_table regclass,
 RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE f record; found_reference boolean;
 BEGIN
- IF p_table NOT IN ('public.accounts'::regclass,'public.deals'::regclass,'public.sales_orders'::regclass,'public.documents'::regclass)
+ IF p_table NOT IN ('public.accounts'::regclass,'public.deals'::regclass,'public.sales_orders'::regclass,'public.documents'::regclass,'public.account_contacts'::regclass,'public.account_branches'::regclass)
  THEN RAISE EXCEPTION 'CRM_REFERENCE_TARGET_INVALID'; END IF;
  FOR f IN SELECT c.conrelid::regclass AS child,c.conkey,c.confkey,a.attname AS child_column,b.attname AS parent_column
     FROM pg_catalog.pg_constraint c
@@ -1542,6 +1542,200 @@ $lifecycle$;
 REVOKE ALL ON FUNCTION public.sign_proposal(text,text,text,text,text,text,text,text,text) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.sign_proposal(text,text,text,text,text,text,text,text,text) TO service_role;
 REVOKE INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON public.proposal_signatures FROM PUBLIC,anon,authenticated;
+
+
+-- The account, contacts and branches form a single scoped transaction.
+-- Existing child identities survive editing; deletion of referenced children
+-- fails closed. Bulk import commits per account and never moves an existing
+-- contact to another company by matching its email.
+CREATE OR REPLACE FUNCTION public.crm_save_account_atomic(
+ p_org uuid,p_actor uuid,p_mode text,p_id uuid,p_account jsonb,p_contacts jsonb,p_branches jsonb
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $account$
+DECLARE
+ a public.accounts%ROWTYPE; av public.accounts%ROWTYPE;
+ c public.account_contacts%ROWTYPE; cv public.account_contacts%ROWTYPE;
+ b public.account_branches%ROWTYPE; bv public.account_branches%ROWTYPE;
+ v_id uuid; v_child uuid; item jsonb; v_tax text; v_email text; v_match bigint;
+ v_created boolean; retained_contacts uuid[]:=ARRAY[]::uuid[]; retained_branches uuid[]:=ARRAY[]::uuid[];
+BEGIN
+ PERFORM crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager','vendedor','support']);
+ IF p_mode IS NULL OR p_mode NOT IN ('create','update','import')
+ OR (p_mode='update' AND p_id IS NULL) OR (p_mode<>'update' AND p_id IS NOT NULL)
+ OR jsonb_typeof(p_account) IS DISTINCT FROM 'object' OR pg_column_size(p_account)>100000
+ OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_account) k(key) WHERE k.key NOT IN ('name','cnpj','ie','segment','status','zip','street','number','complement','neighborhood','city','state','tags','relationship_type','logo_url','payment_terms'))
+ OR (p_contacts IS NOT NULL AND (jsonb_typeof(p_contacts) IS DISTINCT FROM 'array' OR pg_column_size(p_contacts)>500000))
+ OR (p_branches IS NOT NULL AND (jsonb_typeof(p_branches) IS DISTINCT FROM 'array' OR pg_column_size(p_branches)>500000))
+ OR (p_mode='import' AND p_branches IS NOT NULL)
+ THEN RAISE EXCEPTION 'CRM_ACCOUNT_INPUT_INVALID'; END IF;
+ IF (p_contacts IS NOT NULL AND jsonb_array_length(p_contacts)>200)
+ OR (p_branches IS NOT NULL AND jsonb_array_length(p_branches)>200)
+ THEN RAISE EXCEPTION 'CRM_ACCOUNT_INPUT_INVALID'; END IF;
+
+ -- Lock by normalized CNPJ before choosing a row. For an update without a
+ -- CNPJ field the stored value is not changed. All cooperating create/import
+ -- paths take the same tenant/CNPJ lock as lead and suggestion conversion.
+ v_tax:=regexp_replace(coalesce(p_account->>'cnpj',''),'[^0-9]','','g');
+ IF p_mode='import' AND length(v_tax) NOT IN (11,14) THEN RAISE EXCEPTION 'CRM_ACCOUNT_INPUT_INVALID'; END IF;
+ IF p_account?'cnpj' AND nullif(btrim(p_account->>'cnpj'),'') IS NOT NULL
+ AND length(v_tax) NOT IN (11,14) THEN RAISE EXCEPTION 'CRM_ACCOUNT_INPUT_INVALID'; END IF;
+ IF v_tax<>'' THEN PERFORM pg_advisory_xact_lock(hashtextextended('crm:cnpj:'||p_org::text||':'||v_tax,0)); END IF;
+ IF p_mode='update' THEN
+   SELECT * INTO a FROM public.accounts WHERE id=p_id AND organization_id=p_org FOR UPDATE;
+   IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_ACCOUNT_DENIED'; END IF;
+   v_id:=a.id;
+ ELSIF p_mode='import' THEN
+   SELECT count(*) INTO v_match FROM public.accounts WHERE organization_id=p_org AND regexp_replace(coalesce(cnpj,''),'[^0-9]','','g')=v_tax;
+   IF v_match>1 THEN RAISE EXCEPTION 'CRM_ACCOUNT_DUPLICATE'; END IF;
+   IF v_match=1 THEN
+     SELECT * INTO a FROM public.accounts WHERE organization_id=p_org AND regexp_replace(coalesce(cnpj,''),'[^0-9]','','g')=v_tax FOR UPDATE;
+     v_id:=a.id;
+   END IF;
+ END IF;
+ IF v_tax<>'' AND EXISTS(SELECT 1 FROM public.accounts aa WHERE aa.organization_id=p_org
+    AND regexp_replace(coalesce(aa.cnpj,''),'[^0-9]','','g')=v_tax AND aa.id IS DISTINCT FROM v_id)
+ THEN RAISE EXCEPTION 'CRM_ACCOUNT_DUPLICATE'; END IF;
+ v_created:=v_id IS NULL;
+ IF v_created THEN
+   av:=jsonb_populate_record(NULL::public.accounts,p_account);
+   IF nullif(btrim(av.name),'') IS NULL THEN RAISE EXCEPTION 'CRM_ACCOUNT_INPUT_INVALID'; END IF;
+   av.status:=coalesce(av.status,'Ativo');
+   av.tags:=coalesce(av.tags,ARRAY[]::text[]);
+   av.relationship_type:=coalesce(av.relationship_type,'Cliente');
+   INSERT INTO public.accounts(organization_id,name,cnpj,ie,segment,status,zip,street,number,complement,neighborhood,city,state,tags,relationship_type,logo_url,payment_terms)
+   VALUES(p_org,av.name,av.cnpj,av.ie,av.segment,av.status,av.zip,av.street,av.number,av.complement,av.neighborhood,av.city,av.state,av.tags,av.relationship_type,av.logo_url,av.payment_terms) RETURNING * INTO a;
+   v_id:=a.id;
+ ELSE
+   av:=jsonb_populate_record(a,p_account);
+   IF nullif(btrim(av.name),'') IS NULL THEN RAISE EXCEPTION 'CRM_ACCOUNT_INPUT_INVALID'; END IF;
+   UPDATE public.accounts SET name=av.name,
+     cnpj=av.cnpj,
+     ie=av.ie,
+     segment=av.segment,
+     status=av.status,
+     zip=av.zip,
+     street=av.street,
+     number=av.number,
+     complement=av.complement,
+     neighborhood=av.neighborhood,
+     city=av.city,
+     state=av.state,
+     tags=av.tags,
+     relationship_type=av.relationship_type,
+     logo_url=av.logo_url,
+     payment_terms=av.payment_terms
+   WHERE id=v_id AND organization_id=p_org RETURNING * INTO a;
+ END IF;
+
+ IF p_contacts IS NOT NULL THEN
+   PERFORM 1 FROM public.account_contacts WHERE account_id=v_id ORDER BY id FOR UPDATE;
+   IF EXISTS(SELECT 1 FROM public.account_contacts WHERE account_id=v_id AND organization_id IS DISTINCT FROM p_org)
+   THEN RAISE EXCEPTION 'CRM_ACCOUNT_CHILD_SCOPE'; END IF;
+   FOR item IN SELECT value FROM jsonb_array_elements(p_contacts) LOOP
+     IF jsonb_typeof(item) IS DISTINCT FROM 'object'
+     OR EXISTS(SELECT 1 FROM jsonb_object_keys(item) k(key) WHERE k.key NOT IN ('id','name','email','mobile_phone','landline_phone','role','is_primary'))
+     THEN RAISE EXCEPTION 'CRM_ACCOUNT_INPUT_INVALID'; END IF;
+     v_child:=NULL;
+     IF p_mode='import' THEN
+       IF item?'id' THEN RAISE EXCEPTION 'CRM_ACCOUNT_INPUT_INVALID'; END IF;
+       v_email:=lower(btrim(coalesce(item->>'email','')));
+       IF v_email<>'' THEN
+         PERFORM pg_advisory_xact_lock(hashtextextended('crm:account-contact-email:'||p_org::text||':'||v_email,0));
+         SELECT count(*) INTO v_match FROM public.account_contacts WHERE organization_id=p_org AND lower(btrim(email))=v_email;
+         IF v_match>1 THEN RAISE EXCEPTION 'CRM_ACCOUNT_CONTACT_CONFLICT'; END IF;
+         IF v_match=1 THEN
+           SELECT * INTO c FROM public.account_contacts WHERE organization_id=p_org AND lower(btrim(email))=v_email FOR UPDATE;
+           IF c.account_id IS DISTINCT FROM v_id THEN RAISE EXCEPTION 'CRM_ACCOUNT_CONTACT_CONFLICT'; END IF;
+           v_child:=c.id;
+         END IF;
+       END IF;
+     ELSIF item?'id' AND item->>'id' IS NOT NULL THEN
+       v_child:=(item->>'id')::uuid;
+       SELECT * INTO c FROM public.account_contacts WHERE id=v_child AND account_id=v_id AND organization_id=p_org FOR UPDATE;
+       IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_ACCOUNT_CHILD_SCOPE'; END IF;
+     END IF;
+     IF v_child IS NOT NULL AND v_child=ANY(retained_contacts) THEN RAISE EXCEPTION 'CRM_ACCOUNT_INPUT_INVALID'; END IF;
+     IF v_child IS NULL THEN
+       cv:=jsonb_populate_record(NULL::public.account_contacts,item-'id');
+       IF nullif(btrim(cv.name),'') IS NULL THEN RAISE EXCEPTION 'CRM_ACCOUNT_INPUT_INVALID'; END IF;
+       cv.email:=coalesce(cv.email,''); cv.is_primary:=coalesce(cv.is_primary,false);
+       INSERT INTO public.account_contacts(organization_id,account_id,name,email,mobile_phone,landline_phone,role,is_primary)
+       VALUES(p_org,v_id,cv.name,cv.email,cv.mobile_phone,cv.landline_phone,cv.role,cv.is_primary) RETURNING id INTO v_child;
+     ELSE
+       cv:=jsonb_populate_record(c,item-'id');
+       IF nullif(btrim(cv.name),'') IS NULL THEN RAISE EXCEPTION 'CRM_ACCOUNT_INPUT_INVALID'; END IF;
+       cv.email:=coalesce(cv.email,''); cv.is_primary:=coalesce(cv.is_primary,false);
+       UPDATE public.account_contacts SET name=cv.name,
+     email=cv.email,
+     mobile_phone=cv.mobile_phone,
+     landline_phone=cv.landline_phone,
+     role=cv.role,
+     is_primary=cv.is_primary
+       WHERE id=v_child AND account_id=v_id AND organization_id=p_org;
+     END IF;
+     retained_contacts:=array_append(retained_contacts,v_child);
+   END LOOP;
+   IF p_mode='update' THEN
+     FOR c IN SELECT * FROM public.account_contacts WHERE account_id=v_id AND organization_id=p_org AND NOT(id=ANY(retained_contacts)) ORDER BY id LOOP
+       IF crm_internal.has_external_reference('public.account_contacts'::regclass,c.id,ARRAY[]::regclass[])
+       OR EXISTS(SELECT 1 FROM public.deals d WHERE c.id IN (d.client_contact_id,d.distributor_contact_id,d.manufacturer_contact_id))
+       THEN RAISE EXCEPTION 'CRM_ACCOUNT_CHILD_REFERENCED'; END IF;
+       DELETE FROM public.account_contacts WHERE id=c.id AND account_id=v_id AND organization_id=p_org;
+     END LOOP;
+   END IF;
+ END IF;
+
+ IF p_branches IS NOT NULL THEN
+   PERFORM 1 FROM public.account_branches WHERE account_id=v_id ORDER BY id FOR UPDATE;
+   IF EXISTS(SELECT 1 FROM public.account_branches WHERE account_id=v_id AND organization_id IS DISTINCT FROM p_org)
+   THEN RAISE EXCEPTION 'CRM_ACCOUNT_CHILD_SCOPE'; END IF;
+   FOR item IN SELECT value FROM jsonb_array_elements(p_branches) LOOP
+     IF jsonb_typeof(item) IS DISTINCT FROM 'object'
+     OR EXISTS(SELECT 1 FROM jsonb_object_keys(item) k(key) WHERE k.key NOT IN ('id','name','zip','street','number','complement','neighborhood','city','state','cnpj','ie','payment_terms'))
+     THEN RAISE EXCEPTION 'CRM_ACCOUNT_INPUT_INVALID'; END IF;
+     v_child:=NULL;
+     IF item?'id' AND item->>'id' IS NOT NULL THEN
+       v_child:=(item->>'id')::uuid;
+       SELECT * INTO b FROM public.account_branches WHERE id=v_child AND account_id=v_id AND organization_id=p_org FOR UPDATE;
+       IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_ACCOUNT_CHILD_SCOPE'; END IF;
+     END IF;
+     IF v_child IS NOT NULL AND v_child=ANY(retained_branches) THEN RAISE EXCEPTION 'CRM_ACCOUNT_INPUT_INVALID'; END IF;
+     IF v_child IS NULL THEN
+       bv:=jsonb_populate_record(NULL::public.account_branches,item-'id');
+       IF nullif(btrim(bv.name),'') IS NULL THEN RAISE EXCEPTION 'CRM_ACCOUNT_INPUT_INVALID'; END IF;
+       INSERT INTO public.account_branches(organization_id,account_id,name,zip,street,number,complement,neighborhood,city,state,cnpj,ie,payment_terms)
+       VALUES(p_org,v_id,bv.name,bv.zip,bv.street,bv.number,bv.complement,bv.neighborhood,bv.city,bv.state,bv.cnpj,bv.ie,bv.payment_terms) RETURNING id INTO v_child;
+     ELSE
+       bv:=jsonb_populate_record(b,item-'id');
+       IF nullif(btrim(bv.name),'') IS NULL THEN RAISE EXCEPTION 'CRM_ACCOUNT_INPUT_INVALID'; END IF;
+       UPDATE public.account_branches SET name=bv.name,
+     zip=bv.zip,
+     street=bv.street,
+     number=bv.number,
+     complement=bv.complement,
+     neighborhood=bv.neighborhood,
+     city=bv.city,
+     state=bv.state,
+     cnpj=bv.cnpj,
+     ie=bv.ie,
+     payment_terms=bv.payment_terms
+       WHERE id=v_child AND account_id=v_id AND organization_id=p_org;
+     END IF;
+     retained_branches:=array_append(retained_branches,v_child);
+   END LOOP;
+   IF p_mode='update' THEN
+     FOR b IN SELECT * FROM public.account_branches WHERE account_id=v_id AND organization_id=p_org AND NOT(id=ANY(retained_branches)) ORDER BY id LOOP
+       IF crm_internal.has_external_reference('public.account_branches'::regclass,b.id,ARRAY[]::regclass[])
+       OR EXISTS(SELECT 1 FROM public.deal_products dp WHERE dp.distributor_branch_id::text=b.id::text)
+       THEN RAISE EXCEPTION 'CRM_ACCOUNT_CHILD_REFERENCED'; END IF;
+       DELETE FROM public.account_branches WHERE id=b.id AND account_id=v_id AND organization_id=p_org;
+     END LOOP;
+   END IF;
+ END IF;
+ RETURN jsonb_build_object('success',true,'id',v_id,'created',v_created,'account',to_jsonb(a));
+END;
+$account$;
+REVOKE ALL ON FUNCTION public.crm_save_account_atomic(uuid,uuid,text,uuid,jsonb,jsonb,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_save_account_atomic(uuid,uuid,text,uuid,jsonb,jsonb,jsonb) TO service_role;
 
 NOTIFY pgrst,'reload schema';
 COMMIT;

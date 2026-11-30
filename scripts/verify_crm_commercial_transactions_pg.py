@@ -173,6 +173,7 @@ rpc_names = {
  "crm_update_proposal_lifecycle": "uuid,uuid,uuid,jsonb",
  "get_proposal_by_public_token": "text",
  "sign_proposal": "text,text,text,text,text,text,text,text,text",
+ "crm_save_account_atomic": "uuid,uuid,text,uuid,jsonb,jsonb,jsonb",
 }
 for name, sig in rpc_names.items():
     full="public."+name+"("+sig+")"
@@ -755,4 +756,43 @@ blocked=rpc("crm_create_proposal_draft",ORG,SELLER,draft_deal,True,draft_details
 blocked=rpc("crm_update_proposal_lifecycle",ORG,SELLER,uuid.UUID(blocked["id"]),Jsonb({"status":"sent","allow_signature":False}))
 check(not rpc("sign_proposal",blocked["public_token"],*sig_args[1:])["success"],"signature-disabled proposal rejected")
 check(denied("crm_update_proposal_lifecycle",OTHER,FOREIGN,lifecycle,Jsonb({"status":"rejected"}),code="42501"),"foreign proposal status denied")
+
+# Atomic customer account save, stable children, references and import.
+acc_input=Jsonb({"name":"QA Account transaction","cnpj":"98.765.432/0001-11"})
+contact_input=Jsonb([{"name":"QA Contact","email":"atomic-account@example.invalid","is_primary":True}])
+branch_input=Jsonb([{"name":"QA Branch","cnpj":"98.765.432/0002-00"}])
+before=counts()
+inject("account_branches","INSERT",sql.SQL("NEW.name='QA Branch'"))
+try:
+    check(denied("crm_save_account_atomic",ORG,SELLER,"create",None,acc_input,contact_input,branch_input),"branch insert failure rolls back entire account")
+    check(counts()==before,"no partial company or contact")
+finally:
+    uninject("account_branches")
+saved=rpc("crm_save_account_atomic",ORG,SELLER,"create",None,acc_input,contact_input,branch_input)
+acc_id=uuid.UUID(saved["id"])
+contact_id=query("SELECT id FROM public.account_contacts WHERE account_id=%s",(acc_id,))[0]
+branch_id=query("SELECT id FROM public.account_branches WHERE account_id=%s",(acc_id,))[0]
+check(saved["success"] and saved["created"],"account created with receipt")
+check(denied("crm_save_account_atomic",OTHER,FOREIGN,"update",acc_id,Jsonb({"name":"Foreign"}),None,None,code="42501"),"foreign account denied")
+updated=rpc("crm_save_account_atomic",ORG,SELLER,"update",acc_id,Jsonb({"name":"QA Edited"}),
+    Jsonb([{"id":str(contact_id),"name":"QA Contact edited"}]),Jsonb([{"id":str(branch_id),"name":"QA Branch edited"}]))
+check(updated["id"]==str(acc_id) and not updated["created"],"account update receipt")
+check(query("SELECT name,email FROM public.account_contacts WHERE id=%s",(contact_id,))==("QA Contact edited","atomic-account@example.invalid"),"contact identity and omitted fields preserved")
+check(query("SELECT name FROM public.account_branches WHERE id=%s",(branch_id,))[0]=="QA Branch edited","branch identity preserved")
+ref_deal,_=make_deal()
+mutate("UPDATE public.deals SET client_contact_id=%s WHERE id=%s",(contact_id,ref_deal))
+check(denied("crm_save_account_atomic",ORG,SELLER,"update",acc_id,Jsonb({"name":"Rollback name"}),Jsonb([]),None),"referenced contact protected")
+check(query("SELECT name FROM public.accounts WHERE id=%s",(acc_id,))[0]=="QA Edited","account edit rolled back when referenced child removal rejected")
+check(query("SELECT client_contact_id FROM public.deals WHERE id=%s",(ref_deal,))[0]==contact_id,"historical contact link intact")
+foreign_child=uid()
+mutate("INSERT INTO public.account_contacts(id,organization_id,account_id,name,email) VALUES(%s,%s,%s,'QA foreign contact','foreign-atomic@example.invalid')",(foreign_child,OTHER,foreign_account))
+check(denied("crm_save_account_atomic",ORG,SELLER,"update",acc_id,Jsonb({}),Jsonb([{"id":str(foreign_child),"name":"Forged"}]),None,code="42501"),"foreign child denied")
+imported=rpc("crm_save_account_atomic",ORG,SELLER,"import",None,Jsonb({"name":"QA Imported","cnpj":"98765432000111"}),
+    Jsonb([{"name":"QA Imported contact","email":"atomic-account@example.invalid"}]),None)
+check(imported["id"]==str(acc_id) and not imported["created"],"normalized CNPJ import updates existing account")
+check(query("SELECT name FROM public.account_contacts WHERE id=%s",(contact_id,))[0]=="QA Imported contact","import preserves contact identity")
+check(query("SELECT count(*) FROM public.account_branches WHERE account_id=%s",(acc_id,))[0]==1,"import does not delete branches")
+check(denied("crm_save_account_atomic",ORG,SELLER,"import",None,Jsonb({"name":"QA Other","cnpj":"98.765.432/0003-11"}),contact_input,None),"import cannot move existing contact to another account")
+check(query("SELECT count(*) FROM public.accounts WHERE cnpj='98.765.432/0003-11'")[0]==0,"conflicting account import rolled back")
+check(denied("crm_save_account_atomic",ORG,SELLER,"create",None,acc_input,None,None),"duplicate normalized CNPJ refused")
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":postgres_major,"schema_shape":shape,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))

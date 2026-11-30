@@ -46,7 +46,7 @@ type EmailMessage = {
 // Direct Gemini SDK call — avoids internal HTTP fetch that gets blocked by middleware auth check
 async function parseSignatureWithGemini(emailBody: string): Promise<Record<string, unknown> | null> {
     const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
+    if (process.env.CRM_ALLOW_EXTERNAL_EMAIL_SIGNATURE_EXTRACTION !== 'true' || !apiKey) {
         console.warn('[EmailSyncRoute] signature parsing skipped');
         return null;
     }
@@ -72,7 +72,7 @@ Campos requeridos (retorne null se não encontrar):
 
 Texto da assinatura ou e-mail:
 """
-${emailBody}
+${emailBody.slice(-16000)}
 """
 
 Retorne SOMENTE o JSON, sem markdown, sem código, sem texto adicional.`;
@@ -198,18 +198,17 @@ export async function GET(request: NextRequest) {
                             if (processedUnknowns.has(email.sender.email)) continue;
                             processedUnknowns.add(email.sender.email);
 
-                            if (!email.body || email.body.length < 20) {
-                                continue; // Evita emails vazios
-                            }
+                            const trustedSender = email.sender.email.trim().toLowerCase();
+                            if (!trustedSender || trustedSender.length > 320) continue;
 
                             // 4. Chama o SDK do Gemini DIRETAMENTE (sem fetch interno)
                             // Fetch interno seria bloqueado pelo middleware de auth do Next.js
 
                             // Delay entre chamadas para evitar rate limit
-                            await sleep(1500);
+                            if (process.env.CRM_ALLOW_EXTERNAL_EMAIL_SIGNATURE_EXTRACTION === 'true' && email.body && email.body.length >= 20) await sleep(1500);
 
                             try {
-                                const contactData = await parseSignatureWithGemini(email.body);
+                                const contactData = email.body && email.body.length >= 20 ? await parseSignatureWithGemini(email.body) : null;
 
                                 // Dados suficientes = qualquer campo com informação util além do email do remetente
                                 const hasSufficientData = contactData && (
@@ -226,7 +225,7 @@ export async function GET(request: NextRequest) {
                                     const newSuggestion = {
                                         organization_id: orgId,
                                         name: contactData.name || email.sender.name,
-                                        email: contactData.email || email.sender.email,
+                                        email: trustedSender, // Sender identity comes from Graph, never from the model.
                                         phone: contactData.mobile_phone || contactData.whatsapp || contactData.landline_phone || null,
                                         role: contactData.role || null,
                                         company_name: contactData.company || null,
@@ -249,7 +248,7 @@ export async function GET(request: NextRequest) {
                             const fallbackSuggestion = {
                                 organization_id: orgId,
                                 name: email.sender.name,
-                                email: email.sender.email,
+                                email: trustedSender,
                                 status: 'pending'
                             };
 
