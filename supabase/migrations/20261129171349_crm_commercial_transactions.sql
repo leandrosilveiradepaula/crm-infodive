@@ -1132,7 +1132,7 @@ GRANT EXECUTE ON FUNCTION public.crm_attach_document(uuid,uuid,text,uuid,jsonb) 
 -- profile and each candidate deal; never reattribute closed/financial history.
 CREATE OR REPLACE FUNCTION public.crm_archive_user_atomic(
  p_org uuid,p_actor uuid,p_target uuid,p_new_owner uuid
-) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $crm$
 DECLARE target_profile public.profiles%ROWTYPE; owner_name text; d public.deals%ROWTYPE; moved integer:=0;
 BEGIN
  PERFORM crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin']);
@@ -1151,7 +1151,7 @@ BEGIN
    FOR d IN SELECT * FROM public.deals WHERE organization_id=p_org AND owner_id=p_target ORDER BY id FOR UPDATE LOOP
      -- Separate statement after the row lock also observes any completed sale.
      IF d.stage NOT IN ('won','lost') AND d.won_at IS NULL AND d.lost_at IS NULL
-       AND NOT EXISTS(SELECT 1 FROM public.sales_orders WHERE deal_id=d.id AND organization_id=p_org)
+       AND NOT EXISTS(SELECT 1 FROM public.sales_orders WHERE deal_id=d.id)
        AND NOT EXISTS(SELECT 1 FROM crm_internal.commercial_transaction_receipts
          WHERE organization_id=p_org AND operation='deal_closure' AND source_id=d.id) THEN
        UPDATE public.deals SET owner_id=p_new_owner,owner=owner_name WHERE id=d.id AND organization_id=p_org;
@@ -1162,7 +1162,7 @@ BEGIN
  UPDATE public.profiles SET status='inactive',updated_at=now() WHERE id=p_target AND organization_id=p_org;
  RETURN jsonb_build_object('success',true,'id',p_target,'transferred',moved);
 END;
-$;
+$crm$;
 REVOKE ALL ON FUNCTION public.crm_archive_user_atomic(uuid,uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.crm_archive_user_atomic(uuid,uuid,uuid,uuid) TO service_role;
 
@@ -1170,8 +1170,8 @@ GRANT EXECUTE ON FUNCTION public.crm_archive_user_atomic(uuid,uuid,uuid,uuid) TO
 -- durable receipt. An existing finalized suggestion without receipt is review-only.
 CREATE OR REPLACE FUNCTION public.crm_resolve_contact_suggestion(
  p_org uuid,p_actor uuid,p_suggestion uuid,p_action text,p_account uuid,p_new_account jsonb
-) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
-DECLARE s public.contact_suggestions%ROWTYPE; account_id uuid; contact_id uuid; result jsonb;
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $crm$
+DECLARE s public.contact_suggestions%ROWTYPE; v_account_id uuid; v_contact_id uuid; v_result jsonb;
  intent_hash text; cnpj_digits text; contact_name text; expected_status text;
 BEGIN
  -- Preserve the existing known active-role access, including support.
@@ -1194,33 +1194,33 @@ BEGIN
  expected_status:=CASE WHEN p_action='approve' THEN 'approved' ELSE 'rejected' END;
  SELECT * INTO s FROM public.contact_suggestions WHERE id=p_suggestion AND organization_id=p_org FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_SUGGESTION_DENIED'; END IF;
- SELECT r.result INTO result FROM crm_internal.commercial_transaction_receipts r
+ SELECT r.result INTO v_result FROM crm_internal.commercial_transaction_receipts r
    WHERE r.organization_id=p_org AND r.operation='contact_suggestion' AND r.source_id=p_suggestion;
  IF FOUND THEN
-   IF result->>'intent_hash' IS DISTINCT FROM intent_hash OR s.status IS DISTINCT FROM expected_status THEN
+   IF v_result->>'intent_hash' IS DISTINCT FROM intent_hash OR s.status IS DISTINCT FROM expected_status THEN
      RAISE EXCEPTION 'CRM_SUGGESTION_CONFLICT';
    END IF;
    IF p_action='approve' AND NOT EXISTS(SELECT 1 FROM public.account_contacts c JOIN public.accounts a ON a.id=c.account_id
-       WHERE c.id=(result->>'contact_id')::uuid AND c.organization_id=p_org AND a.organization_id=p_org
-       AND a.id=(result->>'account_id')::uuid) THEN RAISE EXCEPTION 'CRM_SUGGESTION_CONFLICT'; END IF;
+       WHERE c.id=(v_result->>'contact_id')::uuid AND c.organization_id=p_org AND a.organization_id=p_org
+       AND a.id=(v_result->>'account_id')::uuid) THEN RAISE EXCEPTION 'CRM_SUGGESTION_CONFLICT'; END IF;
    IF p_action='ignore' AND NOT EXISTS(SELECT 1 FROM public.contact_blacklists b WHERE b.organization_id=p_org
        AND b.email=btrim(s.email)) THEN RAISE EXCEPTION 'CRM_SUGGESTION_CONFLICT'; END IF;
-   RETURN (result-'intent_hash')||jsonb_build_object('replayed',true);
+   RETURN (v_result-'intent_hash')||jsonb_build_object('replayed',true);
  END IF;
  IF s.status IS DISTINCT FROM 'pending' THEN RAISE EXCEPTION 'CRM_SUGGESTION_CONFLICT'; END IF;
  IF p_action='approve' THEN
    contact_name:=coalesce(nullif(btrim(s.name),''),nullif(btrim(s.email),''));
-   IF contact_name IS NULL THEN RAISE EXCEPTION 'CRM_SUGGESTION_INVALID'; END IF;
+   IF contact_name IS NULL OR nullif(btrim(s.email),'') IS NULL THEN RAISE EXCEPTION 'CRM_SUGGESTION_INVALID'; END IF;
    IF p_new_account IS NOT NULL THEN
      cnpj_digits:=regexp_replace(p_new_account->>'cnpj','[^0-9]','','g');
      IF length(cnpj_digits)<>14 THEN RAISE EXCEPTION 'CRM_SUGGESTION_ACCOUNT_INVALID'; END IF;
-     PERFORM pg_advisory_xact_lock(hashtextextended(p_org::text||':'||cnpj_digits,0));
+     PERFORM pg_advisory_xact_lock(hashtextextended('crm:cnpj:'||p_org::text||':'||cnpj_digits,0));
      IF EXISTS(SELECT 1 FROM public.accounts a WHERE a.organization_id=p_org
        AND regexp_replace(coalesce(a.cnpj,''),'[^0-9]','','g')=cnpj_digits) THEN RAISE EXCEPTION 'CRM_LEAD_ACCOUNT_EXISTS'; END IF;
      INSERT INTO public.accounts(organization_id,name,cnpj,ie)
-       VALUES(p_org,btrim(p_new_account->>'name'),cnpj_digits,btrim(p_new_account->>'ie')) RETURNING id INTO account_id;
+       VALUES(p_org,btrim(p_new_account->>'name'),substr(cnpj_digits,1,2)||'.'||substr(cnpj_digits,3,3)||'.'||substr(cnpj_digits,6,3)||'/'||substr(cnpj_digits,13,2),btrim(p_new_account->>'ie')) RETURNING id INTO v_account_id;
    ELSE
-     SELECT a.id INTO account_id FROM public.accounts a WHERE a.id=p_account AND a.organization_id=p_org FOR SHARE;
+     SELECT a.id INTO v_account_id FROM public.accounts a WHERE a.id=p_account AND a.organization_id=p_org FOR SHARE;
      IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_SUGGESTION_ACCOUNT_INVALID'; END IF;
    END IF;
    -- The account is locked; serialize cooperating approvals for the same email.
@@ -1230,7 +1230,7 @@ BEGIN
        AND lower(btrim(c.email))=lower(btrim(s.email))) THEN RAISE EXCEPTION 'CRM_SUGGESTION_CONTACT_EXISTS'; END IF;
    END IF;
    INSERT INTO public.account_contacts(organization_id,account_id,name,email,mobile_phone,role)
-     VALUES(p_org,account_id,contact_name,nullif(btrim(s.email),''),s.phone,s.role) RETURNING id INTO contact_id;
+     VALUES(p_org,v_account_id,contact_name,nullif(btrim(s.email),''),s.phone,s.role) RETURNING id INTO v_contact_id;
  ELSIF p_action='ignore' THEN
    IF nullif(btrim(s.email),'') IS NULL THEN RAISE EXCEPTION 'CRM_SUGGESTION_INVALID'; END IF;
    INSERT INTO public.contact_blacklists(organization_id,email) VALUES(p_org,btrim(s.email))
@@ -1238,16 +1238,67 @@ BEGIN
  END IF;
  UPDATE public.contact_suggestions SET status=expected_status,updated_at=now()
    WHERE id=p_suggestion AND organization_id=p_org;
- result:=jsonb_build_object('success',true,'id',p_suggestion,'action',p_action,'account_id',account_id,
-   'contact_id',contact_id,'intent_hash',intent_hash);
+ v_result:=jsonb_build_object('success',true,'id',p_suggestion,'action',p_action,'account_id',v_account_id,
+   'contact_id',v_contact_id,'intent_hash',intent_hash);
  INSERT INTO crm_internal.commercial_transaction_receipts(organization_id,operation,source_id,result)
-   VALUES(p_org,'contact_suggestion',p_suggestion,result);
- RETURN (result-'intent_hash')||jsonb_build_object('replayed',false);
+   VALUES(p_org,'contact_suggestion',p_suggestion,v_result);
+ RETURN (v_result-'intent_hash')||jsonb_build_object('replayed',false);
 END;
-$;
+$crm$;
 REVOKE ALL ON FUNCTION public.crm_resolve_contact_suggestion(uuid,uuid,uuid,text,uuid,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.crm_resolve_contact_suggestion(uuid,uuid,uuid,text,uuid,jsonb) TO service_role;
 REVOKE INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON public.contact_suggestions,public.contact_blacklists FROM PUBLIC,anon,authenticated;
+
+
+-- Authoritative, minimal analysis snapshot. Browser-supplied deal data never
+-- reaches the provider. A token fences concurrent or stale results.
+CREATE OR REPLACE FUNCTION public.crm_deal_analysis_snapshot(p_org uuid,p_actor uuid,p_deal uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $analysis$
+DECLARE d public.deals%ROWTYPE; snapshot jsonb; activity_rows jsonb;
+BEGIN
+ d:=crm_internal.lock_owned_deal(p_org,p_actor,p_deal,false);
+ SELECT coalesce(jsonb_agg(jsonb_build_object('created_at',a.created_at,'type',left(a.type,60)) ORDER BY a.created_at DESC,a.id),'[]'::jsonb)
+ INTO activity_rows FROM (
+    SELECT id,created_at,type FROM public.activities WHERE organization_id=p_org AND deal_id=p_deal
+    ORDER BY created_at DESC NULLS LAST,id LIMIT 30
+ ) a;
+ snapshot:=jsonb_build_object('value',d.value,'stage',left(d.stage,100),'probability',d.probability,
+   'days_in_stage',d.days_in_stage,'activities',activity_rows);
+ RETURN jsonb_build_object('id',p_deal,'snapshot',snapshot,
+   'token',encode(sha256(convert_to(jsonb_build_object('data',snapshot,'owner',d.owner_id,
+    'last_analysis_at',d.last_analysis_at,'health_score',d.health_score,'health_trend',d.health_trend,
+    'risk_factors',d.risk_factors)::text,'UTF8')),'hex'));
+END;
+$analysis$;
+REVOKE ALL ON FUNCTION public.crm_deal_analysis_snapshot(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_deal_analysis_snapshot(uuid,uuid,uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_commit_deal_analysis(p_org uuid,p_actor uuid,p_deal uuid,p_token text,p_result jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $analysis$
+DECLARE current_snapshot jsonb;
+BEGIN
+ current_snapshot:=public.crm_deal_analysis_snapshot(p_org,p_actor,p_deal);
+ IF current_snapshot->>'token' IS DISTINCT FROM p_token THEN RAISE EXCEPTION 'CRM_ANALYSIS_STALE'; END IF;
+ IF jsonb_typeof(p_result) IS DISTINCT FROM 'object'
+   OR jsonb_typeof(p_result->'healthScore') IS DISTINCT FROM 'number'
+   OR (p_result->>'healthScore') !~ '^[0-9]+$'
+   OR (p_result->>'healthScore')::integer NOT BETWEEN 1 AND 100
+   OR coalesce(p_result->>'trend','') NOT IN ('stable','improving','declining')
+   OR jsonb_typeof(p_result->'riskFactors') IS DISTINCT FROM 'array'
+ THEN RAISE EXCEPTION 'CRM_ANALYSIS_INVALID'; END IF;
+ IF jsonb_array_length(p_result->'riskFactors')>3 OR EXISTS(
+   SELECT 1 FROM jsonb_array_elements(p_result->'riskFactors') a(v)
+   WHERE jsonb_typeof(a.v) IS DISTINCT FROM 'string' OR length(a.v#>>'{}')>500
+ ) THEN RAISE EXCEPTION 'CRM_ANALYSIS_INVALID'; END IF;
+ UPDATE public.deals SET health_score=(p_result->>'healthScore')::integer,
+   health_trend=p_result->>'trend',risk_factors=p_result->'riskFactors',last_analysis_at=clock_timestamp()
+ WHERE id=p_deal AND organization_id=p_org;
+ IF NOT FOUND THEN RAISE EXCEPTION 'CRM_DEAL_DENIED'; END IF;
+ RETURN jsonb_build_object('success',true,'id',p_deal);
+END;
+$analysis$;
+REVOKE ALL ON FUNCTION public.crm_commit_deal_analysis(uuid,uuid,uuid,text,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_commit_deal_analysis(uuid,uuid,uuid,text,jsonb) TO service_role;
 
 NOTIFY pgrst,'reload schema';
 COMMIT;

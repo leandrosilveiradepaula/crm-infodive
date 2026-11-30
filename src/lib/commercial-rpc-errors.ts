@@ -1,5 +1,7 @@
 // Translate only known, bounded error identifiers; never return raw database details.
 const messages: Record<string, string> = {
+    CRM_ANALYSIS_STALE: 'Oportunidade alterada. Recarregue antes de analisar novamente.',
+    CRM_ANALYSIS_INVALID: 'Análise inválida.',
     CRM_ARCHIVE_DENIED: 'Arquivamento não autorizado.',
     CRM_ARCHIVE_TARGET_INVALID: 'Usuário não encontrado, inativo ou arquivamento anterior exige revisão.',
     CRM_SUGGESTION_DENIED: 'Sugestão não encontrada ou acesso negado.',

@@ -167,6 +167,8 @@ rpc_names = {
  "crm_orphan_cleanup": "uuid,uuid,uuid,boolean,text",
  "crm_archive_user_atomic": "uuid,uuid,uuid,uuid",
  "crm_resolve_contact_suggestion": "uuid,uuid,uuid,text,uuid,jsonb",
+ "crm_deal_analysis_snapshot": "uuid,uuid,uuid",
+ "crm_commit_deal_analysis": "uuid,uuid,uuid,text,jsonb",
 }
 for name, sig in rpc_names.items():
     full="public."+name+"("+sig+")"
@@ -646,4 +648,20 @@ check(rpc("crm_resolve_contact_suggestion",ORG,SELLER,s4,"reject",None,None)["re
 for table in ("contact_suggestions","contact_blacklists"):
     check(query("SELECT NOT has_table_privilege('authenticated',%s,'INSERT') AND NOT has_table_privilege('authenticated',%s,'UPDATE')",("public."+table,"public."+table))[0],"direct suggestion DML denied:"+table)
 
+
+# Authoritative analysis, stale result and nonowner boundary.
+analysis_deal,_=make_deal()
+analysis_other,_=make_deal(owner=ADMIN)
+check(denied("crm_deal_analysis_snapshot",ORG,SELLER,analysis_other,code="42501"),"analysis same tenant nonowner denied")
+check(denied("crm_deal_analysis_snapshot",ORG,SUPPORT,analysis_deal,code="42501"),"analysis support denied")
+snap=rpc("crm_deal_analysis_snapshot",ORG,SELLER,analysis_deal)
+check(snap["id"]==str(analysis_deal) and set(snap["snapshot"])=={"value","stage","probability","days_in_stage","activities"},"analysis minimizes snapshot")
+diagnosis=Jsonb({"healthScore":72,"trend":"stable","riskFactors":["QA risk"]})
+mutate("UPDATE public.deals SET probability=25 WHERE id=%s",(analysis_deal,))
+check(denied("crm_commit_deal_analysis",ORG,SELLER,analysis_deal,snap["token"],diagnosis),"analysis stale snapshot denied")
+snap=rpc("crm_deal_analysis_snapshot",ORG,SELLER,analysis_deal)
+check(denied("crm_commit_deal_analysis",ORG,SELLER,analysis_deal,snap["token"],Jsonb({"healthScore":101,"trend":"stable","riskFactors":[]})),"invalid health score rejected")
+check(rpc("crm_commit_deal_analysis",ORG,SELLER,analysis_deal,snap["token"],diagnosis)["success"],"analysis commit receipt")
+check(query("SELECT health_score,health_trend,risk_factors FROM public.deals WHERE id=%s",(analysis_deal,))==(72,"stable",["QA risk"]),"analysis persisted")
+check(denied("crm_commit_deal_analysis",ORG,SELLER,analysis_deal,snap["token"],diagnosis),"analysis old token cannot overwrite")
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":postgres_major,"schema_shape":shape,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))
