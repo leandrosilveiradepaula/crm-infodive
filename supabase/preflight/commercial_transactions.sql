@@ -27,14 +27,32 @@ WITH required(table_name,columns) AS (
  ('integrations',ARRAY['id','organization_id','name','provider','status','last_sync']),
  ('api_keys',ARRAY['id','organization_id','name','status','created_at']),
  ('webhooks',ARRAY['id','organization_id','url','events','status','created_at','last_triggered']),
+ ('service_contracts',ARRAY['id','organization_id','account_id','deal_id','title','type','status','start_date','end_date','coverage_details']),
+ ('customer_assets',ARRAY['id','organization_id','account_id','service_contract_id','type','manufacturer','name_model','status','warranty_expires_at']),
  ('scenarios',ARRAY['id','user_id','name','revenue_goal','quarterly_percentages'])
+), sd_required(table_name,columns) AS (
+ VALUES
+ ('tickets',ARRAY['id','organization_id','ticket_number','account_id','service_contract_id','requester_user_id','assignee_user_id','subject','description','priority','status','created_at','updated_at']),
+ ('ticket_comments',ARRAY['id','organization_id','ticket_id','author_user_id','body','visibility','created_at']),
+ ('time_entries',ARRAY['id','organization_id','ticket_id','author_user_id','minutes','description','created_at']),
+ ('ticket_events',ARRAY['id','organization_id','ticket_id','actor_user_id','event_type','detail','occurred_at']),
+ ('ticket_attachments',ARRAY['id','organization_id','ticket_id','filename','mime_type','file_size','created_at']),
+ ('ticket_sla_targets',ARRAY['ticket_id','organization_id','contract_id','first_response_at','update_at','resolution_at']),
+ ('knowledge_articles',ARRAY['id','organization_id','account_id','author_user_id','title','status','visibility','revision']),
+ ('ticket_knowledge',ARRAY['organization_id','ticket_id','article_id','associated_by_user_id']),
+ ('status_transitions',ARRAY['from_status','to_status'])
+), missing_sd AS (
+ SELECT 'service_desk.'||r.table_name||'.'||c.column_name AS name
+ FROM sd_required r CROSS JOIN LATERAL unnest(r.columns) c(column_name)
+ LEFT JOIN information_schema.columns s ON s.table_schema='service_desk' AND s.table_name=r.table_name AND s.column_name=c.column_name
+ WHERE s.column_name IS NULL
 ), missing AS (
  SELECT r.table_name||'.'||c.column_name AS name
  FROM required r CROSS JOIN LATERAL unnest(r.columns) c(column_name)
  LEFT JOIN information_schema.columns s ON s.table_schema='public' AND s.table_name=r.table_name AND s.column_name=c.column_name
  WHERE s.column_name IS NULL
 ), commercial AS (
- SELECT unnest(ARRAY['accounts','account_contacts','account_branches','deals','deal_products','documents','proposals','sales_orders','sales_order_items','sales_order_installments','contact_suggestions','contact_blacklists','proposal_signatures','contracts','automations','activities','integrations','api_keys','webhooks']) AS table_name
+ SELECT unnest(ARRAY['accounts','account_contacts','account_branches','deals','deal_products','documents','proposals','sales_orders','sales_order_items','sales_order_installments','contact_suggestions','contact_blacklists','proposal_signatures','contracts','automations','activities','integrations','api_keys','webhooks','service_contracts','customer_assets']) AS table_name
 ), bad_acl AS (
  SELECT t.table_name FROM commercial t
  LEFT JOIN pg_catalog.pg_class c ON c.oid=to_regclass('public.'||t.table_name)
@@ -45,10 +63,11 @@ WITH required(table_name,columns) AS (
     OR NOT coalesce(has_table_privilege('service_role',c.oid,'DELETE'),false)
 )
 SELECT jsonb_build_object(
- 'status',CASE WHEN NOT EXISTS(SELECT 1 FROM missing) AND NOT EXISTS(SELECT 1 FROM bad_acl) THEN 'READY_FOR_REHEARSAL' ELSE 'BLOCKED' END,
+ 'status',CASE WHEN NOT EXISTS(SELECT 1 FROM missing) AND NOT EXISTS(SELECT 1 FROM bad_acl) AND NOT EXISTS(SELECT 1 FROM missing_sd) AND to_regprocedure('service_desk.require_actor(uuid,uuid,boolean)') IS NOT NULL THEN 'READY_FOR_REHEARSAL' ELSE 'BLOCKED' END,
  'migration','20261129171349',
  'missing_columns',coalesce((SELECT jsonb_agg(name ORDER BY name) FROM missing),'[]'::jsonb),
  'commercial_rls_or_service_acl_failures',coalesce((SELECT jsonb_agg(table_name ORDER BY table_name) FROM bad_acl),'[]'::jsonb),
+ 'missing_service_desk_columns',coalesce((SELECT jsonb_agg(name ORDER BY name) FROM missing_sd),'[]'::jsonb),
  'scope','catalog_only',
  'release_authorized',false
 );

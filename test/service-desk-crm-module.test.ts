@@ -6,7 +6,7 @@ vi.mock('../src/lib/supabase/admin',()=>({createAdminClient:mocks.admin}));
 import { createServiceDeskTicket,listServiceDeskTickets,
   transitionServiceDeskTicket,listServiceDeskAccounts,listServiceDeskContracts,
   addServiceDeskComment,recordServiceDeskTime,
-  listServiceDeskAttachments,getServiceDeskAttachmentUrl
+  listServiceDeskAttachments,getServiceDeskAttachmentUrl,getServiceDeskWorkspace,getServiceDeskTicketDetail,getServiceDeskAccountContext,assignServiceDeskTicket
 } from '../src/app/(dashboard)/service-desk/actions';
 
 const USER='11111111-1111-4111-8111-111111111111';
@@ -126,11 +126,39 @@ describe('CRM-owned Service Desk server authorization',()=>{
       .rejects.toThrow('Invalid ticket');
     expect(rpc).not.toHaveBeenCalled();
   });
+  it('requires a complete workspace receipt and current server actor',async()=>{
+    const {rpc}=setup();
+    rpc.mockResolvedValue({data:{success:true,tickets:[],accounts:[{id:ACCOUNT,name:'QA'}],ticket_count:0,account_count:1},error:null});
+    expect(await getServiceDeskWorkspace()).toEqual({tickets:[],accounts:[{id:ACCOUNT,name:'QA'}]});
+    expect(rpc).toHaveBeenCalledWith('crm_sd_workspace_v2',{p_actor:USER,p_organization:ORG});
+    rpc.mockResolvedValue({data:{success:true,tickets:[],accounts:[],ticket_count:1,account_count:0},error:null});
+    await expect(getServiceDeskWorkspace()).rejects.toThrow();
+  });
+  it('rejects wrong ticket and account context receipts',async()=>{
+    const {rpc}=setup();
+    rpc.mockResolvedValue({data:{success:true,id:OTHER,actor_id:USER,account_id:ACCOUNT},error:null});
+    await expect(getServiceDeskTicketDetail(TICKET)).rejects.toThrow();
+    rpc.mockResolvedValue({data:{success:true,account_id:OTHER,contracts:[],assets:[]},error:null});
+    await expect(getServiceDeskAccountContext(ACCOUNT)).rejects.toThrow();
+  });
+  it('confirms assignment and rejects a mismatched server receipt',async()=>{
+    const {rpc}=setup();
+    rpc.mockResolvedValue({data:{success:true,id:TICKET,assignee_id:USER},error:null});
+    await expect(assignServiceDeskTicket({id:TICKET,expected:null,assignee:USER})).resolves.toMatchObject({success:true});
+    expect(rpc).toHaveBeenCalledWith('crm_sd_assign_ticket_v2',{p_actor:USER,p_organization:ORG,p_ticket:TICKET,p_expected:null,p_assignee:USER});
+    rpc.mockResolvedValue({data:{success:true,id:TICKET,assignee_id:null},error:null});
+    await expect(assignServiceDeskTicket({id:TICKET,expected:null,assignee:USER})).rejects.toThrow();
+  });
+  it('rejects false status confirmation instead of updating the UI',async()=>{
+    const {rpc}=setup();
+    rpc.mockResolvedValue({data:{id:TICKET,status:'closed'},error:null});
+    await expect(transitionServiceDeskTicket({id:TICKET,expected:'new',next:'open'})).rejects.toThrow();
+  });
   it('includes exact organization and expected-status CAS on transitions',async()=>{
     const {rpc}=setup();
-    await transitionServiceDeskTicket({id:TICKET,expected:'new',next:'triaged'});
+    await transitionServiceDeskTicket({id:TICKET,expected:'new',next:'open'});
     expect(rpc).toHaveBeenCalledWith('crm_sd_transition_ticket_v1',{
-      p_actor:USER,p_organization:ORG,p_ticket:TICKET,p_expected:'new',p_next:'triaged'
+      p_actor:USER,p_organization:ORG,p_ticket:TICKET,p_expected:'new',p_next:'open'
     });
   });
 });

@@ -1,3 +1,9 @@
+### 2026-11-30 — Service Desk operational candidate
+
+Prior 3b6001c4 PG and tenant isolation passed; CI failed Vitest resolution of new integration-registration alias, corrected in this block. Hosted catalog-only review found 15 Service Desk tables and 16 v1 RPCs, private documents bucket, zero tickets/contracts/assets, but two historical migration versions missing from registry. Do not replay or mark them applied. Previous browser QA checked unavailable screen; isolated stack now installs exact module SQL and exercises real tickets, assignments, comments, time and knowledge links. Candidate adds scoped context/history reads, protects asset/contract relationships and preserves historic requester identity. No hosted write, live SLA monitoring or deployment; exact SHA and reference visual acceptance pending. Backup deferred.
+
+---
+
 ### 2026-11-30 — Integration registration hardening and automation recovery
 
 8ec08b15 CI/PG16/17 PASS (457 per version); authenticated route matrix PASS, complementary 35/36. Contract document, PDF and internal acceptance passed. Automation TIMEOUT without a phase identifier; fix clickable native checkbox and asynchronous committed-state check; log fixed phase identifier on failure. Staged Inbox 8d213c01 included. Integration records are metadata, not live connection; admin-only atomic registration RPC, explicit projections, no fake keys or connections, only paused webhook drafts. External runtime remains pending. No hosted migration or deploy. Exact new SHA required; reference screenshots not reviewed for this functional block.

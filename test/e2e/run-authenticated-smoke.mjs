@@ -1189,10 +1189,15 @@ try {
                     phase = 'base-layout';
                     await assertLayout(page);
                     if (local && profileIndex === 0 && ['/service-desk', '/service-desk/knowledge'].includes(route)) {
-                        // The isolated schema does not provide Service Desk data.
-                        // Its genuine unavailable screen must render successfully.
-                        const unavailable = page.getByRole('alert').filter({ hasText: 'Acesso indisponível' });
-                        await unavailable.getByRole('heading', { name: 'Acesso indisponível' }).waitFor({ state: 'visible', timeout: 8000 });
+                        if (process.env.GITHUB_HEAD_REF==='codex/internal-crm-commercial-integrity-20261129') {
+                            // The same historical module SQL is now installed in the disposable stack.
+                            if(route==='/service-desk') await page.getByRole('form',{name:'Novo chamado'}).waitFor({state:'visible',timeout:8000});
+                            else await page.getByRole('heading',{name:'Novo rascunho',exact:true}).waitFor({state:'visible',timeout:8000});
+                            if(await page.getByRole('alert').filter({hasText:'Acesso indisponível'}).count())throw Error('SERVICE_DESK_UNAVAILABLE');
+                        } else {
+                            const unavailable = page.getByRole('alert').filter({ hasText: 'Acesso indisponível' });
+                            await unavailable.getByRole('heading', { name: 'Acesso indisponível' }).waitFor({ state: 'visible', timeout: 8000 });
+                        }
                     }
                     if (route === '/dashboard') {
                         await assertDashboardDragHandles(page, viewport.name);
