@@ -39,6 +39,6 @@ export function automationSummary(flows: Pick<Automation, 'enabled' | 'execution
 }
 
 /** A resolved server action is not evidence of a successful write. */
-export function requireConfirmedAutomationMutation(result: { success: boolean } | null | undefined): void {
-    if (result?.success !== true) throw new Error('Operação não confirmada pelo servidor.');
+export function requireConfirmedAutomationMutation(result: { success: boolean; error?: string } | null | undefined): void {
+    if (result?.success !== true) throw new Error(result?.error || 'Operação não confirmada pelo servidor.');
 }

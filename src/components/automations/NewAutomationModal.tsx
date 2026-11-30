@@ -30,7 +30,7 @@ interface NewAutomationModalProps {
 export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomationModalProps) => {
     const [step, setStep] = useState(1);
     const [loading, setLoading] = useState(false);
-    const [saveError, setSaveError] = useState(false);
+    const [saveError, setSaveError] = useState<string | null>(null);
     const opener = useRef<HTMLElement | null>(null);
     useDialogBackgroundInert(true);
 
@@ -38,15 +38,17 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
         name: initialData?.name || '',
         description: initialData?.description || '',
         category: initialData?.category || 'followup',
-        enabled: initialData?.enabled ?? true,
+        enabled: false,
+        conditions: [],
+        revision: initialData?.revision,
         trigger: initialData?.trigger || {
             type: 'deal_created',
             config: {}
         },
         actions: initialData?.actions || [
             {
-                type: 'send_notification',
-                config: { title: 'Nova Automação Ativada', description: 'Um fluxo foi iniciado.' }
+                type: 'create_task',
+                config: { title: '' }
             }
         ]
     });
@@ -61,36 +63,31 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
     const triggerTypes: { id: TriggerType; label: string; desc: string }[] = [
         { id: 'deal_created', label: 'Oportunidade Criada', desc: 'Sempre que um novo deal entrar no pipeline' },
         { id: 'deal_moved', label: 'Oportunidade Movida', desc: 'Quando um deal mudar de estágio' },
-        { id: 'proposal_sent', label: 'Proposta Enviada', desc: 'Ao gerar e enviar uma proposta' },
-        { id: 'deal_stagnant', label: 'Oportunidade Estagnada', desc: 'Sem movimentação por X dias' },
-        { id: 'activity_created', label: 'Atividade Criada', desc: 'Quando um novo compromisso é agendado' },
     ];
 
     const actionTypes: { id: ActionType; label: string; desc: string }[] = [
-        { id: 'send_notification', label: 'Notificação Push', desc: 'Avisa o dono do deal no sistema' },
-        { id: 'send_email', label: 'Enviar E-mail', desc: 'Usa um template pré-definido' },
-        { id: 'create_task', label: 'Criar Tarefa', desc: 'Agenda uma atividade pendente' },
-        { id: 'move_deal', label: 'Mover Oportunidade', desc: 'Troca o estágio automaticamente' },
+        { id: 'create_task', label: 'Criar Tarefa', desc: 'Cria uma tarefa pendente para o responsável pela oportunidade, no dia do evento' },
     ];
 
+    const actionsValid = !!formData.actions?.length && formData.actions.length<=5 &&
+        formData.actions.every(action=>action.type==='create_task' && !!action.config.title?.trim() &&
+            action.config.title.length<=500 && (action.config.description?.length??0)<=4000);
     const handleNext = () => setStep(s => s + 1);
     const handleBack = () => setStep(s => s - 1);
 
     const handleSubmit = async () => {
-        if (loading) return;
+        if (loading || !actionsValid) return;
         setLoading(true);
-        setSaveError(false);
+        setSaveError(null);
         try {
             await onSave({
                 ...formData,
                 id: initialData?.id,
-                executionCount: initialData?.executionCount || 0,
-                successCount: initialData?.successCount || 0,
-                failureCount: initialData?.failureCount || 0
+                revision: initialData?.revision
             });
             onClose();
-        } catch {
-            setSaveError(true);
+        } catch(error) {
+            setSaveError(error instanceof Error?error.message:'Gravação não confirmada.');
         } finally {
             setLoading(false);
         }
@@ -143,8 +140,9 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
                                         <label htmlFor="automation-name" className="text-label-ui font-medium text-foreground">Nome da automação</label>
                                         <Input
                                             id="automation-name"
+                                            maxLength={250}
                                             type="text"
-                                            placeholder="Ex.: Follow-up 3 dias"
+                                            placeholder="Ex.: Primeiro contato"
                                             value={formData.name}
                                             onChange={e => setFormData({ ...formData, name: e.target.value })}
                                         />
@@ -153,6 +151,7 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
                                         <label htmlFor="automation-description" className="text-label-ui font-medium text-foreground">Descrição</label>
                                         <Textarea
                                             id="automation-description"
+                                            maxLength={4000}
                                             placeholder="Descreva o que este fluxo faz"
                                             value={formData.description}
                                             onChange={e => setFormData({ ...formData, description: e.target.value })}
@@ -296,6 +295,7 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
                                                 <label htmlFor={`automation-action-title-${idx}`} className="mb-2 block text-label-ui font-medium text-foreground">Assunto ou título da ação {idx + 1}</label>
                                                 <Input
                                                     id={`automation-action-title-${idx}`}
+                                                    maxLength={500}
                                                     type="text"
                                                     placeholder="Assunto ou título"
                                                     value={action.config.title || ''}
@@ -305,6 +305,13 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
                                                         setFormData({ ...formData, actions: newActions });
                                                     }}
                                                 />
+                                                <label htmlFor={`automation-action-description-${idx}`} className="mt-3 mb-2 block text-label-ui font-medium text-foreground">Descrição da tarefa {idx+1} (opcional)</label>
+                                                <Textarea id={`automation-action-description-${idx}`} maxLength={4000}
+                                                    value={action.config.description||''} onChange={e=>{
+                                                        const newActions=[...(formData.actions||[])];
+                                                        newActions[idx]={...newActions[idx],config:{...newActions[idx].config,description:e.target.value}};
+                                                        setFormData({...formData,actions:newActions});
+                                                    }}/>
                                             </div>
                                         </div>
                                     </div>
@@ -312,10 +319,11 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
 
                                 <button
                                     onClick={() => {
-                                        const newActions = [...(formData.actions || []), { type: 'send_notification', config: {} }];
+                                        const newActions = [...(formData.actions || []), { type: 'create_task', config: {title:''} }];
                                         setFormData({ ...formData, actions: newActions as any });
                                     }}
                                     type="button"
+                                    disabled={(formData.actions?.length??0)>=5}
                                     className="focus-ring w-full p-3 border border-dashed border-border rounded-[var(--radius-control)] text-body-ui font-medium text-foreground hover:border-primary/40 transition-colors flex items-center justify-center gap-2 group"
                                 >
                                     <Plus className="h-4 w-4 group-hover:rotate-90 transition-all" /> Adicionar ação
@@ -327,9 +335,7 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
                                     <CheckCircle2 className="h-5 w-5 text-primary-foreground" />
                                 </div>
                                 <p className="text-body-ui text-muted-foreground font-medium">
-                                    {initialData?.id
-                                        ? `As alterações mantêm o fluxo ${formData.enabled ? "ativo" : "pausado"}.`
-                                        : "Ao salvar, o fluxo ficará habilitado na configuração. Isso não confirma a execução automática."}
+                                    O fluxo será salvo pausado. Revise e ative-o na lista para novos eventos. Não há envio externo, agendamento ou execução retroativa.
                                 </p>
                             </div>
                         </div>
@@ -338,14 +344,14 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
 
                 {saveError && (
                     <p role="alert" className="shrink-0 border-t border-border bg-destructive-subtle px-4 py-3 text-body-ui text-destructive-readable sm:px-6">
-                        Não foi possível salvar o fluxo. Suas alterações permanecem no formulário; tente novamente.
+                        {saveError} Suas alterações permanecem no formulário.
                     </p>
                 )}
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-card p-4 sm:px-6">
                     <Button type="button" variant="outline" onClick={step === 1 ? onClose : handleBack} disabled={loading}>
                         {step === 1 ? 'Cancelar' : <><ArrowLeft aria-hidden="true" /> Voltar</>}
                     </Button>
-                    <Button type="button" onClick={step === 3 ? handleSubmit : handleNext} disabled={loading || (step === 1 && !formData.name?.trim())}>
+                    <Button type="button" onClick={step === 3 ? handleSubmit : handleNext} disabled={loading || (step === 1 && !formData.name?.trim()) || (step===3 && !actionsValid)}>
                         {loading ? 'Salvando...' : step === 3 ? (
                             <>{initialData?.id ? 'Salvar alterações' : 'Salvar fluxo'} <CheckCircle2 aria-hidden="true" /></>
                         ) : (

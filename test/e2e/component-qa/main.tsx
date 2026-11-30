@@ -130,7 +130,7 @@ function App() {
                     <GoalsTab users={syntheticGoals} deals={[]} />
                 </section>
                 <section aria-label="Automações reais com dados sintéticos" className="min-w-0 lg:col-span-2 rounded-xl border border-border bg-card p-3">
-                    <AutomationsClientPage initialAutomations={syntheticAutomations as any} />
+                    <AutomationsClientPage initialAutomations={syntheticAutomations as any} canManage={true} />
                 </section>
             </div>
         </main>

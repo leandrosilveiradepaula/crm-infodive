@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getPipelineData, updateDealStage as updateDealStageAction, createDeal as createDealAction, updateDeal as updateDealAction, duplicateDealEntry, deleteDealEntry } from '@/app/(dashboard)/pipeline/actions';
-import { checkAutomations } from '@/lib/automations';
 import { PRODUCT_CATEGORIES } from '@/lib/constants';
 
 import type { Deal, DealProduct as ProductItem } from '@/types/deal';
@@ -82,16 +81,7 @@ export const useDeals = () => {
             // Refresh local state from database to ensure consistency
             await fetchDeals();
 
-            // Automation Hook
-            if (updates.stage) {
-                checkAutomations({
-                    type: 'deal_moved',
-                    payload: {
-                        dealId: id,
-                        to: updates.stage
-                    }
-                });
-            }
+            // Configured automations are evaluated atomically by the persisted deal event.
 
             return true;
         } catch (err: any) {
@@ -119,14 +109,7 @@ export const useDeals = () => {
             await updateDealStageAction(id, newStage);
             await fetchDeals();
 
-            // Run Automation
-            checkAutomations({
-                type: 'deal_moved',
-                payload: {
-                    dealId: id,
-                    to: newStage
-                }
-            });
+            // No client dispatch: the database observes the actual stage transition.
 
         } catch (err: any) {
             setError(err.message);

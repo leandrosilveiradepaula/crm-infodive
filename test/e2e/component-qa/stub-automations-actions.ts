@@ -3,3 +3,5 @@ export async function toggleAutomation() { throw new Error('QA fixture forbids a
 export async function createAutomation() { throw new Error('QA fixture forbids automation mutations'); }
 export async function updateAutomation() { throw new Error('QA fixture forbids automation mutations'); }
 export async function deleteAutomation() { throw new Error('QA fixture forbids automation mutations'); }
+
+export async function getAutomationHistory() { throw new Error('QA fixture has no runtime history'); }

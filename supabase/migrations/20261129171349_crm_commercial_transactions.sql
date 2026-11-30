@@ -2011,5 +2011,237 @@ GRANT EXECUTE ON FUNCTION public.crm_mutate_contract_atomic(uuid,uuid,text,uuid,
 -- The old tenant-only direct API policy bypasses owner-based contract access.
 REVOKE ALL ON public.contracts FROM PUBLIC,anon,authenticated;
 
+
+-- Runtime v1: deliberately limited to immediate internal tasks on actual deal
+-- inserts/stage changes. Existing definitions remain legacy and NEVER auto-run.
+ALTER TABLE public.automations ADD COLUMN IF NOT EXISTS runtime_version integer NOT NULL DEFAULT 0;
+ALTER TABLE public.automations ADD COLUMN IF NOT EXISTS runtime_actor_id uuid;
+CREATE TABLE IF NOT EXISTS crm_internal.automation_executions (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), event_id uuid NOT NULL,
+ organization_id uuid NOT NULL, automation_id uuid NOT NULL REFERENCES public.automations(id) ON DELETE RESTRICT,
+ deal_id uuid NOT NULL, trigger_type text NOT NULL CHECK(trigger_type IN ('deal_created','deal_moved')),
+ status text NOT NULL CHECK(status IN ('success','failed','skipped')),
+ action_ids uuid[] NOT NULL DEFAULT ARRAY[]::uuid[], reason_code text,
+ executed_at timestamptz NOT NULL DEFAULT clock_timestamp(), UNIQUE(event_id,automation_id),
+ CHECK((status='success' AND cardinality(action_ids)>0 AND reason_code IS NULL)
+    OR (status IN ('failed','skipped') AND cardinality(action_ids)=0 AND reason_code IS NOT NULL))
+);
+ALTER TABLE crm_internal.automation_executions ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON crm_internal.automation_executions FROM PUBLIC,anon,authenticated;
+GRANT SELECT,INSERT ON crm_internal.automation_executions TO service_role;
+CREATE INDEX IF NOT EXISTS crm_automation_execution_history ON crm_internal.automation_executions(organization_id,automation_id,executed_at DESC,id DESC);
+CREATE INDEX IF NOT EXISTS crm_automation_runtime_active ON public.automations(organization_id,trigger_type,id)
+ WHERE runtime_version=1 AND is_active IS TRUE;
+
+CREATE OR REPLACE FUNCTION crm_internal.automation_supported(p_trigger text,p_config jsonb,p_conditions jsonb,p_actions jsonb)
+RETURNS boolean LANGUAGE plpgsql IMMUTABLE SECURITY INVOKER SET search_path='' AS $automation$
+DECLARE item jsonb; cfg jsonb;
+BEGIN
+ IF p_trigger IS NULL OR p_trigger NOT IN ('deal_created','deal_moved') OR p_config IS DISTINCT FROM '{}'::jsonb
+ OR p_conditions IS DISTINCT FROM '[]'::jsonb OR jsonb_typeof(p_actions) IS DISTINCT FROM 'array'
+ THEN RETURN false; END IF;
+ IF jsonb_array_length(p_actions) NOT BETWEEN 1 AND 5 THEN RETURN false; END IF;
+ FOR item IN SELECT value FROM jsonb_array_elements(p_actions) LOOP
+   IF jsonb_typeof(item) IS DISTINCT FROM 'object' OR item->>'type' IS DISTINCT FROM 'create_task'
+      OR jsonb_typeof(item->'config') IS DISTINCT FROM 'object' THEN RETURN false; END IF;
+   IF EXISTS(SELECT 1 FROM jsonb_object_keys(item) k(key) WHERE k.key NOT IN ('type','config','delay'))
+      OR (item?'delay' AND item->'delay' IS DISTINCT FROM '0'::jsonb) THEN RETURN false; END IF;
+   cfg:=item->'config';
+   IF EXISTS(SELECT 1 FROM jsonb_object_keys(cfg) k(key) WHERE k.key NOT IN ('title','description'))
+     OR jsonb_typeof(cfg->'title') IS DISTINCT FROM 'string'
+     OR nullif(btrim(cfg->>'title'),'') IS NULL OR length(cfg->>'title')>500
+     OR (cfg?'description' AND (jsonb_typeof(cfg->'description') IS DISTINCT FROM 'string' OR length(cfg->>'description')>4000))
+   THEN RETURN false; END IF;
+ END LOOP;
+ RETURN true;
+END;
+$automation$;
+REVOKE ALL ON FUNCTION crm_internal.automation_supported(text,jsonb,jsonb,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION crm_internal.automation_supported(text,jsonb,jsonb,jsonb) TO service_role;
+
+CREATE OR REPLACE FUNCTION crm_internal.automation_revision(a public.automations)
+RETURNS text LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $automation$
+ SELECT encode(sha256(convert_to(jsonb_build_object('id',a.id,'name',a.name,'description',a.description,
+    'category',a.category,'trigger',a.trigger_type,'config',a.trigger_config,'conditions',a.conditions,'actions',a.actions,
+    'active',a.is_active,'runtime',a.runtime_version,'actor',a.runtime_actor_id)::text,'UTF8')),'hex')
+$automation$;
+REVOKE ALL ON FUNCTION crm_internal.automation_revision(public.automations) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION crm_internal.automation_revision(public.automations) TO service_role;
+
+CREATE OR REPLACE FUNCTION crm_internal.automation_projection(a public.automations)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $automation$
+ SELECT jsonb_build_object('id',a.id,'organization_id',a.organization_id,'name',a.name,
+  'description',coalesce(a.description,''),'category',coalesce(a.category,'custom'),
+  'enabled',a.runtime_version=1 AND a.is_active IS TRUE,
+  'runtime_state',CASE WHEN a.runtime_version<>1 THEN 'legacy'
+      WHEN NOT crm_internal.automation_supported(a.trigger_type,a.trigger_config,a.conditions,a.actions) THEN 'invalid'
+      ELSE 'ready' END,
+  'trigger',jsonb_build_object('type',coalesce(a.trigger_type,'legacy_unconfigured'),
+      'config',CASE WHEN jsonb_typeof(a.trigger_config)='object' THEN a.trigger_config ELSE '{}'::jsonb END),
+  'conditions',CASE WHEN jsonb_typeof(a.conditions)='array' THEN a.conditions ELSE '[]'::jsonb END,
+  'actions',CASE WHEN jsonb_typeof(a.actions)='array' THEN a.actions ELSE '[]'::jsonb END,
+  'created_by',a.created_by,'created_at',a.created_at,'updated_at',a.updated_at,
+  'revision',crm_internal.automation_revision(a),'execution_count',r.total,'success_count',r.successes,
+  'failure_count',r.failures,'skipped_count',r.skips,'last_run_at',r.last_run)
+ FROM (SELECT count(*) AS total,count(*) FILTER(WHERE e.status='success') AS successes,
+   count(*) FILTER(WHERE e.status='failed') AS failures,count(*) FILTER(WHERE e.status='skipped') AS skips,
+   max(e.executed_at) AS last_run FROM crm_internal.automation_executions e
+   WHERE e.organization_id=a.organization_id AND e.automation_id=a.id) r
+$automation$;
+REVOKE ALL ON FUNCTION crm_internal.automation_projection(public.automations) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION crm_internal.automation_projection(public.automations) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_read_automations(p_org uuid,p_actor uuid,p_id uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $automation$
+DECLARE role_name text; a public.automations%ROWTYPE; rows_json jsonb; n bigint;
+BEGIN
+ role_name:=crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager','vendedor','support']);
+ IF p_id IS NULL THEN
+   SELECT count(*),coalesce(jsonb_agg(crm_internal.automation_projection(s.row_value) ORDER BY s.created_at DESC NULLS LAST,s.id DESC),'[]'::jsonb)
+   INTO n,rows_json FROM (SELECT a0 AS row_value,a0.created_at,a0.id FROM public.automations a0
+     WHERE a0.organization_id=p_org ORDER BY a0.created_at DESC NULLS LAST,a0.id DESC LIMIT 501) s;
+   IF n>500 THEN RAISE EXCEPTION 'CRM_AUTOMATION_LIMIT'; END IF;
+   RETURN jsonb_build_object('success',true,'automations',rows_json,'count',n,'can_manage',role_name IN ('admin','manager'));
+ END IF;
+ SELECT * INTO a FROM public.automations WHERE id=p_id AND organization_id=p_org;
+ IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_AUTOMATION_DENIED'; END IF;
+ SELECT coalesce(jsonb_agg(jsonb_build_object('id',e.id,'status',e.status,'trigger',e.trigger_type,
+     'executed_at',e.executed_at,'action_count',cardinality(e.action_ids),'reason',e.reason_code)
+     ORDER BY e.executed_at DESC,e.id DESC),'[]'::jsonb)
+ INTO rows_json FROM (SELECT * FROM crm_internal.automation_executions
+     WHERE organization_id=p_org AND automation_id=p_id ORDER BY executed_at DESC,id DESC LIMIT 100) e;
+ RETURN jsonb_build_object('success',true,'automation',crm_internal.automation_projection(a),'history',rows_json);
+END;
+$automation$;
+REVOKE ALL ON FUNCTION public.crm_read_automations(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_read_automations(uuid,uuid,uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_mutate_automation(p_org uuid,p_actor uuid,p_mode text,p_id uuid,p_revision text,p_fields jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $automation$
+DECLARE a public.automations%ROWTYPE; v_trigger text; v_config jsonb; v_conditions jsonb; v_actions jsonb; v_enabled boolean;
+BEGIN
+ PERFORM crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager']);
+ IF p_mode IS NULL OR p_mode NOT IN ('create','update','toggle','delete')
+ OR (p_mode='create' AND (p_id IS NOT NULL OR p_revision IS NOT NULL))
+ OR (p_mode<>'create' AND (p_id IS NULL OR p_revision IS NULL OR p_revision !~ '^[a-f0-9]{64}$'))
+ OR jsonb_typeof(p_fields) IS DISTINCT FROM 'object' OR pg_column_size(p_fields)>50000
+ THEN RAISE EXCEPTION 'CRM_AUTOMATION_INVALID'; END IF;
+ -- Management-only lock serializes activation limits; runtime locks each rule.
+ PERFORM pg_advisory_xact_lock(hashtextextended('crm:automation-rules:'||p_org::text,0));
+ IF p_mode<>'create' THEN
+   SELECT * INTO a FROM public.automations WHERE id=p_id AND organization_id=p_org FOR UPDATE;
+   IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_AUTOMATION_DENIED'; END IF;
+   IF a.runtime_version<>1 THEN RAISE EXCEPTION 'CRM_AUTOMATION_LEGACY'; END IF;
+   IF crm_internal.automation_revision(a) IS DISTINCT FROM p_revision THEN RAISE EXCEPTION 'CRM_AUTOMATION_STALE'; END IF;
+ END IF;
+ IF p_mode='delete' THEN
+   IF p_fields<>'{}'::jsonb THEN RAISE EXCEPTION 'CRM_AUTOMATION_INVALID'; END IF;
+   IF a.is_active IS TRUE OR EXISTS(SELECT 1 FROM crm_internal.automation_executions e WHERE e.automation_id=a.id)
+      OR EXISTS(SELECT 1 FROM public.automation_logs l WHERE l.automation_id=a.id)
+   THEN RAISE EXCEPTION 'CRM_AUTOMATION_HISTORY_PROTECTED'; END IF;
+   DELETE FROM public.automations WHERE id=a.id AND organization_id=p_org;
+   RETURN jsonb_build_object('success',true,'id',p_id,'deleted',true);
+ ELSIF p_mode='toggle' THEN
+   IF NOT(p_fields?'enabled') OR jsonb_typeof(p_fields->'enabled') IS DISTINCT FROM 'boolean'
+      OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_fields) k(key) WHERE k.key<>'enabled') THEN RAISE EXCEPTION 'CRM_AUTOMATION_INVALID'; END IF;
+   v_enabled:=(p_fields->>'enabled')::boolean;
+   IF v_enabled AND NOT crm_internal.automation_supported(a.trigger_type,a.trigger_config,a.conditions,a.actions) THEN RAISE EXCEPTION 'CRM_AUTOMATION_UNSUPPORTED'; END IF;
+   IF v_enabled AND (SELECT count(*) FROM public.automations WHERE organization_id=p_org AND runtime_version=1
+       AND is_active IS TRUE AND id<>a.id)>=50 THEN RAISE EXCEPTION 'CRM_AUTOMATION_LIMIT'; END IF;
+   UPDATE public.automations SET is_active=v_enabled,runtime_actor_id=CASE WHEN v_enabled THEN p_actor ELSE NULL END,updated_at=now()
+    WHERE id=a.id AND organization_id=p_org RETURNING * INTO a;
+ ELSE
+   IF EXISTS(SELECT 1 FROM jsonb_object_keys(p_fields) k(key) WHERE k.key NOT IN ('name','description','category','trigger','conditions','actions'))
+     OR jsonb_typeof(p_fields->'name') IS DISTINCT FROM 'string' OR nullif(btrim(p_fields->>'name'),'') IS NULL OR length(p_fields->>'name')>250
+     OR jsonb_typeof(p_fields->'description') IS DISTINCT FROM 'string' OR length(p_fields->>'description')>4000
+     OR coalesce(p_fields->>'category','') NOT IN ('followup','alert','welcome','reminder','escalation','celebration','custom')
+     OR jsonb_typeof(p_fields->'trigger') IS DISTINCT FROM 'object'
+   THEN RAISE EXCEPTION 'CRM_AUTOMATION_INVALID'; END IF;
+   IF EXISTS(SELECT 1 FROM jsonb_object_keys(p_fields->'trigger') k(key) WHERE k.key NOT IN ('type','config')) THEN RAISE EXCEPTION 'CRM_AUTOMATION_INVALID'; END IF;
+   v_trigger:=p_fields->'trigger'->>'type'; v_config:=p_fields->'trigger'->'config';
+   v_conditions:=p_fields->'conditions'; v_actions:=p_fields->'actions';
+   IF NOT crm_internal.automation_supported(v_trigger,v_config,v_conditions,v_actions) THEN RAISE EXCEPTION 'CRM_AUTOMATION_UNSUPPORTED'; END IF;
+   IF p_mode='create' THEN
+     IF (SELECT count(*) FROM public.automations WHERE organization_id=p_org)>=500 THEN RAISE EXCEPTION 'CRM_AUTOMATION_LIMIT'; END IF;
+     INSERT INTO public.automations(organization_id,name,description,category,trigger_type,trigger_config,
+        action_type,action_config,conditions,actions,is_active,created_by,execution_count,success_count,failure_count,runtime_version)
+     VALUES(p_org,btrim(p_fields->>'name'),p_fields->>'description',p_fields->>'category',v_trigger,v_config,
+        'create_task',v_actions->0->'config',v_conditions,v_actions,false,p_actor,0,0,0,1) RETURNING * INTO a;
+   ELSE
+     UPDATE public.automations SET name=btrim(p_fields->>'name'),description=p_fields->>'description',category=p_fields->>'category',
+       trigger_type=v_trigger,trigger_config=v_config,action_type='create_task',action_config=v_actions->0->'config',
+       conditions=v_conditions,actions=v_actions,is_active=false,runtime_actor_id=NULL,updated_at=now()
+     WHERE id=p_id AND organization_id=p_org RETURNING * INTO a;
+   END IF;
+ END IF;
+ IF a.id IS NULL OR a.organization_id IS DISTINCT FROM p_org THEN RAISE EXCEPTION 'CRM_AUTOMATION_STALE'; END IF;
+ RETURN jsonb_build_object('success',true,'id',a.id,'automation',crm_internal.automation_projection(a));
+END;
+$automation$;
+REVOKE ALL ON FUNCTION public.crm_mutate_automation(uuid,uuid,text,uuid,text,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_mutate_automation(uuid,uuid,text,uuid,text,jsonb) TO service_role;
+
+-- Trigger runs on the persisted deal, not on an event forged by a browser.
+-- Same-transaction retry after rollback produces no duplicates; unchanged
+-- stage writes do not create events. Failed runs are terminal and explicit.
+CREATE OR REPLACE FUNCTION crm_internal.execute_deal_automations()
+RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $automation$
+DECLARE a public.automations%ROWTYPE; ev uuid:=gen_random_uuid(); kind text;
+ item jsonb; activity_id uuid; ids uuid[]; v_status text; reason text; v_owner uuid;
+BEGIN
+ IF TG_OP='UPDATE' THEN
+   IF NEW.stage IS NOT DISTINCT FROM OLD.stage THEN RETURN NEW; END IF;
+   kind:='deal_moved';
+ ELSE kind:='deal_created'; END IF;
+ IF NEW.organization_id IS NULL THEN RETURN NEW; END IF;
+ -- Lock in deterministic order. No new deal writes or external I/O here.
+ FOR a IN SELECT * FROM public.automations WHERE organization_id=NEW.organization_id
+     AND runtime_version=1 AND is_active IS TRUE AND trigger_type=kind ORDER BY id FOR UPDATE LOOP
+   ids:=ARRAY[]::uuid[]; v_status:='failed'; reason:='invalid_definition';
+   BEGIN
+     IF NOT crm_internal.automation_supported(a.trigger_type,a.trigger_config,a.conditions,a.actions) THEN
+       RAISE EXCEPTION 'CRM_AUTOMATION_UNSUPPORTED';
+     END IF;
+     reason:='activation_actor_inactive';
+     PERFORM crm_internal.require_commercial_actor(NEW.organization_id,a.runtime_actor_id,ARRAY['admin','manager']);
+     SELECT id INTO v_owner FROM public.profiles WHERE id=NEW.owner_id AND organization_id=NEW.organization_id
+        AND status='active' AND role IN ('admin','manager','vendedor') FOR SHARE;
+     IF NOT FOUND THEN v_status:='skipped'; reason:='owner_unavailable';
+     ELSE
+       reason:='invalid_account';
+       IF NEW.account_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.accounts WHERE id=NEW.account_id AND organization_id=NEW.organization_id)
+       THEN RAISE EXCEPTION 'CRM_AUTOMATION_INVALID'; END IF;
+       reason:='task_write_failed';
+       FOR item IN SELECT value FROM jsonb_array_elements(a.actions) LOOP
+         INSERT INTO public.activities(organization_id,deal_id,account_id,title,description,type,status,priority,"assignedTo","dueDate",source)
+         VALUES(NEW.organization_id,NEW.id,NEW.account_id,btrim(item->'config'->>'title'),
+           item->'config'->>'description','task','pending','medium',v_owner::text,(now() AT TIME ZONE 'America/Sao_Paulo')::date,'automation')
+         RETURNING id INTO activity_id;
+         IF activity_id IS NULL THEN RAISE EXCEPTION 'CRM_AUTOMATION_TASK_UNCONFIRMED'; END IF;
+         ids:=array_append(ids,activity_id);
+       END LOOP;
+       v_status:='success'; reason:=NULL;
+     END IF;
+   EXCEPTION WHEN others THEN
+     -- All activities for this rule roll back together; no raw error/PII stored.
+     ids:=ARRAY[]::uuid[]; v_status:='failed';
+   END;
+   INSERT INTO crm_internal.automation_executions(event_id,organization_id,automation_id,deal_id,trigger_type,status,action_ids,reason_code)
+   VALUES(ev,NEW.organization_id,a.id,NEW.id,kind,v_status,ids,reason);
+   UPDATE public.automations SET execution_count=coalesce(execution_count,0)+1,
+     success_count=coalesce(success_count,0)+CASE WHEN v_status='success' THEN 1 ELSE 0 END,
+     failure_count=coalesce(failure_count,0)+CASE WHEN v_status='failed' THEN 1 ELSE 0 END,last_run_at=clock_timestamp()
+   WHERE id=a.id AND organization_id=NEW.organization_id;
+ END LOOP;
+ RETURN NEW;
+END;
+$automation$;
+REVOKE ALL ON FUNCTION crm_internal.execute_deal_automations() FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION crm_internal.execute_deal_automations() TO service_role;
+DROP TRIGGER IF EXISTS crm_deal_automation_runtime ON public.deals;
+CREATE TRIGGER crm_deal_automation_runtime AFTER INSERT OR UPDATE OF stage ON public.deals
+ FOR EACH ROW EXECUTE FUNCTION crm_internal.execute_deal_automations();
+REVOKE ALL ON public.automations FROM PUBLIC,anon,authenticated;
+
 NOTIFY pgrst,'reload schema';
 COMMIT;

@@ -1,3 +1,3 @@
-// Legacy hook retained for compatibility with callers. No rule engine runs here.
-// Never report a successful execution when no rule has been evaluated or applied.
+// Deprecated compatibility hook. The persisted deal trigger is authoritative;
+// browser payloads must never dispatch a second event or claim a success.
 export const checkAutomations = async (_data: unknown): Promise<false> => false;

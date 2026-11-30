@@ -404,7 +404,10 @@ try {
         await page.getByRole('button',{name:'Editar rascunho'}).click();
         await page.getByLabel('Texto do contrato').fill('Documento sintético revisado.');
         await page.getByRole('button',{name:'Salvar rascunho',exact:true}).click();
-        await page.getByText('Documento sintético revisado.',{exact:true}).waitFor({state:'visible'});
+        // A controlled textarea may expose its new text before the save completes.
+        // Require the editor to close and the saved-document article to render.
+        await page.getByRole('dialog',{name:'Editar rascunho'}).waitFor({state:'hidden'});
+        await page.getByRole('article',{name:'Texto salvo do contrato'}).filter({hasText:'Documento sintético revisado.'}).waitFor({state:'visible'});
         const updated=await one(db.from('contracts').select('content_json').eq('id',contract.id),'CONTRACT_EDIT');
         check(updated.content_json.text==='Documento sintético revisado.','CONTRACT_EDIT_PERSISTED');
         const pdf=await page.request.get(base+'/api/contracts/'+contract.id+'/pdf');
@@ -421,6 +424,48 @@ try {
         check(await page.getByRole('button',{name:'Editar rascunho'}).count()===0,'CONTRACT_ACCEPT_IMMUTABLE_UI');
         await capture(page,'contract-acceptance');
         await page.getByRole('button',{name:'Fechar',exact:true}).click();
+    });
+    await scenario('automation-configure-activate-real-event-task-history',async()=>{
+        check(page&&org&&company,'DEPENDENCY');
+        const flowName='Fluxo Jornada '+suffix, taskName='Tarefa Fluxo '+suffix, opportunityName='Oportunidade Fluxo '+suffix;
+        await go(page,'/automations');
+        await page.getByRole('button',{name:'Criar Fluxo',exact:true}).click();
+        const wizard=page.getByRole('dialog',{name:'Novo Fluxo de Trabalho'});
+        await wizard.getByRole('textbox',{name:'Nome da automação'}).fill(flowName);
+        await wizard.getByRole('button',{name:'Próximo',exact:true}).click();
+        await wizard.getByRole('button',{name:/Oportunidade Criada/}).click();
+        await wizard.getByRole('button',{name:'Próximo',exact:true}).click();
+        await wizard.getByLabel('Assunto ou título da ação 1').fill(taskName);
+        await wizard.getByRole('button',{name:'Salvar fluxo',exact:true}).click();
+        await wizard.waitFor({state:'hidden'});
+        const flow=await persisted(()=>db.from('automations').select('id,is_active,runtime_version,trigger_type,actions').eq('organization_id',org).eq('name',flowName),'AUTOMATION_DRAFT');
+        check(flow.runtime_version===1&&flow.is_active===false&&flow.trigger_type==='deal_created'&&flow.actions?.[0]?.config?.title===taskName,'AUTOMATION_DRAFT_VALUES');
+        const card=page.locator('[data-slot="automation-card"]').filter({has:page.getByRole('heading',{name:flowName,exact:true})});
+        await card.getByRole('checkbox',{name:'Habilitar automação'}).check();
+        await persisted(()=>db.from('automations').select('id').eq('id',flow.id).eq('is_active',true),'AUTOMATION_ACTIVATION');
+        await go(page,'/pipeline');
+        await page.getByRole('button',{name:'Nova Oportunidade',exact:true}).click();
+        const modal=page.getByRole('dialog').last();
+        await modal.getByPlaceholder('Ex: Renovação Datacenter').fill(opportunityName);
+        await modal.getByRole('combobox').first().click();
+        await page.getByRole('option',{name:company.name,exact:true}).click();
+        await modal.locator('#value').fill('1500000');
+        await modal.locator('#expected_close_date').fill(new Date(Date.now()+14*86400000).toISOString().slice(0,10));
+        await modal.getByRole('button',{name:'Criar Nova Oportunidade'}).click();
+        const eventDeal=await persisted(()=>db.from('deals').select('id,owner_id,account_id').eq('organization_id',org).ilike('title',opportunityName),'AUTOMATION_EVENT');
+        const tasks=read(await db.from('activities').select('id,deal_id,account_id,assignedTo,type,status,source').eq('organization_id',org).eq('deal_id',eventDeal.id).eq('source','automation').eq('title',taskName),'AUTOMATION_TASK_QUERY');
+        check(tasks.length===1&&tasks[0].type==='task'&&tasks[0].status==='pending'&&tasks[0].assignedTo===eventDeal.owner_id&&tasks[0].account_id===eventDeal.account_id,'AUTOMATION_TASK_PERSISTED');
+        const persistedFlow=await one(db.from('automations').select('execution_count,success_count,failure_count,last_run_at').eq('id',flow.id),'AUTOMATION_COUNTERS');
+        check(persistedFlow.execution_count===1&&persistedFlow.success_count===1&&persistedFlow.failure_count===0&&persistedFlow.last_run_at,'AUTOMATION_COUNTERS_PERSISTED');
+        await go(page,'/automations');
+        await card.getByRole('button',{name:'Ver execuções'}).click();
+        const history=page.getByRole('dialog',{name:'Execuções de automação'});
+        await history.getByText('Concluída',{exact:true}).waitFor({state:'visible'});
+        check(await history.getByText('1 tarefa(s) criada(s)',{exact:true}).count()===1,'AUTOMATION_HISTORY_REAL');
+        await capture(page,'automation-execution-persisted');
+        await history.getByRole('button',{name:'Fechar',exact:true}).click();
+        await card.getByRole('checkbox',{name:'Habilitar automação'}).uncheck();
+        await persisted(()=>db.from('automations').select('id').eq('id',flow.id).eq('is_active',false),'AUTOMATION_PAUSED');
     });
     for(const device of devices) for(const wanted of ['light','dark']) {
         const name=device.name+'-'+wanted;
@@ -489,4 +534,4 @@ try {
     await writeFile(resolve(evidence,'results.json'),JSON.stringify(result,null,2)+'\n');
 }
 console.log('CRM_PRODUCT_QA_RESULT='+JSON.stringify({sha,passed:result.checks.filter(x=>x.status==='passed').length,failed:result.checks.filter(x=>x.status==='failed').length}));
-if(result.failures.length||result.checks.length!==35) process.exitCode=1;
+if(result.failures.length||result.checks.length!==36) process.exitCode=1;

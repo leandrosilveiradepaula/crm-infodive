@@ -1,125 +1,107 @@
-import { createAdminClient } from '@/lib/supabase/admin';
-import { type Automation, type EmailTemplate } from '@/types/automation';
+import { createAdminClient } from '../lib/supabase/admin';
+import type { Automation, AutomationExecution, EmailTemplate } from '../types/automation';
+import { commercialRpcError } from '../lib/commercial-rpc-errors';
 
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HASH=/^[a-f0-9]{64}$/;
+function count(value:unknown) {
+    if(typeof value!=='number'||!Number.isSafeInteger(value)||value<0) throw new Error('Contador de automação inválido.');
+    return value;
+}
+function mapRule(row:any,org:string):Automation {
+    if(!row||row.organization_id!==org||!UUID.test(row.id)||typeof row.name!=='string'||
+        typeof row.enabled!=='boolean'||!['ready','legacy','invalid'].includes(row.runtime_state)||
+        !HASH.test(row.revision)||typeof row.trigger?.type!=='string'||!Array.isArray(row.actions)||!Array.isArray(row.conditions))
+        throw new Error('Resposta de automação inválida.');
+    const executionCount=count(row.execution_count),successCount=count(row.success_count),
+        failureCount=count(row.failure_count),skippedCount=count(row.skipped_count);
+    if(executionCount!==successCount+failureCount+skippedCount) throw new Error('Histórico inconsistente.');
+    return {id:row.id,name:row.name,description:row.description??'',category:row.category,
+        enabled:row.enabled,runtimeState:row.runtime_state,revision:row.revision,
+        trigger:{type:row.trigger.type,config:row.trigger.config??{}},conditions:row.conditions,
+        actions:row.actions.filter((a:any)=>a&&typeof a.type==='string').map((a:any)=>({...a,config:a.config&&typeof a.config==='object'?a.config:{}})),
+        createdBy:row.created_by??'',createdAt:row.created_at??'',updatedAt:row.updated_at??'',
+        lastRun:row.last_run_at??undefined,executionCount,successCount,failureCount,skippedCount};
+}
+function payload(rule:Partial<Automation>) {
+    // Explicit definition fields only. Identity, counters and activation are server-owned.
+    return {name:rule.name,description:rule.description??'',category:rule.category??'custom',
+        trigger:rule.trigger,conditions:rule.conditions??[],actions:rule.actions};
+}
+const reasons:Record<string,string>={
+    invalid_definition:'Definição incompatível.',activation_actor_inactive:'Responsável pela ativação sem autorização ativa.',
+    owner_unavailable:'Oportunidade sem responsável comercial ativo.',invalid_account:'Vínculo da empresa inválido.',
+    task_write_failed:'Não foi possível gravar todas as tarefas.'
+};
 export class AutomationService {
-    static async getAutomations(userId: string, organizationId: string): Promise<Automation[]> {
-        const supabase = createAdminClient();
-        const { data, error } = await supabase
-            .from('automations')
-            .select('*')
-            .eq('organization_id', organizationId)
-            .order('created_at', { ascending: false });
-
-        if (error) {
-            console.error('[AutomationService] automations fetch failed');
-            return [];
-        }
-
-        return data.map((item: any) => ({
-            ...item,
-            trigger: item.trigger || { type: 'deal_created', config: {} },
-            conditions: item.conditions || [],
-            actions: item.actions || [],
-            executionCount: item.execution_count || 0,
-            successCount: item.success_count || 0,
-            failureCount: item.failure_count || 0
-        }));
+    static async getWorkspace(userId:string,organizationId:string) {
+        const {data,error}=await createAdminClient().rpc('crm_read_automations',{p_org:organizationId,p_actor:userId,p_id:null});
+        if(error||data?.success!==true||!Array.isArray(data.automations)||data.count!==data.automations.length||
+            typeof data.can_manage!=='boolean') throw new Error(commercialRpcError(error,'Não foi possível consultar os fluxos.'));
+        const automations=data.automations.map((r:unknown)=>mapRule(r,organizationId)) as Automation[];
+        if(new Set(automations.map(a=>a.id)).size!==automations.length) throw new Error('Lista de automações inconsistente.');
+        return {automations,canManage:data.can_manage as boolean};
     }
-
-    static async createAutomation(userId: string, organizationId: string, automation: Partial<Automation>) {
-        const supabase = createAdminClient();
-
-        try {
-            const { data, error } = await supabase
-                .from('automations')
-                .insert([{
-                    ...automation,
-                    organization_id: organizationId,
-                    execution_count: 0,
-                    success_count: 0,
-                    failure_count: 0,
-                    created_at: new Date().toISOString(),
-                    updated_at: new Date().toISOString()
-                }])
-                .select()
-                .single();
-
-            if (error) throw error;
-            return { success: true, data };
-        } catch {
-            console.error('[AutomationService] automation creation failed');
-            return { success: false, error: 'Não foi possível salvar a automação.' };
-        }
+    static async getAutomations(userId:string,organizationId:string):Promise<Automation[]> {
+        return (await this.getWorkspace(userId,organizationId)).automations;
     }
-
-    static async toggleAutomation(userId: string, id: string, organizationId: string, enabled: boolean) {
-        const supabase = createAdminClient();
-
-        try {
-            const { error } = await supabase
-                .from('automations')
-                .update({
-                    enabled,
-                    updated_at: new Date().toISOString()
-                })
-                .eq('id', id)
-                .eq('organization_id', organizationId);
-
-            if (error) throw error;
-            return { success: true };
-        } catch {
-            return { success: false, error: 'Não foi possível atualizar a automação.' };
+    static async getHistory(userId:string,organizationId:string,id:string) {
+        if(!UUID.test(id)) throw new Error('Automação inválida.');
+        const {data,error}=await createAdminClient().rpc('crm_read_automations',{p_org:organizationId,p_actor:userId,p_id:id});
+        if(error||data?.success!==true||data.automation?.id!==id||!Array.isArray(data.history))
+            throw new Error(commercialRpcError(error,'Não foi possível consultar o histórico.'));
+        const automation=mapRule(data.automation,organizationId);
+        const history:AutomationExecution[]=data.history.map((r:any)=>{
+            if(!UUID.test(r?.id)||!['success','failed','skipped'].includes(r.status)||
+                !['deal_created','deal_moved'].includes(r.trigger)||typeof r.executed_at!=='string')
+                throw new Error('Execução inválida.');
+            const actionCount=count(r.action_count);
+            if((r.status==='success')!==(actionCount>0)|| (r.status==='success'&&r.reason!==null))
+                throw new Error('Recibo de execução inválido.');
+            return {id:r.id,automationId:id,executedAt:r.executed_at,status:r.status,trigger:r.trigger,
+                actions:[],actionCount,error:r.reason?reasons[r.reason]??'Execução não concluída.':undefined};
+        });
+        if(history.length>100||history.length>automation.executionCount||new Set(history.map(r=>r.id)).size!==history.length)
+            throw new Error('Histórico inconsistente.');
+        return {automation,history};
+    }
+    private static async mutate(userId:string,organizationId:string,mode:'create'|'update'|'toggle'|'delete',
+        id:string|null,revision:string|null,fields:unknown) {
+        try{
+            if(mode!=='create'&&(!id||!UUID.test(id)||!revision||!HASH.test(revision))) throw new Error('Atualize o fluxo antes de continuar.');
+            const {data,error}=await createAdminClient().rpc('crm_mutate_automation',{
+                p_org:organizationId,p_actor:userId,p_mode:mode,p_id:id,p_revision:revision,p_fields:fields
+            });
+            if(error||data?.success!==true||!UUID.test(data.id)||(id&&data.id!==id))
+                throw new Error(commercialRpcError(error,'Gravação da automação não confirmada.'));
+            if(mode==='delete'){
+                if(data.deleted!==true) throw new Error('Exclusão não confirmada.');
+                return {success:true as const};
+            }
+            const automation=mapRule(data.automation,organizationId);
+            if(automation.id!==data.id||(mode==='create'||mode==='update')&&(automation.enabled||automation.runtimeState!=='ready')||
+                mode==='toggle'&&automation.enabled!==(fields as {enabled:boolean}).enabled) throw new Error('Estado da automação não confirmado.');
+            return {success:true as const,data:automation};
+        }catch(error){
+            return {success:false as const,error:error instanceof Error?error.message:'Não foi possível salvar o fluxo.'};
         }
     }
-
-    static async updateAutomation(userId: string, id: string, organizationId: string, automation: Partial<Automation>) {
-        const supabase = createAdminClient();
-
-        try {
-            const { error } = await supabase
-                .from('automations')
-                .update({
-                    ...automation,
-                    updated_at: new Date().toISOString()
-                })
-                .eq('id', id)
-                .eq('organization_id', organizationId);
-
-            if (error) throw error;
-            return { success: true };
-        } catch {
-            console.error('[AutomationService] automation update failed');
-            return { success: false, error: 'Não foi possível atualizar a automação.' };
-        }
+    static async createAutomation(userId:string,organizationId:string,rule:Partial<Automation>){
+        return this.mutate(userId,organizationId,'create',null,null,payload(rule));
     }
-
-    static async deleteAutomation(userId: string, id: string, organizationId: string) {
-        const supabase = createAdminClient();
-
-        try {
-            const { error } = await supabase
-                .from('automations')
-                .delete()
-                .eq('id', id)
-                .eq('organization_id', organizationId);
-
-            if (error) throw error;
-            return { success: true };
-        } catch {
-            console.error('[AutomationService] automation deletion failed');
-            return { success: false, error: 'Não foi possível excluir a automação.' };
-        }
+    static async updateAutomation(userId:string,id:string,organizationId:string,rule:Partial<Automation>){
+        return this.mutate(userId,organizationId,'update',id,rule.revision??null,payload(rule));
     }
-
-    static async getTemplates(userId: string, organizationId: string): Promise<EmailTemplate[]> {
-        const supabase = createAdminClient();
-        const { data, error } = await supabase
-            .from('email_templates')
-            .select('*')
-            .eq('organization_id', organizationId)
-            .order('name');
-
-        if (error) return [];
-        return data || [];
+    static async toggleAutomation(userId:string,id:string,organizationId:string,enabled:boolean,revision:string){
+        return this.mutate(userId,organizationId,'toggle',id,revision,{enabled});
+    }
+    static async deleteAutomation(userId:string,id:string,organizationId:string,revision:string){
+        return this.mutate(userId,organizationId,'delete',id,revision,{});
+    }
+    static async getTemplates(userId:string,organizationId:string):Promise<EmailTemplate[]>{
+        await this.getWorkspace(userId,organizationId);
+        const {data,error}=await createAdminClient().from('email_templates').select('*').eq('organization_id',organizationId).order('name');
+        if(error||!data) throw new Error('Não foi possível consultar os modelos.');
+        return data;
     }
 }

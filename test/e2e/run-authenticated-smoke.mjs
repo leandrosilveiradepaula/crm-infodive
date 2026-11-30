@@ -1313,11 +1313,11 @@ try {
                             path: resolve(artifactDir, account.label + '-automations-library-' + viewport.name + '-' + theme + '.png'),
                             fullPage: true,
                         });
-                        const recipe = library.getByRole('button', { name: 'Usar modelo Notificar VIP', exact: true });
+                        const recipe = library.getByRole('button', { name: 'Usar modelo Primeiro contato', exact: true });
                         await recipe.click();
                         const editor = page.getByRole('dialog', { name: 'Novo Fluxo de Trabalho' });
                         await editor.waitFor({ state: 'visible', timeout: 8000 });
-                        if (await editor.getByRole('textbox', { name: 'Nome da automação' }).inputValue() !== 'Notificar VIP') {
+                        if (await editor.getByRole('textbox', { name: 'Nome da automação' }).inputValue() !== 'Primeiro contato') {
                             throw new Error('AUTOMATION_RECIPE_PREFILL_FAILED');
                         }
                         for (let step = 1; step <= 3; step++) {
@@ -1326,7 +1326,7 @@ try {
                                 throw new Error('AUTOMATION_RECIPE_TRIGGER_LOST');
                             }
                             if (step === 3) {
-                                if (await editor.getByRole('button', { name: 'Notificação Push', exact: true }).getAttribute('aria-pressed') !== 'true') {
+                                if (await editor.getByRole('button', { name: 'Criar Tarefa', exact: true }).getAttribute('aria-pressed') !== 'true') {
                                     throw new Error('AUTOMATION_RECIPE_ACTION_LOST');
                                 }
                                 await editor.getByRole('button', { name: 'Adicionar ação', exact: true }).click();
@@ -1367,16 +1367,16 @@ try {
                         }
                         await page.keyboard.press('Escape');
                         await editor.waitFor({ state: 'hidden', timeout: 8000 });
-                        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Usar modelo Notificar VIP');
+                        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Usar modelo Primeiro contato');
                         await page.waitForFunction(() => !document.querySelector('[data-slot="crm-dashboard-shell"]')?.inert);
                         await savedFlow.waitFor({ state: 'visible' });
                         profileResult.checks.push({ route, state: 'automation-library-filter-cancel', viewport: viewport.name, theme, status: 'passed' });
-                        // Confirm the recorded counters, not a fabricated event timeline.
+                        // Confirm the persisted empty history of the legacy synthetic rule.
                         const historyButton = page.getByRole('button', { name: 'Ver execuções' }).first();
                         await historyButton.click();
                         const historyDialog = page.getByRole('dialog', { name: 'Execuções de automação' });
                         await historyDialog.waitFor({ state: 'visible', timeout: 8000 });
-                        await historyDialog.getByText('Histórico detalhado indisponível', { exact: true }).waitFor({ state: 'visible' });
+                        await historyDialog.getByText('Nenhuma execução registrada.', { exact: true }).waitFor({ state: 'visible' });
                         if (await historyDialog.getByText(/cliente@email\.com|TIMEOUT|Configurar Notificações de Erro/).count()) {
                             throw new Error('AUTOMATION_HISTORY_CONTAINS_SIMULATED_EVENTS');
                         }
