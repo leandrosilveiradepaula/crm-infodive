@@ -12,7 +12,7 @@ GRANT USAGE ON SCHEMA crm_internal TO service_role;
 -- not copies of customer documents or financial records.
 CREATE TABLE IF NOT EXISTS crm_internal.commercial_transaction_receipts (
     organization_id uuid NOT NULL,
-    operation text NOT NULL CHECK (operation IN ('lead_conversion','deal_closure','manual_order')),
+    operation text NOT NULL CHECK (operation IN ('lead_conversion','deal_closure','manual_order','contact_suggestion')),
     source_id uuid NOT NULL,
     result jsonb NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
@@ -1126,6 +1126,128 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.crm_attach_document(uuid,uuid,text,uuid,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.crm_attach_document(uuid,uuid,text,uuid,jsonb) TO service_role;
+
+
+-- Administrative portfolio handoff is a single transaction. Lock the target
+-- profile and each candidate deal; never reattribute closed/financial history.
+CREATE OR REPLACE FUNCTION public.crm_archive_user_atomic(
+ p_org uuid,p_actor uuid,p_target uuid,p_new_owner uuid
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
+DECLARE target_profile public.profiles%ROWTYPE; owner_name text; d public.deals%ROWTYPE; moved integer:=0;
+BEGIN
+ PERFORM crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin']);
+ IF p_target IS NULL OR p_target=p_actor OR p_target=p_new_owner THEN
+   RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_ARCHIVE_DENIED';
+ END IF;
+ SELECT * INTO target_profile FROM public.profiles WHERE id=p_target AND organization_id=p_org FOR UPDATE;
+ IF NOT FOUND OR target_profile.status IS DISTINCT FROM 'active' THEN
+   RAISE EXCEPTION 'CRM_ARCHIVE_TARGET_INVALID';
+ END IF;
+ IF p_new_owner IS NOT NULL THEN
+   SELECT full_name INTO owner_name FROM public.profiles
+     WHERE id=p_new_owner AND organization_id=p_org AND status='active'
+       AND role IN ('admin','manager','vendedor') FOR SHARE;
+   IF NOT FOUND THEN RAISE EXCEPTION 'CRM_DEAL_OWNER_INVALID'; END IF;
+   FOR d IN SELECT * FROM public.deals WHERE organization_id=p_org AND owner_id=p_target ORDER BY id FOR UPDATE LOOP
+     -- Separate statement after the row lock also observes any completed sale.
+     IF d.stage NOT IN ('won','lost') AND d.won_at IS NULL AND d.lost_at IS NULL
+       AND NOT EXISTS(SELECT 1 FROM public.sales_orders WHERE deal_id=d.id AND organization_id=p_org)
+       AND NOT EXISTS(SELECT 1 FROM crm_internal.commercial_transaction_receipts
+         WHERE organization_id=p_org AND operation='deal_closure' AND source_id=d.id) THEN
+       UPDATE public.deals SET owner_id=p_new_owner,owner=owner_name WHERE id=d.id AND organization_id=p_org;
+       moved:=moved+1;
+     END IF;
+   END LOOP;
+ END IF;
+ UPDATE public.profiles SET status='inactive',updated_at=now() WHERE id=p_target AND organization_id=p_org;
+ RETURN jsonb_build_object('success',true,'id',p_target,'transferred',moved);
+END;
+$;
+REVOKE ALL ON FUNCTION public.crm_archive_user_atomic(uuid,uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_archive_user_atomic(uuid,uuid,uuid,uuid) TO service_role;
+
+-- All three actions share the pending-row lock, scoped account validation and
+-- durable receipt. An existing finalized suggestion without receipt is review-only.
+CREATE OR REPLACE FUNCTION public.crm_resolve_contact_suggestion(
+ p_org uuid,p_actor uuid,p_suggestion uuid,p_action text,p_account uuid,p_new_account jsonb
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
+DECLARE s public.contact_suggestions%ROWTYPE; account_id uuid; contact_id uuid; result jsonb;
+ intent_hash text; cnpj_digits text; contact_name text; expected_status text;
+BEGIN
+ -- Preserve the existing known active-role access, including support.
+ PERFORM crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager','vendedor','support']);
+ IF p_action IS NULL OR p_action NOT IN ('approve','reject','ignore') THEN RAISE EXCEPTION 'CRM_SUGGESTION_INVALID'; END IF;
+ IF p_action='approve' THEN
+   IF (p_account IS NULL)=(p_new_account IS NULL) THEN RAISE EXCEPTION 'CRM_SUGGESTION_ACCOUNT_INVALID'; END IF;
+   IF p_new_account IS NOT NULL AND (jsonb_typeof(p_new_account) IS DISTINCT FROM 'object'
+     OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_new_account) k(key) WHERE k.key NOT IN ('name','cnpj','ie'))
+     OR jsonb_typeof(p_new_account->'name') IS DISTINCT FROM 'string'
+     OR jsonb_typeof(p_new_account->'cnpj') IS DISTINCT FROM 'string'
+     OR jsonb_typeof(p_new_account->'ie') IS DISTINCT FROM 'string'
+     OR nullif(btrim(p_new_account->>'name'),'') IS NULL OR length(p_new_account->>'name')>500
+     OR nullif(btrim(p_new_account->>'ie'),'') IS NULL OR length(p_new_account->>'ie')>100
+     OR length(p_new_account->>'cnpj')>40) THEN RAISE EXCEPTION 'CRM_SUGGESTION_ACCOUNT_INVALID'; END IF;
+ ELSE
+   IF p_account IS NOT NULL OR p_new_account IS NOT NULL THEN RAISE EXCEPTION 'CRM_SUGGESTION_INVALID'; END IF;
+ END IF;
+ intent_hash:=encode(sha256(convert_to(jsonb_build_object('action',p_action,'account',p_account,'new_account',p_new_account)::text,'UTF8')),'hex');
+ expected_status:=CASE WHEN p_action='approve' THEN 'approved' ELSE 'rejected' END;
+ SELECT * INTO s FROM public.contact_suggestions WHERE id=p_suggestion AND organization_id=p_org FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_SUGGESTION_DENIED'; END IF;
+ SELECT r.result INTO result FROM crm_internal.commercial_transaction_receipts r
+   WHERE r.organization_id=p_org AND r.operation='contact_suggestion' AND r.source_id=p_suggestion;
+ IF FOUND THEN
+   IF result->>'intent_hash' IS DISTINCT FROM intent_hash OR s.status IS DISTINCT FROM expected_status THEN
+     RAISE EXCEPTION 'CRM_SUGGESTION_CONFLICT';
+   END IF;
+   IF p_action='approve' AND NOT EXISTS(SELECT 1 FROM public.account_contacts c JOIN public.accounts a ON a.id=c.account_id
+       WHERE c.id=(result->>'contact_id')::uuid AND c.organization_id=p_org AND a.organization_id=p_org
+       AND a.id=(result->>'account_id')::uuid) THEN RAISE EXCEPTION 'CRM_SUGGESTION_CONFLICT'; END IF;
+   IF p_action='ignore' AND NOT EXISTS(SELECT 1 FROM public.contact_blacklists b WHERE b.organization_id=p_org
+       AND b.email=btrim(s.email)) THEN RAISE EXCEPTION 'CRM_SUGGESTION_CONFLICT'; END IF;
+   RETURN (result-'intent_hash')||jsonb_build_object('replayed',true);
+ END IF;
+ IF s.status IS DISTINCT FROM 'pending' THEN RAISE EXCEPTION 'CRM_SUGGESTION_CONFLICT'; END IF;
+ IF p_action='approve' THEN
+   contact_name:=coalesce(nullif(btrim(s.name),''),nullif(btrim(s.email),''));
+   IF contact_name IS NULL THEN RAISE EXCEPTION 'CRM_SUGGESTION_INVALID'; END IF;
+   IF p_new_account IS NOT NULL THEN
+     cnpj_digits:=regexp_replace(p_new_account->>'cnpj','[^0-9]','','g');
+     IF length(cnpj_digits)<>14 THEN RAISE EXCEPTION 'CRM_SUGGESTION_ACCOUNT_INVALID'; END IF;
+     PERFORM pg_advisory_xact_lock(hashtextextended(p_org::text||':'||cnpj_digits,0));
+     IF EXISTS(SELECT 1 FROM public.accounts a WHERE a.organization_id=p_org
+       AND regexp_replace(coalesce(a.cnpj,''),'[^0-9]','','g')=cnpj_digits) THEN RAISE EXCEPTION 'CRM_LEAD_ACCOUNT_EXISTS'; END IF;
+     INSERT INTO public.accounts(organization_id,name,cnpj,ie)
+       VALUES(p_org,btrim(p_new_account->>'name'),cnpj_digits,btrim(p_new_account->>'ie')) RETURNING id INTO account_id;
+   ELSE
+     SELECT a.id INTO account_id FROM public.accounts a WHERE a.id=p_account AND a.organization_id=p_org FOR SHARE;
+     IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_SUGGESTION_ACCOUNT_INVALID'; END IF;
+   END IF;
+   -- The account is locked; serialize cooperating approvals for the same email.
+   IF nullif(btrim(s.email),'') IS NOT NULL THEN
+     PERFORM pg_advisory_xact_lock(hashtextextended(p_org::text||':contact:'||lower(btrim(s.email)),0));
+     IF EXISTS(SELECT 1 FROM public.account_contacts c WHERE c.organization_id=p_org
+       AND lower(btrim(c.email))=lower(btrim(s.email))) THEN RAISE EXCEPTION 'CRM_SUGGESTION_CONTACT_EXISTS'; END IF;
+   END IF;
+   INSERT INTO public.account_contacts(organization_id,account_id,name,email,mobile_phone,role)
+     VALUES(p_org,account_id,contact_name,nullif(btrim(s.email),''),s.phone,s.role) RETURNING id INTO contact_id;
+ ELSIF p_action='ignore' THEN
+   IF nullif(btrim(s.email),'') IS NULL THEN RAISE EXCEPTION 'CRM_SUGGESTION_INVALID'; END IF;
+   INSERT INTO public.contact_blacklists(organization_id,email) VALUES(p_org,btrim(s.email))
+     ON CONFLICT(organization_id,email) DO NOTHING;
+ END IF;
+ UPDATE public.contact_suggestions SET status=expected_status,updated_at=now()
+   WHERE id=p_suggestion AND organization_id=p_org;
+ result:=jsonb_build_object('success',true,'id',p_suggestion,'action',p_action,'account_id',account_id,
+   'contact_id',contact_id,'intent_hash',intent_hash);
+ INSERT INTO crm_internal.commercial_transaction_receipts(organization_id,operation,source_id,result)
+   VALUES(p_org,'contact_suggestion',p_suggestion,result);
+ RETURN (result-'intent_hash')||jsonb_build_object('replayed',false);
+END;
+$;
+REVOKE ALL ON FUNCTION public.crm_resolve_contact_suggestion(uuid,uuid,uuid,text,uuid,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_resolve_contact_suggestion(uuid,uuid,uuid,text,uuid,jsonb) TO service_role;
+REVOKE INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON public.contact_suggestions,public.contact_blacklists FROM PUBLIC,anon,authenticated;
 
 NOTIFY pgrst,'reload schema';
 COMMIT;

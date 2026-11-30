@@ -6,7 +6,9 @@ WITH required(table_name,columns) AS (
  ('accounts',ARRAY['id','organization_id','name','cnpj','ie','zip','street','number','complement','neighborhood','city','state','segment','status']),
  ('account_contacts',ARRAY['id','organization_id','account_id','name','email','mobile_phone','role','is_primary']),
  ('account_branches',ARRAY['id','organization_id','account_id']),
- ('profiles',ARRAY['id','organization_id','role','status','full_name','commission_rules','monthly_goal','yearly_goal','quarterly_goals']),
+ ('contact_suggestions',ARRAY['id','organization_id','status','name','email','phone','role','updated_at']),
+ ('contact_blacklists',ARRAY['organization_id','email']),
+ ('profiles',ARRAY['id','organization_id','role','status','full_name','commission_rules','monthly_goal','yearly_goal','quarterly_goals','updated_at']),
  ('leads',ARRAY['id','organization_id','company','contact_name','email','phone','interest','status','cnpj','ie','zip','street','number','complement','neighborhood','city','state']),
  ('deals',ARRAY['id','organization_id','account_id','owner_id','title','company','stage','value','probability','expected_close_date','owner','days_in_stage','won_at','lost_at','billing_type','commission_status','commission_paid_at','commission_value_final','commission_deduction']),
  ('deal_products',ARRAY['id','organization_id','deal_id','product_id','name','quantity','unit_price','cost','margin','category','pricing_model','billing_type','distributor_id','parent_id','display_order','is_usd','exchange_rate','present_in_usd']),
@@ -26,7 +28,7 @@ WITH required(table_name,columns) AS (
  LEFT JOIN information_schema.columns s ON s.table_schema='public' AND s.table_name=r.table_name AND s.column_name=c.column_name
  WHERE s.column_name IS NULL
 ), commercial AS (
- SELECT unnest(ARRAY['accounts','deals','deal_products','documents','proposals','sales_orders','sales_order_items','sales_order_installments']) AS table_name
+ SELECT unnest(ARRAY['accounts','deals','deal_products','documents','proposals','sales_orders','sales_order_items','sales_order_installments','contact_suggestions','contact_blacklists']) AS table_name
 ), bad_acl AS (
  SELECT t.table_name FROM commercial t
  LEFT JOIN pg_catalog.pg_class c ON c.oid=to_regclass('public.'||t.table_name)

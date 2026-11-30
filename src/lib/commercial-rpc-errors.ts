@@ -1,5 +1,12 @@
 // Translate only known, bounded error identifiers; never return raw database details.
 const messages: Record<string, string> = {
+    CRM_ARCHIVE_DENIED: 'Arquivamento não autorizado.',
+    CRM_ARCHIVE_TARGET_INVALID: 'Usuário não encontrado, inativo ou arquivamento anterior exige revisão.',
+    CRM_SUGGESTION_DENIED: 'Sugestão não encontrada ou acesso negado.',
+    CRM_SUGGESTION_INVALID: 'Dados da sugestão inválidos.',
+    CRM_SUGGESTION_ACCOUNT_INVALID: 'Empresa inválida ou não pertence à organização.',
+    CRM_SUGGESTION_CONFLICT: 'Sugestão já resolvida ou com histórico que exige revisão.',
+    CRM_SUGGESTION_CONTACT_EXISTS: 'Já existe um contato com este e-mail. Revise antes de aprovar.',
     CRM_ACTOR_DENIED: 'Operação não autorizada para seu perfil.',
     CRM_LEAD_NOT_FOUND: 'Lead não encontrado ou acesso negado.',
     CRM_LEAD_REQUIRED_FIELDS: 'Empresa, contato e CNPJ são obrigatórios.',

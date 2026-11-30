@@ -24,8 +24,11 @@ export async function updateUserRole(userId: string, role: string) {
 export async function archiveUserAction(userId: string, newOwnerId?: string) {
     const { organizationId, userId: actorId } = await requireAuditedAdminAction('users.archive');
     if (actorId === userId) throw new Error('Forbidden: cannot archive your own admin identity');
-    const result = await UserService.archiveUser(userId, organizationId, newOwnerId);
-    if (result.success) revalidatePath('/settings');
+    const result = await UserService.archiveUser(userId, organizationId, actorId, newOwnerId);
+    if (result.success) {
+        revalidatePath('/settings');
+        revalidatePath('/pipeline');
+    }
     return result;
 }
 

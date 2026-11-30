@@ -165,6 +165,8 @@ rpc_names = {
  "crm_abandon_storage_upload": "uuid,uuid,uuid",
  "crm_storage_maintenance_snapshot": "uuid,uuid,integer",
  "crm_orphan_cleanup": "uuid,uuid,uuid,boolean,text",
+ "crm_archive_user_atomic": "uuid,uuid,uuid,uuid",
+ "crm_resolve_contact_suggestion": "uuid,uuid,uuid,text,uuid,jsonb",
 }
 for name, sig in rpc_names.items():
     full="public."+name+"("+sig+")"
@@ -579,5 +581,69 @@ check(rpc("crm_orphan_cleanup",ORG,ADMIN,orphan["id"],False,None)["removed"],"or
 check(rpc("crm_storage_maintenance_snapshot",ORG,ADMIN,100)["orphan_count"]==0,"completed orphan removed from queue")
 check(query("SELECT state FROM crm_internal.storage_upload_intents WHERE id=%s",(uncertain["id"],))[0]=="reserved","uncertain object never altered")
 check(query("SELECT NOT has_table_privilege('authenticated','crm_internal.storage_upload_intents','SELECT')")[0],"upload intents private")
+
+
+# Alternative server actions cannot bypass atomic ownership and suggestion rules.
+archive_target, next_owner = uid(), uid()
+for actor, name in ((archive_target,"Archive target"),(next_owner,"Receiving seller")):
+    mutate("INSERT INTO auth.users(id) VALUES(%s)",(actor,))
+    mutate("INSERT INTO public.profiles(id,organization_id,role,status,full_name) VALUES(%s,%s,'vendedor','active',%s)",(actor,ORG,name))
+open_deal,_=make_deal(owner=archive_target,products=False)
+won_deal,_=make_deal(owner=archive_target,products=False,stage="won")
+lost_deal,_=make_deal(owner=archive_target,products=False,stage="lost")
+check(denied("crm_archive_user_atomic",ORG,SELLER,archive_target,next_owner,code="42501"),"seller cannot archive")
+check(denied("crm_archive_user_atomic",ORG,ADMIN,ADMIN,next_owner,code="42501"),"cannot archive self")
+check(denied("crm_archive_user_atomic",ORG,ADMIN,archive_target,archive_target,code="42501"),"cannot transfer to archived identity")
+check(denied("crm_archive_user_atomic",ORG,ADMIN,archive_target,FOREIGN),"foreign transfer denied")
+check(denied("crm_archive_user_atomic",ORG,ADMIN,archive_target,SUPPORT),"support transfer denied")
+inject("profiles","UPDATE",sql.SQL("NEW.id = '{}'::uuid AND NEW.status = 'inactive'").format(sql.SQL(str(archive_target))))
+try:
+    check(denied("crm_archive_user_atomic",ORG,ADMIN,archive_target,next_owner),"archive failure rolls back handoff")
+    check(query("SELECT owner_id FROM public.deals WHERE id=%s",(open_deal,))[0]==archive_target,"portfolio rollback")
+finally:
+    uninject("profiles")
+archived=rpc("crm_archive_user_atomic",ORG,ADMIN,archive_target,next_owner)
+check(archived["success"] and archived["transferred"]==1,"only open portfolio transferred")
+check(query("SELECT owner_id,owner FROM public.deals WHERE id=%s",(open_deal,))==(next_owner,"Receiving seller"),"owner id and label aligned")
+check(query("SELECT count(*) FROM public.deals WHERE id IN (%s,%s) AND owner_id=%s",(won_deal,lost_deal,archive_target))[0]==2,"won and lost history preserved")
+check(query("SELECT status FROM public.profiles WHERE id=%s",(archive_target,))[0]=="inactive","archive confirmed")
+check(denied("crm_archive_user_atomic",ORG,ADMIN,archive_target,next_owner),"inactive target cannot replay a transfer")
+
+def suggestion(email,org=ORG):
+    key=uid()
+    mutate("INSERT INTO public.contact_suggestions(id,organization_id,name,email,phone,role,status) VALUES(%s,%s,'Synthetic sender',%s,'123','QA role','pending')",(key,org,email))
+    return key
+s1=suggestion("suggestion-1@example.invalid")
+check(denied("crm_resolve_contact_suggestion",ORG,SELLER,s1,"approve",foreign_account,None,code="42501"),"suggestion foreign account denied")
+check(denied("crm_resolve_contact_suggestion",OTHER,FOREIGN,s1,"reject",None,None,code="42501"),"foreign suggestion denied")
+check(denied("crm_resolve_contact_suggestion",ORG,SELLER,s1,"approve",None,Jsonb({"name":"New","cnpj":"22222222000122","ie":"QA","organization_id":str(OTHER)})),"suggestion forged account fields denied")
+new_details=Jsonb({"name":"Suggestion QA company","cnpj":"87654321000123","ie":"QA"})
+before=counts()
+inject("contact_suggestions","UPDATE",sql.SQL("NEW.status = 'approved'"))
+try:
+    check(denied("crm_resolve_contact_suggestion",ORG,SELLER,s1,"approve",None,new_details),"suggestion finalization failure")
+    check(counts()==before and query("SELECT status FROM public.contact_suggestions WHERE id=%s",(s1,))[0]=="pending","new account and contact rolled back")
+finally:
+    uninject("contact_suggestions")
+outcomes=race(lambda:rpc("crm_resolve_contact_suggestion",ORG,SELLER,s1,"approve",None,new_details),
+              lambda:rpc("crm_resolve_contact_suggestion",ORG,SELLER,s1,"approve",None,new_details))
+check(all(x[0]=="ok" for x in outcomes),"same suggestion concurrent retry")
+results=[x[1] for x in outcomes]
+check(sum(not x["replayed"] for x in results)==1 and results[0]["contact_id"]==results[1]["contact_id"],"one suggestion receipt and contact")
+s_result=results[0]
+check(query("SELECT email,mobile_phone,role FROM public.account_contacts WHERE id=%s",(s_result["contact_id"],))==("suggestion-1@example.invalid","123","QA role"),"contact mapped from stored suggestion")
+check(denied("crm_resolve_contact_suggestion",ORG,SELLER,s1,"reject",None,None),"completed suggestion cannot change decision")
+s2=suggestion("suggestion-2@example.invalid")
+check(rpc("crm_resolve_contact_suggestion",ORG,SUPPORT,s2,"approve",s_result["account_id"],None)["success"],"known support role preserves prior suggestion workflow")
+s3=suggestion("suggestion-ignore@example.invalid")
+check(rpc("crm_resolve_contact_suggestion",ORG,SELLER,s3,"ignore",None,None)["success"],"blacklist and status committed")
+check(rpc("crm_resolve_contact_suggestion",ORG,SELLER,s3,"ignore",None,None)["replayed"],"blacklist replay")
+check(query("SELECT count(*) FROM public.contact_blacklists WHERE organization_id=%s AND email='suggestion-ignore@example.invalid'",(ORG,))[0]==1,"blacklist uses stored email once")
+check(denied("crm_resolve_contact_suggestion",ORG,SELLER,s3,"approve",s_result["account_id"],None),"ignored suggestion cannot approve")
+s4=suggestion("suggestion-reject@example.invalid")
+check(rpc("crm_resolve_contact_suggestion",ORG,SELLER,s4,"reject",None,None)["success"],"reject confirmed")
+check(rpc("crm_resolve_contact_suggestion",ORG,SELLER,s4,"reject",None,None)["replayed"],"reject replay")
+for table in ("contact_suggestions","contact_blacklists"):
+    check(query("SELECT NOT has_table_privilege('authenticated',%s,'INSERT') AND NOT has_table_privilege('authenticated',%s,'UPDATE')",("public."+table,"public."+table))[0],"direct suggestion DML denied:"+table)
 
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":postgres_major,"schema_shape":shape,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))
