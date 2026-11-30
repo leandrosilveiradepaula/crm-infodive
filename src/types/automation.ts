@@ -59,6 +59,8 @@ export interface Action {
         field?: string;
         value?: any;
         assignTo?: string;
+        priority?: 'low'|'medium'|'high'|'urgent';
+        dueDays?: number;
         [key: string]: any;
     };
     delay?: number; // em minutos

@@ -270,7 +270,7 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
 
             <div role="note" className="flex items-start gap-3 rounded-[var(--radius-panel)] border border-border bg-surface-subtle p-3">
                 <AlertCircle className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <p className="text-body-ui text-foreground">O executor atual cria tarefas internas na criação ou mudança de etapa de uma oportunidade. Fluxos novos e editados ficam pausados. E-mails, notificações, condições, agendamentos e alterações automáticas de oportunidades ainda não são suportados.</p>
+                <p className="text-body-ui text-foreground">O executor atual cria tarefas internas na criação ou mudança de etapa de uma oportunidade. Fluxos novos e editados ficam pausados. Condições de etapa, valor e probabilidade podem restringir os eventos; tarefas têm prioridade e vencimento configuráveis. E-mails, notificações, execução agendada e alterações automáticas de oportunidades ainda não são suportados.</p>
             </div>
 
             {!canManage && <p className="text-body-ui text-muted-foreground">Seu perfil pode consultar os fluxos e o histórico. A configuração é restrita à gestão.</p>}
@@ -430,6 +430,7 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
                                             <span className="h-2 w-2 rounded-full bg-primary shrink-0" />
                                             {automation.trigger ? automationTriggerLabel(automation.trigger.type) : 'Não configurado'}
                                         </p>
+                                        {automation.runtimeState==='ready'&&<p className="mt-1 text-metadata-ui text-muted-foreground">{automation.conditions?.length??0} condição(ões) · todas devem ser atendidas</p>}
                                     </div>
                                     <div className="bg-surface-subtle p-4 rounded-[var(--radius-panel)] border border-border group-hover:border-border transition-colors">
                                         <p className="text-metadata-ui font-medium text-foreground mb-2">Ações</p>
@@ -439,7 +440,7 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
                                                     key={`${action.type}-${idx}`}
                                                     className="text-metadata-ui font-medium bg-background border border-border px-3 py-1.5 rounded-[var(--radius-panel)] text-primary group-hover:border-primary/20 transition-all"
                                                 >
-                                                    {automationActionLabel(action.type)}
+                                                    {automationActionLabel(action.type)}{automation.runtimeState==='ready'&&action.type==='create_task'?' · '+(action.config?.dueDays??0)+'d':''}
                                                 </span>
                                             ))}
                                         </div>
@@ -454,9 +455,9 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
                                         </div>
                                         <div className="flex flex-col">
                                             <span className="text-metadata-ui font-bold text-foreground uppercase tracking-tighter">Taxa de sucesso</span>
-                                            <span className={`text-body-ui font-black ${automation.executionCount > 0 ? 'text-success-readable' : 'text-muted-foreground'}`}>
-                                                {automation.executionCount > 0
-                                                    ? `${((automation.successCount / automation.executionCount) * 100).toFixed(0)}%`
+                                            <span className={`text-body-ui font-black ${automation.executionCount>(automation.skippedCount??0) ? 'text-success-readable' : 'text-muted-foreground'}`}>
+                                                {automation.executionCount>(automation.skippedCount??0)
+                                                    ? `${((automation.successCount / (automation.executionCount-(automation.skippedCount??0))) * 100).toFixed(0)}%`
                                                     : '—'}
                                             </span>
                                         </div>

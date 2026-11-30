@@ -2036,11 +2036,25 @@ CREATE INDEX IF NOT EXISTS crm_automation_runtime_active ON public.automations(o
 
 CREATE OR REPLACE FUNCTION crm_internal.automation_supported(p_trigger text,p_config jsonb,p_conditions jsonb,p_actions jsonb)
 RETURNS boolean LANGUAGE plpgsql IMMUTABLE SECURITY INVOKER SET search_path='' AS $automation$
-DECLARE item jsonb; cfg jsonb;
+DECLARE item jsonb; cfg jsonb; v numeric;
 BEGIN
  IF p_trigger IS NULL OR p_trigger NOT IN ('deal_created','deal_moved') OR p_config IS DISTINCT FROM '{}'::jsonb
- OR p_conditions IS DISTINCT FROM '[]'::jsonb OR jsonb_typeof(p_actions) IS DISTINCT FROM 'array'
+ OR jsonb_typeof(p_conditions) IS DISTINCT FROM 'array' OR jsonb_typeof(p_actions) IS DISTINCT FROM 'array'
  THEN RETURN false; END IF;
+ IF jsonb_array_length(p_conditions)>5 THEN RETURN false; END IF;
+ FOR item IN SELECT value FROM jsonb_array_elements(p_conditions) LOOP
+   IF jsonb_typeof(item) IS DISTINCT FROM 'object' OR item->>'logic' IS DISTINCT FROM 'AND'
+      OR EXISTS(SELECT 1 FROM jsonb_object_keys(item) k(key) WHERE k.key NOT IN ('field','operator','value','logic'))
+   THEN RETURN false; END IF;
+   IF item->>'field'='stage' THEN
+     IF coalesce(item->>'operator','') NOT IN ('equals','not_equals') OR jsonb_typeof(item->'value') IS DISTINCT FROM 'string'
+       OR coalesce(item->>'value','') NOT IN ('qualification','proposal','negotiation','won','lost') THEN RETURN false; END IF;
+   ELSIF item->>'field' IN ('value','probability') THEN
+     IF coalesce(item->>'operator','') NOT IN ('equals','not_equals','greater_than','less_than') OR jsonb_typeof(item->'value') IS DISTINCT FROM 'number' THEN RETURN false; END IF;
+     v:=(item->>'value')::numeric;
+     IF v<0 OR v>999999999999999 OR (item->>'field'='probability' AND v>100) THEN RETURN false; END IF;
+   ELSE RETURN false; END IF;
+ END LOOP;
  IF jsonb_array_length(p_actions) NOT BETWEEN 1 AND 5 THEN RETURN false; END IF;
  FOR item IN SELECT value FROM jsonb_array_elements(p_actions) LOOP
    IF jsonb_typeof(item) IS DISTINCT FROM 'object' OR item->>'type' IS DISTINCT FROM 'create_task'
@@ -2048,11 +2062,17 @@ BEGIN
    IF EXISTS(SELECT 1 FROM jsonb_object_keys(item) k(key) WHERE k.key NOT IN ('type','config','delay'))
       OR (item?'delay' AND item->'delay' IS DISTINCT FROM '0'::jsonb) THEN RETURN false; END IF;
    cfg:=item->'config';
-   IF EXISTS(SELECT 1 FROM jsonb_object_keys(cfg) k(key) WHERE k.key NOT IN ('title','description'))
+   IF EXISTS(SELECT 1 FROM jsonb_object_keys(cfg) k(key) WHERE k.key NOT IN ('title','description','priority','dueDays'))
+     OR (cfg?'priority' AND (jsonb_typeof(cfg->'priority') IS DISTINCT FROM 'string' OR coalesce(cfg->>'priority','') NOT IN ('low','medium','high','urgent')))
      OR jsonb_typeof(cfg->'title') IS DISTINCT FROM 'string'
      OR nullif(btrim(cfg->>'title'),'') IS NULL OR length(cfg->>'title')>500
      OR (cfg?'description' AND (jsonb_typeof(cfg->'description') IS DISTINCT FROM 'string' OR length(cfg->>'description')>4000))
    THEN RETURN false; END IF;
+   IF cfg?'dueDays' THEN
+     IF jsonb_typeof(cfg->'dueDays') IS DISTINCT FROM 'number' THEN RETURN false; END IF;
+     v:=(cfg->>'dueDays')::numeric;
+     IF v<0 OR v>365 OR trunc(v)<>v THEN RETURN false; END IF;
+   END IF;
  END LOOP;
  RETURN true;
 END;
@@ -2182,6 +2202,33 @@ $automation$;
 REVOKE ALL ON FUNCTION public.crm_mutate_automation(uuid,uuid,text,uuid,text,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.crm_mutate_automation(uuid,uuid,text,uuid,text,jsonb) TO service_role;
 
+-- Conditions are evaluated against the committed deal, never browser data.
+-- Missing/nonfinite actual values cannot satisfy even a not-equals predicate.
+CREATE OR REPLACE FUNCTION crm_internal.automation_matches(d public.deals,p_conditions jsonb)
+RETURNS boolean LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path='' AS $automation_match$
+DECLARE item jsonb; actual numeric; expected numeric; comparison boolean;
+BEGIN
+ FOR item IN SELECT value FROM jsonb_array_elements(p_conditions) LOOP
+   IF item->>'field'='stage' THEN
+     IF d.stage IS NULL OR d.stage NOT IN ('qualification','proposal','negotiation','won','lost') THEN RETURN false; END IF;
+     comparison:=CASE item->>'operator' WHEN 'equals' THEN d.stage=item->>'value'
+       WHEN 'not_equals' THEN d.stage<>item->>'value' ELSE false END;
+   ELSE
+     actual:=CASE item->>'field' WHEN 'value' THEN d.value WHEN 'probability' THEN d.probability ELSE NULL END;
+     IF actual IS NULL OR actual::text IN ('NaN','Infinity','-Infinity') THEN RETURN false; END IF;
+     expected:=(item->>'value')::numeric;
+     comparison:=CASE item->>'operator' WHEN 'equals' THEN actual=expected
+       WHEN 'not_equals' THEN actual<>expected WHEN 'greater_than' THEN actual>expected
+       WHEN 'less_than' THEN actual<expected ELSE false END;
+   END IF;
+   IF comparison IS DISTINCT FROM true THEN RETURN false; END IF;
+ END LOOP;
+ RETURN true;
+END;
+$automation_match$;
+REVOKE ALL ON FUNCTION crm_internal.automation_matches(public.deals,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION crm_internal.automation_matches(public.deals,jsonb) TO service_role;
+
 -- Trigger runs on the persisted deal, not on an event forged by a browser.
 -- Same-transaction retry after rollback produces no duplicates; unchanged
 -- stage writes do not create events. Failed runs are terminal and explicit.
@@ -2205,6 +2252,9 @@ BEGIN
      END IF;
      reason:='activation_actor_inactive';
      PERFORM crm_internal.require_commercial_actor(NEW.organization_id,a.runtime_actor_id,ARRAY['admin','manager']);
+     IF NOT crm_internal.automation_matches(NEW,a.conditions) THEN
+       v_status:='skipped'; reason:='condition_not_met';
+     ELSE
      SELECT id INTO v_owner FROM public.profiles WHERE id=NEW.owner_id AND organization_id=NEW.organization_id
         AND status='active' AND role IN ('admin','manager','vendedor') FOR SHARE;
      IF NOT FOUND THEN v_status:='skipped'; reason:='owner_unavailable';
@@ -2216,12 +2266,14 @@ BEGIN
        FOR item IN SELECT value FROM jsonb_array_elements(a.actions) LOOP
          INSERT INTO public.activities(organization_id,deal_id,account_id,title,description,type,status,priority,"assignedTo","dueDate",source)
          VALUES(NEW.organization_id,NEW.id,NEW.account_id,btrim(item->'config'->>'title'),
-           item->'config'->>'description','task','pending','medium',v_owner::text,(now() AT TIME ZONE 'America/Sao_Paulo')::date,'automation')
+           item->'config'->>'description','task','pending',coalesce(item->'config'->>'priority','medium'),v_owner::text,
+           (now() AT TIME ZONE 'America/Sao_Paulo')::date+coalesce((item->'config'->>'dueDays')::numeric::integer,0),'automation')
          RETURNING id INTO activity_id;
          IF activity_id IS NULL THEN RAISE EXCEPTION 'CRM_AUTOMATION_TASK_UNCONFIRMED'; END IF;
          ids:=array_append(ids,activity_id);
        END LOOP;
        v_status:='success'; reason:=NULL;
+     END IF;
      END IF;
    EXCEPTION WHEN others THEN
      -- All activities for this rule roll back together; no raw error/PII stored.
@@ -2895,8 +2947,7 @@ BEGIN
  IF p_filename IS NULL OR char_length(btrim(p_filename)) NOT BETWEEN 1 AND 255
     OR v_ext IS NULL OR p_size IS NULL OR p_size NOT BETWEEN 1 AND 5242880
     OR p_object_key IS NULL OR p_object_key !~ ('^service-desk/'||p_organization::text||'/'||p_ticket::text||
-      '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.]'||v_ext||'
-)
+      '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.]'||v_ext||'$')
  THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='CRM_SD_ATTACHMENT_METADATA'; END IF;
  SELECT * INTO v_row FROM service_desk.ticket_attachments
  WHERE organization_id=p_organization AND object_key=p_object_key;

@@ -12,6 +12,10 @@ describe('Automation workspace after Design System integration', () => {
             { enabled: false, executionCount: 8, successCount: 3 },
         ])).toEqual({ active: 1, inactive: 1, executions: 10, successRate: 50 });
     });
+    it('excludes condition skips from the success rate without hiding total history',()=>{
+        expect(automationSummary([{enabled:true,executionCount:5,successCount:2,skippedCount:2}])).toMatchObject({executions:5,successRate:2/3*100});
+        expect(automationSummary([{enabled:true,executionCount:3,successCount:0,skippedCount:3}])).toMatchObject({executions:3,successRate:null});
+    });
     it('rejects an unconfirmed server mutation, even when the promise resolves', () => {
         expect(() => requireConfirmedAutomationMutation({ success: true })).not.toThrow();
         expect(() => requireConfirmedAutomationMutation({ success: false })).toThrow();

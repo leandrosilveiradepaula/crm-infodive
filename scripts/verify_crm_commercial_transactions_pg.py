@@ -974,6 +974,40 @@ fresh_rule=create_rule("QA empty rule")
 check(rpc("crm_mutate_automation",ORG,ADMIN,"delete",uuid.UUID(fresh_rule["id"]),fresh_rule["revision"],Jsonb({}))["deleted"],"unused paused rule can delete")
 check(query("SELECT NOT has_table_privilege('authenticated','public.automations','INSERT') AND NOT has_table_privilege('authenticated','crm_internal.automation_executions','SELECT')")[0],"raw rules and receipts protected")
 
+# Advanced rules: AND conditions are checked against actual deal state;
+# dueDays is a calendar due date, not delayed execution.
+advanced_definition=automation_rule("QA advanced conditions")
+advanced_definition["conditions"]=[
+    {"field":"stage","operator":"equals","value":"negotiation","logic":"AND"},
+    {"field":"value","operator":"greater_than","value":10,"logic":"AND"}]
+advanced_definition["actions"]=[{"type":"create_task","config":{"title":"QA advanced task","priority":"high","dueDays":3}}]
+advanced=rpc("crm_mutate_automation",ORG,ADMIN,"create",None,None,Jsonb(advanced_definition))["automation"]
+advanced=toggle_rule(advanced,True)
+advanced_id=uuid.UUID(advanced["id"])
+matching=uid()
+with connect() as conn:
+    conn.execute("SET ROLE service_role")
+    insert_runtime_deal(conn,matching)
+check(query("""SELECT count(*) FROM public.activities WHERE deal_id=%s AND title='QA advanced task' AND priority='high' AND "dueDate"::date=(now() AT TIME ZONE 'America/Sao_Paulo')::date+3""",(matching,))[0]==1,"matching conditions create real prioritized task with future due date")
+nonmatching=uid()
+with connect() as conn:
+    conn.execute("SET ROLE service_role")
+    conn.execute("INSERT INTO public.deals(id,organization_id,title,company,owner_id,stage,value) VALUES(%s,%s,'QA nonmatch','QA',%s,'negotiation',5)",(nonmatching,ORG,SELLER))
+check(query("SELECT count(*) FROM public.activities WHERE deal_id=%s AND title='QA advanced task'",(nonmatching,))[0]==0,"AND condition mismatch creates no activity")
+check(any(h["status"]=="skipped" and h["reason"]=="condition_not_met" for h in history_rule(advanced)["history"]),"condition rejection has real skipped receipt")
+check(history_rule(advanced)["automation"]["success_count"]==1,"successful and skipped counts remain distinct")
+for bad_condition in (
+    {"field":"stage","operator":"equals","value":"invalid","logic":"AND"},
+    {"field":"value","operator":"greater_than","value":"10","logic":"AND"},
+    {"field":"probability","operator":"equals","value":101,"logic":"AND"},
+    {"field":"value","operator":"equals","value":10,"logic":"OR"},
+    {"field":"owner_id","operator":"equals","value":"x","logic":"AND"},
+):
+    check(denied("crm_mutate_automation",ORG,ADMIN,"create",None,None,Jsonb({**advanced_definition,"conditions":[bad_condition]})),"invalid condition rejected")
+for bad_config in ({"priority":"invalid"},{"dueDays":-1},{"dueDays":1.5},{"dueDays":366},{"dueDays":"3"}):
+    check(denied("crm_mutate_automation",ORG,ADMIN,"create",None,None,Jsonb({**advanced_definition,"actions":[{"type":"create_task","config":{"title":"QA invalid",**bad_config}}]})),"invalid task configuration rejected")
+advanced=toggle_rule(history_rule(advanced)["automation"],False)
+
 # Explicit mail sender ingestion, using normalized identities and actual receipts.
 mail_batch=Jsonb([{"email":"mail-ingest@example.invalid","name":"QA Sender"},{"email":"MAIL-INGEST@example.invalid","name":"QA Duplicate"}])
 mail_race=race(lambda:rpc("crm_ingest_mail_senders",ORG,SELLER,mail_batch),lambda:rpc("crm_ingest_mail_senders",ORG,SELLER,mail_batch))
