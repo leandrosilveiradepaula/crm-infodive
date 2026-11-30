@@ -6,7 +6,7 @@ import Link from 'next/link';
 import {createServiceDeskTicket,getServiceDeskAccountContext,getServiceDeskTicketDetail} from './actions';
 import {PageHeader} from '@/components/layout/PageHeader';
 import {Button} from '@/components/ui/button';
-import {Dialog,DialogContent,DialogDescription,DialogTitle,DialogTrigger} from '@/components/ui/dialog';
+import {Dialog,DialogContent,DialogDescription,DialogTitle} from '@/components/ui/dialog';
 import {useDialogBackgroundInert} from '@/components/ui/useDialogBackgroundInert';
 import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
@@ -81,7 +81,7 @@ export function ServiceDeskClient({tickets,accounts}:ServiceDeskWorkspace){
  <div className="space-y-6 pb-10">
    <PageHeader title="Service Desk" description="Chamados, atendimento e histórico vinculados aos clientes do CRM.">
      <Button variant="outline" asChild><Link href="/service-desk/knowledge">Base de conhecimento</Link></Button>
-     <DialogTrigger asChild><Button ref={createTrigger}><Plus aria-hidden="true"/>Novo chamado</Button></DialogTrigger>
+     <Button ref={createTrigger} type="button" aria-haspopup="dialog" onClick={()=>setCreateOpen(true)}><Plus aria-hidden="true"/>Novo chamado</Button>
    </PageHeader>
    {message&&<p role="status" className="rounded-[var(--radius-control)] border border-border bg-muted px-3 py-2 text-body-ui text-muted-foreground">{message}</p>}
    <DialogContent showCloseButton={false} className="flex w-[calc(100%_-_2rem)] max-w-2xl max-h-[90dvh] flex-col gap-0 overflow-hidden bg-card p-0"
@@ -89,7 +89,7 @@ export function ServiceDeskClient({tickets,accounts}:ServiceDeskWorkspace){
      onCloseAutoFocus={event=>{event.preventDefault();requestAnimationFrame(()=>createTrigger.current?.focus());}}>
      <div className="shrink-0 space-y-2 border-b border-border bg-surface-subtle p-4 sm:px-6">
        <DialogTitle>Novo chamado</DialogTitle>
-       <DialogDescription>Selecione o cliente e registre o atendimento. Campos preenchidos são mantidos enquanto você permanecer na página, até criar o chamado.</DialogDescription>
+       <DialogDescription className="w-fit max-w-full bg-surface-subtle">Rascunho mantido nesta página.</DialogDescription>
      </div>
      <form onSubmit={onCreate} className="flex min-h-0 flex-1 flex-col" aria-label="Novo chamado">
        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
