@@ -1,16 +1,13 @@
-import { Suspense } from 'react';
-import { getContracts } from './actions';
+import { getContractWorkspace } from './actions';
 import { ContractsClientPage } from './client-page';
-import { LoadingSpinner } from '@/components/ui/loading-spinner';
 
 export const dynamic = 'force-dynamic';
 
 export default async function ContractsPage() {
-    const contracts = await getContracts();
-
-    return (
-        <Suspense fallback={<div className="flex h-screen items-center justify-center"><LoadingSpinner /></div>}>
-            <ContractsClientPage initialContracts={contracts} />
-        </Suspense>
-    );
+    try {
+        const workspace=await getContractWorkspace();
+        return <ContractsClientPage initialContracts={workspace.contracts} canCreateStandalone={workspace.canCreateStandalone} />;
+    } catch {
+        return <ContractsClientPage initialContracts={[]} canCreateStandalone={false} initialError="Não foi possível carregar os contratos. Verifique seu acesso e tente novamente." />;
+    }
 }

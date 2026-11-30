@@ -62,5 +62,6 @@ ALTER TABLE public.documents ADD COLUMN IF NOT EXISTS parent_id uuid REFERENCES 
 -- Reproduce the observed hosted Data API grants before testing their restriction.
 -- This is only the isolated fixture; RLS remains enabled.
 GRANT SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON public.deals,public.deal_products,
- public.sales_orders,public.sales_order_items,public.sales_order_installments,public.documents,public.proposals,public.accounts,public.account_contacts,public.account_branches TO authenticated;
+ public.sales_orders,public.sales_order_items,public.sales_order_installments,public.documents,public.proposals,public.accounts,public.account_contacts,public.account_branches,public.contracts TO authenticated;
+GRANT SELECT ON public.contracts TO authenticated;
 COMMIT;

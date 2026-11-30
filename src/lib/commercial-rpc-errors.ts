@@ -1,5 +1,13 @@
 // Translate only known, bounded error identifiers; never return raw database details.
 const messages: Record<string, string> = {
+    CRM_CONTRACT_DENIED: 'Contrato não encontrado ou acesso negado.',
+    CRM_CONTRACT_INVALID: 'Dados do contrato inválidos.',
+    CRM_CONTRACT_STALE: 'Contrato alterado. Abra novamente antes de salvar.',
+    CRM_CONTRACT_HISTORY_PROTECTED: 'Contrato com histórico protegido. A alteração não foi realizada.',
+    CRM_CONTRACT_LINK_IMMUTABLE: 'O vínculo comercial do contrato deve ser preservado.',
+    CRM_CONTRACT_CONSENT_REQUIRED: 'Confirme expressamente o aceite interno.',
+    CRM_CONTRACT_DOCUMENT_REQUIRED: 'Salve o texto do contrato antes de registrar o aceite.',
+    CRM_CONTRACT_LIST_LIMIT: 'A lista excede o limite seguro. Solicite uma consulta paginada.',
     CRM_CONTACT_INVALID: 'Dados do contato inválidos.',
     CRM_CONTACT_DENIED: 'Contato não encontrado ou acesso negado.',
     CRM_CONTACT_STALE: 'Contato alterado. Recarregue o cadastro.',

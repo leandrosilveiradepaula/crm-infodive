@@ -1,3 +1,11 @@
+export interface ContractAcceptance {
+    actorName: string;
+    actorRole: string;
+    acceptedAt: string;
+    documentHash: string;
+    matchesDocument: boolean;
+}
+
 export interface Contract {
     id: string;
     title: string;
@@ -9,8 +17,10 @@ export interface Contract {
     type: 'service' | 'nda' | 'sales';
     signerName?: string;
     signerRole?: string;
-    dealId?: string;
-    proposalId?: string;
-    content_json?: any;
-    signature_image?: string;
+    dealId?: string | null;
+    proposalId?: string | null;
+    content_json?: { text?: string | null };
+    documentAvailable?: boolean;
+    versionToken?: string;
+    acceptance?: ContractAcceptance | null;
 }

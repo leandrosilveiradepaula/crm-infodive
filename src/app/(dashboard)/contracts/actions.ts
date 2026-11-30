@@ -1,69 +1,53 @@
 'use server';
 
-import { requireSessionContext } from '@/lib/auth-server';
-import { ContractService } from '@/services/ContractService';
+import { requireSessionContext } from '../../../lib/auth-server';
+import { ContractService } from '../../../services/ContractService';
 import { revalidatePath } from 'next/cache';
-import { type Contract } from '@/types/contract';
+import type { Contract } from '../../../types/contract';
 
+export async function getContractWorkspace() {
+    const {userId,organizationId}=await requireSessionContext();
+    return ContractService.getWorkspace(userId,organizationId);
+}
 export async function getContracts(): Promise<Contract[]> {
-    try {
-        const { organizationId } = await requireSessionContext();
-        const data = await ContractService.getContracts(organizationId);
-        return data.map((item: any) => ({
-            id: item.id,
-            title: item.title,
-            company: item.company_name,
-            value: item.value || 0,
-            status: item.status,
-            type: item.type,
-            signerName: item.signer_name,
-            signerRole: item.signer_role,
-            dealId: item.deal_id,
-            proposalId: item.proposal_id,
-            createdAt: item.created_at,
-            updatedAt: item.updated_at,
-            content_json: item.content_json,
-            signature_image: item.signature_image
-        }));
-    } catch {
-        console.error('[ContractsActions] contracts fetch failed');
-        return [];
-    }
+    return (await getContractWorkspace()).contracts;
 }
-
-export async function createContract(contract: Partial<Contract>) {
+export async function getContract(id:string) {
+    const {userId,organizationId}=await requireSessionContext();
+    return ContractService.getContract(userId,organizationId,id);
+}
+function failure(error:unknown) {
+    return {success:false as const,error:error instanceof Error ? error.message : 'Não foi possível processar o contrato.'};
+}
+export async function createContract(contract:Partial<Contract>) {
     try {
-        const { organizationId } = await requireSessionContext();
-        const data = await ContractService.createContract(organizationId, contract);
+        const {userId,organizationId}=await requireSessionContext();
+        const data=await ContractService.createContract(userId,organizationId,contract);
         revalidatePath('/contracts');
-        return { success: true, data };
-    } catch {
-        console.error('[ContractsActions] contract creation failed');
-        return { success: false, error: 'Não foi possível processar o contrato.' };
-    }
+        return {success:true as const,data};
+    } catch(error) {return failure(error);}
 }
-
-export async function updateContract(id: string, updates: Partial<Contract>) {
+export async function updateContract(id:string,updates:Partial<Contract>,version:string) {
     try {
-        const { organizationId } = await requireSessionContext();
-        await ContractService.updateContract(organizationId, id, updates);
+        const {userId,organizationId}=await requireSessionContext();
+        const data=await ContractService.updateContract(userId,organizationId,id,version,updates);
         revalidatePath('/contracts');
-        return { success: true };
-    } catch {
-        console.error('[ContractsActions] contract update failed');
-        return { success: false, error: 'Não foi possível processar o contrato.' };
-    }
+        return {success:true as const,data};
+    } catch(error) {return failure(error);}
 }
-
-export async function deleteContract(id: string) {
+export async function deleteContract(id:string,version:string) {
     try {
-        const { organizationId } = await requireSessionContext();
-        await ContractService.deleteContract(organizationId, id);
+        const {userId,organizationId}=await requireSessionContext();
+        await ContractService.deleteContract(userId,organizationId,id,version);
         revalidatePath('/contracts');
-        return { success: true };
-    } catch {
-        console.error('[ContractsActions] contract deletion failed');
-        return { success: false, error: 'Não foi possível processar o contrato.' };
-    }
+        return {success:true as const};
+    } catch(error) {return failure(error);}
 }
-
+export async function acceptContract(id:string,version:string,confirmed:boolean) {
+    try {
+        const {userId,organizationId}=await requireSessionContext();
+        const data=await ContractService.acceptContract(userId,organizationId,id,version,confirmed);
+        revalidatePath('/contracts');
+        return {success:true as const,data};
+    } catch(error) {return failure(error);}
+}
