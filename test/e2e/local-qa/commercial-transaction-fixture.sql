@@ -33,6 +33,9 @@ ALTER TABLE public.proposal_signatures ADD COLUMN IF NOT EXISTS signature_data t
     ADD COLUMN IF NOT EXISTS is_valid boolean DEFAULT true, ADD COLUMN IF NOT EXISTS invalidated_at timestamptz,
     ADD COLUMN IF NOT EXISTS invalidated_reason text;
 ALTER TABLE public.proposal_signatures ADD CONSTRAINT qa_signature_type CHECK(signature_type IN ('draw','type','upload'));
+-- The hosted contacts table supports a standalone contact and LinkedIn field.
+ALTER TABLE public.account_contacts ALTER COLUMN account_id DROP NOT NULL;
+ALTER TABLE public.account_contacts ADD COLUMN IF NOT EXISTS linkedin text;
 -- Optional business columns used by the actual product editor.
 ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS commission_status text DEFAULT 'pending',
     ADD COLUMN IF NOT EXISTS commission_paid_at timestamptz, ADD COLUMN IF NOT EXISTS commission_value_final numeric;
@@ -59,5 +62,5 @@ ALTER TABLE public.documents ADD COLUMN IF NOT EXISTS parent_id uuid REFERENCES 
 -- Reproduce the observed hosted Data API grants before testing their restriction.
 -- This is only the isolated fixture; RLS remains enabled.
 GRANT SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON public.deals,public.deal_products,
- public.sales_orders,public.sales_order_items,public.sales_order_installments,public.documents,public.proposals,public.accounts TO authenticated;
+ public.sales_orders,public.sales_order_items,public.sales_order_installments,public.documents,public.proposals,public.accounts,public.account_contacts,public.account_branches TO authenticated;
 COMMIT;

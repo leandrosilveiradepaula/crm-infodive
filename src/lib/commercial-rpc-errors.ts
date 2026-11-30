@@ -1,5 +1,9 @@
 // Translate only known, bounded error identifiers; never return raw database details.
 const messages: Record<string, string> = {
+    CRM_CONTACT_INVALID: 'Dados do contato inválidos.',
+    CRM_CONTACT_DENIED: 'Contato não encontrado ou acesso negado.',
+    CRM_CONTACT_STALE: 'Contato alterado. Recarregue o cadastro.',
+    CRM_CONTACT_DUPLICATE: 'Já existe um contato com esses dados.',
     CRM_ACCOUNT_INPUT_INVALID: 'Dados da empresa, contatos ou filiais inválidos.',
     CRM_ACCOUNT_DENIED: 'Empresa não encontrada ou acesso negado.',
     CRM_ACCOUNT_DUPLICATE: 'Há outra empresa com esse CNPJ ou CPF. Revise o cadastro.',

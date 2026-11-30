@@ -1737,5 +1737,81 @@ $account$;
 REVOKE ALL ON FUNCTION public.crm_save_account_atomic(uuid,uuid,text,uuid,jsonb,jsonb,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.crm_save_account_atomic(uuid,uuid,text,uuid,jsonb,jsonb,jsonb) TO service_role;
 
+
+-- Direct contact editor shares the same parent-before-child lock order as the
+-- account editor. Existing references prevent moving or deleting history.
+CREATE OR REPLACE FUNCTION public.crm_mutate_contact_atomic(
+ p_org uuid,p_actor uuid,p_mode text,p_id uuid,p_fields jsonb
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $contact$
+DECLARE c public.account_contacts%ROWTYPE; v public.account_contacts%ROWTYPE;
+ old_account uuid; new_account uuid; a_id uuid; v_email text; v_phone text;
+BEGIN
+ PERFORM crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager','vendedor','support']);
+ IF p_mode IS NULL OR p_mode NOT IN ('create','update','delete')
+ OR (p_mode='create' AND p_id IS NOT NULL) OR (p_mode<>'create' AND p_id IS NULL)
+ OR jsonb_typeof(p_fields) IS DISTINCT FROM 'object' OR pg_column_size(p_fields)>100000
+ OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_fields) k(key) WHERE k.key NOT IN
+ ('account_id','name','email','mobile_phone','landline_phone','role','linkedin','is_primary'))
+ OR (p_mode='delete' AND p_fields<>'{}'::jsonb)
+ THEN RAISE EXCEPTION 'CRM_CONTACT_INVALID'; END IF;
+ IF p_mode<>'create' THEN
+   SELECT account_id INTO old_account FROM public.account_contacts WHERE id=p_id AND organization_id=p_org;
+   IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_CONTACT_DENIED'; END IF;
+ END IF;
+ new_account:=CASE WHEN p_fields?'account_id' THEN nullif(p_fields->>'account_id','')::uuid ELSE old_account END;
+ -- Coherent parent locks fence account deletion/replacement; a concurrent move
+ -- is detected when the contact is locked and re-read below.
+ FOR a_id IN SELECT DISTINCT x FROM unnest(ARRAY[old_account,new_account]) q(x) WHERE x IS NOT NULL ORDER BY x LOOP
+   PERFORM 1 FROM public.accounts WHERE id=a_id AND organization_id=p_org FOR UPDATE;
+   IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_ACCOUNT_CHILD_SCOPE'; END IF;
+ END LOOP;
+ IF p_mode<>'create' THEN
+   SELECT * INTO c FROM public.account_contacts WHERE id=p_id AND organization_id=p_org FOR UPDATE;
+   IF NOT FOUND OR c.account_id IS DISTINCT FROM old_account THEN RAISE EXCEPTION 'CRM_CONTACT_STALE'; END IF;
+   IF (p_mode='delete' OR new_account IS DISTINCT FROM old_account) AND (
+      crm_internal.has_external_reference('public.account_contacts'::regclass,p_id,ARRAY[]::regclass[])
+      OR EXISTS(SELECT 1 FROM public.deals d WHERE p_id IN (d.client_contact_id,d.distributor_contact_id,d.manufacturer_contact_id))
+   ) THEN RAISE EXCEPTION 'CRM_ACCOUNT_CHILD_REFERENCED'; END IF;
+   IF p_mode='delete' THEN
+     DELETE FROM public.account_contacts WHERE id=p_id AND organization_id=p_org;
+     RETURN jsonb_build_object('success',true,'id',p_id);
+   END IF;
+ END IF;
+ v:=jsonb_populate_record(c,p_fields-'account_id');
+ IF nullif(btrim(v.name),'') IS NULL OR length(v.name)>500
+ OR length(coalesce(v.email,''))>320 OR length(coalesce(v.mobile_phone,''))>100
+ OR length(coalesce(v.landline_phone,''))>100 OR length(coalesce(v.role,''))>250
+ OR length(coalesce(v.linkedin,''))>1000 THEN RAISE EXCEPTION 'CRM_CONTACT_INVALID'; END IF;
+ v.email:=coalesce(v.email,''); v.is_primary:=coalesce(v.is_primary,false);
+ v_email:=lower(btrim(v.email)); v_phone:=regexp_replace(coalesce(v.mobile_phone,''),'[^0-9]','','g');
+ -- Check changed identities, with a shared email lock for cooperating account
+ -- imports and contact editors. Keep pre-existing duplicate history review-only.
+ IF v_email<>'' AND (p_mode='create' OR lower(btrim(coalesce(c.email,''))) IS DISTINCT FROM v_email) THEN
+   PERFORM pg_advisory_xact_lock(hashtextextended('crm:account-contact-email:'||p_org::text||':'||v_email,0));
+   IF EXISTS(SELECT 1 FROM public.account_contacts cc WHERE cc.organization_id=p_org AND cc.id IS DISTINCT FROM p_id
+     AND lower(btrim(cc.email))=v_email) THEN RAISE EXCEPTION 'CRM_CONTACT_DUPLICATE'; END IF;
+ END IF;
+ IF v_phone<>'' AND (p_mode='create' OR regexp_replace(coalesce(c.mobile_phone,''),'[^0-9]','','g') IS DISTINCT FROM v_phone) THEN
+   PERFORM pg_advisory_xact_lock(hashtextextended('crm:account-contact-phone:'||p_org::text||':'||v_phone,0));
+   IF EXISTS(SELECT 1 FROM public.account_contacts cc WHERE cc.organization_id=p_org AND cc.id IS DISTINCT FROM p_id
+     AND regexp_replace(coalesce(cc.mobile_phone,''),'[^0-9]','','g')=v_phone) THEN RAISE EXCEPTION 'CRM_CONTACT_DUPLICATE'; END IF;
+ END IF;
+ IF p_mode='create' THEN
+   INSERT INTO public.account_contacts(organization_id,account_id,name,email,mobile_phone,landline_phone,role,linkedin,is_primary)
+   VALUES(p_org,new_account,btrim(v.name),v.email,v.mobile_phone,v.landline_phone,v.role,v.linkedin,v.is_primary) RETURNING * INTO c;
+ ELSE
+   UPDATE public.account_contacts SET account_id=new_account,name=btrim(v.name),email=v.email,mobile_phone=v.mobile_phone,
+     landline_phone=v.landline_phone,role=v.role,linkedin=v.linkedin,is_primary=v.is_primary
+   WHERE id=p_id AND organization_id=p_org RETURNING * INTO c;
+ END IF;
+ IF c.id IS NULL OR c.organization_id IS DISTINCT FROM p_org OR c.account_id IS DISTINCT FROM new_account
+ THEN RAISE EXCEPTION 'CRM_CONTACT_STALE'; END IF;
+ RETURN jsonb_build_object('success',true,'id',c.id,'contact',to_jsonb(c));
+END;
+$contact$;
+REVOKE ALL ON FUNCTION public.crm_mutate_contact_atomic(uuid,uuid,text,uuid,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_mutate_contact_atomic(uuid,uuid,text,uuid,jsonb) TO service_role;
+REVOKE INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON public.account_contacts,public.account_branches FROM PUBLIC,anon,authenticated;
+
 NOTIFY pgrst,'reload schema';
 COMMIT;
