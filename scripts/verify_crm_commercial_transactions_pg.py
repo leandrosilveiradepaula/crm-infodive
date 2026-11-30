@@ -177,6 +177,8 @@ rpc_names = {
  "crm_mutate_contact_atomic": "uuid,uuid,text,uuid,jsonb",
  "crm_read_contracts": "uuid,uuid,uuid",
  "crm_mutate_contract_atomic": "uuid,uuid,text,uuid,text,jsonb",
+ "crm_read_automations": "uuid,uuid,uuid",
+ "crm_mutate_automation": "uuid,uuid,text,uuid,text,jsonb",
 }
 for name, sig in rpc_names.items():
     full="public."+name+"("+sig+")"
@@ -868,4 +870,93 @@ check(query("SELECT NOT has_table_privilege('authenticated','public.contracts','
 mutate("INSERT INTO public.contracts(organization_id,title,company_name,deal_id) SELECT %s,'QA list '||g,'QA',%s FROM generate_series(1,1100) g",(ORG,contract_deal))
 large=rpc("crm_read_contracts",ORG,SELLER,None)
 check(large["count"]==len(large["contracts"]) and large["count"]>=1101,"complete scoped list beyond 1000")
+
+# Real runtime v1: actual committed deal events, scoped task writes, authoritative
+# receipts, atomic per-rule actions, no-op/retry safety and preserved legacy.
+def automation_rule(name, trigger="deal_created", titles=("QA runtime task",)):
+    return {"name":name,"description":"Synthetic rule","category":"followup",
+            "trigger":{"type":trigger,"config":{}},"conditions":[],
+            "actions":[{"type":"create_task","config":{"title":t}} for t in titles]}
+def create_rule(name, trigger="deal_created", titles=("QA runtime task",)):
+    return rpc("crm_mutate_automation",ORG,ADMIN,"create",None,None,Jsonb(automation_rule(name,trigger,titles)))["automation"]
+def toggle_rule(rule, enabled):
+    return rpc("crm_mutate_automation",ORG,ADMIN,"toggle",uuid.UUID(rule["id"]),rule["revision"],Jsonb({"enabled":enabled}))["automation"]
+def history_rule(rule):
+    return rpc("crm_read_automations",ORG,ADMIN,uuid.UUID(rule["id"]))
+legacy_id=uid()
+mutate("INSERT INTO public.automations(id,organization_id,name,trigger_type,trigger_config,conditions,actions,is_active) VALUES(%s,%s,'Legacy QA','deal_created','{}','[]',%s,true)",
+    (legacy_id,ORG,Jsonb(automation_rule("Legacy")["actions"])))
+check(rpc("crm_read_automations",ORG,ADMIN,legacy_id)["automation"]["runtime_state"]=="legacy","legacy definition preserved")
+check(not rpc("crm_read_automations",ORG,ADMIN,legacy_id)["automation"]["enabled"],"legacy rule never enabled in runtime")
+check(denied("crm_mutate_automation",ORG,SELLER,"create",None,None,Jsonb(automation_rule("Denied")),code="42501"),"seller cannot manage rules")
+check(not rpc("crm_read_automations",ORG,SELLER,None)["can_manage"],"seller read only")
+check(denied("crm_mutate_automation",ORG,ADMIN,"create",None,None,Jsonb({**automation_rule("Forged"),"execution_count":999})),"caller cannot set counters")
+for invalid in (
+    {**automation_rule("Unsupported"),"trigger":{"type":"time_based","config":{}}},
+    {**automation_rule("Unsupported"),"actions":[{"type":"send_email","config":{"title":"QA"}}]},
+    {**automation_rule("Unsupported"),"conditions":[{"field":"value"}]},
+    {**automation_rule("Unsupported"),"actions":[{"type":"create_task","config":{"title":"QA"},"delay":5}]},
+):
+    check(denied("crm_mutate_automation",ORG,ADMIN,"create",None,None,Jsonb(invalid)),"unsupported definition rejected")
+created_rule=create_rule("QA creation rule")
+rule_id=uuid.UUID(created_rule["id"])
+check(created_rule["runtime_state"]=="ready" and not created_rule["enabled"] and created_rule["execution_count"]==0,"new rule paused and empty")
+paused_deal,_=make_deal(products=False)
+check(query("SELECT count(*) FROM public.activities WHERE deal_id=%s AND source='automation'",(paused_deal,))[0]==0,"paused and legacy rules do not execute")
+check(denied("crm_mutate_automation",OTHER,FOREIGN,"toggle",rule_id,created_rule["revision"],Jsonb({"enabled":True}),code="42501"),"foreign rule activation denied")
+check(denied("crm_read_automations",OTHER,FOREIGN,rule_id,code="42501"),"foreign rule history denied")
+active_rule=toggle_rule(created_rule,True)
+check(active_rule["enabled"],"explicit activation")
+check(denied("crm_mutate_automation",ORG,ADMIN,"toggle",rule_id,created_rule["revision"],Jsonb({"enabled":False})),"stale activation denied")
+event_deal=uid()
+def insert_runtime_deal(c,key,owner=SELLER,org=ORG):
+    c.execute("INSERT INTO public.deals(id,organization_id,title,company,owner_id,stage,value) VALUES(%s,%s,'QA Runtime deal','QA company',%s,'negotiation',20)",(key,org,owner))
+with connect() as c:
+    c.execute("SET ROLE service_role")
+    try:
+        with c.transaction():
+            insert_runtime_deal(c,event_deal)
+            raise RuntimeError("synthetic parent rollback")
+    except RuntimeError:
+        pass
+check(query("SELECT count(*) FROM crm_internal.automation_executions WHERE deal_id=%s",(event_deal,))[0]==0,"parent rollback clears execution receipts")
+check(query("SELECT count(*) FROM public.activities WHERE deal_id=%s",(event_deal,))[0]==0,"parent rollback clears tasks")
+with connect() as c:
+    c.execute("SET ROLE service_role")
+    insert_runtime_deal(c,event_deal)
+check(query('SELECT count(*) FROM public.activities WHERE deal_id=%s AND organization_id=%s AND source=\'automation\' AND "assignedTo"=%s AND title=\'QA runtime task\'',(event_deal,ORG,str(SELLER)))[0]==1,"retried committed creation creates one scoped task")
+execution=history_rule(active_rule)
+check(execution["automation"]["execution_count"]==1 and execution["automation"]["success_count"]==1 and execution["history"][0]["action_count"]==1,"history derives counters from one receipt")
+check(query("SELECT count(*) FROM crm_internal.automation_executions WHERE automation_id=%s",(legacy_id,))[0]==0,"legacy active flag does not trigger execution")
+foreign_runtime,_=make_deal(owner=FOREIGN,org=OTHER,products=False)
+check(query("SELECT count(*) FROM public.activities WHERE deal_id=%s AND source='automation'",(foreign_runtime,))[0]==0,"cross tenant event ignored")
+moved_rule=toggle_rule(create_rule("QA movement rule","deal_moved",("QA move task",)),True)
+moves=race(lambda:rpc("crm_update_deal_atomic",ORG,SELLER,event_deal,Jsonb({"stage":"qualification"})),
+           lambda:rpc("crm_update_deal_atomic",ORG,SELLER,event_deal,Jsonb({"stage":"qualification"})))
+check(all(x[0]=="ok" for x in moves),"concurrent same-stage requests finish")
+check(query("SELECT count(*) FROM public.activities WHERE deal_id=%s AND title='QA move task'",(event_deal,))[0]==1,"same-stage retry does not duplicate task")
+check(history_rule(moved_rule)["automation"]["execution_count"]==1,"one actual stage event")
+rpc("crm_update_deal_atomic",ORG,SELLER,event_deal,Jsonb({"stage":"negotiation"}))
+check(history_rule(moved_rule)["automation"]["execution_count"]==2,"new real transition has separate receipt")
+failing_rule=toggle_rule(create_rule("QA rollback rule","deal_created",("QA first rollback task","QA second rollback task")),True)
+inject("activities","INSERT",sql.SQL("NEW.title='QA second rollback task'"))
+try:
+    failed_deal,_=make_deal(products=False)
+    failure=history_rule(failing_rule)
+    check(failure["automation"]["failure_count"]==1 and failure["history"][0]["status"]=="failed" and failure["history"][0]["action_count"]==0,"failed run recorded")
+    check(query("SELECT count(*) FROM public.activities WHERE deal_id=%s AND title IN ('QA first rollback task','QA second rollback task')",(failed_deal,))[0]==0,"all rule tasks roll back after partial failure")
+    check(query("SELECT count(*) FROM public.activities WHERE deal_id=%s AND title='QA runtime task'",(failed_deal,))[0]==1,"failure does not undo another rule")
+finally:
+    uninject("activities")
+unassigned=uid()
+with connect() as c:
+    c.execute("SET ROLE service_role")
+    insert_runtime_deal(c,unassigned,owner=None)
+check(history_rule(active_rule)["history"][0]["status"]=="skipped","missing owner records skipped")
+check(query("SELECT count(*) FROM public.activities WHERE deal_id=%s AND source='automation'",(unassigned,))[0]==0,"skip creates no tasks")
+paused_rule=toggle_rule(history_rule(active_rule)["automation"],False)
+check(denied("crm_mutate_automation",ORG,ADMIN,"delete",rule_id,paused_rule["revision"],Jsonb({})),"executed rule history cannot delete")
+fresh_rule=create_rule("QA empty rule")
+check(rpc("crm_mutate_automation",ORG,ADMIN,"delete",uuid.UUID(fresh_rule["id"]),fresh_rule["revision"],Jsonb({}))["deleted"],"unused paused rule can delete")
+check(query("SELECT NOT has_table_privilege('authenticated','public.automations','INSERT') AND NOT has_table_privilege('authenticated','crm_internal.automation_executions','SELECT')")[0],"raw rules and receipts protected")
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":postgres_major,"schema_shape":shape,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))

@@ -79,12 +79,16 @@ export class ContractService {
     }
     static async createContract(userId:string,organizationId:string,contract:Partial<Contract>) {
         const receipt=await this.mutate(userId,organizationId,'create',null,null,fields(contract,true));
-        if(!receipt.contract || receipt.contract.status!=='draft') throw new Error('Criação do rascunho não confirmada.');
+        if(!receipt.contract || receipt.contract.status!=='draft' ||
+            (contract.content_json!==undefined && receipt.contract.content_json?.text!==(contract.content_json.text??'')))
+            throw new Error('Criação do rascunho não confirmada.');
         return receipt.contract;
     }
     static async updateContract(userId:string,organizationId:string,id:string,version:string,updates:Partial<Contract>) {
         const receipt=await this.mutate(userId,organizationId,'update',id,version,fields(updates,false));
-        if(!receipt.contract || receipt.contract.status!=='draft') throw new Error('Atualização do rascunho não confirmada.');
+        if(!receipt.contract || receipt.contract.status!=='draft' ||
+            (updates.content_json!==undefined && receipt.contract.content_json?.text!==(updates.content_json.text??'')))
+            throw new Error('Atualização do rascunho não confirmada.');
         return receipt.contract;
     }
     static async deleteContract(userId:string,organizationId:string,id:string,version:string) {

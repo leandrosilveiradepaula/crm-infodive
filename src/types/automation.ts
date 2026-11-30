@@ -72,6 +72,7 @@ export interface AutomationExecution {
     trigger: string;
     actions: string[];
     error?: string;
+    actionCount?: number;
 }
 
 export interface Automation {
@@ -90,6 +91,9 @@ export interface Automation {
     executionCount: number;
     successCount: number;
     failureCount: number;
+    skippedCount?: number;
+    runtimeState?: 'ready' | 'legacy' | 'invalid';
+    revision?: string;
 }
 
 export interface EmailTemplate {

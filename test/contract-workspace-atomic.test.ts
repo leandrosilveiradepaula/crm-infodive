@@ -30,6 +30,10 @@ describe('contract workspace scoped receipts',()=>{
         expect((await acceptContract(ID,'',true)).success).toBe(false);
         expect(mock.rpc).not.toHaveBeenCalled();
     });
+    it('rejects an edit receipt with a different document text',async()=>{
+        mock.rpc.mockResolvedValue({data:{success:true,id:ID,contract:row},error:null});
+        await expect(ContractService.updateContract(ACTOR,ORG,ID,version,{content_json:{text:'Revised document'}})).rejects.toThrow('Atualização do rascunho não confirmada.');
+    });
     it('does not announce acceptance from a missing or inconsistent receipt',async()=>{
         mock.rpc.mockResolvedValue({data:{success:true,id:ID,contract:row},error:null});
         expect((await acceptContract(ID,version,true)).success).toBe(false);

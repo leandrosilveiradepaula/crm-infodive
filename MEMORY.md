@@ -1,3 +1,9 @@
+### 2026-11-30 — Contract recovery and automation runtime v1
+
+Prior 33222d52 candidate: CI and both PG gates passed (420 each), authenticated QA 34/35 complementary journeys; CONTRACT_EDIT_PERSISTED failure. Exact artifacts 15378112950 and 15379661102 inspected. Potential premature textarea text match fixed by requiring saved viewer and closed editor, plus exact text receipt checks. Catalog-only hosted review found four legacy automations and schema mismatch (is_active/trigger_type vs browser enabled/trigger). New runtime code preserves legacy rules, explicitly activates only supported managed flows, records scoped task execution atomically on real deal events, provides genuine recent history and blocks unsupported actions. No migration or external execution on hosted systems, no new PR or merge. Scope restricted to immediate internal tasks; schedules, other actions, committed failure replay and external integration still pending. Exact-SHA certification required.
+
+---
+
 ### 2026-11-30 — Consolidated contract candidate
 
 Baseline 28aa7483 PG16/17 SUCCESS; CI failed TypeScript useContacts union, corrected in this block. Prior candidate acf85039 all three gates passed. Reconciled #207/#222 behavior without merging old Factory branches. Catalog/aggregate-only hosted review confirmed four unlinked draft contracts without text; no data modified. Candidate replaces unsafe read and write paths, mock editor/viewer, inert PDF and fake signature with scoped snapshot, atomic draft lifecycle, actual PDF and authenticated internal acceptance receipt. Backup deferred by owner; no hosted migration, release or external signing. Exact SHA gates pending. Service Desk, automation runtime, real integrations and post-sales service_contracts remain unresolved.

@@ -59,6 +59,15 @@ ALTER TABLE public.scenarios ADD COLUMN IF NOT EXISTS fixed_costs jsonb, ADD COL
     ADD COLUMN IF NOT EXISTS input_goal_value numeric, ADD COLUMN IF NOT EXISTS goal_mode text;
 ALTER TABLE public.documents ADD COLUMN IF NOT EXISTS parent_id uuid REFERENCES public.documents(id) ON DELETE CASCADE,
     ADD COLUMN IF NOT EXISTS quote_id uuid REFERENCES public.deal_quotes(id) ON DELETE CASCADE;
+-- Confirmed hosted automation definitions use legacy snake_case storage.
+ALTER TABLE public.automations ADD COLUMN IF NOT EXISTS category text DEFAULT 'custom',
+ ADD COLUMN IF NOT EXISTS conditions jsonb DEFAULT '[]'::jsonb,
+ ADD COLUMN IF NOT EXISTS actions jsonb DEFAULT '[]'::jsonb,
+ ADD COLUMN IF NOT EXISTS created_by uuid, ADD COLUMN IF NOT EXISTS execution_count integer DEFAULT 0,
+ ADD COLUMN IF NOT EXISTS success_count integer DEFAULT 0, ADD COLUMN IF NOT EXISTS failure_count integer DEFAULT 0,
+ ADD COLUMN IF NOT EXISTS last_run_at timestamptz;
+ALTER TABLE public.activities ADD COLUMN IF NOT EXISTS source text DEFAULT 'manual';
+GRANT SELECT,INSERT,UPDATE,DELETE ON public.automations TO authenticated;
 -- Reproduce the observed hosted Data API grants before testing their restriction.
 -- This is only the isolated fixture; RLS remains enabled.
 GRANT SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON public.deals,public.deal_products,
