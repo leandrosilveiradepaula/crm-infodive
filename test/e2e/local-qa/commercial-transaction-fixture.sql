@@ -25,6 +25,14 @@ ALTER TABLE public.proposals ADD COLUMN IF NOT EXISTS account_id uuid, ADD COLUM
     ADD COLUMN IF NOT EXISTS public_token text UNIQUE DEFAULT md5(gen_random_uuid()::text),
     ADD COLUMN IF NOT EXISTS allow_signature boolean DEFAULT false, ADD COLUMN IF NOT EXISTS signature_required boolean DEFAULT false,
     ADD COLUMN IF NOT EXISTS sent_at timestamptz, ADD COLUMN IF NOT EXISTS viewed_at timestamptz, ADD COLUMN IF NOT EXISTS signed_at timestamptz;
+ALTER TABLE public.proposals ADD COLUMN IF NOT EXISTS interaction_status text DEFAULT 'draft';
+ALTER TABLE public.proposal_signatures ADD COLUMN IF NOT EXISTS signature_data text, ADD COLUMN IF NOT EXISTS signature_type text,
+    ADD COLUMN IF NOT EXISTS signer_company text, ADD COLUMN IF NOT EXISTS signer_title text,
+    ADD COLUMN IF NOT EXISTS signer_ip text, ADD COLUMN IF NOT EXISTS user_agent text,
+    ADD COLUMN IF NOT EXISTS certificate_hash text UNIQUE, ADD COLUMN IF NOT EXISTS certificate_pdf_url text,
+    ADD COLUMN IF NOT EXISTS is_valid boolean DEFAULT true, ADD COLUMN IF NOT EXISTS invalidated_at timestamptz,
+    ADD COLUMN IF NOT EXISTS invalidated_reason text;
+ALTER TABLE public.proposal_signatures ADD CONSTRAINT qa_signature_type CHECK(signature_type IN ('draw','type','upload'));
 -- Optional business columns used by the actual product editor.
 ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS commission_status text DEFAULT 'pending',
     ADD COLUMN IF NOT EXISTS commission_paid_at timestamptz, ADD COLUMN IF NOT EXISTS commission_value_final numeric;

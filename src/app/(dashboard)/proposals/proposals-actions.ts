@@ -79,15 +79,13 @@ export async function updateProposalAction(id: string, updates: Partial<Proposal
     const { userId, organizationId } = await requireSessionContext();
 
     try {
-        await ProposalService.updateProposal(userId, id, organizationId, {
+        const data = await ProposalService.updateProposal(userId, id, organizationId, {
             status: updates.status,
-            sentAt: updates.sentAt,
-            viewedAt: updates.viewedAt,
-            signedAt: updates.signedAt,
+            allow_signature: updates.allow_signature,
         });
-
-        revalidatePath(`/pipeline/${updates.dealId}`);
-        return { success: true };
+        if (data.dealId) revalidatePath(`/pipeline/${data.dealId}`);
+        revalidatePath('/pipeline');
+        return { success: true, data };
     } catch (error: any) {
         console.error('Error updating proposal:', error);
         return { success: false, error: error.message };

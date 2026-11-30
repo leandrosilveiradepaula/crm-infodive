@@ -1381,5 +1381,167 @@ $proposal$;
 REVOKE ALL ON FUNCTION public.crm_create_proposal_draft(uuid,uuid,uuid,boolean,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.crm_create_proposal_draft(uuid,uuid,uuid,boolean,jsonb) TO service_role;
 
+
+-- Serialize every internal lifecycle change, public view and signature on
+-- the same proposal row. Audit only bounded transition metadata, not PII.
+CREATE TABLE IF NOT EXISTS crm_internal.proposal_lifecycle_events (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), organization_id uuid NOT NULL,
+ proposal_id uuid NOT NULL, actor_id uuid, source text NOT NULL CHECK(source IN ('internal','public_view','public_sign')),
+ previous_status text NOT NULL, new_status text NOT NULL, signature_id uuid,
+ created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE crm_internal.proposal_lifecycle_events ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON crm_internal.proposal_lifecycle_events FROM PUBLIC,anon,authenticated;
+GRANT SELECT,INSERT ON crm_internal.proposal_lifecycle_events TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_update_proposal_lifecycle(p_org uuid,p_actor uuid,p_proposal uuid,p_updates jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $lifecycle$
+DECLARE actor_role text; p public.proposals%ROWTYPE; v_deal uuid; target_status text; next_token text;
+ next_allow boolean; previous_status text; previous_interaction text; next_interaction text;
+BEGIN
+ actor_role:=crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager','vendedor']);
+ SELECT deal_id INTO v_deal FROM public.proposals WHERE id=p_proposal AND organization_id=p_org;
+ IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_PROPOSAL_DENIED'; END IF;
+ IF v_deal IS NOT NULL THEN PERFORM crm_internal.lock_owned_deal(p_org,p_actor,v_deal,false); END IF;
+ SELECT * INTO p FROM public.proposals WHERE id=p_proposal AND organization_id=p_org AND deal_id IS NOT DISTINCT FROM v_deal FOR UPDATE;
+ IF NOT FOUND OR (v_deal IS NULL AND actor_role='vendedor' AND p.created_by::text IS DISTINCT FROM p_actor::text)
+ THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_PROPOSAL_DENIED'; END IF;
+ IF jsonb_typeof(p_updates) IS DISTINCT FROM 'object' OR p_updates='{}'::jsonb
+ OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_updates) k(key) WHERE k.key NOT IN ('status','allow_signature'))
+ OR (p_updates?'status' AND jsonb_typeof(p_updates->'status') IS DISTINCT FROM 'string')
+ OR (p_updates?'allow_signature' AND jsonb_typeof(p_updates->'allow_signature') IS DISTINCT FROM 'boolean')
+ THEN RAISE EXCEPTION 'CRM_PROPOSAL_INVALID'; END IF;
+ previous_status:=p.status;
+ previous_interaction:=coalesce(p.interaction_status,'draft');
+ target_status:=coalesce(p_updates->>'status',previous_status);
+ next_allow:=coalesce((p_updates->>'allow_signature')::boolean,p.allow_signature,false);
+ IF target_status IS NULL OR target_status NOT IN ('draft','sent','viewed','signed','rejected')
+ OR previous_status IS NULL OR previous_status NOT IN ('draft','sent','viewed','signed','rejected')
+ THEN RAISE EXCEPTION 'CRM_PROPOSAL_INVALID'; END IF;
+ IF previous_status IN ('signed','rejected') OR previous_interaction IN ('accepted','signed','rejected')
+ OR p.signed_at IS NOT NULL OR EXISTS(SELECT 1 FROM public.proposal_signatures s WHERE s.proposal_id=p_proposal)
+ OR EXISTS(SELECT 1 FROM public.contracts c WHERE c.proposal_id=p_proposal)
+ THEN
+   IF target_status IS DISTINCT FROM previous_status OR next_allow IS DISTINCT FROM coalesce(p.allow_signature,false)
+   THEN RAISE EXCEPTION 'CRM_PROPOSAL_HISTORY_PROTECTED'; END IF;
+   RETURN to_jsonb(p);
+ END IF;
+ IF (target_status='draft' AND (previous_status<>'draft' OR previous_interaction<>'draft' OR p.sent_at IS NOT NULL OR p.viewed_at IS NOT NULL))
+ OR (target_status='sent' AND (previous_status='viewed' OR previous_interaction='viewed' OR p.viewed_at IS NOT NULL))
+ THEN RAISE EXCEPTION 'CRM_PROPOSAL_HISTORY_PROTECTED'; END IF;
+ next_token:=p.public_token;
+ IF target_status<>'draft' AND nullif(btrim(next_token),'') IS NULL THEN next_token:=replace(gen_random_uuid()::text,'-',''); END IF;
+ next_interaction:=CASE WHEN target_status='draft' THEN previous_interaction ELSE target_status END;
+ IF target_status IS NOT DISTINCT FROM previous_status AND next_allow IS NOT DISTINCT FROM p.allow_signature
+ AND next_token IS NOT DISTINCT FROM p.public_token AND next_interaction IS NOT DISTINCT FROM p.interaction_status
+ THEN RETURN to_jsonb(p); END IF;
+ UPDATE public.proposals SET status=target_status,interaction_status=next_interaction,public_token=next_token,allow_signature=next_allow,
+   sent_at=CASE WHEN target_status IN ('sent','viewed','signed') THEN coalesce(p.sent_at,now()) ELSE p.sent_at END,
+   viewed_at=CASE WHEN target_status='viewed' THEN coalesce(p.viewed_at,now()) ELSE p.viewed_at END,
+   signed_at=CASE WHEN target_status='signed' THEN coalesce(p.signed_at,now()) ELSE p.signed_at END,
+   updated_at=now()
+ WHERE id=p_proposal AND organization_id=p_org RETURNING * INTO p;
+ INSERT INTO crm_internal.proposal_lifecycle_events(organization_id,proposal_id,actor_id,source,previous_status,new_status)
+ VALUES(p_org,p_proposal,p_actor,'internal',previous_status,target_status);
+ RETURN to_jsonb(p);
+END;
+$lifecycle$;
+REVOKE ALL ON FUNCTION public.crm_update_proposal_lifecycle(uuid,uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_update_proposal_lifecycle(uuid,uuid,uuid,jsonb) TO service_role;
+
+-- Keep the existing bearer-token contract and previously issued tokens.
+-- The BFF projects customer-facing fields; this RPC is service-role only.
+CREATE OR REPLACE FUNCTION public.get_proposal_by_public_token(token_input text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $lifecycle$
+DECLARE p public.proposals%ROWTYPE; previous_status text;
+BEGIN
+ IF token_input IS NULL OR length(token_input) NOT BETWEEN 16 AND 256 THEN RETURN NULL; END IF;
+ BEGIN
+   SELECT * INTO STRICT p FROM public.proposals WHERE public_token=token_input FOR UPDATE;
+ EXCEPTION WHEN no_data_found OR too_many_rows THEN RETURN NULL;
+ END;
+ IF p.organization_id IS NULL OR p.status IS NULL OR p.status NOT IN ('sent','viewed','signed','rejected') THEN RETURN NULL; END IF;
+ previous_status:=p.status;
+ IF p.status='sent' OR p.viewed_at IS NULL THEN
+   UPDATE public.proposals SET viewed_at=coalesce(p.viewed_at,now()),
+      status=CASE WHEN p.status='sent' THEN 'viewed' ELSE p.status END,
+      interaction_status=CASE WHEN p.status='sent' AND coalesce(p.interaction_status,'draft') IN ('draft','sent') THEN 'viewed' ELSE p.interaction_status END
+   WHERE id=p.id AND organization_id=p.organization_id RETURNING * INTO p;
+   INSERT INTO crm_internal.proposal_lifecycle_events(organization_id,proposal_id,source,previous_status,new_status)
+   VALUES(p.organization_id,p.id,'public_view',previous_status,p.status);
+ END IF;
+ RETURN to_jsonb(p);
+END;
+$lifecycle$;
+REVOKE ALL ON FUNCTION public.get_proposal_by_public_token(text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.get_proposal_by_public_token(text) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.sign_proposal(
+ token_input text,signature_data_input text,signature_type_input text,signer_name_input text,signer_email_input text,
+ signer_company_input text DEFAULT NULL,signer_title_input text DEFAULT NULL,signer_ip_input text DEFAULT NULL,user_agent_input text DEFAULT NULL
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $lifecycle$
+DECLARE p public.proposals%ROWTYPE; s public.proposal_signatures%ROWTYPE; v_sig public.proposal_signatures%ROWTYPE;
+ v_id uuid; v_hash text; v_previous text; v_now timestamptz; v_count bigint;
+BEGIN
+ IF token_input IS NULL OR length(token_input) NOT BETWEEN 16 AND 256
+ OR signature_data_input IS NULL OR length(signature_data_input)>4000000
+ OR signature_data_input !~ '^data:image/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$'
+ OR signature_type_input IS NULL OR signature_type_input NOT IN ('draw','type','upload')
+ OR nullif(btrim(signer_name_input),'') IS NULL OR length(signer_name_input)>250
+ OR nullif(btrim(signer_email_input),'') IS NULL OR length(signer_email_input)>320
+ OR position('@' IN signer_email_input)<2 OR length(coalesce(signer_company_input,''))>500
+ OR length(coalesce(signer_title_input,''))>250 OR length(coalesce(signer_ip_input,''))>500
+ OR length(coalesce(user_agent_input,''))>1000
+ THEN RETURN jsonb_build_object('success',false); END IF;
+ BEGIN
+   SELECT * INTO STRICT p FROM public.proposals WHERE public_token=token_input FOR UPDATE;
+ EXCEPTION WHEN no_data_found OR too_many_rows THEN RETURN jsonb_build_object('success',false);
+ END;
+ IF p.organization_id IS NULL THEN RETURN jsonb_build_object('success',false); END IF;
+ SELECT count(*) INTO v_count FROM public.proposal_signatures WHERE proposal_id=p.id;
+ -- Identical transport retry: no additional signature, no replay of a different
+ -- signer or payload, and no certificate for a manual acceptance.
+ IF p.status='signed' AND v_count=1 THEN
+   SELECT * INTO s FROM public.proposal_signatures WHERE proposal_id=p.id;
+   IF s.is_valid IS TRUE AND s.certificate_hash IS NOT NULL AND p.signed_at IS NOT NULL
+      AND s.signature_data=signature_data_input AND s.signature_type=signature_type_input
+      AND s.signer_name=btrim(signer_name_input) AND s.signer_email=lower(btrim(signer_email_input))
+      AND s.signer_company IS NOT DISTINCT FROM nullif(btrim(signer_company_input),'')
+      AND s.signer_title IS NOT DISTINCT FROM nullif(btrim(signer_title_input),'')
+   THEN RETURN jsonb_build_object('success',true,'signatureId',s.id,'certificateHash',s.certificate_hash,'replayed',true); END IF;
+   RETURN jsonb_build_object('success',false);
+ END IF;
+ IF p.status IS NULL OR p.status NOT IN ('sent','viewed') OR p.allow_signature IS NOT TRUE OR p.signed_at IS NOT NULL
+ OR coalesce(p.interaction_status,'draft') IN ('accepted','signed','rejected') OR v_count<>0
+ OR EXISTS(SELECT 1 FROM public.contracts c WHERE c.proposal_id=p.id)
+ THEN RETURN jsonb_build_object('success',false); END IF;
+ v_previous:=p.status; v_id:=gen_random_uuid(); v_now:=clock_timestamp();
+ -- Bind the integrity receipt to the stored document and submitted signature;
+ -- it is not a qualified electronic certificate or proof of signer identity.
+ v_hash:=encode(sha256(convert_to(jsonb_build_object('id',v_id,'proposal',p.id,'version',p.version,'number',p.number,
+   'title',p.title,'content',coalesce(p.content_json,to_jsonb(p)->'content'),'products',p.products_json,
+   'total',p.total,'signed_at',v_now,'signature',signature_data_input,'signature_type',signature_type_input,
+   'name',btrim(signer_name_input),'email',lower(btrim(signer_email_input)),
+   'company',nullif(btrim(signer_company_input),''),'title_of_signer',nullif(btrim(signer_title_input),''))::text,'UTF8')),'hex');
+ -- The hosted signature table is parent-scoped; the synthetic predecessor
+ -- additionally has organization_id. Populate explicit fields in either shape.
+ SELECT * INTO v_sig FROM jsonb_populate_record(NULL::public.proposal_signatures,jsonb_build_object(
+   'id',v_id,'proposal_id',p.id,'organization_id',p.organization_id,'signature_data',signature_data_input,
+   'signature_type',signature_type_input,'signer_name',btrim(signer_name_input),'signer_email',lower(btrim(signer_email_input)),
+   'signer_company',nullif(btrim(signer_company_input),''),'signer_title',nullif(btrim(signer_title_input),''),
+   'signer_ip',signer_ip_input,'user_agent',user_agent_input,'certificate_hash',v_hash,'is_valid',true,
+   'signed_at',v_now,'created_at',v_now));
+ INSERT INTO public.proposal_signatures SELECT (v_sig).*;
+ UPDATE public.proposals SET status='signed',interaction_status='signed',signed_at=v_now,
+   sent_at=coalesce(p.sent_at,v_now),updated_at=v_now WHERE id=p.id AND organization_id=p.organization_id;
+ INSERT INTO crm_internal.proposal_lifecycle_events(organization_id,proposal_id,source,previous_status,new_status,signature_id)
+ VALUES(p.organization_id,p.id,'public_sign',v_previous,'signed',v_id);
+ RETURN jsonb_build_object('success',true,'signatureId',v_id,'certificateHash',v_hash,'replayed',false);
+END;
+$lifecycle$;
+REVOKE ALL ON FUNCTION public.sign_proposal(text,text,text,text,text,text,text,text,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.sign_proposal(text,text,text,text,text,text,text,text,text) TO service_role;
+REVOKE INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON public.proposal_signatures FROM PUBLIC,anon,authenticated;
+
 NOTIFY pgrst,'reload schema';
 COMMIT;

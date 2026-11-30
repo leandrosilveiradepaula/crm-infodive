@@ -1,3 +1,9 @@
+### 2026-11-30 — Proposal lifecycle, public projection and signature integrity (PR #226)
+
+Continue owner-authorized consolidated internal CRM correction. Baseline 254f9df6dc40fb4ecb199543fce5d6cf97a6e424 all three gates passed; PG16/17 317 each. Same draft branch only. Replace privileged status and token RPCs with row-locked service-only functions, preserve existing issued links and manual acceptance semantics, record actual transitions, prevent duplicate/partial signatures, enforce explicit consent at BFF, and restrict public document payload to customer-facing fields. Preserve product price/currency, public rendering, no styling changes; callbacks must use actual receipts and fail closed. Synthetic tests on both schema shapes and actual public HTTP signature journey. No production or hosted DDL/DML, deployment, external calls or automatic merge. Legacy valid-until semantics, existing history anomalies, signer identity verification/legal requirements, external consumers and operational release remain review-only.
+
+---
+
 ### 2026-11-30 — Atomic proposal creation and PDF consistency (PR #226)
 
 Continue owner-authorized consolidated commercial corrections. Baseline d04620c5a95cac35bbeff1a37180c6f6327fce91 PG16/17 passed 303 checks each; CI/QA pending at transition. Preserve active roles, existing editor total formula, public-link rules and no styling changes. All creation paths use one scoped draft/number transaction; counter initialized above existing canonical numbers and rolls back with insert. Legacy preview stops issuing numbers; PDF only after durable draft, with explicit saved-draft error on render failure. Add real isolated SQL coverage. Existing legacy duplicates, external consumers, public signature concurrency and status writes still require review. No hosted write, migration execution, deployment, merge or external calls. Exact final SHA required.
