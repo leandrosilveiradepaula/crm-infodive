@@ -14,12 +14,9 @@ export function ConnectEmailButton() {
         try {
             // Using the Server Action to initiate OAuth flow (solves PKCE error)
             await connectEmailAction();
-        } catch (error: any) {
-            console.error('Error connecting email:', error);
-            // If we caught an error here, it means the redirection didn't happen 
-            // or the initiation failed.
-            if (error.message !== 'NEXT_REDIRECT') {
-                toast.error('Erro ao conectar conta de email: ' + error.message);
+        } catch (error: unknown) {
+            if (!(error instanceof Error&&error.message==='NEXT_REDIRECT')) {
+                toast.error('Não foi possível iniciar a conexão Microsoft.');
                 setLoading(false);
             }
         }

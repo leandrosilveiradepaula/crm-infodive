@@ -1,3 +1,151 @@
+## 2026-11-30 — Service Desk modal accessibility completion
+
+Baseline 97fa61c9ea1af1db14239092a4bddc44c76f65cc, run 46479067645 / artifact 15408496192: product result 41/41 and exact coverage PASS (zero missing, duplicate, unexpected or nonpassed); CI, PG16/17 and tenant isolation PASS. Authenticated route matrix failed only at Service Desk: four open-dialog color-contrast incomplete findings (description paragraph, overlap) and six closed-popup aria-valid-attr-value incomplete findings (aria-controls points to unmounted portal; desktop/mobile/tablet x light/dark). Two tablet route cases failed and eight additional findings recorded; downloaded both exact JSONs, 41 product checks with zero failures; matrix 462 check rows, 12 diagnostic entries including tablet failure wrappers. Inspected actual QA screenshots for all six closed layouts and all four existing open layouts and compared dialog structure to private reference 094130; queue and filters now primary, actions and dialog fit at tested sizes, no visible overlap or actual failed contrast ratio established. Prior 19 private references retained and reviewed in previous block; no visual equivalence or final acceptance claim.
+
+Fix the UI, not axe: use explicit popup button aria-haspopup=dialog (no dangling aria-controls) and controlled Dialog with unchanged focus-restoration ref; concise accurate draft notice on the actual opaque semantic header surface. Preserve server actions, fields, errors, scope, tokens, queue-first layout and draft semantics. Factor existing creation-dialog keyboard/geometry/axe/capture into helper shared by desktop/mobile/tablet; verify valid closed popup IDREFs, visible labelled description on the actual surface, fit, isolation and restored focus, while keeping full WCAG checks and all 41 product journeys. No rule exclusion or coverage reduction. Existing UI/UX Pro Max output from baseline QA; no local full app or new visual acceptance claimed. Scope five files, same PR #226, no SQL/migration/production change, deploy, merge or backup. Exact successor QA required; don't widen scope.
+
+## 2026-11-30 — Correct final QA exit and prioritize the Service Desk queue
+
+Baseline b972dd098105907a1ccea34fe46fcd852b08cde5: exact run 46469395952 logs and downloaded artifact 15402234833 independently confirmed 41/41 product journeys, 458 authenticated route/state checks across four roles, zero failures in both results.json files; physical Storage/PostgREST 19/19; PostgreSQL 16/17 and CI/tenant isolation green. The job nevertheless returned 1: run-product-journeys.mjs still asserted length===39 after two added journeys. Replace stale scalar with explicit 41-name manifest (including each device/theme/family), enforce exact unique PASS identities, reject missing/duplicate/unexpected/nonpassed rows, persist coverage receipt and log; tests include original 39 subset and equal-count substitution. No test skipped or weakened.
+
+Visual evidence: earlier 19 private Clinia references and exact b972dd09 desktop Service Desk screenshot reviewed. Actual full-width creation form and separate knowledge nav pushed queue and filters below initial viewport; use shared PageHeader actions, secondary knowledge action and primary Novo chamado dialog, queue first, shared Dialog/semantic tokens, scrollable content and fixed footer, focus isolation/restoration, preserve unsaved draft on close, clear only on confirmed creation and show failures inside the form. Existing data, SLA, permissions, storage and server actions unchanged. Extend existing authenticated desktop/mobile/theme matrix with real keyboard, geometry, axe, screenshot and restore-focus checks for the new dialog; product journey proves queue first, cancel/reopen preservation, actual create and existing downstream persistence. No new product capabilities, no migration edit or external write. Reference screenshots remain private. Supporting UI/UX Pro Max report was executed by baseline workflow; no new local full app run. Visual acceptance of successor requires exact new screenshots; prior approvals are not transferred. Same consolidated PR, human merge gate. No hosted migration, merge, deploy, backup or timer activation.
+
+## 2026-11-30 — Repair both currency fixtures by named scenario
+
+Exact c819fa2335b6520d882d7d01e4af4784193ca83f QA run 46466088000 completed 39/41, failures PRODUCT_QA_DEAL_FORM_VALUES and PRODUCT_QA_AUTOMATION_EVENT_AMOUNT_PERSISTED. Root cause confirmed directly in the two test bodies: the previous global first-occurrence replacement accidentally changed the unrelated ordinary opportunity fixture to R$1.5 million (expected R$15,000), while the automation fixture still entered 1,500,000 cents (R$15,000), below its R$1 million threshold. The prior correction was misapplied; do not claim a runtime defect or a passing successor. Fix precisely within named scenarios, use a shared explicit integer-cent helper, validate the rendered value and independently read back the persisted amount. Ordinary opportunity 1,500,000 cents = R$15,000; automation 150,000,000 cents = R$1,500,000. Preserve original expectations for opportunity/date, positive/negative rule conditions, actual task receipt and all remaining journeys. No product code, thresholds, database schema, workflow coverage or other tests changed. Three-file correction only in consolidated PR #226, no new PR; no production write, migration, deployment or merge. Exact successor QA must pass before release. Prior PG/CI successes are not successor proof.
+
+## 2026-11-30 — Integrated candidate after authenticated QA
+
+Exact baseline c1ef974d authenticated run 46462956240 completed: 40/41 product journeys passed, with real daily automation, Service Desk escalation and attachment, mailbox disconnect, reporting and recommendations all passing. Versioned migration registered once and replay safe, physical Storage/PostgREST 19/19. Sole product failure AUTOMATION_TASK_PERSISTED was traced to fixture input: ThemeCurrencyInput interprets the digits as cents; "1500000" is R$15,000 and cannot satisfy a >1,000,000 condition. Correct the test to enter 1.500.000,00 and assert rendered cents and persisted reais before checking the actual task, keeping the threshold and runtime unchanged. Add bounded status/reason diagnostics on task mismatch. This is a fixture correction supported by source inspection, not yet independently rerun on the new SHA. Integrate prepared eight-file legacy reconciliation successor 83c3880a into the same PR. Vercel production READY remains base 5e3bf3df (deployment dpl_Bk5Y4uFx32jY2DHPn4FCP8fVKDya); no new deployment requested. No hosted data change, migration, merge, timer activation or backup. Review exact successor gates, then resolve release sequence rather than add features.
+
+## 2026-11-30 — Reversible legacy proposal repair candidate
+
+Baseline c1ef974d: CI, PG16/17 and tenant isolation passed; authenticated QA still running at preparation. Hosted read-only review confirmed one affected tenant; 4 number groups, 6 version groups, 94 draft identifiers projected to change (4 also numbers), zero issued changes, no proposed deletion, all groups projected resolved. All duplicate numbers canonical 2026. Three cross-deal product links have no exact local match and remain excluded. Hosted proposal table has unique token, not unique number/version; observed only timestamp UPDATE trigger. Prepare operator-only psycopg script: explicit direct TLS target and active administrator, bounded read-only plan, exact digest/whole-scope snapshot recheck under locks, reject historical dependencies or unknown update triggers, private immutable receipts before commit, verify ambiguous commit, guarded identifier reversal only before cutover and further edits. No new database schema or repair executed. Tests added to existing PG gate using synthetic pre-cutover transaction forced to roll back, plus pure planner tests. Local container cannot resolve GitHub or run PostgreSQL; tests are not claimed executed. Preserve currently running QA HEAD; stage successor separately until current QA completes. Backup deferred, no hosted write, merge, deployment or external connection.
+
+## 2026-11-30 — Microsoft 365 mailbox lifecycle and pagination
+
+Continue PR #226 from b419169b3d48e698376e44a6cb2f6231f0ec01e6. PostgreSQL 16/17 each passed 656 checks, CI and isolation passed; authenticated QA still in progress at inspection. Replace the 30-message-only folder view with explicit previous/next 30-row pages using Microsoft Graph's opaque continuation query. Encrypted authenticated cursor expires after 15 minutes, scoped to the current CRM user, organization, mailbox connection nonce and exact known Graph folder; unrecognized provider destinations are not followed. Profile from delegated Graph /me is displayed, never inferred from the CRM user. Local mailbox disconnect clears the provider cookies and a connection nonce which refresh responses never recreate; CRM login stays active. Existing binding cookies must reconnect. Same-origin mutation check for send, suggestion refresh and mailbox operations. No external send, OAuth consent, real Graph access, webhook delivery, new DB migration, hosted change, deploy, merge or backup. Tests use synthetic provider responses and actual local no-provider authorization/disconnect; real Microsoft tenant acceptance remains necessary. Design System controls retained; private visual references not directly compared.
+
+## 2026-11-30 — Internal Service Desk SLA escalation
+
+Continue PR #226 from a2e046ed5ff8ba6f9a600061e53457bd182e6ab1. PostgreSQL 16 and 17 each passed 629 checks; CI and isolation passed; authenticated QA was still running. Implement a bounded manager-directed internal escalation queue for objectively overdue original SLA milestones on new/open/in-progress tickets. Explicit operator and recipient must be active admin/manager in the same organization. Plan read-only, execution rechecks current evidence and original target under parent ticket lock, one durable receipt per ticket/milestone, no duplicate event on replay; manager acknowledgement is idempotent and preserves SLA, ticket status and assignment. Historical escalation persists after resolution; acknowledgement is not contractual compliance or resolution. Exclude waiting, paused, reopened, unconfigured, already recorded or ambiguous milestones from automatic escalation; no new contract policy, automatic reassignment, external messages, scheduler activation or hosted changes. UI reuses existing list/detail/filter and tokens; visual acceptance not claimed. Dedicated CLI defaults to report mode and requires opt-in apply. Tests target scoped authorization, concurrent replay, stale plan, acknowledgement and actual browser persistence. No merge, deployment, hosted migration or backup.
+
+## 2026-11-30 — Daily scheduled commercial automations
+
+Baseline 9cbd9ab0a448305374578f02554b3050e5dc0160: both PostgreSQL gates passed 608 checks each, CRM validation and tenant isolation passed, browser gate was still running at inspection. Continue PR #226 with a bounded daily schedule for open opportunities, mandatory AND conditions, server time America/Sao_Paulo, no catch-up of previous days. Service-only read plan and per-deal execute RPC, current manager authorization, deal then rule lock, definition revision recheck, unique rule/deal/date receipt, atomic tasks, immutable execution history; a previous pending task prevents duplicate recurrence. Failed committed daily receipts are terminal for that day; missing/ambiguous responses can retry, returning the original receipt. Paused or stale plans defer without mutation. Report-only CLI by default; apply requires explicit flag and environment opt-in. No external timer installed, no hosted execution, migration, deploy, merge, or backup. Existing UI tokens and controls retained; not visual acceptance. Exact SHA gates required. Scheduling semantics and capacity limits are conservative implementation decisions, subject to business acceptance.
+
+## 2026-11-30 — Conditional commercial automation and Service Desk SQL repair
+
+Continue consolidated PR #226 on baseline 27ed3a828478e6a8199e7e4426c1a6aec95bbdaf. Exact CRM validation and isolation passed; both PostgreSQL jobs and authenticated QA failed during migration parsing because the attachment-path regex lost its end anchor and closing SQL string. Repair the exact malformed line and use callback-based replacements to preserve literal dollar sequences. No change to attachment policy. Expand existing transactional event runtime: up to five AND predicates on actual stage/value/probability, bounded typed values, explicit skip receipt, task priority and due date 0–365 calendar days from event in America/Sao_Paulo. Existing no-condition rules and immediate default tasks remain compatible. No OR, delayed execution, recurring scheduler, external delivery or rule-driven deal mutation. UI edits preserve the wizard and shared controls; editing preserves conditions, and activation remains explicit. Add PostgreSQL and browser scenarios for positive and negative cases and exact history. No hosted changes, merge, deploy or backup. New SHA gates and independent visual acceptance remain required.
+
+## 2026-11-30 — Service Desk SLA review and attachment integrity
+
+Continue the same consolidated PR #226 on baseline ab21570766dac70b62a153fea77c7e0c18849d9d. Previous exact CI completed 631 unit tests, build and WCAG, but diff check rejected a trailing blank line in COMMERCIAL_TRANSACTIONS.md; remove it. PostgreSQL and isolation passed; browser still running at inspection. Implement bounded operational assessment of original stored deadlines, public comment evidence and resolved event, manual review of waits/pauses/reopenings, explicit unavailable/unconfigured and filter. This is not contractual SLA certification or automatic escalation; preserve current assignment and no inferred pause policy. Harden attachment metadata replay using ticket lock and actor/path/metadata match; retain private Storage, verify real synthetic bytes in browser QA. No hosted changes, external sends, merge, deploy or backup. Existing UI tokens and controls retained, no visual approval. Exact successor gates required.
+
+## 2026-11-30 — integridade de recomendações, assistente e IA externa
+- Continuação da PR #226, sem nova PR. Base 5f98a60e: CI, PostgreSQL e isolamento verdes; QA autenticado 37/38 (relatório indisponível); Service Desk e Inbox passaram.
+- Relatórios: preços/quantidades legados ausentes não são tratados como zero; ranking de produtos ganhos fica indisponível quando incompleto. Consulta inicial no servidor. Causa do erro anterior ainda requer confirmação no novo QA.
+- Recomendações locais explícitas para oportunidades paradas há 14 dias ou com previsão vencida, respeitando proprietário, organização e papel. Aceite atômico com recibo, deduplicação e histórico; suporte somente leitura. Remove disparadores paralelos de tarefas no carregamento da tela e em ações do Pipeline. Não usa LLM.
+- Assistente CRM lê indicadores agregados reais; remove histórico e insights fictícios, não envia consulta automaticamente, exige autorização de recurso e confirmação para pergunta externa. Modelo local de e-mail identificado como rascunho, sem envio.
+- Rotas externas revisadas exigem allowlist CRM_ALLOW_EXTERNAL_AI_FEATURES, chave e modelo conforme adaptador; análise de oportunidade e conciliação bancária conservam flags independentes. Proposta deriva contexto mínimo da oportunidade autorizada, preserva opcionais e não envia preço ou cliente; geração de IA desmarcada por padrão. A aprovação para enviar dados, a escolha do provedor e o teste real continuam pendentes. Não ativar em produção por esta PR. Não é uma certificação integral de todos os usos de IA nem de textos comerciais de modelos antigos.
+- Testes de contrato, concorrência/rollback/escopo no PG e jornada autenticada ampliados. Gates do novo SHA devem concluir antes de solicitar merge. Nenhum deploy, merge, migração hospedada, requisição real a provedor externo ou alteração de dados de produção. Backup adiado conforme decisão do proprietário.
+
+### 2026-11-30 — Reporting, Inbox gate and Service Desk consolidation
+
+3b6001c4 PostgreSQL and isolation PASS; complementary authenticated QA 36/36, automation journey PASS. Four Inbox navigation timeouts and CI import resolution failure. Server-render disconnected mailbox state after session/binding validation, defer suggestions until successful provider read; repair import and preserve established mocks. Include staged Service Desk and fix actual UUID calendar receipt. Reporting snapshot uses server authority, same scope as Pipeline and complete bounded results; dashboard and reports share calculations, true won dates and planned weighted forecast, no fixed growth, safe CSV. Hosted aggregate-only compatibility check: 30 deals, 105 product rows, no missing relevant numeric/date fields checked. No real Graph/AI call, hosted DML/DDL, deploy or merge. Tests required on exact new SHA; visual acceptance not established; backup deferred.
+
+---
+
+### 2026-11-30 — Service Desk operational candidate
+
+Prior 3b6001c4 PG and tenant isolation passed; CI failed Vitest resolution of new integration-registration alias, corrected in this block. Hosted catalog-only review found 15 Service Desk tables and 16 v1 RPCs, private documents bucket, zero tickets/contracts/assets, but two historical migration versions missing from registry. Do not replay or mark them applied. Previous browser QA checked unavailable screen; isolated stack now installs exact module SQL and exercises real tickets, assignments, comments, time and knowledge links. Candidate adds scoped context/history reads, protects asset/contract relationships and preserves historic requester identity. No hosted write, live SLA monitoring or deployment; exact SHA and reference visual acceptance pending. Backup deferred.
+
+---
+
+### 2026-11-30 — Integration registration hardening and automation recovery
+
+8ec08b15 CI/PG16/17 PASS (457 per version); authenticated route matrix PASS, complementary 35/36. Contract document, PDF and internal acceptance passed. Automation TIMEOUT without a phase identifier; fix clickable native checkbox and asynchronous committed-state check; log fixed phase identifier on failure. Staged Inbox 8d213c01 included. Integration records are metadata, not live connection; admin-only atomic registration RPC, explicit projections, no fake keys or connections, only paused webhook drafts. External runtime remains pending. No hosted migration or deploy. Exact new SHA required; reference screenshots not reviewed for this functional block.
+
+---
+
+### 2026-11-30 — Inbox/Office 365 candidate
+
+Baseline 8ec08b15 CI SUCCESS, PG16/17 457/457 each; QA still executing at start. New candidate prepares scoped mailbox binding, actual folder/text reads, explicit atomic contact suggestion refresh, truthful Graph acceptance response and removal of fake folder counts/inert controls. Real Graph access/send not performed. Existing mailbox sessions need reconnect; only same Supabase identity. Limits: latest 30 per folder, no attachments/write controls/threaded reply, no automatic email-body AI. No hosted migration, deployment or merge. Exact-SHA certification and real integration acceptance required.
+
+---
+
+### 2026-11-30 — Contract recovery and automation runtime v1
+
+Prior 33222d52 candidate: CI and both PG gates passed (420 each), authenticated QA 34/35 complementary journeys; CONTRACT_EDIT_PERSISTED failure. Exact artifacts 15378112950 and 15379661102 inspected. Potential premature textarea text match fixed by requiring saved viewer and closed editor, plus exact text receipt checks. Catalog-only hosted review found four legacy automations and schema mismatch (is_active/trigger_type vs browser enabled/trigger). New runtime code preserves legacy rules, explicitly activates only supported managed flows, records scoped task execution atomically on real deal events, provides genuine recent history and blocks unsupported actions. No migration or external execution on hosted systems, no new PR or merge. Scope restricted to immediate internal tasks; schedules, other actions, committed failure replay and external integration still pending. Exact-SHA certification required.
+
+---
+
+### 2026-11-30 — Consolidated contract candidate
+
+Baseline 28aa7483 PG16/17 SUCCESS; CI failed TypeScript useContacts union, corrected in this block. Prior candidate acf85039 all three gates passed. Reconciled #207/#222 behavior without merging old Factory branches. Catalog/aggregate-only hosted review confirmed four unlinked draft contracts without text; no data modified. Candidate replaces unsafe read and write paths, mock editor/viewer, inert PDF and fake signature with scoped snapshot, atomic draft lifecycle, actual PDF and authenticated internal acceptance receipt. Backup deferred by owner; no hosted migration, release or external signing. Exact SHA gates pending. Service Desk, automation runtime, real integrations and post-sales service_contracts remain unresolved.
+
+---
+
+### 2026-11-30 — Release reconciliation and account integrity
+
+Baseline c7d6230 PostgreSQL16/17 SUCCESS (349 each), CRM validation SUCCESS. Read-only aggregate hosted review: 24 checks, 21 zero; 4 duplicate proposal number groups (draft-only), 6 duplicate version groups (2 history/uncertain), 3 historical product links to another deal. No customer rows returned or modified. Security advisor returned 1 INFO and 3 WARN (mutable search_path, authenticated definer EXECUTE, leaked-password protection); require disposition. New candidate adds atomic account create/edit/import and child identity preservation, company extraction auth/bounds, opt-in email-body AI. Backup/restore and external consumer confirmation still absent. Same PR, no production writes or merge.
+
+---
+
+### 2026-11-30 — Proposal lifecycle/signature candidate
+
+Baseline 254f9df6 all exact-SHA gates succeeded: [PG16/17 317 each](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46404350138), [CI](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46404350147), [QA](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46404350161). Recovered clean source artifact 15371547577 and verified HEAD/tree/fsck. Catalog-only inspection confirmed parent-scoped signature schema and public_token uniqueness. New candidate serializes lifecycle/public sign, records receipts, removes false-success and public overexposure, extends synthetic SQL/HTTP proofs. No hosted changes, no legal signature assurance, exact new SHA required.
+
+---
+
+### 2026-11-30 — Atomic proposal creation candidate
+
+Baseline d04620c5 PG16/17 [46404045236](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46404045236) SUCCESS, 303 checks each. CI/QA pending when extending. Same PR now adds atomic scoped draft creation, persistent number counter, persisted PDF snapshot and legacy generator receipt-first ordering. No hosted changes or migration applied; status/public signature lifecycle remains pending. Exact-SHA certification required.
+
+---
+
+### 2026-11-30 — Repair of failed alternate-write candidate and deal analysis
+
+Previous b7c168ff gates failed: [PG](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46400974717) and [QA](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46400973958) SQL delimiter syntax; [CI](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46400974153) two unresolved test imports. Source recovered and verified via artifact 15368879341. Metadata-only hosted review confirmed contact fields and risk_factors jsonb. This block repairs the known failures and adds scoped analysis opt-in and fenced persistence. No hosted changes or external inference. New exact-SHA gates required; proposals remain a release blocker.
+
+---
+
+### 2026-11-29 — PR #226 release and Storage recovery
+
+Baseline d7f8297cd796e1767455b42f5c22e6b046ba90ed all succeeded: [CI](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46288232480), [PG16/17 226 each](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46288232469), [QA 491 + Storage 12](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46288232460). Verified original generated migration artifact 15321396468 checksum and source equality; canonical migration version 20261129171349 was not registered on hosted CRM at metadata inspection. Versioned candidate extended with pre-upload receipts, atomic link, definite orphan queue and bounded recovery; uncertain uploads never automatically removed. New exact SHA proof required. Read-only preflight and release runbook added. No hosted changes.
+
+---
+
+### 2026-11-29 — PR #226 schema compatibility and safety consolidation
+
+Baseline d19414cf2a439f7c287a403f29bfae7d9ef33784: [PostgreSQL 172/172](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46284772505), [CI](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46284772501), [QA](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46284772534) SUCCESS. Read-only metadata audit identified real mismatches: scenarios and proposal_versions lack organization_id, proposals.created_by text, lead value absent, integer product quantity and direct/indirect billing constraint, sales order/document cascade and broad authenticated commercial DML. New candidate adapts those contracts and adds actual dual-schema test and local Storage proof. No hosted data rows read or changed. See docs/operations/COMMERCIAL_TRANSACTIONS.md.
+
+---
+
+### 2026-11-29 — PR #226 commission/history correction block
+
+Baseline 53cd2ae24a3999233a75485ac42f0cdc8e323807: [PostgreSQL 118/118](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46281545190), [CI](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46281545191), [QA](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46281545112) all succeeded. Next candidate: commission snapshot and commit with private transition history, draft-only order/proposal deletion, document scope and pending cleanup receipt, paid zero preserved. No hosted changes; exact-SHA checks required.
+
+---
+
+### 2026-11-29 — PR #226 second functional integrity block
+
+Baseline `77b2e15546d00373966775e0cbf353383ef98a10` CI [46279741663](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46279741663), PostgreSQL [46279741733](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46279741733) and authenticated QA [46279741662](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46279741662) SUCCESS. New candidate adds transactional duplication, remaps hierarchy and resets historical status; protects product mutations and order/installment writes. The same PR remains draft, with exact-SHA tests and migration compatibility required. No hosted change. See docs/operations/COMMERCIAL_TRANSACTIONS.md.
+
+---
+
+### 2026-11-29 — PR #226 transaction candidate
+
+Intermediate CI [46278956013](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46278956013) SUCCESS at `3fe2234d7068670c5637765d5ba4068af7dcdf20`; authenticated QA [46278955689](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46278955689) was in progress at continuation. Recovered exact checkout and verified tree `b899b2a826f2ec4dcfc57ff4599675d5b65e07a9`. New SQL candidate is additive and uses service-role-only SECURITY INVOKER RPCs, explicit current profile/tenant checks, row locks, transaction receipts and one relational transaction per conversion/order/invoice/goals operation. Application must not fall back to old multiple writes. No production migration or deploy. The new candidate requires its own real PG and authenticated QA. CLI-generated file is only a candidate; the hosted schema has not been inspected. See docs/operations/COMMERCIAL_TRANSACTIONS.md.
+
+---
+
+### 2026-11-29 — Internal CRM stabilization, consolidated candidate
+
+Owner redirected the original B2B CRM to internal Infodive operation and authorized one substantial implementation block, not small PRs. Branch `codex/internal-crm-commercial-integrity-20261129` on main `5e3bf3dfcabba6200f02e53ffef0bce919e92675`. Lead/order conversion failures, fiscal extraction and confirmation, scoped management writes, error states in dashboards/reports and automation truthfulness addressed in code. Draft candidate; no release or hosted database changes authorized. Atomic multi-table transactions, concurrency/idempotency and remaining authorization, real vendor document validation, external integrations, automation engine and Service Desk remain open. Do not represent this source work as a complete operational certification. See docs/operations/INTERNAL_CRM_STABILIZATION.md.
+
+---
+
 ### 2026-11-26 — Owner-authorized complementary product readiness (one consolidated block)
 
 Base main `382cabde622c4712fb1b3a15e4ff63e7c49ef266`, branch `codex/issue-214-ux-recovery-product-readiness-20261126`. Previous #224 is merged and its exact tree verified. Owner cannot perform visual acceptance personally and explicitly authorized recommendations: complementary UI, integrated commercial journeys, reusable-base readiness. Scope and plan: `docs/ux/PRODUCT_READINESS_AUDIT.md`. Authorizes one cohesive candidate and draft PR, targeted UI and data-format compatibility fixes, isolated QA fixtures and real existing-action mutations on disposable backend, portability documentation/inventory. No hosted database, production deployment, external services, migrations, credentials, financial calculations, public token authorization or RBAC changes; no clone or new app. Require both prior gates plus complementary journey gate, direct screenshot review, independent persistence proof; maintain fail-closed outcomes. Human merge/release only; no fabricated personal acceptance.

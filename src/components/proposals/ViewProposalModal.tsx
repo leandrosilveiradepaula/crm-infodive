@@ -34,7 +34,7 @@ interface ViewProposalModalProps {
     isOpen: boolean;
     onClose: () => void;
     onDelete: (id: string) => void;
-    onUpdateStatus: (id: string, updates: Partial<Proposal> & Record<string, unknown>) => void;
+    onUpdateStatus: (id: string, updates: Partial<Proposal> & Record<string, unknown>) => Promise<void>;
     distributors?: Account[];
 }
 
@@ -52,13 +52,8 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
 
     const handleSend = async () => {
         try {
-            // Generate public token if not exists
-            const publicToken = proposal.public_token || crypto.randomUUID().replace(/-/g, '').substring(0, 16);
-
             const updates = {
                 status: PROPOSAL_STATUS.SENT,
-                sentAt: new Date().toISOString(),
-                public_token: publicToken,
                 allow_signature: true
             };
 
@@ -423,18 +418,12 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
                                             <Select
                                                 value={proposal.status}
                                                 onValueChange={async (newStatus) => {
-                                                    const updates: Partial<Proposal> & Record<string, unknown> = { status: newStatus as Proposal['status'] };
-
-                                                    if (newStatus === PROPOSAL_STATUS.SIGNED) {
-                                                        updates.signedAt = new Date().toISOString();
-                                                    } else if (newStatus === PROPOSAL_STATUS.VIEWED) {
-                                                        updates.viewedAt = new Date().toISOString();
-                                                    } else if (newStatus === PROPOSAL_STATUS.SENT) {
-                                                        updates.sentAt = new Date().toISOString();
+                                                    try {
+                                                        await onUpdateStatus(proposal.id, { status: newStatus as Proposal['status'] });
+                                                        toast.success(`Status atualizado para ${getStatusInfo(newStatus).label}`);
+                                                    } catch (error) {
+                                                        toast.error(error instanceof Error ? error.message : 'Erro ao atualizar proposta');
                                                     }
-
-                                                    await onUpdateStatus(proposal.id, updates);
-                                                    toast.success(`Status atualizado para ${getStatusInfo(newStatus).label}`);
                                                 }}
                                             >
                                                 <SelectTrigger

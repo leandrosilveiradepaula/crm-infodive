@@ -62,12 +62,11 @@ export const SalesOrderDetails: React.FC<SalesOrderDetailsProps> = ({ order, onC
             if (newStatus === 'nf_emitida' && !order.billed_at) updates.billed_at = now;
             if (newStatus === 'entregue' && !order.delivered_at) updates.delivered_at = now;
 
-            if (newStatus === 'nf_emitida' && invoiceUrl && invoiceUrl !== order.invoice_url) {
-                updates.invoice_url = invoiceUrl;
-            }
-
-            await updateSalesOrder(order.id, updates);
+            const result = await updateSalesOrder(order.id, updates);
+            if (!result.success) throw new Error(result.error);
             onUpdate();
+        } catch {
+            alert('Não foi possível atualizar o status. Recarregue o pedido.');
         } finally {
             setLoading(false);
         }
@@ -81,14 +80,19 @@ export const SalesOrderDetails: React.FC<SalesOrderDetailsProps> = ({ order, onC
         try {
             const formData = new FormData();
             formData.append('file', file);
-            formData.append('confirmSave', 'true');
-
+            formData.append('confirmSave', 'false');
+            const preview = await processInvoiceAction(order.id, formData);
+            if (!preview.success || !preview.extractedData) throw new Error(preview.error || 'Não foi possível analisar a nota.');
+            const extracted = preview.extractedData;
+            if (!window.confirm('Confirme a importação da NF ' + extracted.number + ', emitida em ' + extracted.date + ', valor R$ ' + extracted.total.toFixed(2) + '.')) return;
+            formData.set('confirmSave', 'true');
             const result = await processInvoiceAction(order.id, formData);
 
             if (!result.success) throw new Error(result.error);
 
-            setInvoiceUrl(result.fileUrl!);
-            // updateSalesOrder already done inside processInvoiceAction when confirmSave is true
+            if (!result.fileUrl) throw new Error('Nota fiscal não confirmada.');
+            setInvoiceUrl(result.fileUrl);
+            if (result.warning) alert(result.warning);
             onUpdate();
 
         } catch (err) {

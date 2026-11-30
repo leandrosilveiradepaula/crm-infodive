@@ -1,11 +1,12 @@
 'use client';
 
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { useDialogBackgroundInert } from '@/components/ui/useDialogBackgroundInert';
 import { Button } from '@/components/ui/button';
 import { type Automation } from '@/types/automation';
-import { automationSummary } from './automation-presentation';
+import { automationSummary, automationTriggerLabel } from './automation-presentation';
+import { getAutomationHistory } from '@/app/(dashboard)/automations/actions';
 
 interface AutomationHistorySheetProps {
     automation: Automation | null;
@@ -16,9 +17,20 @@ interface AutomationHistorySheetProps {
 export function AutomationHistorySheet({ automation, open, onOpenChange }: AutomationHistorySheetProps) {
     const opener = useRef<HTMLElement | null>(null);
     useDialogBackgroundInert(open && Boolean(automation));
+    const [loaded,setLoaded]=useState<Awaited<ReturnType<typeof getAutomationHistory>> | null>(null);
+    const [error,setError]=useState(false);
+    useEffect(()=>{
+        if(!open||!automation?.id)return;
+        let live=true;
+        setLoaded(null);setError(false);
+        getAutomationHistory(automation.id).then(result=>{if(live)setLoaded(result);})
+            .catch(()=>{if(live)setError(true);});
+        return ()=>{live=false;};
+    },[open,automation?.id]);
     if (!automation) return null;
-
-    const summary = automationSummary([automation]);
+    const data=loaded?.automation.id===automation.id?loaded:null;
+    const displayed=data?.automation??automation;
+    const summary=automationSummary([displayed]);
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent
@@ -41,7 +53,7 @@ export function AutomationHistorySheet({ automation, open, onOpenChange }: Autom
                     <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div className="rounded-[var(--radius-panel)] border border-border bg-surface-subtle p-3">
                             <dt className="text-label-ui text-muted-foreground">Status configurado</dt>
-                            <dd className="mt-1 text-body-ui font-semibold text-foreground">{automation.enabled ? 'Habilitado' : 'Pausado'}</dd>
+                            <dd className="mt-1 text-body-ui font-semibold text-foreground">{displayed.runtimeState==='legacy'?'Legado preservado':displayed.runtimeState==='invalid'?'Configuração incompatível':displayed.enabled?'Habilitado':'Pausado'}</dd>
                         </div>
                         <div className="rounded-[var(--radius-panel)] border border-border bg-surface-subtle p-3">
                             <dt className="text-label-ui text-muted-foreground">Execuções registradas</dt>
@@ -53,12 +65,22 @@ export function AutomationHistorySheet({ automation, open, onOpenChange }: Autom
                         </div>
                         <div className="rounded-[var(--radius-panel)] border border-border bg-surface-subtle p-3">
                             <dt className="text-label-ui text-muted-foreground">Falhas registradas</dt>
-                            <dd className="mt-1 text-section-title font-semibold text-foreground">{automation.failureCount || 0}</dd>
+                            <dd className="mt-1 text-section-title font-semibold text-foreground">{displayed.failureCount || 0}</dd>
                         </div>
+                        <div className="rounded-[var(--radius-panel)] border border-border bg-surface-subtle p-3"><dt className="text-label-ui text-muted-foreground">Eventos ignorados</dt><dd className="mt-1 text-section-title font-semibold text-foreground">{displayed.skippedCount || 0}</dd></div>
                     </dl>
-                    <section aria-label="Disponibilidade do histórico" className="space-y-2 rounded-[var(--radius-panel)] border border-border p-4">
-                        <h3 className="text-section-title font-semibold text-foreground">Histórico detalhado indisponível</h3>
-                        <p className="text-body-ui text-muted-foreground">Este módulo apresenta os contadores disponíveis no cadastro. A consulta aos registros individuais e a execução automática ainda não foram validadas.</p>
+                    <section aria-label="Histórico de execuções" className="space-y-2 rounded-[var(--radius-panel)] border border-border p-4">
+                        <h3 className="text-section-title font-semibold text-foreground">Histórico de execuções</h3>
+                        {displayed.runtimeState==='legacy'&&<p className="text-body-ui text-muted-foreground">Fluxo legado preservado, fora do executor atual. Contadores antigos não certificam execuções.</p>}
+                        {error?<p role="alert" className="text-body-ui text-destructive-readable">Não foi possível consultar o histórico.</p>
+                        :!data?<p role="status" className="text-body-ui text-muted-foreground">Consultando registros...</p>
+                        :data.history.length===0?<p className="text-body-ui text-muted-foreground">Nenhuma execução registrada.</p>
+                        :<><p className="text-metadata-ui text-muted-foreground">Últimas {data.history.length} execuções de {displayed.executionCount}.</p>
+                            <ul className="space-y-2">{data.history.map(run=><li key={run.id} className="border-t border-border pt-2 text-body-ui">
+                                <p className="font-semibold">{run.status==='success'?'Concluída':run.status==='failed'?'Falhou':'Ignorada'}</p>
+                                <p>{automationTriggerLabel(run.trigger)} · {new Date(run.executedAt).toLocaleString('pt-BR')}{run.scheduledFor?' · Dia programado: '+run.scheduledFor.split('-').reverse().join('/'):''}</p>
+                                {run.status==='success'?<p>{run.actionCount} tarefa(s) criada(s)</p>:<p className="text-muted-foreground">{run.error||'Nenhuma tarefa criada.'}</p>}
+                            </li>)}</ul></>}
                     </section>
                 </div>
                 <div className="flex shrink-0 justify-end border-t border-border p-4 sm:px-6">

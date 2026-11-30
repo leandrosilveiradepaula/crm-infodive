@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
     Zap,
     Plus,
@@ -44,10 +44,15 @@ import { automationSummary, automationTriggerLabel, automationActionLabel, requi
 
 interface AutomationsClientPageProps {
     initialAutomations: Automation[];
+    canManage?: boolean;
+    initialError?: string;
 }
 
-export default function AutomationsClientPage({ initialAutomations }: AutomationsClientPageProps) {
+export default function AutomationsClientPage({ initialAutomations, canManage = false, initialError }: AutomationsClientPageProps) {
     const router = useRouter();
+    const [automations, setAutomations] = useState(initialAutomations);
+    const [pendingId, setPendingId] = useState<string | null>(null);
+    useEffect(() => setAutomations(initialAutomations), [initialAutomations]);
     const [searchTerm, setSearchTerm] = useState('');
     const [builderPrompt, setBuilderPrompt] = useState('');
     const [showNewModal, setShowNewModal] = useState(false);
@@ -57,44 +62,25 @@ export default function AutomationsClientPage({ initialAutomations }: Automation
     const [filterType, setFilterType] = useState<string | null>(null);
 
 
+    // All six models use the supported runtime, without hidden filters.
     const recipes = [
-        { title: 'Follow-up 7 Dias', triggerType: 'deal_stagnant', actionType: 'send_email', category: 'followup', icon: RefreshCw, color: 'text-primary', bg: 'bg-primary/10' },
-        { title: 'Alerta Ticket Alto', triggerType: 'deal_created', actionType: 'send_notification', category: 'alert', icon: Bell, color: 'text-warning-readable', bg: 'bg-warning-subtle' },
-        { title: 'Boas-vindas Cliente', triggerType: 'deal_moved', actionType: 'send_email', category: 'welcome', icon: UserPlus, color: 'text-success-readable', bg: 'bg-success-subtle' },
-        { title: 'Mover Negociação', triggerType: 'proposal_sent', actionType: 'move_deal', category: 'custom', icon: ArrowUpRight, color: 'text-muted-foreground', bg: 'bg-info-subtle' },
-        { title: 'Tarefa de Retorno', triggerType: 'deal_stagnant', actionType: 'create_task', category: 'followup', icon: Clock, color: 'text-primary', bg: 'bg-primary/10' },
-        { title: 'Notificar VIP', triggerType: 'deal_created', actionType: 'send_notification', category: 'alert', icon: Zap, color: 'text-warning-readable', bg: 'bg-warning-subtle' },
+        { title: 'Primeiro contato', triggerType: 'deal_created', actionType: 'create_task', category: 'welcome', icon: UserPlus, color: 'text-primary', bg: 'bg-primary/10' },
+        { title: 'Qualificar oportunidade', triggerType: 'deal_created', actionType: 'create_task', category: 'followup', icon: CheckCircle2, color: 'text-success-readable', bg: 'bg-success-subtle' },
+        { title: 'Revisar dados comerciais', triggerType: 'deal_created', actionType: 'create_task', category: 'custom', icon: Settings, color: 'text-foreground', bg: 'bg-surface-subtle' },
+        { title: 'Revisar mudança de etapa', triggerType: 'deal_moved', actionType: 'create_task', category: 'alert', icon: ArrowUpRight, color: 'text-muted-foreground', bg: 'bg-info-subtle' },
+        { title: 'Definir próximo passo', triggerType: 'deal_moved', actionType: 'create_task', category: 'followup', icon: Clock, color: 'text-primary', bg: 'bg-primary/10' },
+        { title: 'Acompanhar transição', triggerType: 'deal_moved', actionType: 'create_task', category: 'followup', icon: RefreshCw, color: 'text-primary', bg: 'bg-primary/10' },
     ];
 
-    const parseDraftIntent = (prompt: string): Partial<Automation> => {
-        const p = prompt.toLowerCase();
-        let trigger: any = { type: 'deal_created', config: {} };
-        let actions: any[] = [{ type: 'send_notification', config: { title: 'Novo fluxo', description: prompt } }];
-        const name = prompt.charAt(0).toUpperCase() + prompt.slice(1);
-        let category: any = 'custom';
-
-        if (p.includes('estagnar') || p.includes('parado') || p.includes('parada') || p.includes('dias')) {
-            trigger = { type: 'deal_stagnant', config: { days: 7 } };
-            category = 'followup';
-        } else if (p.includes('ganhar') || p.includes('ganhou') || p.includes('fechar') || p.includes('venda')) {
-            trigger = { type: 'deal_moved', config: { stage: 'won' } };
-            category = 'alert';
-        } else if (p.includes('novo') || p.includes('criar')) {
-            trigger = { type: 'deal_created', config: {} };
-            category = 'welcome';
-        }
-
-        if (p.includes('email') || p.includes('e-mail')) {
-            actions = [{ type: 'send_email', config: { title: name } }];
-            category = 'followup';
-        } else if (p.includes('tarefa') || p.includes('agenda')) {
-            actions = [{ type: 'create_task', config: { title: name } }];
-        } else if (p.includes('mover') || p.includes('fase') || p.includes('estágio')) {
-            actions = [{ type: 'move_deal', config: {} }];
-        }
-
-        return { name, trigger, actions, category };
-    };
+    const parseDraftIntent = (prompt: string): Partial<Automation> => ({
+        // This is text prefill, not an AI interpreter. The user chooses the actual trigger.
+        name: prompt.slice(0,250),
+        trigger: {type:'deal_created',config:{}},
+        actions: [{type:'create_task',config:{title:prompt.slice(0,500)}}],
+        conditions: [],
+        category: 'custom',
+        enabled: false,
+    });
 
     const prepareDraft = (prompt = builderPrompt) => {
         if (!prompt.trim()) {
@@ -117,7 +103,7 @@ export default function AutomationsClientPage({ initialAutomations }: Automation
         setShowNewModal(true);
     };
 
-    const summary = automationSummary(initialAutomations);
+    const summary = automationSummary(automations);
     const stats: StatItem[] = [
         {
             label: "Fluxos ativos",
@@ -144,7 +130,7 @@ export default function AutomationsClientPage({ initialAutomations }: Automation
     ];
 
     // Filtered automations
-    const filteredAutomations = initialAutomations.filter((a: Automation) => {
+    const filteredAutomations = automations.filter((a: Automation) => {
         const matchesSearch = a.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
             a.description?.toLowerCase().includes(searchTerm.toLowerCase());
 
@@ -155,52 +141,68 @@ export default function AutomationsClientPage({ initialAutomations }: Automation
         return matchesSearch;
     });
 
+    function confirmedRule(result: {success:boolean;data?:Automation;error?:string}) {
+        requireConfirmedAutomationMutation(result);
+        if (!result.data) throw new Error('Registro do fluxo não confirmado.');
+        const data=result.data;
+        setAutomations(prev=>[data,...prev.filter(row=>row.id!==data.id)]);
+    }
     const handleSave = async (automation: Partial<Automation>) => {
+        if(!canManage) throw new Error('Operação não autorizada.');
         const result = automation.id
             ? await updateAutomation(automation.id, automation)
             : await createAutomation(automation);
-        requireConfirmedAutomationMutation(result);
-        toast.success(automation.id ? 'Configuração atualizada' : 'Configuração salva');
+        confirmedRule(result);
+        toast.success('Fluxo salvo e pausado. Ative após revisar.');
         setShowNewModal(false);
         setInitialModalData(undefined);
         router.refresh();
     };
 
-    const handleToggle = async (id: string, enabled: boolean) => {
+    const handleToggle = async (automation: Automation, enabled: boolean) => {
+        if(!canManage||pendingId||!automation.revision) return;
+        setPendingId(automation.id);
         try {
-            requireConfirmedAutomationMutation(await toggleAutomation(id, enabled));
-            toast.success(enabled ? 'Fluxo habilitado na configuração' : 'Fluxo pausado');
+            const result=await toggleAutomation(automation.id, enabled, automation.revision);
+            confirmedRule(result);
+            toast.success(enabled ? 'Fluxo habilitado para novos eventos' : 'Fluxo pausado');
             router.refresh();
-        } catch {
-            toast.error('Não foi possível alterar o status do fluxo.');
-        }
+        } catch(error) {
+            toast.error(error instanceof Error?error.message:'Não foi possível alterar o status do fluxo.');
+        } finally {setPendingId(null);}
     };
 
-    const handleDelete = async (id: string) => {
-        if (!confirm('Tem certeza que deseja excluir esta automação?')) return;
+    const handleDelete = async (automation: Automation) => {
+        if(!canManage||pendingId||!automation.revision||!confirm('Tem certeza que deseja excluir este fluxo sem histórico?')) return;
+        setPendingId(automation.id);
         try {
-            requireConfirmedAutomationMutation(await deleteAutomation(id));
+            const result=await deleteAutomation(automation.id,automation.revision);
+            requireConfirmedAutomationMutation(result);
+            setAutomations(prev=>prev.filter(row=>row.id!==automation.id));
             toast.success('Automação excluída');
             router.refresh();
-        } catch {
-            toast.error('Não foi possível excluir a automação.');
-        }
+        } catch(error) {
+            toast.error(error instanceof Error?error.message:'Não foi possível excluir a automação.');
+        } finally {setPendingId(null);}
     };
 
     const handleDuplicate = async (automation: Automation) => {
-        const { id, createdAt, updatedAt, ...rest } = automation;
-        const copy = {
-            ...rest,
-            name: `${automation.name} (Cópia)`,
-            enabled: false
-        } as any;
+        if(!canManage||pendingId||automation.runtimeState!=='ready') return;
+        setPendingId(automation.id);
+        const copy:Partial<Automation> = {
+            name: (automation.name+' (Cópia)').slice(0,250),
+            description: automation.description,category:automation.category,
+            trigger:automation.trigger,conditions:automation.conditions,actions:automation.actions,
+            enabled:false
+        };
         try {
-            requireConfirmedAutomationMutation(await createAutomation(copy));
-            toast.success('Automação duplicada');
+            const result=await createAutomation(copy);
+            confirmedRule(result);
+            toast.success('Automação duplicada e pausada');
             router.refresh();
-        } catch {
-            toast.error('Não foi possível duplicar a automação.');
-        }
+        } catch(error) {
+            toast.error(error instanceof Error?error.message:'Não foi possível duplicar a automação.');
+        } finally {setPendingId(null);}
     };
 
     const getCategoryIcon = (category?: string) => {
@@ -212,18 +214,22 @@ export default function AutomationsClientPage({ initialAutomations }: Automation
         }
     };
 
+    if(initialError) return <div className="space-y-4"><PageHeader title="Automações" description="Consulta indisponível."/>
+        <p role="alert" className="text-body-ui text-destructive-readable">{initialError}</p>
+        <Button variant="outline" onClick={()=>router.refresh()}>Tentar novamente</Button></div>;
     return (
         <div className="space-y-6 pb-10">
             {/* Top Bar / Header */}
             <PageHeader
                 title="Automações"
-                description="Configure fluxos de trabalho e consulte os indicadores registrados."
+                description="Configure tarefas internas disparadas por eventos do Pipeline e consulte execuções reais."
             >
                 <div className="flex flex-wrap items-center gap-2">
                     <Button asChild variant="outline">
                         <a href="#automation-modelos">Ver modelos</a>
                     </Button>
                     <Button
+                        disabled={!canManage}
                         onClick={() => {
                             setInitialModalData(undefined);
                             setShowNewModal(true);
@@ -243,18 +249,19 @@ export default function AutomationsClientPage({ initialAutomations }: Automation
                         </span>
                         <div>
                             <h2 className="text-section-title font-semibold text-foreground">Prepare um novo fluxo</h2>
-                            <p className="mt-1 text-body-ui text-muted-foreground">Descreva uma tarefa para preencher um modelo inicial. Revise antes de ativar.</p>
+                            <p className="mt-1 text-body-ui text-muted-foreground">Informe um título de tarefa, escolha o gatilho e revise a configuração antes de ativar.</p>
                         </div>
                     </div>
                     <div className="flex min-w-0 flex-col gap-2 sm:flex-row lg:w-[min(100%,32rem)]">
                         <ThemeInput
-                            placeholder="Ex.: enviar e-mail após 7 dias sem movimentação"
+                            placeholder="Ex.: revisar dados da nova oportunidade"
+                            disabled={!canManage}
                             aria-label="Descrever automação"
                             className="min-w-0 flex-1"
                             value={builderPrompt}
                             onChange={(e: React.ChangeEvent<HTMLInputElement>) => setBuilderPrompt(e.target.value)}
                         />
-                        <Button type="button" onClick={() => prepareDraft()} className="w-full sm:w-auto">
+                        <Button type="button" disabled={!canManage} onClick={() => prepareDraft()} className="w-full sm:w-auto">
                             Preparar fluxo
                         </Button>
                     </div>
@@ -263,9 +270,10 @@ export default function AutomationsClientPage({ initialAutomations }: Automation
 
             <div role="note" className="flex items-start gap-3 rounded-[var(--radius-panel)] border border-border bg-surface-subtle p-3">
                 <AlertCircle className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <p className="text-body-ui text-foreground">Os fluxos podem ser configurados aqui. A execução automática e o histórico detalhado ainda não foram validados neste módulo.</p>
+                <p className="text-body-ui text-foreground">Fluxos criam tarefas internas por evento do Pipeline ou revisão diária de oportunidades abertas, com condições, prioridade e vencimento. A revisão diária depende de executor externo; ativar um fluxo não comprova que ele esteja em operação. Fluxos novos e editados ficam pausados. Sem envio externo ou alteração automática de oportunidades.</p>
             </div>
 
+            {!canManage && <p className="text-body-ui text-muted-foreground">Seu perfil pode consultar os fluxos e o histórico. A configuração é restrita à gestão.</p>}
             {/* Premium Stats Grid */}
             <StatsGrid items={stats} />
 
@@ -321,7 +329,7 @@ export default function AutomationsClientPage({ initialAutomations }: Automation
                             description={searchTerm || filterType
                                 ? "Não encontramos fluxos com os filtros aplicados."
                                 : "Escolha um modelo ou crie um fluxo para começar."}
-                            actionLabel={searchTerm || filterType ? "Limpar filtros" : "Criar automação"}
+                            actionLabel={searchTerm || filterType ? "Limpar filtros" : canManage ? "Criar automação" : undefined}
                             onAction={() => {
                                 if (searchTerm || filterType) {
                                     setSearchTerm('');
@@ -338,6 +346,7 @@ export default function AutomationsClientPage({ initialAutomations }: Automation
                         {filteredAutomations.map(automation => (
                             <div
                                 key={automation.id}
+                                data-slot="automation-card"
                                 className={`group relative min-w-0 bg-card p-4 rounded-[var(--radius-panel)] border shadow-card-ui transition-colors ${automation.enabled
                                     ? 'border-border hover:border-primary/30'
                                     : 'border-border border-dashed'
@@ -354,23 +363,24 @@ export default function AutomationsClientPage({ initialAutomations }: Automation
                                         <div>
                                             <div className="flex flex-wrap items-center gap-2">
                                                 <h3 className="break-words font-semibold text-section-title text-foreground group-hover:text-primary transition-colors">{automation.name}</h3>
-                                                {!automation.enabled && (
-                                                    <span className="text-metadata-ui font-medium text-foreground bg-muted px-2.5 py-1 rounded-[var(--radius-panel)]">Pausado</span>
+                                                {(!automation.enabled || automation.runtimeState!=='ready') && (
+                                                    <span className="text-metadata-ui font-medium text-foreground bg-muted px-2.5 py-1 rounded-[var(--radius-panel)]">{automation.runtimeState==='legacy'?'Legado preservado':automation.runtimeState==='invalid'?'Configuração incompatível':'Pausado'}</span>
                                                 )}
                                             </div>
                                             <p className="text-body-ui text-foreground mt-1 line-clamp-1">{automation.description}</p>
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-3">
-                                        <label className="relative inline-flex items-center cursor-pointer rounded-full focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background">
+                                        <label className="relative inline-flex min-w-12 min-h-7 items-center cursor-pointer rounded-full focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background">
                                             <input
                                                 type="checkbox"
                                                 aria-label="Habilitar automação"
                                                 checked={automation.enabled}
-                                                onChange={(e) => handleToggle(automation.id, e.target.checked)}
-                                                className="sr-only peer"
+                                                disabled={!canManage || !!pendingId || !automation.revision || automation.runtimeState==='legacy' || (automation.runtimeState==='invalid'&&!automation.enabled)}
+                                                onChange={(e) => handleToggle(automation, e.target.checked)}
+                                                className="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
                                             />
-                                            <div className="w-12 h-6.5 bg-muted peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-card after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary border border-border"></div>
+                                            <div aria-hidden="true" className="pointer-events-none w-12 h-6.5 bg-muted peer-disabled:opacity-50 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-card after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary border border-border"></div>
                                         </label>
 
                                         <DropdownMenu>
@@ -381,6 +391,7 @@ export default function AutomationsClientPage({ initialAutomations }: Automation
                                             </DropdownMenuTrigger>
                                             <DropdownMenuContent align="end" className="w-48 bg-card border-border p-2 rounded-[var(--radius-panel)] shadow-overlay-ui">
                                                 <DropdownMenuItem
+                                                    disabled={!canManage || !!pendingId || automation.runtimeState!=='ready'}
                                                     onClick={() => {
                                                         setInitialModalData(automation);
                                                         setShowNewModal(true);
@@ -391,6 +402,7 @@ export default function AutomationsClientPage({ initialAutomations }: Automation
                                                     Editar Fluxo
                                                 </DropdownMenuItem>
                                                 <DropdownMenuItem
+                                                    disabled={!canManage || !!pendingId || automation.runtimeState!=='ready'}
                                                     onClick={() => handleDuplicate(automation)}
                                                     className="flex items-center gap-3 p-3 rounded-[var(--radius-panel)] cursor-pointer hover:bg-muted transition-all font-bold group"
                                                 >
@@ -399,7 +411,8 @@ export default function AutomationsClientPage({ initialAutomations }: Automation
                                                 </DropdownMenuItem>
                                                 <DropdownMenuSeparator className="bg-border my-1" />
                                                 <DropdownMenuItem
-                                                    onClick={() => handleDelete(automation.id)}
+                                                    disabled={!canManage || !!pendingId || automation.runtimeState==='legacy' || automation.enabled || automation.executionCount>0}
+                                                    onClick={() => handleDelete(automation)}
                                                     className="flex items-center gap-3 p-3 rounded-[var(--radius-panel)] cursor-pointer hover:bg-destructive-subtle text-destructive-readable transition-all font-bold group"
                                                 >
                                                     <Trash2 className="h-4 w-4 group-hover:scale-110 transition-transform text-destructive-readable" />
@@ -417,6 +430,8 @@ export default function AutomationsClientPage({ initialAutomations }: Automation
                                             <span className="h-2 w-2 rounded-full bg-primary shrink-0" />
                                             {automation.trigger ? automationTriggerLabel(automation.trigger.type) : 'Não configurado'}
                                         </p>
+                                        {automation.runtimeState==='ready'&&<p className="mt-1 text-metadata-ui text-muted-foreground">{automation.conditions?.length??0} condição(ões) · todas devem ser atendidas</p>}
+                                        {automation.runtimeState==='ready'&&automation.trigger?.type==='time_based'&&<p className="mt-1 text-body-ui text-muted-foreground">Diariamente às {automation.trigger.config.dailyAt} (Brasília) · requer executor externo</p>}
                                     </div>
                                     <div className="bg-surface-subtle p-4 rounded-[var(--radius-panel)] border border-border group-hover:border-border transition-colors">
                                         <p className="text-metadata-ui font-medium text-foreground mb-2">Ações</p>
@@ -426,7 +441,7 @@ export default function AutomationsClientPage({ initialAutomations }: Automation
                                                     key={`${action.type}-${idx}`}
                                                     className="text-metadata-ui font-medium bg-background border border-border px-3 py-1.5 rounded-[var(--radius-panel)] text-primary group-hover:border-primary/20 transition-all"
                                                 >
-                                                    {automationActionLabel(action.type)}
+                                                    {automationActionLabel(action.type)}{automation.runtimeState==='ready'&&action.type==='create_task'?' · '+(action.config?.dueDays??0)+'d':''}
                                                 </span>
                                             ))}
                                         </div>
@@ -441,9 +456,9 @@ export default function AutomationsClientPage({ initialAutomations }: Automation
                                         </div>
                                         <div className="flex flex-col">
                                             <span className="text-metadata-ui font-bold text-foreground uppercase tracking-tighter">Taxa de sucesso</span>
-                                            <span className={`text-body-ui font-black ${automation.executionCount > 0 ? 'text-success-readable' : 'text-muted-foreground'}`}>
-                                                {automation.executionCount > 0
-                                                    ? `${((automation.successCount / automation.executionCount) * 100).toFixed(0)}%`
+                                            <span className={`text-body-ui font-black ${automation.executionCount>(automation.skippedCount??0) ? 'text-success-readable' : 'text-muted-foreground'}`}>
+                                                {automation.executionCount>(automation.skippedCount??0)
+                                                    ? `${((automation.successCount / (automation.executionCount-(automation.skippedCount??0))) * 100).toFixed(0)}%`
                                                     : '—'}
                                             </span>
                                         </div>
@@ -477,6 +492,7 @@ export default function AutomationsClientPage({ initialAutomations }: Automation
                             key={recipe.title}
                             type="button"
                             aria-label={`Usar modelo ${recipe.title}`}
+                            disabled={!canManage}
                             onClick={() => handleUseRecipe(recipe)}
                             className="flex min-w-0 flex-col justify-between gap-3 rounded-[var(--radius-panel)] border border-border bg-card p-4 text-left shadow-control-ui transition-colors hover:border-primary/40 focus-ring"
                         >
@@ -512,7 +528,7 @@ export default function AutomationsClientPage({ initialAutomations }: Automation
                 />
             )}
 
-            {selectedAutomation && (
+            {selectedAutomation && showHistory && (
                 <AutomationHistorySheet
                     automation={selectedAutomation}
                     open={showHistory}

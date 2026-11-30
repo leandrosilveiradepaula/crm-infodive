@@ -19,17 +19,19 @@ interface AiSuggestionsPanelProps {
 export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxItems }: AiSuggestionsPanelProps) {
     const [suggestions, setSuggestions] = useState<AiActivitySuggestion[]>([]);
     const [loading, setLoading] = useState(true);
+    const [lookupError,setLookupError]=useState(false);
+    const [canManage,setCanManage]=useState(false);
     const [generating, setGenerating] = useState(false);
     const [collapsed, setCollapsed] = useState(false);
     const [processingIds, setProcessingIds] = useState<Set<string>>(new Set());
 
     const fetchSuggestions = async () => {
-        setLoading(true);
+        setLoading(true);setLookupError(false);
         try {
-            const data = await getSuggestions(dealId);
-            setSuggestions(data);
+            const data=await getSuggestions(dealId);
+            setSuggestions(data.suggestions);setCanManage(data.canManage);
         } catch (err) {
-            console.error('Failed to fetch suggestions:', err);
+            setLookupError(true);
         } finally {
             setLoading(false);
         }
@@ -41,21 +43,19 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
             const res = await fetch('/api/gemini/suggest-activities', { 
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ force: true })
+                body: JSON.stringify({ force: true, ...(dealId?{dealId}:{}) })
             });
             if (!res.ok) {
                 const errorData = await res.json().catch(() => ({}));
                 throw new Error(errorData.error || 'Failed to generate');
             }
-            const { suggestions: newSuggestions, error } = await res.json();
-            if (error) {
-                console.warn('API Warning:', error);
-            }
-            await fetchSuggestions();
-            toast.success(`${newSuggestions?.length || 0} sugestões geradas pela IA!`);
+            const result=await res.json();
+            if(result.success!==true||result.source!=='commercial_rules_v1'||!Array.isArray(result.suggestions)||!Number.isSafeInteger(result.created))throw Error('Geração não confirmada.');
+            setSuggestions(result.suggestions);setCanManage(result.canManage===true);setLookupError(false);
+            toast.success(result.created+' nova(s) recomendação(ões) por regras comerciais.');
         } catch (err: any) {
             toast.error(err.message || 'Erro ao gerar sugestões. Tente novamente.');
-            console.error('🔥 Error generating suggestions:', err);
+
         } finally {
             setGenerating(false);
         }
@@ -64,7 +64,8 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
     const handleAccept = async (id: string) => {
         setProcessingIds(prev => new Set(prev).add(id));
         try {
-            await acceptSuggestion(id);
+            const receipt=await acceptSuggestion(id);
+            if(receipt.success!==true||receipt.id!==id||receipt.status!=='accepted'||!receipt.activityId)throw Error('Aceite não confirmado.');
             setSuggestions(prev => prev.filter(s => s.id !== id));
             toast.success('Atividade criada com sucesso!');
             onAccepted?.();
@@ -82,7 +83,8 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
     const handleDismiss = async (id: string) => {
         setProcessingIds(prev => new Set(prev).add(id));
         try {
-            await dismissSuggestion(id);
+            const receipt=await dismissSuggestion(id);
+            if(receipt.success!==true||receipt.id!==id||receipt.status!=='dismissed')throw Error('Descarte não confirmado.');
             setSuggestions(prev => prev.filter(s => s.id !== id));
         } catch (err) {
             toast.error('Erro ao dispensar sugestão');
@@ -174,11 +176,11 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
                     </div>
                     <div>
                         <h3 className={`font-black text-foreground tracking-tight ${compact ? 'text-metadata-ui' : 'text-body-ui'}`}>
-                            Ações Sugeridas pela IA
+                            Recomendações comerciais
                         </h3>
                         {!compact && (
                             <p className="text-metadata-ui text-muted-foreground font-medium">
-                                Recomendações inteligentes baseadas no seu pipeline
+                                Regras de data prevista vencida ou etapa parada há 14 dias
                             </p>
                         )}
                     </div>
@@ -194,7 +196,7 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
                             e.stopPropagation();
                             handleGenerate();
                         }}
-                        disabled={generating}
+                        disabled={generating||!canManage}
                         className="px-3 py-1.5 text-metadata-ui font-black uppercase tracking-widest bg-surface-subtle text-foreground rounded-[var(--radius-panel)] hover:bg-muted transition-all flex items-center gap-1.5 disabled:cursor-progress"
                         title="Gerar novas sugestões"
                     >
@@ -206,7 +208,7 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
                         {generating ? 'Analisando...' : 'Gerar'}
                     </button>
                     <button type="button"
-                        aria-label={collapsed ? 'Expandir sugestões de IA' : 'Recolher sugestões de IA'}
+                        aria-label={collapsed ? 'Expandir recomendações comerciais' : 'Recolher recomendações comerciais'}
                         aria-expanded={!collapsed}
                         onClick={() => setCollapsed(!collapsed)}
                         className="rounded-[var(--radius-control)] p-1 text-muted-foreground hover:bg-muted focus-ring"
@@ -219,14 +221,14 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
             {/* Suggestions List */}
             {!collapsed && (
                 <div className={`${compact ? 'px-3 pb-3' : 'px-4 pb-4'}`}>
-                    {displaySuggestions.length === 0 ? (
+                    {lookupError?<p role="alert" className="text-body-ui text-destructive-readable">Consulta indisponível. Tente gerar ou atualizar as recomendações.</p>:displaySuggestions.length === 0 ? (
                         <div className="text-center py-8">
                             <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-muted/50 mb-3">
                                 <Zap className="h-7 w-7 text-muted-foreground" />
                             </div>
                             <p className="text-body-ui font-bold text-foreground mb-1">Nenhuma sugestão ativa</p>
                             <p className="text-metadata-ui text-muted-foreground">
-                                Clique em "Gerar" para que a IA analise seus deals.
+                                Clique em “Gerar” para avaliar os dados comerciais atuais. Nenhum modelo externo é utilizado.
                             </p>
                         </div>
                     ) : (
@@ -238,6 +240,7 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
                                 return (
                                     <div
                                         key={suggestion.id}
+                                        data-recommendation-id={suggestion.id}
                                         className={`group bg-card border border-border rounded-[var(--radius-panel)] ${compact ? 'p-2.5' : 'p-3'} hover:border-primary/30 hover:shadow-card-ui hover:shadow-primary/5 transition-all ${isProcessing ? 'cursor-progress' : ''}`}
                                     >
                                         <div className="flex items-start gap-3">
@@ -267,7 +270,7 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
                                                     {/* Actions */}
                                                     <div className="flex items-center gap-1 shrink-0">
                                                         <button
-                                                            onClick={() => handleAccept(suggestion.id)}
+                                                            disabled={isProcessing||!canManage} onClick={() => handleAccept(suggestion.id)}
                                                             className="p-1.5 rounded-[var(--radius-control)] bg-success-subtle text-foreground hover:bg-muted transition-colors"
                                                             title="Aceitar e criar atividade" aria-label="Aceitar e criar atividade"
                                                         >
@@ -278,7 +281,7 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
                                                             )}
                                                         </button>
                                                         <button
-                                                            onClick={() => handleDismiss(suggestion.id)}
+                                                            disabled={isProcessing||!canManage} onClick={() => handleDismiss(suggestion.id)}
                                                             className="p-1.5 rounded-[var(--radius-control)] bg-surface-subtle text-foreground hover:bg-muted transition-colors"
                                                             title="Dispensar" aria-label="Dispensar sugestão"
                                                         >

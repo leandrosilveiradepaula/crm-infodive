@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import type { Activity, ActivityType, ActivityStatus, ActivityPriority } from '@/types/activity';
 // import { useActivities } from '../hooks/useActivities'; // Replaced by inline logic
-import { getActivities, createActivity, updateActivity, deleteActivity, evaluateInactiveDeals } from './actions';
+import { getActivities, createActivity, updateActivity, deleteActivity } from './actions';
 import { CalendarView } from './components/CalendarView';
 import { ActivityModal } from './components/ActivityModal';
 import { AiSuggestionsPanel } from '@/components/activities/AiSuggestionsPanel';
@@ -49,8 +49,7 @@ export function ActivitiesClientPage() {
 
     useEffect(() => {
         fetchData();
-        // Evaluate inactive deals on module load
-        evaluateInactiveDeals().catch(console.error);
+        // Opening the workspace is read-only; recommendations require explicit generation.
     }, []);
 
     // Wrappers for actions

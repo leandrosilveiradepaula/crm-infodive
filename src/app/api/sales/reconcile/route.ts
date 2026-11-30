@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { requireSessionContext } from '@/lib/auth-server';
+import { requirePermission } from '@/lib/server-authorization';
+import { validateReconciliationResponse } from '@/lib/reconciliation-validation';
 
 type InstallmentSalesOrder = {
     deal?: {
@@ -13,13 +14,14 @@ type InstallmentSalesOrder = {
 
 export async function POST(req: NextRequest) {
     try {
-        const { organizationId } = await requireSessionContext();
+        const { organizationId } = await requirePermission('goals:manage');
+        if (process.env.CRM_ALLOW_EXTERNAL_BANK_RECONCILIATION !== 'true') return NextResponse.json({ success:false,error:'Conciliação externa ainda não autorizada. Utilize a revisão manual das parcelas.' },{status:503});
         const body = await req.json();
         const { statementText } = body;
         const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY || '';
         
         if (!apiKey) throw new Error('Gemini API Key not configured');
-        if (!statementText) {
+        if (typeof statementText !== 'string' || !statementText.trim() || statementText.length > 100000) {
             return NextResponse.json({ success: false, error: 'Statement text is required' }, { status: 400 });
         }
 
@@ -33,7 +35,7 @@ export async function POST(req: NextRequest) {
                 amount,
                 due_date,
                 status,
-                sales_order:sales_orders (
+                sales_order:sales_orders!inner (
                     id,
                     deal:deals (
                         title,
@@ -42,10 +44,11 @@ export async function POST(req: NextRequest) {
                 )
             `)
             .eq('organization_id', organizationId)
-            .eq('sales_orders.billing_entity', 'infodive')
-            .in('status', ['pending', 'overdue']);
+            .eq('sales_order.organization_id', organizationId)
+            .eq('sales_order.billing_entity', 'infodive')
+            .in('status', ['pending', 'overdue']).limit(1001);
 
-        if (instError) throw instError;
+        if (instError || !Array.isArray(installments) || installments.length > 1000) throw new Error('Conciliação indisponível ou lote acima do limite.');
 
         // 2. Call Gemini v1 API directly to avoid SDK v1beta issues
         const genAIUrl = `https://generativelanguage.googleapis.com/v1/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
@@ -112,7 +115,8 @@ export async function POST(req: NextRequest) {
             throw new Error('Could not parse AI response as JSON');
         }
 
-        const result = JSON.parse(jsonMatch[0]);
+        const result = validateReconciliationResponse(JSON.parse(jsonMatch[0]), installments.map(i=>i.id), statementText);
+        if (!result) return NextResponse.json({success:false,error:'Resposta da conciliação inválida. Revise manualmente.'},{status:422});
         return NextResponse.json({ success: true, data: result });
 
     } catch {

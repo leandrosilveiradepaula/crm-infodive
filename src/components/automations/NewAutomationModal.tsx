@@ -14,12 +14,13 @@ import {
     Plus,
     Trash2
 } from 'lucide-react';
-import type { TriggerType, ActionType, Automation } from '@/types/automation';
+import type { TriggerType, ActionType, Automation, Condition } from '@/types/automation';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { useDialogBackgroundInert } from '@/components/ui/useDialogBackgroundInert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { ThemeSelect } from '@/components/ui/theme/ThemeComponents';
 
 interface NewAutomationModalProps {
     onClose: () => void;
@@ -30,7 +31,7 @@ interface NewAutomationModalProps {
 export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomationModalProps) => {
     const [step, setStep] = useState(1);
     const [loading, setLoading] = useState(false);
-    const [saveError, setSaveError] = useState(false);
+    const [saveError, setSaveError] = useState<string | null>(null);
     const opener = useRef<HTMLElement | null>(null);
     useDialogBackgroundInert(true);
 
@@ -38,15 +39,17 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
         name: initialData?.name || '',
         description: initialData?.description || '',
         category: initialData?.category || 'followup',
-        enabled: initialData?.enabled ?? true,
+        enabled: false,
+        conditions: initialData?.conditions || [],
+        revision: initialData?.revision,
         trigger: initialData?.trigger || {
             type: 'deal_created',
             config: {}
         },
         actions: initialData?.actions || [
             {
-                type: 'send_notification',
-                config: { title: 'Nova Automação Ativada', description: 'Um fluxo foi iniciado.' }
+                type: 'create_task',
+                config: { title: '' }
             }
         ]
     });
@@ -61,36 +64,39 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
     const triggerTypes: { id: TriggerType; label: string; desc: string }[] = [
         { id: 'deal_created', label: 'Oportunidade Criada', desc: 'Sempre que um novo deal entrar no pipeline' },
         { id: 'deal_moved', label: 'Oportunidade Movida', desc: 'Quando um deal mudar de estágio' },
-        { id: 'proposal_sent', label: 'Proposta Enviada', desc: 'Ao gerar e enviar uma proposta' },
-        { id: 'deal_stagnant', label: 'Oportunidade Estagnada', desc: 'Sem movimentação por X dias' },
-        { id: 'activity_created', label: 'Atividade Criada', desc: 'Quando um novo compromisso é agendado' },
+        { id: 'time_based', label: 'Revisão diária', desc: 'Oportunidades abertas que atendem às condições, quando o executor diário estiver ativo' },
     ];
 
     const actionTypes: { id: ActionType; label: string; desc: string }[] = [
-        { id: 'send_notification', label: 'Notificação Push', desc: 'Avisa o dono do deal no sistema' },
-        { id: 'send_email', label: 'Enviar E-mail', desc: 'Usa um template pré-definido' },
-        { id: 'create_task', label: 'Criar Tarefa', desc: 'Agenda uma atividade pendente' },
-        { id: 'move_deal', label: 'Mover Oportunidade', desc: 'Troca o estágio automaticamente' },
+        { id: 'create_task', label: 'Criar Tarefa', desc: 'Cria uma tarefa pendente para o responsável, com prioridade e vencimento configuráveis' },
     ];
 
+    const conditions = formData.conditions ?? [];
+    const changeCondition = (idx:number, patch:Partial<Condition>) => setFormData(prev=>({...prev,conditions:(prev.conditions??[]).map((item,i)=>i===idx?{...item,...patch}:item)}));
+    const scheduleValid=formData.trigger?.type!=='time_based'||(conditions.length>0&&typeof formData.trigger.config.dailyAt==='string'&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(formData.trigger.config.dailyAt));
+    const conditionsValid=scheduleValid&&conditions.length<=5&&conditions.every(c=>c.logic==='AND'&&
+        (c.field==='stage'?['equals','not_equals'].includes(c.operator)&&['qualification','proposal','negotiation','won','lost'].includes(c.value):
+        ['value','probability'].includes(c.field)&&['equals','not_equals','greater_than','less_than'].includes(c.operator)&&typeof c.value==='number'&&Number.isFinite(c.value)&&c.value>=0&&c.value<=(c.field==='probability'?100:999999999999999)));
+    const actionsValid = !!formData.actions?.length && formData.actions.length<=5 &&
+        formData.actions.every(action=>action.type==='create_task' && !!action.config.title?.trim() &&
+            action.config.title.length<=500 && (action.config.description?.length??0)<=4000 &&
+            ['low','medium','high','urgent'].includes(action.config.priority??'medium')&&Number.isInteger(action.config.dueDays??0)&&(action.config.dueDays??0)>=0&&(action.config.dueDays??0)<=365);
     const handleNext = () => setStep(s => s + 1);
     const handleBack = () => setStep(s => s - 1);
 
     const handleSubmit = async () => {
-        if (loading) return;
+        if (loading || !actionsValid || !conditionsValid) return;
         setLoading(true);
-        setSaveError(false);
+        setSaveError(null);
         try {
             await onSave({
                 ...formData,
                 id: initialData?.id,
-                executionCount: initialData?.executionCount || 0,
-                successCount: initialData?.successCount || 0,
-                failureCount: initialData?.failureCount || 0
+                revision: initialData?.revision
             });
             onClose();
-        } catch {
-            setSaveError(true);
+        } catch(error) {
+            setSaveError(error instanceof Error?error.message:'Gravação não confirmada.');
         } finally {
             setLoading(false);
         }
@@ -143,8 +149,9 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
                                         <label htmlFor="automation-name" className="text-label-ui font-medium text-foreground">Nome da automação</label>
                                         <Input
                                             id="automation-name"
+                                            maxLength={250}
                                             type="text"
-                                            placeholder="Ex.: Follow-up 3 dias"
+                                            placeholder="Ex.: Primeiro contato"
                                             value={formData.name}
                                             onChange={e => setFormData({ ...formData, name: e.target.value })}
                                         />
@@ -153,6 +160,7 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
                                         <label htmlFor="automation-description" className="text-label-ui font-medium text-foreground">Descrição</label>
                                         <Textarea
                                             id="automation-description"
+                                            maxLength={4000}
                                             placeholder="Descreva o que este fluxo faz"
                                             value={formData.description}
                                             onChange={e => setFormData({ ...formData, description: e.target.value })}
@@ -200,7 +208,7 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
                                             aria-pressed={formData.trigger?.type === type.id}
                                             onClick={() => setFormData({
                                                 ...formData,
-                                                trigger: formData.trigger?.type === type.id ? formData.trigger : { type: type.id, config: {} }
+                                                trigger: formData.trigger?.type === type.id ? formData.trigger : { type: type.id, config: type.id==='time_based'?{dailyAt:'09:00'}:{} }
                                             })}
                                             className={`focus-ring w-full flex items-start text-left gap-3 p-3 rounded-[var(--radius-control)] border transition-colors ${formData.trigger?.type === type.id
                                                 ? 'bg-primary/10 border-primary/40'
@@ -223,6 +231,34 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
                                     ))}
                                 </div>
                             </div>
+                            {formData.trigger?.type==='time_based'&&<div className="space-y-2">
+                                <label className="block text-label-ui">Horário diário (Brasília)<Input className="mt-1" type="time" value={formData.trigger.config.dailyAt??''} onChange={e=>setFormData(prev=>({...prev,trigger:{type:'time_based',config:{dailyAt:e.target.value}}}))}/></label>
+                                <p className="text-body-ui text-muted-foreground">Obrigatório configurar ao menos uma condição. Apenas oportunidades abertas. Uma avaliação por oportunidade e fluxo a cada dia, sem repetir tarefas pendentes. Depende do executor externo; ativar o fluxo não inicia esse serviço.</p>
+                            </div>}
+                            <section className="space-y-3 border-t border-border pt-4" aria-label="Condições do fluxo">
+                                <h3 className="text-section-title font-semibold text-foreground">Condições (opcionais)</h3>
+                                <p className="text-body-ui text-muted-foreground">Todas devem ser atendidas pelos dados da oportunidade no momento do evento. Sem condições, o fluxo é elegível em qualquer evento deste tipo.</p>
+                                {conditions.map((condition,idx)=><div key={idx} className="space-y-3 rounded-[var(--radius-panel)] border border-border bg-card p-3">
+                                    <label className="block text-label-ui">Campo da condição {idx+1}
+                                        <ThemeSelect className="mt-1" value={condition.field} onChange={e=>changeCondition(idx,{field:e.target.value,operator:'equals',value:e.target.value==='stage'?'qualification':0})}>
+                                            <option value="stage">Etapa</option><option value="value">Valor registrado</option><option value="probability">Probabilidade (%)</option>
+                                        </ThemeSelect>
+                                    </label>
+                                    <label className="block text-label-ui">Comparação {idx+1}
+                                        <ThemeSelect className="mt-1" value={condition.operator} onChange={e=>changeCondition(idx,{operator:e.target.value as Condition['operator']})}>
+                                            <option value="equals">Igual a</option><option value="not_equals">Diferente de</option>
+                                            {condition.field!=='stage'&&<><option value="greater_than">Maior que</option><option value="less_than">Menor que</option></>}
+                                        </ThemeSelect>
+                                    </label>
+                                    <label className="block text-label-ui">Valor da condição {idx+1}
+                                        {condition.field==='stage'?<ThemeSelect className="mt-1" value={condition.value} onChange={e=>changeCondition(idx,{value:e.target.value})}>
+                                            <option value="qualification">Qualificação</option><option value="proposal">Proposta</option><option value="negotiation">Negociação</option><option value="won">Ganho</option><option value="lost">Perdido</option>
+                                        </ThemeSelect>:<Input className="mt-1" type="number" min={0} max={condition.field==='probability'?100:999999999999999} step="any" value={condition.value??''} onChange={e=>changeCondition(idx,{value:e.target.value===''?null:Number(e.target.value)})}/>}
+                                    </label>
+                                    <Button type="button" variant="outline" onClick={()=>setFormData(prev=>({...prev,conditions:(prev.conditions??[]).filter((_,i)=>i!==idx)}))}>Remover condição {idx+1}</Button>
+                                </div>)}
+                                <Button type="button" variant="outline" disabled={conditions.length>=5} onClick={()=>setFormData(prev=>({...prev,conditions:[...(prev.conditions??[]),{field:'stage',operator:'equals',value:'qualification',logic:'AND'}]}))}>Adicionar condição</Button>
+                            </section>
                         </div>
                     )}
 
@@ -296,6 +332,7 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
                                                 <label htmlFor={`automation-action-title-${idx}`} className="mb-2 block text-label-ui font-medium text-foreground">Assunto ou título da ação {idx + 1}</label>
                                                 <Input
                                                     id={`automation-action-title-${idx}`}
+                                                    maxLength={500}
                                                     type="text"
                                                     placeholder="Assunto ou título"
                                                     value={action.config.title || ''}
@@ -305,6 +342,25 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
                                                         setFormData({ ...formData, actions: newActions });
                                                     }}
                                                 />
+                                                <label htmlFor={`automation-action-description-${idx}`} className="mt-3 mb-2 block text-label-ui font-medium text-foreground">Descrição da tarefa {idx+1} (opcional)</label>
+                                                <Textarea id={`automation-action-description-${idx}`} maxLength={4000}
+                                                    value={action.config.description||''} onChange={e=>{
+                                                        const newActions=[...(formData.actions||[])];
+                                                        newActions[idx]={...newActions[idx],config:{...newActions[idx].config,description:e.target.value}};
+                                                        setFormData({...formData,actions:newActions});
+                                                    }}/>
+                                                <label className="mt-3 block text-label-ui">Prioridade da tarefa {idx+1}
+                                                    <ThemeSelect className="mt-1" value={action.config.priority??'medium'} onChange={e=>{
+                                                        const newActions=[...(formData.actions??[])];newActions[idx]={...action,config:{...action.config,priority:e.target.value as 'low'|'medium'|'high'|'urgent'}};
+                                                        setFormData({...formData,actions:newActions});
+                                                    }}><option value="low">Baixa</option><option value="medium">Média</option><option value="high">Alta</option><option value="urgent">Urgente</option></ThemeSelect>
+                                                </label>
+                                                <label className="mt-3 block text-label-ui">Vencimento da tarefa {idx+1} (dias corridos após o evento)
+                                                    <Input className="mt-1" type="number" min={0} max={365} step={1} value={action.config.dueDays??0} onChange={e=>{
+                                                        const newActions=[...(formData.actions??[])];newActions[idx]={...action,config:{...action.config,dueDays:e.target.value===''?-1:Number(e.target.value)}};
+                                                        setFormData({...formData,actions:newActions});
+                                                    }}/>
+                                                </label>
                                             </div>
                                         </div>
                                     </div>
@@ -312,10 +368,11 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
 
                                 <button
                                     onClick={() => {
-                                        const newActions = [...(formData.actions || []), { type: 'send_notification', config: {} }];
+                                        const newActions = [...(formData.actions || []), { type: 'create_task', config: {title:''} }];
                                         setFormData({ ...formData, actions: newActions as any });
                                     }}
                                     type="button"
+                                    disabled={(formData.actions?.length??0)>=5}
                                     className="focus-ring w-full p-3 border border-dashed border-border rounded-[var(--radius-control)] text-body-ui font-medium text-foreground hover:border-primary/40 transition-colors flex items-center justify-center gap-2 group"
                                 >
                                     <Plus className="h-4 w-4 group-hover:rotate-90 transition-all" /> Adicionar ação
@@ -327,9 +384,7 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
                                     <CheckCircle2 className="h-5 w-5 text-primary-foreground" />
                                 </div>
                                 <p className="text-body-ui text-muted-foreground font-medium">
-                                    {initialData?.id
-                                        ? `As alterações mantêm o fluxo ${formData.enabled ? "ativo" : "pausado"}.`
-                                        : "Ao salvar, o fluxo ficará habilitado na configuração. Isso não confirma a execução automática."}
+                                    O fluxo será salvo pausado. Revise e ative-o na lista para novos eventos. {formData.trigger?.type==='time_based'?'A revisão diária depende do executor externo configurado; não há recuperação de dias anteriores.':'A tarefa é criada no evento e pode ter vencimento futuro.'} Não há envio externo.
                                 </p>
                             </div>
                         </div>
@@ -338,14 +393,14 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
 
                 {saveError && (
                     <p role="alert" className="shrink-0 border-t border-border bg-destructive-subtle px-4 py-3 text-body-ui text-destructive-readable sm:px-6">
-                        Não foi possível salvar o fluxo. Suas alterações permanecem no formulário; tente novamente.
+                        {saveError} Suas alterações permanecem no formulário.
                     </p>
                 )}
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-card p-4 sm:px-6">
                     <Button type="button" variant="outline" onClick={step === 1 ? onClose : handleBack} disabled={loading}>
                         {step === 1 ? 'Cancelar' : <><ArrowLeft aria-hidden="true" /> Voltar</>}
                     </Button>
-                    <Button type="button" onClick={step === 3 ? handleSubmit : handleNext} disabled={loading || (step === 1 && !formData.name?.trim())}>
+                    <Button type="button" onClick={step === 3 ? handleSubmit : handleNext} disabled={loading || (step === 1 && !formData.name?.trim()) || (step===2 && !conditionsValid) || (step===3 && (!actionsValid || !conditionsValid))}>
                         {loading ? 'Salvando...' : step === 3 ? (
                             <>{initialData?.id ? 'Salvar alterações' : 'Salvar fluxo'} <CheckCircle2 aria-hidden="true" /></>
                         ) : (

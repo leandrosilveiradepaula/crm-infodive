@@ -40,7 +40,7 @@ export const FunnelWidget = ({ data }: FunnelWidgetProps) => {
                         />
                         <Funnel
                             dataKey="value"
-                            data={data
+                            data={[...data]
                                 .sort((a, b) => {
                                     const order = ['qualification', 'proposal', 'negotiation'];
                                     return order.indexOf(a.stage) - order.indexOf(b.stage);

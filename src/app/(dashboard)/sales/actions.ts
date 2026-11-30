@@ -3,11 +3,15 @@
 import { revalidatePath } from 'next/cache';
 import { SalesService } from '@/services/SalesService';
 import { requireSessionContext } from '@/lib/auth-server';
+import { requirePermission } from '@/lib/server-authorization';
 import { DistributorOrderService } from '@/services/DistributorOrderService';
 import { DocumentService } from '@/services/DocumentService';
 import type { DocumentCategory } from '@/types/document';
 import { SalesOrder, SalesOrderItem } from '@/hooks/useSalesOrders';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { InvoiceExtractionError, parseInvoicePdfText, parseInvoiceXml } from '@/lib/invoice-extraction';
+import { commercialRpcError } from '@/lib/commercial-rpc-errors';
+import { reserveStorageUpload, confirmedStorageLinkRejection, queueRejectedStorageUpload } from '@/lib/storage-upload-intent';
 
 export async function getSalesOrders(dealId?: string) {
     try {
@@ -20,10 +24,10 @@ export async function getSalesOrders(dealId?: string) {
     }
 }
 
-export async function createSalesOrder(order: Partial<SalesOrder>, items: Partial<SalesOrderItem>[]) {
+export async function createSalesOrder(order: Partial<SalesOrder>, items: Partial<SalesOrderItem>[], requestId?: string) {
     try {
-        const { organizationId } = await requireSessionContext();
-        const data = await SalesService.createSalesOrder(organizationId, order, items);
+        const { organizationId, userId } = await requirePermission('deals:edit');
+        const data = await SalesService.createSalesOrder(organizationId, order, items, userId, requestId);
         revalidatePath('/sales');
         return { success: true, data };
     } catch {
@@ -34,8 +38,22 @@ export async function createSalesOrder(order: Partial<SalesOrder>, items: Partia
 
 export async function updateSalesOrder(id: string, updates: Partial<SalesOrder>) {
     try {
-        const { organizationId } = await requireSessionContext();
-        const data = await SalesService.updateSalesOrder(organizationId, id, updates);
+        const { organizationId, userId } = await requirePermission('deals:edit');
+        const allowed = new Set(['status', 'payment_status', 'commission_status', 'billed_at', 'shipped_at', 'delivered_at']);
+        if (!updates || typeof updates !== 'object' || !Object.keys(updates).length ||
+            Object.keys(updates).some(key => !allowed.has(key))) {
+            return { success: false, error: 'Campos de alteração do pedido inválidos.' };
+        }
+        if (updates.status !== undefined && !['pedido_gerado', 'nf_emitida', 'entregue', 'cliente_pagou', 'distribuidor_pagou', 'comissao_paga'].includes(updates.status)) {
+            return { success: false, error: 'Status de pedido inválido.' };
+        }
+        if (updates.commission_status !== undefined && !['pending', 'paid'].includes(updates.commission_status)) {
+            return { success: false, error: 'Status de comissão inválido.' };
+        }
+        if (updates.payment_status !== undefined && !['pending', 'paid', 'partial'].includes(updates.payment_status)) {
+            return { success: false, error: 'Status de pagamento inválido.' };
+        }
+        const data = await SalesService.updateSalesOrder(organizationId, id, updates, userId);
         revalidatePath('/sales');
         return { success: true, data };
     } catch {
@@ -46,8 +64,8 @@ export async function updateSalesOrder(id: string, updates: Partial<SalesOrder>)
 
 export async function deleteSalesOrder(id: string) {
     try {
-        const { organizationId } = await requireSessionContext();
-        await SalesService.deleteSalesOrder(organizationId, id);
+        const { organizationId, userId } = await requirePermission('deals:delete');
+        await SalesService.deleteSalesOrder(organizationId, id, userId);
         revalidatePath('/sales');
         return { success: true };
     } catch {
@@ -58,10 +76,10 @@ export async function deleteSalesOrder(id: string) {
 
 export async function updateInstallmentStatusAction(installmentId: string, status: string) {
     try {
-        const { userId, organizationId } = await requireSessionContext();
+        const { userId, organizationId } = await requirePermission('deals:edit');
         if (!userId || !organizationId) throw new Error('Unauthorized');
 
-        await SalesService.updateInstallmentStatus(organizationId, installmentId, status);
+        await SalesService.updateInstallmentStatus(organizationId, installmentId, status, userId);
         revalidatePath('/sales');
         return { success: true };
     } catch {
@@ -72,189 +90,100 @@ export async function updateInstallmentStatusAction(installmentId: string, statu
 
 export async function processInvoiceAction(orderId: string, formData: FormData) {
     try {
-        const { organizationId, userId } = await requireSessionContext();
-        const file = formData.get('file') as File;
+        const { organizationId, userId } = await requirePermission('deals:edit');
+        const file = formData.get('file');
         const confirmSave = formData.get('confirmSave') === 'true';
-        if (!file) throw new Error('Arquivo não encontrado');
-
-        const supabase = createAdminClient();
-
-        // 1. Upload to Storage (Using 'invoices' bucket from migration)
-        const fileExt = file.name.split('.').pop()?.toLowerCase();
-        const fileName = `${organizationId}/invoices/${orderId}_${Date.now()}.${fileExt}`;
-
-        const arrayBuffer = await file.arrayBuffer();
-        const { data: uploadData, error: uploadError } = await supabase.storage
-            .from('documents')
-            .upload(fileName, arrayBuffer, {
-                contentType: file.type,
-                upsert: true
-            });
-
-        if (uploadError) {
-            console.error('[SalesActions] invoice upload failed');
-            throw new Error('Não foi possível processar a operação de vendas.');
+        if (!(file instanceof File) || !file.size || file.size > 25 * 1024 * 1024) {
+            return { success: false, error: 'Arquivo ausente ou acima do limite permitido.' };
         }
-
-        // 2. Extract Info
-        let extractedData: any = null;
-        if (fileExt === 'xml') {
-            const text = Buffer.from(arrayBuffer).toString('utf-8');
-            // Improved Regex for server-side too
-            const nNFMatch = text.match(/<nNF>(\d+)<\/nNF>/);
-            const dhEmiMatch = text.match(/<dhEmi>([^<|T]+)/);
-            const vNFMatch = text.match(/<vNF>(\d+\.\d+)<\/vNF>/);
-            const emitMatch = text.match(/<emit>[\s\S]*?<xNome>([^<]+)<\/xNome>/);
-
-            extractedData = {
-                number: nNFMatch ? nNFMatch[1] : '',
-                date: dhEmiMatch ? new Date(dhEmiMatch[1]).toLocaleDateString('pt-BR') : '',
-                total: vNFMatch ? parseFloat(vNFMatch[1]) : 0,
-                issuer: emitMatch ? emitMatch[1] : ''
-            };
-        } else if (fileExt === 'pdf') {
-            try {
-                // 1. Parse Access Key from filename (most reliable for Number/CNPJ)
-                const keyMatch = file.name.match(/\d{44}/);
-                let extractedNumber = 'Não encontrado';
-                let extractedCNPJ = '';
-
-                if (keyMatch) {
-                    const key = keyMatch[0];
-                    const rawCNPJ = key.substring(6, 20); // Pos 7-20 is CNPJ
-                    extractedCNPJ = rawCNPJ.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5");
-                    extractedNumber = parseInt(key.substring(25, 34), 10).toString(); // Pos 26-34 is nNF
-                }
-
-                // 2. Parse text to find Date, Total Value and Name
-                let extractedTotal = 0;
-                let extractedDate = new Date().toLocaleDateString('pt-BR');
-                let extractedIssuer = extractedCNPJ ? `CNPJ Emitente: ${extractedCNPJ}` : 'Desconhecido';
-                const extractedBoletos: { dueDate: string, amount: number }[] = [];
-
+        const fileExt = file.name.split('.').pop()?.toLowerCase();
+        if (fileExt !== 'xml' && fileExt !== 'pdf') {
+            return { success: false, error: 'Somente XML de NF-e ou DANFE PDF são aceitos.' };
+        }
+        const supabase = createAdminClient();
+        // Validate the order and tenant before parsing or writing any files.
+        const { data: order, error: orderError } = await supabase.from('sales_orders')
+            .select('id, deal_id, status, invoice_url, billed_at')
+            .eq('id', orderId).eq('organization_id', organizationId).single();
+        if (orderError || !order) return { success: false, error: 'Pedido não encontrado ou acesso negado.' };
+        const arrayBuffer = await file.arrayBuffer();
+        const bytes = Buffer.from(arrayBuffer);
+        const extractedData = fileExt === 'xml'
+            ? parseInvoiceXml(bytes.toString('utf8'))
+            : await (async () => {
+                if (bytes.subarray(0,5).toString('ascii') !== '%PDF-') throw new InvoiceExtractionError('PDF inválido.');
                 try {
                     const pdfParse = require('pdf-parse');
-                    const data = await pdfParse(Buffer.from(arrayBuffer));
-                    const text = data.text;
-
-                    // 1. Find Date (NFe Emission Date)
-                    const emissionMatch = text.match(/DATA DE EMISS.O[\s\S]*?(\d{2}\/\d{2}\/\d{4})/i) ||
-                        text.match(/EMISSAO:\s*(\d{2}\/\d{2}\/\d{4})/i) ||
-                        text.match(/(?:^|\s)(\d{2}\/\d{2}\/\d{4})(?:\s|$)/);
-                    if (emissionMatch) {
-                        extractedDate = emissionMatch[1];
-                    }
-
-                    // 2. Look for Total Value
-                    const totalMatch = text.match(/VALOR TOTAL DA NOTA[\s\S]{0,150}?([\d\.,]{5,})/i) ||
-                        text.match(/VALOR TOTAL DOS PRODUTOS[\s\S]{0,150}?([\d\.,]{5,})/i) ||
-                        text.match(/R\$\s*([\d\.,]{5,})/i);
-
-                    if (totalMatch) {
-                        const cleanValue = totalMatch[1].replace(/[^\d,]/g, '').replace(',', '.');
-                        extractedTotal = parseFloat(cleanValue) || 0;
-                    }
-
-                    // 3. Issuer Name (usually extracted from CNPJ mapping or text heuristics)
-                    if (text.match(/INGRAM MICRO/i)) {
-                        extractedIssuer = 'INGRAM MICRO BRASIL LTDA';
-                    } else {
-                        const lines = text.split('\n').map((l: string) => l.trim()).filter((l: string) => l.length > 5);
-                        if (lines.length > 0 && lines[0].length > 10) {
-                            if (!lines[0].toLowerCase().includes("danfe")) {
-                                extractedIssuer = lines[0].substring(0, 40);
-                            } else if (lines.length > 1) {
-                                extractedIssuer = lines[1].substring(0, 40);
-                            }
-                        }
-                    }
-
-                    // 4. Extract Boletos (specific to Ingram Micro embedded boletos)
-                    const blocks = text.split(/PAGAVEL EM QUALQUER BANCO ATE VENCIMENTO/i);
-                    for (let i = 1; i < blocks.length; i++) {
-                        const block = blocks[i];
-                        const dateMatch = block.match(/^(\d{2}\/\d{2}\/\d{4})/);
-                        const valMatch = block.match(/109R\$\s*([\d\.,]+)/);
-                        if (dateMatch && valMatch) {
-                            extractedBoletos.push({
-                                dueDate: dateMatch[1],
-                                amount: parseFloat(valMatch[1].replace(/[^\d,]/g, '').replace(',', '.'))
-                            });
-                        }
-                    }
-
-                } catch {
-                    console.error('[SalesActions] pdf text extraction fallback used');
+                    const data = await pdfParse(bytes);
+                    return parseInvoicePdfText(data.text);
+                } catch (error) {
+                    if (error instanceof InvoiceExtractionError) throw error;
+                    throw new InvoiceExtractionError('Não foi possível ler o PDF. Utilize o XML da NF-e.');
                 }
-
-                extractedData = {
-                    number: extractedNumber,
-                    date: extractedDate,
-                    total: extractedTotal,
-                    issuer: extractedIssuer,
-                    boletos: extractedBoletos
-                };
-            } catch {
-                console.error('[SalesActions] pdf extraction failed');
-                // Fallback if completely fails
-                extractedData = {
-                    number: `PDF-${Math.floor(Math.random() * 10000)}`,
-                    date: new Date().toLocaleDateString('pt-BR'),
-                    total: 0,
-                    issuer: 'Erro na leitura do arquivo',
-                    boletos: []
-                };
-            }
+            })();
+        // Analysis is read-only; confirmation re-parses the supplied bytes.
+        if (!confirmSave) return { success: true, extractedData, fileUrl: null, warning: undefined };
+        if (order.invoice_url) return { success: false, error: 'O pedido já possui nota fiscal. Revise o registro antes de importar novamente.' };
+        if (extractedData.boletos.length) {
+            const { data: existing, error } = await supabase.from('sales_order_installments')
+                .select('id').eq('sales_order_id', orderId).eq('organization_id', organizationId).limit(1);
+            if (error || !Array.isArray(existing)) return { success: false, error: 'Não foi possível verificar as parcelas do pedido.' };
+            if (existing.length) return { success: false, error: 'Já existem parcelas no pedido. Revise-as antes de importar a nota.' };
         }
+        const fileName = `${organizationId}/invoices/${orderId}_${crypto.randomUUID()}.${fileExt}`;
+        const contentType = fileExt === 'xml' ? 'application/xml' : 'application/pdf';
+        const intent = await reserveStorageUpload(supabase, { organizationId, userId, entityType: 'invoice', entityId: orderId, path: fileName });
+        const { error: uploadError } = await supabase.storage.from('documents')
+            .upload(fileName, arrayBuffer, { contentType, upsert: false });
+        if (uploadError) return { success: false, error: 'Não foi possível armazenar a nota fiscal.' };
 
-        // 3. Update Sales Order (ONLY if confirmSave is true)
-        if (confirmSave) {
-            const updates: any = {
-                status: 'nf_emitida',
-                invoice_url: fileName,
-                billed_at: new Date().toISOString()
-            };
-
-            if (extractedData?.number) updates.tax_invoice_number = extractedData.number;
-
-            await SalesService.updateSalesOrder(organizationId, orderId, updates);
-
-            if (extractedData?.boletos && extractedData.boletos.length > 0) {
-                await SalesService.createInstallments(organizationId, orderId, extractedData.boletos);
-            }
-
-            // 4. Register as Document
-            const { data: order } = await supabase.from('sales_orders').select('deal_id').eq('id', orderId).single();
-            if (order?.deal_id) {
-                await DocumentService.uploadDocument(userId, organizationId, 'deal', order.deal_id, {
-                    name: file.name,
-                    type: file.type,
-                    size: file.size,
-                    arrayBuffer
-                }, {
-                    category: 'outro',
-                    description: `Nota Fiscal do pedido ${orderId}`
-                });
+        const installments = extractedData.boletos.map(i => ({
+            dueDate: i.dueDate.split('/').reverse().join('-'), amount: i.amount,
+        }));
+        const { data: linked, error: linkError } = await supabase.rpc('crm_link_invoice_atomic', {
+            p_org: organizationId, p_actor: userId, p_order: orderId,
+            p_expected_status: order.status, p_path: fileName, p_number: extractedData.number,
+            p_installments: installments,
+        });
+        if (linkError || linked?.success !== true) {
+            // Storage is not part of the relational transaction. On ambiguous
+            // transport failure retain the object, never delete a possibly linked invoice.
+            if (confirmedStorageLinkRejection(linkError)) {
+                await queueRejectedStorageUpload(supabase, organizationId, userId, intent);
             }
             revalidatePath('/sales');
+            return { success: false, error: commercialRpcError(linkError, 'Gravação da nota não confirmada. Recarregue o pedido antes de tentar novamente.') };
         }
-
-        return { success: true, extractedData, fileUrl: fileName };
-    } catch {
+        let warning: string | undefined;
+        if (order.deal_id) {
+            try {
+                await DocumentService.uploadDocument(userId, organizationId, 'deal', order.deal_id, {
+                    name: file.name, type: contentType, size: file.size, arrayBuffer,
+                }, { category: 'nf', description: `Nota Fiscal do pedido ${orderId}` });
+            } catch {
+                warning = 'Nota vinculada ao pedido; cópia na pasta de documentos da oportunidade não confirmada.';
+            }
+        }
+        revalidatePath('/sales');
+        return { success: true, extractedData, fileUrl: fileName, warning };
+    } catch (error) {
+        if (error instanceof InvoiceExtractionError) return { success: false, error: error.message };
         console.error('[SalesActions] invoice processing failed');
-        return { success: false, error: 'Não foi possível processar a operação de vendas.' };
+        return { success: false, error: 'Não foi possível processar a nota fiscal.' };
     }
 }
 
-export async function convertDealToSalesOrdersAction(dealId: string, extraData?: any) {
+export async function convertDealToSalesOrdersAction(dealId: string, extraData: any, evidenceId: string) {
     try {
-        const { userId, organizationId } = await requireSessionContext();
+        const { userId, organizationId } = await requirePermission('deals:edit');
 
         // 1. Convert Deal to Sales Orders (Internal Records)
-        const result = await SalesService.convertDealToSalesOrders(userId, organizationId, dealId);
+        const result = await SalesService.convertDealToSalesOrders(userId, organizationId, dealId, evidenceId);
+        let warning: string | undefined;
 
-        // 2. Automatically Generate and Save Distributor Excel Order
+        // Avoid duplicate document writes on a replay of the committed closure.
         try {
+            if (result.replayed) return { ...result, warning: 'Fechamento já registrado. Se necessário, baixe o formulário do distribuidor novamente.' };
             const { buffer, fileName } = await DistributorOrderService.generateIngramHWOrder(dealId, organizationId, extraData);
 
             await DocumentService.uploadDocument(
@@ -275,12 +204,12 @@ export async function convertDealToSalesOrdersAction(dealId: string, extraData?:
             );
         } catch {
             console.error('[SalesActions] distributor order generation failed');
-            // Non-blocking for the transaction
+            warning = 'Venda e pedidos registrados. O arquivo do distribuidor não foi salvo; use a opção de baixar novamente.';
         }
 
         revalidatePath('/sales');
         revalidatePath('/pipeline');
-        return result;
+        return { ...result, warning };
     } catch {
         console.error('[SalesActions] deal conversion failed');
         return { success: false, error: 'Não foi possível processar a operação de vendas.' };
@@ -330,7 +259,7 @@ export async function getSalesOrderDocuments(dealId: string) {
  * Upload a document for a sales order (stored under the deal entity).
  */
 export async function uploadSalesOrderDocument(dealId: string, formData: FormData) {
-    const { userId, organizationId } = await requireSessionContext();
+    const { userId, organizationId } = await requirePermission('deals:edit');
 
     const file = formData.get('file') as File | null;
     if (!file) throw new Error('Nenhum arquivo enviado.');
@@ -364,10 +293,10 @@ export async function getSalesDocumentSignedUrl(documentId: string) {
  * Delete a document linked to a sales order.
  */
 export async function deleteSalesDocument(documentId: string) {
-    const { userId, organizationId } = await requireSessionContext();
-    await DocumentService.deleteDocument(userId, organizationId, documentId);
+    const { userId, organizationId } = await requirePermission('deals:edit');
+    const result = await DocumentService.deleteDocument(userId, organizationId, documentId);
     revalidatePath('/sales');
-    return true;
+    return result;
 }
 
 /**
@@ -383,6 +312,9 @@ export async function getSignedUrlForRawPath(filePath: string) {
     }
 
     const supabase = createAdminClient();
+    const { data: order, error: orderError } = await supabase.from('sales_orders')
+        .select('id').eq('organization_id', organizationId).eq('invoice_url', filePath).limit(1).maybeSingle();
+    if (orderError || !order) throw new Error('Nota fiscal não encontrada ou acesso negado.');
     const { data, error } = await supabase.storage
         .from('documents')
         .createSignedUrl(filePath, 300);

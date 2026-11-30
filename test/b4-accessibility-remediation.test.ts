@@ -51,7 +51,8 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
         const file = source('src/components/activities/AiSuggestionsPanel.tsx');
         expect(file).not.toContain('bg-gradient-to-br from-primary/5 via-card');
         expect(file).toContain('bg-card border border-border');
-        expect(file).toContain('Expandir sugestões de IA');
+        expect(file).toContain("aria-label={collapsed ? 'Expandir recomendações comerciais' : 'Recolher recomendações comerciais'}");
+        expect(file).toMatch(/<button\s+type="button"\s+aria-label=\{collapsed \?/);
         expect(file).toContain('aria-expanded={!collapsed}');
         expect(file).toContain('onClick={() => setCollapsed(!collapsed)}');
         expect(file).toContain('aria-label="Aceitar e criar atividade"');
@@ -190,7 +191,7 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
         const fixture = source('test/e2e/component-qa/main.tsx');
         expect(fixture).toContain('<DesignPreviewPage />');
         expect(fixture).toContain('<GoalsTab users={syntheticGoals} deals={[]} />');
-        expect(fixture).toContain('<AutomationsClientPage initialAutomations={syntheticAutomations as any} />');
+        expect(fixture).toContain('<AutomationsClientPage initialAutomations={syntheticAutomations as any} canManage={true} />');
         expect(fixture).toContain('<Tabs defaultValue="dashboard">');
     });
 

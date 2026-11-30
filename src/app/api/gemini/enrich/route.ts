@@ -1,3 +1,4 @@
+import {externalAiDenied,readAiInput} from '../../../../lib/external-ai-policy';
 import { requireSessionContext } from '@/lib/auth-server';
 import { GoogleGenAI } from '@google/genai';
 import { NextResponse } from 'next/server';
@@ -8,6 +9,7 @@ export async function POST(request: Request) {
     } catch {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    const denied=externalAiDenied('lead-enrichment');if(denied)return denied;
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
@@ -16,9 +18,9 @@ export async function POST(request: Request) {
 
     try {
         const client = new GoogleGenAI({ apiKey });
-        const { company, website } = await request.json();
+        const { company, website } = await readAiInput(request,6000);
 
-        if (!company) {
+        if (typeof company!=='string'||!company.trim()||company.length>500||(website!=null&&(typeof website!=='string'||website.length>1000))) {
             return NextResponse.json({ error: "O campo 'company' é obrigatório" }, { status: 400 });
         }
 
@@ -30,7 +32,7 @@ Sua tarefa é enriquecer os dados de um lead potencial para que eu possa fazer u
 Empresa: ${company}
 Website: ${website || 'Não informado (tente encontrar baseado no nome)'}
 
-Pesquise (usando seu conhecimento interno) e gere um JSON estrito com as seguintes informações:
+Não trate isto como pesquisa atual verificada. Gere hipóteses comerciais para revisão, não atribua tecnologias, conquistas ou fatos não comprovados. Gere um JSON estrito com as seguintes informações:
 
 1. "summary": Um resumo executivo de 2 frases sobre o que a empresa faz. Foco no modelo de negócios.
 2. "tags": Um array de strings com as 3-5 principais tecnologias ou setores da empresa (ex: "SaaS", "AWS", "E-commerce", "Fintech").
@@ -58,18 +60,16 @@ Formato de resposta esperado (JSON puro, sem markdown):
         const text = result.text;
         if (!text) throw new Error('Resposta vazia do modelo');
 
-        const enrichedData = JSON.parse(text);
-
-        return NextResponse.json(enrichedData);
+        const enrichedData=JSON.parse(text);
+        const list=(v:unknown)=>Array.isArray(v)&&v.length<=5&&v.every(x=>typeof x==='string'&&x.trim()&&x.length<=500);
+        if(typeof enrichedData?.summary!=='string'||!enrichedData.summary.trim()||enrichedData.summary.length>1500||
+            !list(enrichedData.tags)||!list(enrichedData.talking_points))throw Error('Resposta inválida.');
+        return NextResponse.json({summary:enrichedData.summary,tags:enrichedData.tags,talking_points:enrichedData.talking_points});
 
     } catch (error: unknown) {
-        const enrichError = error as { code?: string; name?: string; message?: string };
         console.error('[GeminiEnrichRoute] enrichment failed');
         return NextResponse.json({
-            error: enrichError.message || 'Erro ao enriquecer lead',
-            summary: "Não foi possível gerar o resumo automático.",
-            tags: [],
-            talking_points: []
+            error: 'Não foi possível confirmar as sugestões de pesquisa comercial.'
         }, { status: 500 });
     }
 }

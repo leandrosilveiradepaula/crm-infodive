@@ -2,8 +2,12 @@
 
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireSessionContext } from '@/lib/auth-server';
+import { requirePermission } from '@/lib/server-authorization';
+import { validateGoalMutation, validateCampaignMutation } from '@/lib/goal-mutation-validation';
 import { revalidatePath } from 'next/cache';
 import { Campaign, Scenario, UserGoalData } from '@/types/goal';
+import { calculateDealCommission, frozenCommissionValue } from '@/utils/commissionCalculator';
+import { commercialRpcError } from '@/lib/commercial-rpc-errors';
 
 export async function getUsersWithGoals() {
     const { organizationId } = await requireSessionContext();
@@ -34,14 +38,17 @@ export async function getUsersWithGoals() {
 }
 
 export async function updateUserGoals(userId: string, data: Partial<UserGoalData>) {
-    const { organizationId } = await requireSessionContext();
+    const { organizationId } = await requirePermission('goals:manage');
     const supabase = createAdminClient();
-    const { error } = await supabase
+    const payload = validateGoalMutation(data);
+    if (!payload) return { success: false, error: 'Campos de metas ou comissões inválidos.' };
+    const { data: saved, error } = await supabase
         .from('profiles')
-        .update(data)
+        .update(payload)
         .eq('id', userId)
-        .eq('organization_id', organizationId);
-    if (error) return { success: false, error: 'Não foi possível processar a comissão.' };
+        .eq('organization_id', organizationId)
+        .select('id').maybeSingle();
+    if (error || !saved) return { success: false, error: 'Não foi possível processar a comissão.' };
     revalidatePath('/goals-commissions');
     return { success: true };
 }
@@ -58,71 +65,69 @@ export async function getCampaigns(): Promise<Campaign[]> {
 }
 
 export async function createCampaign(campaign: Partial<Campaign>) {
-    const { organizationId } = await requireSessionContext();
+    const { organizationId } = await requirePermission('goals:manage');
     const supabase = createAdminClient();
-    const { error } = await supabase.from('campaigns').insert([{ ...campaign, organization_id: organizationId }]);
+    const payload = validateCampaignMutation(campaign);
+    if (!payload?.name) return { success: false, error: 'Campos da campanha inválidos.' };
+    const { error } = await supabase.from('campaigns').insert([{ ...payload, organization_id: organizationId }]);
     if (error) return { success: false, error: 'Não foi possível processar a comissão.' };
     revalidatePath('/goals-commissions');
     return { success: true };
 }
 
 export async function updateCampaign(id: string, updates: Partial<Campaign>) {
-    const { organizationId } = await requireSessionContext();
+    const { organizationId } = await requirePermission('goals:manage');
     const supabase = createAdminClient();
-    const { error } = await supabase
+    const payload = validateCampaignMutation(updates);
+    if (!payload) return { success: false, error: 'Campos da campanha inválidos.' };
+    const { data: saved, error } = await supabase
         .from('campaigns')
-        .update(updates)
+        .update(payload)
         .eq('id', id)
-        .eq('organization_id', organizationId);
-    if (error) return { success: false, error: 'Não foi possível processar a comissão.' };
+        .eq('organization_id', organizationId)
+        .select('id').maybeSingle();
+    if (error || !saved) return { success: false, error: 'Não foi possível processar a comissão.' };
     revalidatePath('/goals-commissions');
     return { success: true };
 }
 
 export async function deleteCampaign(id: string) {
-    const { organizationId } = await requireSessionContext();
+    const { organizationId } = await requirePermission('goals:manage');
     const supabase = createAdminClient();
-    const { error } = await supabase
+    const { data: deleted, error } = await supabase
         .from('campaigns')
         .delete()
         .eq('id', id)
-        .eq('organization_id', organizationId);
-    if (error) return { success: false, error: 'Não foi possível processar a comissão.' };
+        .eq('organization_id', organizationId)
+        .select('id').maybeSingle();
+    if (error || !deleted) return { success: false, error: 'Não foi possível processar a comissão.' };
     revalidatePath('/goals-commissions');
     return { success: true };
 }
 
 export async function getScenarios(userId: string): Promise<Scenario[]> {
-    const { organizationId } = await requireSessionContext();
-    const supabase = createAdminClient();
-    const { data, error } = await supabase
-        .from('scenarios')
-        .select('*')
-        .eq('user_id', userId)
-        .eq('organization_id', organizationId)
-        .order('created_at', { ascending: false });
-    if (error) return [];
+    const { userId: actorId } = await requireSessionContext();
+    if (actorId !== userId) throw new Error('Acesso negado ao cenário.');
+    const { data, error } = await createAdminClient().from('scenarios').select('*').eq('user_id', actorId).order('created_at', { ascending: false });
+    if (error) throw new Error('Não foi possível carregar os cenários.');
     return data as Scenario[];
 }
 
 export async function saveScenario(scenario: Partial<Scenario>) {
     const { userId, organizationId } = await requireSessionContext();
-    const supabase = createAdminClient();
-    const { error } = await supabase.from('scenarios').insert([{ ...scenario, user_id: userId, organization_id: organizationId }]);
-    if (error) return { success: false, error: 'Não foi possível processar a comissão.' };
+    if (!scenario || typeof scenario !== 'object' || Array.isArray(scenario) || !scenario.name?.trim()) return { success: false, error: 'Cenário inválido.' };
+    const fields = ['name','fixed_costs','variable_costs','desired_margin','headcount','staff','quarterly_percentages','payroll_tax','revenue_goal','input_goal_value','goal_mode'];
+    const payload = Object.fromEntries(Object.entries(scenario).filter(([key, value]) => fields.includes(key) && value !== undefined));
+    const { data, error } = await createAdminClient().rpc('crm_save_personal_scenario', { p_org: organizationId, p_actor: userId, p_fields: payload });
+    if (error || !data?.id) return { success: false, error: 'Não foi possível salvar o cenário.' };
     revalidatePath('/goals-commissions');
     return { success: true };
 }
 
 export async function deleteScenario(id: string) {
-    const { organizationId } = await requireSessionContext();
-    const supabase = createAdminClient();
-    const { error } = await supabase
-        .from('scenarios')
-        .delete()
-        .eq('id', id)
-        .eq('organization_id', organizationId);
-    if (error) return { success: false, error: 'Não foi possível processar a comissão.' };
+    const { userId } = await requireSessionContext();
+    const { data: deleted, error } = await createAdminClient().from('scenarios').delete().eq('id', id).eq('user_id', userId).select('id').maybeSingle();
+    if (error || !deleted) return { success: false, error: 'Não foi possível excluir o cenário.' };
     revalidatePath('/goals-commissions');
     return { success: true };
 }
@@ -139,16 +144,52 @@ export async function getCommissionDeals() {
     return data;
 }
 
-export async function updateDealCommissionStatus(dealId: string, updates: any) {
-    const { organizationId } = await requireSessionContext();
+export async function updateDealCommissionStatus(dealId: string, updates: unknown) {
+    const { organizationId, userId } = await requirePermission('goals:manage');
+    if (!updates || typeof updates !== 'object' || Array.isArray(updates)) {
+        return { success: false, error: 'Alteração de comissão inválida.' };
+    }
+    const request = updates as Record<string, unknown>;
+    if (Object.keys(request).some(k => !['commission_status','expected_status'].includes(k)) ||
+        !['paid','pending'].includes(String(request.commission_status)) ||
+        !['paid','pending'].includes(String(request.expected_status))) {
+        return { success: false, error: 'Alteração de comissão inválida.' };
+    }
     const supabase = createAdminClient();
-    const { error } = await supabase
-        .from('deals')
-        .update(updates)
-        .eq('id', dealId)
-        .eq('organization_id', organizationId);
-    if (error) return { success: false, error: 'Não foi possível processar a comissão.' };
+    const { data: snapshot, error: readError } = await supabase.rpc('crm_commission_snapshot', {
+        p_org: organizationId, p_actor: userId, p_deal: dealId,
+    });
+    if (readError || !snapshot?.deal || typeof snapshot.token !== 'string' || snapshot.status !== request.expected_status) {
+        return { success: false, error: commercialRpcError(readError, 'Comissão alterada ou indisponível. Recarregue e revise.') };
+    }
+    let value: number | null = null;
+    if (request.commission_status === 'paid') {
+        if (snapshot.status === 'paid') {
+            value = frozenCommissionValue(snapshot.value);
+            if (value === null) return { success: false, error: 'Comissão paga sem valor confirmado. Revise o histórico.' };
+        } else {
+            const deal = snapshot.deal;
+            if (!Array.isArray(deal.deal_products) || !deal.deal_products.length ||
+                deal.deal_products.some((p: any) => p.organization_id !== organizationId ||
+                    p.quantity == null || Number(p.quantity) <= 0 || !Number.isFinite(Number(p.quantity)) ||
+                    p.unit_price == null || Number(p.unit_price) < 0 || !Number.isFinite(Number(p.unit_price)) ||
+                    p.cost == null || Number(p.cost) < 0 || !Number.isFinite(Number(p.cost))) ||
+                (deal.commission_deduction != null && (!Number.isFinite(Number(deal.commission_deduction)) ||
+                    Number(deal.commission_deduction) < 0 || Number(deal.commission_deduction) > 100))) {
+                return { success: false, error: 'Dados insuficientes para calcular a comissão.' };
+            }
+            value = calculateDealCommission(deal, snapshot.rules, 0).commission;
+            if (!Number.isFinite(value)) return { success: false, error: 'Comissão inválida.' };
+        }
+    }
+    const { data: saved, error } = await supabase.rpc('crm_commit_commission', {
+        p_org: organizationId, p_actor: userId, p_deal: dealId,
+        p_token: snapshot.token, p_target: request.commission_status, p_value: value,
+    });
+    if (error || saved?.success !== true || saved.status !== request.commission_status) {
+        return { success: false, error: commercialRpcError(error, 'Comissão não atualizada. Recarregue e revise.') };
+    }
     revalidatePath('/goals-commissions');
+    revalidatePath('/goals');
     return { success: true };
 }
-

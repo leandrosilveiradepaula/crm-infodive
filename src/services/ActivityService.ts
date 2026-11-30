@@ -76,10 +76,7 @@ export class ActivityService {
             .order('dueDate', { ascending: true, nullsFirst: false })
             .limit(10);
 
-        if (error) {
-            console.error('[ActivityService] tasks fetch failed');
-            return [];
-        }
+        if (error) throw new Error('Não foi possível carregar as próximas atividades.');
 
         if (!data) return [];
 

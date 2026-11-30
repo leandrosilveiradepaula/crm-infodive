@@ -3,7 +3,7 @@
 import { useState, useMemo } from 'react';
 import { UserGoalData } from '@/types/goal';
 import { Deal } from '@/types/deal';
-import { calculateDealCommission } from '@/utils/commissionCalculator';
+import { calculateDealCommission, frozenCommissionValue } from '@/utils/commissionCalculator';
 import { updateDealCommissionStatus } from '@/app/(dashboard)/goals-commissions/actions';
 import { Clock, CheckCircle2, User, Filter, Calendar } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -26,27 +26,12 @@ export function StatementTab({ deals, users }: StatementTabProps) {
         // The source code logic:
         const currentStatus = (deal as any).commission_status || 'pending';
         const newStatus = currentStatus === 'paid' ? 'pending' : 'paid';
-        const paidAt = newStatus === 'paid' ? new Date().toISOString() : null;
-
-        // Calculate final value to freeze it
-        const dealOwner = users.find(u => u.user_id === deal.owner || u.user_id === deal.owner_id);
-        const { commission } = calculateDealCommission(
-            deal,
-            dealOwner?.commission_rules,
-            0 // Legacy rate logic if needed, passing 0 for now
-        );
-
-        const updateData = {
-            commission_status: newStatus,
-            commission_paid_at: paidAt || undefined,
-            commission_value_final: newStatus === 'paid' ? commission : null // Unfreeze if unmarking? Source said undefined.
-        };
-
-        const result = await updateDealCommissionStatus(deal.id, updateData);
-        if (result.success) {
+        try {
+            const result = await updateDealCommissionStatus(deal.id, { commission_status: newStatus, expected_status: currentStatus });
+            if (!result.success) throw new Error(result.error);
             router.refresh();
-        } else {
-            alert('Erro ao atualizar pagamento: ' + result.error);
+        } catch {
+            alert('Pagamento não confirmado. Recarregue a página antes de repetir.');
         }
     };
 
@@ -144,8 +129,8 @@ export function StatementTab({ deals, users }: StatementTabProps) {
                                     0
                                 );
 
-                                const displayCommission = commissionStatus === 'paid' && commissionValueFinal
-                                    ? commissionValueFinal
+                                const displayCommission = commissionStatus === 'paid'
+                                    ? frozenCommissionValue(commissionValueFinal)
                                     : dynamicCalc.commission;
 
                                 const displayNetMargin = dynamicCalc.netMargin;
@@ -172,7 +157,7 @@ export function StatementTab({ deals, users }: StatementTabProps) {
                                         </td>
                                         <td className="px-5 py-3 text-right">
                                             <span className="font-[var(--ds-type-metric-weight)] text-success-readable ds-type-body tabular-nums tracking-tighter">
-                                                {displayCommission.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                                                {displayCommission === null ? 'A revisar' : displayCommission.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                                             </span>
                                         </td>
                                         <td className="px-5 py-3 text-center">

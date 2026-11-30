@@ -25,6 +25,7 @@ const definitions = source.map(([file, fn, type]) => {
         fn + '(' + type + ') TO service_role;';
 });
 const ddl = [
+    "ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS billing_type text DEFAULT 'direct';",
     'ALTER TABLE public.account_contacts ADD COLUMN IF NOT EXISTS linkedin text;',
     'ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS contact_name text, ADD COLUMN IF NOT EXISTS cnpj text, ADD COLUMN IF NOT EXISTS street text, ADD COLUMN IF NOT EXISTS neighborhood text, ADD COLUMN IF NOT EXISTS city text, ADD COLUMN IF NOT EXISTS state text, ADD COLUMN IF NOT EXISTS zip text;',
     'ALTER TABLE public.activities ADD COLUMN IF NOT EXISTS source text;',

@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { USER_ROLES } from '@/lib/constants';
 import type { Profile } from '@/types/profile';
+import { commercialRpcError } from '../lib/commercial-rpc-errors';
 
 export class UserService {
     static async getUserProfile(userId: string, organizationId: string) {
@@ -117,37 +118,15 @@ export class UserService {
         return { success: true };
     }
 
-    static async archiveUser(userId: string, organizationId: string, newOwnerId?: string) {
-        const supabase = createAdminClient();
-
+    static async archiveUser(userId: string, organizationId: string, actorId: string, newOwnerId?: string) {
         try {
-            // 1. Transfer deals if requested
-            if (newOwnerId && newOwnerId !== 'none') {
-                const { data: eligibleOwner, error: ownerError } = await supabase
-                    .from('profiles').select('id').eq('id', newOwnerId)
-                    .eq('organization_id', organizationId).eq('status', 'active')
-                    .maybeSingle();
-                if (ownerError || !eligibleOwner) {
-                    return { success: false, error: 'Invalid transfer owner' };
-                }
-                const { error: transferError } = await supabase
-                    .from('deals')
-                    .update({ owner_id: newOwnerId })
-                    .eq('owner_id', userId)
-                    .eq('organization_id', organizationId);
-                
-                if (transferError) throw transferError;
+            const { data, error } = await createAdminClient().rpc('crm_archive_user_atomic', {
+                p_org: organizationId, p_actor: actorId, p_target: userId,
+                p_new_owner: newOwnerId && newOwnerId !== 'none' ? newOwnerId : null,
+            });
+            if (error || data?.success !== true || data.id !== userId) {
+                return { success: false, error: commercialRpcError(error, 'Arquivamento do usuário não confirmado.') };
             }
-
-            // 2. Archive user
-            const { error: archiveError } = await supabase
-                .from('profiles')
-                .update({ status: 'inactive', updated_at: new Date().toISOString() })
-                .eq('id', userId)
-                .eq('organization_id', organizationId);
-
-            if (archiveError) throw archiveError;
-
             return { success: true };
         } catch {
             return { success: false, error: 'Não foi possível arquivar o usuário.' };

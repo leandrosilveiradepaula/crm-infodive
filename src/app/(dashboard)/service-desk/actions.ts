@@ -2,10 +2,40 @@
 
 import { requireSessionContext } from '../../../lib/auth-server';
 import { createAdminClient } from '../../../lib/supabase/admin';
+import type {ServiceDeskTicket,ServiceDeskAccountContext,ServiceDeskDetail,ServiceDeskWorkspace,ServiceDeskSlaReview,ServiceDeskEscalation} from '../../../types/serviceDesk';
 
 type TicketPriority = 'low' | 'normal' | 'high' | 'urgent';
 const validPriorities = new Set(['low','normal','high','urgent']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function validSlaReview(value:unknown):value is ServiceDeskSlaReview|null {
+  if(value===null)return true;
+  if(!value||typeof value!=='object')return false;
+  const r=value as Record<string,unknown>;
+  const isDate=(v:unknown)=>typeof v==='string'&&Number.isFinite(Date.parse(v));
+  if(!isDate(r.checked_at)||typeof r.needs_attention!=='boolean')return false;
+  const states=['pending','overdue','recorded_on_time','recorded_late','review_required'];
+  const attention=['overdue','recorded_late','review_required'];
+  let needs=false;
+  for(const key of ['first_response','update','resolution']){
+    if(!r[key]||typeof r[key]!=='object')return false;
+    const m=r[key] as Record<string,unknown>;
+    if(!isDate(m.due_at)||(m.evidence_at!==null&&!isDate(m.evidence_at))
+      ||typeof m.state!=='string'||!states.includes(m.state))return false;
+    needs=needs||attention.includes(m.state);
+  }
+  return r.needs_attention===needs;
+}
+
+function validEscalations(value:unknown):value is ServiceDeskEscalation[] {
+  if(!Array.isArray(value)||value.length>3)return false;
+  const date=(v:unknown)=>typeof v==='string'&&Number.isFinite(Date.parse(v));
+  return value.every(e=>e&&UUID.test(e.id)&&UUID.test(e.recipient_id)&&typeof e.recipient==='string'&&
+    ['first_response','update','resolution'].includes(e.milestone)&&date(e.due_at)&&date(e.created_at)&&
+    (e.acknowledged_at===null?e.acknowledged_by===null&&e.acknowledger===null:
+      date(e.acknowledged_at)&&UUID.test(e.acknowledged_by)&&typeof e.acknowledger==='string'))&&
+    new Set(value.map(e=>e.milestone)).size===value.length;
+}
 
 async function requireServiceDeskActor() {
   const session = await requireSessionContext();
@@ -18,7 +48,63 @@ async function requireServiceDeskActor() {
       profile.organization_id !== session.organizationId) {
     throw new Error('Forbidden: CRM Service Desk role required');
   }
-  return { ...session, admin };
+  return { ...session, admin, role: profile.role as 'admin'|'manager'|'support' };
+}
+
+
+export async function getServiceDeskWorkspace():Promise<ServiceDeskWorkspace>{
+  const {userId,organizationId,admin}=await requireServiceDeskActor();
+  const {data,error}=await admin.rpc('crm_sd_workspace_v2',{p_actor:userId,p_organization:organizationId});
+  if(error||data?.success!==true||!Array.isArray(data.tickets)||!Array.isArray(data.accounts)
+    ||data.ticket_count!==data.tickets.length||data.account_count!==data.accounts.length
+    ||data.tickets.length>1000||data.accounts.length>5000
+    ||data.tickets.some((t:ServiceDeskTicket)=>!t||!UUID.test(t.id)||!validSlaReview(t.sla_review)||!Number.isSafeInteger(t.escalations_pending)||t.escalations_pending<0||t.escalations_pending>3)
+    ||data.accounts.some((a:{id:string})=>!UUID.test(a.id)))throw new Error('Não foi possível confirmar a consulta do Service Desk.');
+  return {tickets:data.tickets,accounts:data.accounts};
+}
+
+export async function getServiceDeskAccountContext(accountId:string):Promise<ServiceDeskAccountContext>{
+  const {userId,organizationId,admin}=await requireServiceDeskActor();
+  if(!UUID.test(accountId))throw new Error('Cliente inválido.');
+  const {data,error}=await admin.rpc('crm_sd_account_context_v2',{p_actor:userId,p_organization:organizationId,p_account:accountId});
+  if(error||data?.success!==true||data.account_id!==accountId||!Array.isArray(data.contracts)||!Array.isArray(data.assets)
+    ||data.contracts.some((c:{id:string;eligible:boolean})=>!UUID.test(c.id)||typeof c.eligible!=='boolean')
+    ||data.assets.some((a:{id:string})=>!UUID.test(a.id)))throw new Error('Contexto de pós-venda indisponível.');
+  return data;
+}
+
+export async function getServiceDeskTicketDetail(id:string):Promise<ServiceDeskDetail>{
+  const {userId,organizationId,admin}=await requireServiceDeskActor();
+  if(!UUID.test(id))throw new Error('Chamado inválido.');
+  const {data,error}=await admin.rpc('crm_sd_ticket_detail_v2',{p_actor:userId,p_organization:organizationId,p_ticket:id});
+  if(error||data?.success!==true||data.id!==id||data.actor_id!==userId||!UUID.test(data.account_id)
+    ||!Number.isSafeInteger(data.total_minutes)||data.total_minutes<0||!validSlaReview(data.sla_review)||
+    (data.sla===null)!==(data.sla_review===null)||!validEscalations(data.escalations)||
+    !['comments','time_entries','events','attachments','knowledge','assignees'].every(key=>Array.isArray(data[key])))
+    throw new Error('Não foi possível abrir o histórico deste chamado.');
+  return data;
+}
+
+export async function acknowledgeServiceDeskEscalation(ticketId:string,escalationId:string){
+  const {userId,organizationId,admin,role}=await requireServiceDeskActor();
+  if(!['admin','manager'].includes(role)||!UUID.test(ticketId)||!UUID.test(escalationId))throw Error('Confirmação de ciência não autorizada.');
+  const {data,error}=await admin.rpc('crm_sd_acknowledge_escalation',{p_organization:organizationId,p_actor:userId,p_ticket:ticketId,p_escalation:escalationId});
+  if(error||data?.success!==true||data.id!==escalationId||data.ticket_id!==ticketId||
+    typeof data.acknowledged_at!=='string'||!Number.isFinite(Date.parse(data.acknowledged_at))||
+    !UUID.test(data.acknowledged_by)||typeof data.replayed!=='boolean'||(!data.replayed&&data.acknowledged_by!==userId))
+    throw Error('Ciência não confirmada. Atualize o histórico.');
+  return data;
+}
+
+export async function assignServiceDeskTicket(input:{id:string;expected:string|null;assignee:string|null}){
+  const {userId,organizationId,admin}=await requireServiceDeskActor();
+  if(!input||!UUID.test(input.id)||(input.expected!==null&&!UUID.test(input.expected))||(input.assignee!==null&&!UUID.test(input.assignee)))
+    throw new Error('Responsável inválido.');
+  const {data,error}=await admin.rpc('crm_sd_assign_ticket_v2',{p_actor:userId,p_organization:organizationId,
+    p_ticket:input.id,p_expected:input.expected,p_assignee:input.assignee});
+  if(error||data?.success!==true||data.id!==input.id||data.assignee_id!==input.assignee)
+    throw new Error('Atribuição não confirmada. Atualize o chamado e revise as permissões.');
+  return data as {success:true;id:string;assignee_id:string|null};
 }
 
 export async function listServiceDeskTickets() {
@@ -65,7 +151,7 @@ export async function createServiceDeskTicket(input: {
     p_contract:input.contractId || null,p_subject:input.subject.trim(),
     p_description:input.description || null,p_priority:input.priority
   });
-  if (error || !data?.id) throw new Error('CRM Service Desk ticket creation failed');
+  if (error || !UUID.test(data?.id||'') || !Number.isSafeInteger(data.ticket_number) || data.ticket_number<1) throw new Error('CRM Service Desk ticket creation failed');
   return data as {id:string;ticket_number:number};
 }
 
@@ -80,7 +166,7 @@ export async function transitionServiceDeskTicket(input: {
     p_actor:userId,p_organization:organizationId,p_ticket:input.id,
     p_expected:input.expected,p_next:input.next
   });
-  if (error || data?.id !== input.id) throw new Error('CRM Service Desk transition failed');
+  if (error || data?.id !== input.id || data.status!==input.next) throw new Error('CRM Service Desk transition failed');
   return data as {id:string;status:string};
 }
 
@@ -96,7 +182,7 @@ export async function addServiceDeskComment(input: {
     p_actor:userId,p_organization:organizationId,p_ticket:input.ticketId,
     p_body:input.body.trim(),p_visibility:input.visibility
   });
-  if (error || !data?.id) throw new Error('Comment rejected');
+  if (error || !UUID.test(data?.id||'') || data.ticket_id!==input.ticketId) throw new Error('Comment rejected');
   return data as {id:string;ticket_id:string};
 }
 
@@ -113,7 +199,7 @@ export async function recordServiceDeskTime(input: {
     p_actor:userId,p_organization:organizationId,p_ticket:input.ticketId,
     p_minutes:input.minutes,p_description:input.description.trim()
   });
-  if (error || !data?.id) throw new Error('Work time rejected');
+  if (error || !UUID.test(data?.id||'') || data.ticket_id!==input.ticketId || data.minutes!==input.minutes) throw new Error('Work time rejected');
   return data as {id:string;ticket_id:string;minutes:number};
 }
 
@@ -144,7 +230,7 @@ export async function createServiceDeskKnowledge(input: {
     p_actor:userId,p_organization:organizationId,p_account:input.accountId||null,
     p_title:input.title.trim(),p_content:input.content.trim(),p_visibility:input.visibility
   });
-  if(error||!data?.id) throw new Error('Knowledge creation denied');
+  if(error||!UUID.test(data?.id||'')||data.revision!==1||data.status!=='draft') throw new Error('Knowledge creation denied');
   return data as {id:string;revision:number;status:KnowledgeStatus};
 }
 
@@ -163,7 +249,7 @@ export async function updateServiceDeskKnowledge(input: {
     p_expected:input.expectedRevision,p_title:input.title.trim(),
     p_content:input.content.trim(),p_visibility:input.visibility
   });
-  if(error||data?.id!==input.id)throw new Error('Knowledge edit denied');
+  if(error||data?.id!==input.id||data.revision!==input.expectedRevision+1||!['draft','in_review'].includes(data.status))throw new Error('Knowledge edit denied');
   return data as {id:string;revision:number;status:KnowledgeStatus};
 }
 
@@ -178,7 +264,7 @@ export async function transitionServiceDeskKnowledge(input: {
     p_actor:userId,p_organization:organizationId,p_article:input.id,
     p_expected:input.expectedRevision,p_next:input.next
   });
-  if(error||data?.id!==input.id)throw new Error('Knowledge transition denied');
+  if(error||data?.id!==input.id||data.revision!==input.expectedRevision+1||data.status!==input.next)throw new Error('Knowledge transition denied');
   return data as {id:string;revision:number;status:KnowledgeStatus};
 }
 
@@ -190,7 +276,7 @@ export async function linkServiceDeskKnowledge(input: {ticketId:string;articleId
     p_actor:userId,p_organization:organizationId,p_ticket:input.ticketId,
     p_article:input.articleId
   });
-  if(error||data?.article_id!==input.articleId) throw new Error('Knowledge link denied');
+  if(error||data?.article_id!==input.articleId||data.ticket_id!==input.ticketId) throw new Error('Knowledge link denied');
   return data as {ticket_id:string;article_id:string};
 }
 
@@ -270,7 +356,7 @@ export async function completeServiceDeskAttachmentUpload(
   });
   // Do NOT delete on DB failure: an idempotent retry must never destroy a
   // previously registered file. Orphan reconciliation is a separate concern.
-  if(error||!data?.id)throw new Error('Attachment registration failed');
+  if(error||!UUID.test(data?.id||'')||data.ticket_id!==input.ticketId)throw new Error('Attachment registration failed');
   return data as {id:string;ticket_id:string};
 }
 

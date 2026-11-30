@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
+import { toast } from 'sonner';
 import { UserGoalData } from '@/types/goal';
 import { Deal } from '@/types/deal';
 import { updateUserGoals } from '@/app/(dashboard)/goals/actions';
@@ -93,8 +94,16 @@ export function GoalsTab({ users: initialUsers, deals = [] }: GoalsTabProps) {
     }));
 
     const handleUpdate = async (userId: string, data: Partial<UserGoalData>) => {
-        setUsers(prev => prev.map(u => u.user_id === userId ? { ...u, ...data } : u));
-        await updateUserGoals(userId, data);
+        const payload = data.quarterly_goals
+            ? { ...data, quarterly_goals: Object.assign({ q1: 0, q2: 0, q3: 0, q4: 0 }, data.quarterly_goals) }
+            : data;
+        try {
+            const result = await updateUserGoals(userId, payload);
+            if (!result.success) throw new Error(result.error);
+            setUsers(prev => prev.map(u => u.user_id === userId ? { ...u, ...payload } : u));
+        } catch {
+            toast.error('Meta não gravada. Atualize a página antes de tentar novamente.');
+        }
     };
 
     const formatCurrency = (value: number) => {

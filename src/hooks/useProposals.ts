@@ -34,8 +34,9 @@ export const useProposals = (dealId?: string) => {
     const updateProposal = async (id: string, updates: Partial<Proposal>) => {
         try {
             const result = await updateProposalAction(id, updates);
-            if (!result.success) throw new Error(result.error);
+            if (!result.success || !result.data) throw new Error(result.error || 'Atualização não confirmada.');
             await fetchProposals();
+            return result.data;
         } catch (err: any) {
             console.error('Error updating proposal:', err);
             throw err;

@@ -4,6 +4,8 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { UserProfile } from '@/hooks/useUsers';
 import { requirePermission } from '@/lib/server-authorization';
 import { requireAuditedAdminAction } from '@/lib/admin-audit';
+import { UserService } from '@/services/UserService';
+import { revalidatePath } from 'next/cache';
 
 export async function getUsers() {
     const { organizationId } = await requirePermission('settings:manage_users');
@@ -104,56 +106,10 @@ export async function updateUserAction(updateId: string, updates: Partial<UserPr
 export async function archiveUserAction(archiveId: string, newOwnerId?: string) {
     const { organizationId, userId: actorId } = await requireAuditedAdminAction('users.archive');
     if (actorId === archiveId) throw new Error('Forbidden: cannot archive your own admin identity');
-    const supabase = createAdminClient();
-
-    try {
-        // Confirm the requested target belongs to this tenant before any transfer.
-        const { data: archiveTarget, error: targetError } = await supabase
-            .from('profiles')
-            .select('id')
-            .eq('id', archiveId)
-            .eq('organization_id', organizationId)
-            .maybeSingle();
-        if (targetError) throw targetError;
-        if (!archiveTarget) {
-            return { success: false, error: 'User not found in organization' };
-        }
-
-        // 1. Transfer deals if requested
-        if (newOwnerId && newOwnerId !== 'none') {
-            const { data: eligibleOwner, error: ownerError } = await supabase
-                .from('profiles').select('id').eq('id', newOwnerId)
-                .eq('organization_id', organizationId).eq('status', 'active')
-                .maybeSingle();
-            if (ownerError || !eligibleOwner) {
-                return { success: false, error: 'Invalid transfer owner' };
-            }
-            const { error: transferError } = await supabase
-                .from('deals')
-                .update({ owner_id: newOwnerId })
-                .eq('owner_id', archiveId)
-                .eq('organization_id', organizationId);
-
-            if (transferError) throw transferError;
-        }
-
-        // 2. Archive user and require a receipt for the intended profile.
-        const { data: archivedProfile, error: archiveError } = await supabase
-            .from('profiles')
-            .update({ status: 'inactive' })
-            .eq('id', archiveId)
-            .eq('organization_id', organizationId)
-            .select('id')
-            .maybeSingle();
-
-        if (archiveError) throw archiveError;
-        if (!archivedProfile || archivedProfile.id !== archiveId) {
-            return { success: false, error: 'User not found in organization' };
-        }
-
-        return { success: true };
-    } catch (error: any) {
-        console.error('Error archiving user:', error);
-        return { success: false, error: error.message };
+    const result = await UserService.archiveUser(archiveId, organizationId, actorId, newOwnerId);
+    if (result.success) {
+        revalidatePath('/settings');
+        revalidatePath('/pipeline');
     }
+    return result;
 }

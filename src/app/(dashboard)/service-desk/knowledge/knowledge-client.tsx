@@ -45,10 +45,10 @@ export function KnowledgeClient({initialArticles}:{initialArticles:Article[]}) {
   }catch{setMessage('Transição recusada; atualize a página.');}
   finally{setBusy(false);}
  }
- return <main className="space-y-6 pb-10">
+ return <div className="space-y-6 pb-10">
   <PageHeader title="Base de conhecimento" description="Artigos vinculados à organização e à autenticação existentes no CRM." />
   {message&&<p role="status" className="rounded-[var(--radius-control)] border border-border bg-muted px-3 py-2 text-body-ui text-muted-foreground">{message}</p>}
-  <Card><CardHeader><CardTitle>{editing?'Editar revisão':'Novo rascunho'}</CardTitle></CardHeader><CardContent><form onSubmit={create} className="grid gap-4">
+  <Card><CardHeader><CardTitle role="heading" aria-level={2}>{editing?'Editar revisão':'Novo rascunho'}</CardTitle></CardHeader><CardContent><form onSubmit={create} className="grid gap-4">
     <label className="text-body-ui font-medium">Título<Input className="mt-1" required minLength={3}
       maxLength={240} value={title} onChange={e=>setTitle(e.target.value)}/></label>
     <label className="text-body-ui font-medium">Conteúdo<Textarea className="mt-1" required
@@ -79,5 +79,5 @@ export function KnowledgeClient({initialArticles}:{initialArticles:Article[]}) {
     </div>
    </article>)}
   </section>
- </main>;
+ </div>;
 }

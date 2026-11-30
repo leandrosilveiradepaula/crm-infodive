@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { getPipelineData, updateDealStage as updateDealStageAction, createDeal as createDealAction, updateDeal as updateDealAction, duplicateDealEntry } from '@/app/(dashboard)/pipeline/actions';
-import { checkAutomations } from '@/lib/automations';
+import { getPipelineData, updateDealStage as updateDealStageAction, createDeal as createDealAction, updateDeal as updateDealAction, duplicateDealEntry, deleteDealEntry } from '@/app/(dashboard)/pipeline/actions';
 import { PRODUCT_CATEGORIES } from '@/lib/constants';
 
 import type { Deal, DealProduct as ProductItem } from '@/types/deal';
@@ -82,16 +81,7 @@ export const useDeals = () => {
             // Refresh local state from database to ensure consistency
             await fetchDeals();
 
-            // Automation Hook
-            if (updates.stage) {
-                checkAutomations({
-                    type: 'deal_moved',
-                    payload: {
-                        dealId: id,
-                        to: updates.stage
-                    }
-                });
-            }
+            // Configured automations are evaluated atomically by the persisted deal event.
 
             return true;
         } catch (err: any) {
@@ -104,16 +94,13 @@ export const useDeals = () => {
 
     const deleteDeal = async (id: string) => {
         try {
-            // Placeholder: Assume DealService.deleteDeal or API route handles this.
-            const fetchReq = await fetch(`/api/deals/${id}`, {
-                method: 'DELETE',
-            });
-            if (!fetchReq.ok) throw new Error('API request failed');
+            await deleteDealEntry(id);
 
             setDeals(prev => prev.filter(d => d.id !== id));
             return true;
         } catch (err: any) {
             setError(err.message);
+            return false;
         }
     };
 
@@ -122,14 +109,7 @@ export const useDeals = () => {
             await updateDealStageAction(id, newStage);
             await fetchDeals();
 
-            // Run Automation
-            checkAutomations({
-                type: 'deal_moved',
-                payload: {
-                    dealId: id,
-                    to: newStage
-                }
-            });
+            // No client dispatch: the database observes the actual stage transition.
 
         } catch (err: any) {
             setError(err.message);

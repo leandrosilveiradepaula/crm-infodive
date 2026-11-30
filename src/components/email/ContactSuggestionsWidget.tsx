@@ -37,6 +37,7 @@ export function ContactSuggestionsWidget({ initialAccounts = [] }: { initialAcco
     const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
     const [accounts, setAccounts] = useState<Account[]>(initialAccounts);
     const [loading, setLoading] = useState(true);
+    const [lookupError,setLookupError]=useState(false);
     const [expanded, setExpanded] = useState(false);
     const [selectedSuggestion, setSelectedSuggestion] = useState<Suggestion | null>(null);
     const [selectedAccountId, setSelectedAccountId] = useState<string>('');
@@ -50,6 +51,7 @@ export function ContactSuggestionsWidget({ initialAccounts = [] }: { initialAcco
     }, []);
 
     const fetchSuggestions = async () => {
+        setLookupError(false);
         try {
             const [data, accountsData] = await Promise.all([
                 getContactSuggestions(),
@@ -60,7 +62,7 @@ export function ContactSuggestionsWidget({ initialAccounts = [] }: { initialAcco
                 setAccounts(accountsData);
             }
         } catch (error) {
-            console.error("Error fetching suggestions or accounts:", error);
+            setLookupError(true);
         } finally {
             setLoading(false);
         }
@@ -171,6 +173,7 @@ export function ContactSuggestionsWidget({ initialAccounts = [] }: { initialAcco
         }
     };
 
+    if(lookupError)return <div role="alert" className="text-body-ui text-destructive-readable space-y-2"><p>Não foi possível consultar as sugestões.</p><Button variant="outline" size="sm" onClick={fetchSuggestions}>Tentar novamente</Button></div>;
     if (loading || suggestions.length === 0) return null;
 
     return (
@@ -245,7 +248,7 @@ export function ContactSuggestionsWidget({ initialAccounts = [] }: { initialAcco
                     </DialogHeader>
                     <div className="grid gap-4 py-4">
                         <div className="space-y-2">
-                            <label className="text-body-ui font-medium">Empresa Identificada pela IA:</label>
+                            <label className="text-body-ui font-medium">Empresa informada na sugestão:</label>
                             <p className="text-body-ui text-muted-foreground p-2 bg-muted rounded-[var(--radius-control)] font-mono">
                                 {selectedSuggestion?.company_name || 'Desconhecida'}
                             </p>

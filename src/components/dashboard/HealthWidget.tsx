@@ -14,7 +14,7 @@ export const HealthWidget = ({ metrics }: HealthWidgetProps) => {
         <div className="glass-card rounded-[var(--radius-panel)] p-4 border border-border h-full flex flex-col">
             <h2 className="text-body-ui font-bold text-foreground mb-4 flex items-center gap-2 shrink-0">
                 <ShieldCheck className="h-4 w-4 text-success" />
-                Pipeline Health
+                Saúde do Pipeline
             </h2>
 
             <div className="space-y-6 flex-1">
@@ -24,7 +24,7 @@ export const HealthWidget = ({ metrics }: HealthWidgetProps) => {
                         <span className={`text-metric-ui font-black tracking-tighter ${metrics.healthScore > 7 ? 'text-success' : metrics.healthScore > 4 ? 'text-warning' : 'text-destructive'}`}>
                             {metrics.healthScore}
                         </span>
-                        <div className="mb-1.5 text-metadata-ui text-muted-foreground font-black uppercase tracking-[0.2em]">Score / 10</div>
+                        <div className="mb-1.5 text-metadata-ui text-muted-foreground font-black uppercase tracking-[0.2em]">Índice heurístico / 10</div>
                     </div>
                     <div className="w-full bg-surface-subtle h-3 rounded-full overflow-hidden">
                         <div
@@ -44,7 +44,7 @@ export const HealthWidget = ({ metrics }: HealthWidgetProps) => {
                     </div>
 
                     <div className="flex justify-between items-center text-metadata-ui font-medium pt-2">
-                        <span className="text-muted-foreground">Deals Estagnados</span>
+                        <span className="text-muted-foreground">Oportunidades há mais de 14 dias na etapa</span>
                         <span className={metrics.stagnantDeals > 5 ? 'text-destructive' : 'text-foreground'}>{metrics.stagnantDeals}</span>
                     </div>
                 </div>

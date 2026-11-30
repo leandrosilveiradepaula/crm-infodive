@@ -24,6 +24,7 @@ export class AssetService {
             throw new Error('Falha ao carregar ativos.');
         }
 
+        if (!Array.isArray(data) || data.some(row=>row.organization_id!==organizationId)) throw new Error('Consulta de pós-venda não confirmada.');
         return data as CustomerAsset[];
     }
 
@@ -106,13 +107,14 @@ export class AssetService {
 
     static async deleteAsset(userId: string, organizationId: string, assetId: string): Promise<boolean> {
         const supabase = createAdminClient();
-        const { error } = await supabase
+        const { data, error } = await supabase
             .from('customer_assets')
             .delete()
             .eq('id', assetId)
-            .eq('organization_id', organizationId);
+            .eq('organization_id', organizationId)
+            .select('id').maybeSingle();
 
-        if (error) {
+        if (error || data?.id !== assetId) {
             console.error('[AssetService] asset deletion failed');
             throw new Error('Falha ao excluir ativo.');
         }

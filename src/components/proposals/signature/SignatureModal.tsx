@@ -59,12 +59,13 @@ export function SignatureModal({ isOpen, onClose, proposalToken, proposalTitle, 
                     signerEmail,
                     signerCompany,
                     signerTitle,
+                    agreedToTerms,
                 }),
             });
 
             const result = await response.json();
 
-            if (!response.ok) {
+            if (!response.ok || result.success !== true || !result.signatureId || !result.certificateHash) {
                 throw new Error(result.error || 'Erro ao assinar proposta');
             }
 

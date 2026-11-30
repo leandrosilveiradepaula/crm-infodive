@@ -664,6 +664,60 @@ async function assertOpportunityDialogKeyboard(page, opener) {
     }
 }
 
+// The Service Desk action is a popup button, not a permanent IDREF to a
+// portal that is unmounted while closed. Exercise both actual DOM states.
+async function assertServiceDeskCreateDialog(page,source,capture,artifactDir,screenshotName) {
+    const queue=page.getByRole('region',{name:'Lista de chamados'});
+    const opener=page.getByRole('button',{name:'Novo chamado',exact:true});
+    const form=page.getByRole('form',{name:'Novo chamado'});
+    await queue.waitFor({state:'visible',timeout:8000});
+    async function assertClosed(){
+        if(await form.count())throw Error('CRM_SD_QUEUE_NOT_PRIMARY');
+        const valid=await opener.evaluate(node=>
+            node.getAttribute('aria-haspopup')==='dialog' &&
+            (node.getAttribute('aria-controls')||'').trim().split(/\s+/).filter(Boolean)
+                .every(id=>document.getElementById(id)!==null));
+        if(!valid)throw Error('CRM_SD_CREATE_OPENER_ARIA');
+    }
+    await assertClosed();
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    const dialog=page.getByRole('dialog',{name:'Novo chamado',exact:true});
+    await dialog.waitFor({state:'visible'});
+    await form.waitFor({state:'visible'});
+    // Let the actual finite dialog entrance finish before measuring or auditing.
+    await dialog.evaluate(async node=>{
+        const animations=node.getAnimations({subtree:true}).filter(a=>
+            Number.isFinite(a.effect?.getComputedTiming().endTime));
+        await Promise.allSettled(animations.map(a=>a.finished));
+    });
+    const geometry=await dialog.evaluate(node=>{
+        const box=node.getBoundingClientRect();
+        const submit=node.querySelector('button[type="submit"]')?.getBoundingClientRect();
+        const ids=(node.getAttribute('aria-describedby')||'').trim().split(/\s+/).filter(Boolean);
+        const description=ids.length===1?document.getElementById(ids[0]):null;
+        const descBounds=description?.getBoundingClientRect();
+        return {
+            fits:box.left>=-1&&box.right<=innerWidth+1&&box.top>=-1&&box.bottom<=innerHeight+1&&
+                !!submit&&submit.top>=box.top-1&&submit.bottom<=box.bottom+1,
+            description:!!description&&node.contains(description)&&!!description.textContent?.trim()&&
+                !!descBounds&&descBounds.width>0&&descBounds.height>0&&
+                descBounds.top>=box.top-1&&descBounds.bottom<=box.bottom+1&&
+                getComputedStyle(description).backgroundColor===getComputedStyle(description.parentElement).backgroundColor&&
+                getComputedStyle(description).backgroundColor!=='rgba(0, 0, 0, 0)'
+        };
+    });
+    if(!geometry.fits)throw Error('CRM_SD_CREATE_DIALOG_CLIPPED');
+    if(!geometry.description)throw Error('CRM_SD_CREATE_DESCRIPTION_SURFACE');
+    await assertAutomationDialogIsolation(page,dialog);
+    const audit=await runAxe(page,source);
+    if(capture)await page.screenshot({path:resolve(artifactDir,screenshotName),fullPage:true});
+    await assertOpportunityDialogKeyboard(page,opener);
+    await queue.waitFor({state:'visible'});
+    await assertClosed();
+    return audit;
+}
+
 async function assertOpportunitySections(page, dialog, capture, artifactDir, screenshotPrefix, source) {
     // A secondary destination belongs to the labelled region selected by the
     // combobox, not to a Radix tabpanel whose trigger does not exist.
@@ -1188,11 +1242,29 @@ try {
                     }
                     phase = 'base-layout';
                     await assertLayout(page);
+                    if(local&&route==='/inbox'){
+                        // No real provider credentials in disposable QA. Verify
+                        // the actual disconnected state; do not simulate Graph.
+                        await page.getByRole('heading',{name:'Conecte sua conta Office 365',exact:true}).waitFor({state:'visible',timeout:8000});
+                        if(await page.getByRole('button',{name:'Nova Mensagem',exact:true}).count())throw Error('INBOX_UNBOUND_COMPOSE_VISIBLE');
+                    }
                     if (local && profileIndex === 0 && ['/service-desk', '/service-desk/knowledge'].includes(route)) {
-                        // The isolated schema does not provide Service Desk data.
-                        // Its genuine unavailable screen must render successfully.
-                        const unavailable = page.getByRole('alert').filter({ hasText: 'Acesso indisponível' });
-                        await unavailable.getByRole('heading', { name: 'Acesso indisponível' }).waitFor({ state: 'visible', timeout: 8000 });
+                        // The isolated stack installs the actual module schema.
+                        if(route==='/service-desk') {
+                            const dialogAxe=await assertServiceDeskCreateDialog(page,source,capture,artifactDir,
+                                account.label+'-service-desk-create-'+viewport.name+'-'+theme+'.png');
+                            const dialogIssues=dialogAxe.violationsCount+dialogAxe.incompleteCount;
+                            if(dialogIssues){
+                                a11yFailureCount++;
+                                a11yFailedRoutes.add('/service-desk?create');
+                                const finding={profileIndex,route,state:'service-desk-create',viewport:viewport.name,theme,
+                                    violations:dialogAxe.violations,incomplete:dialogAxe.incomplete};
+                                if(results.failures.length<MAX_A11Y_DIAGNOSTICS)results.failures.push(finding);
+                                process.stderr.write('CRM_SD_CREATE_AXE_DETAIL='+JSON.stringify(finding)+'\n');
+                            }
+                            profileResult.checks.push({route,state:'service-desk-create',viewport:viewport.name,theme,status:dialogIssues?'failed':'passed'});
+                        } else await page.getByRole('heading',{name:'Novo rascunho',exact:true}).waitFor({state:'visible',timeout:8000});
+                        if(await page.getByRole('alert').filter({hasText:'Acesso indisponível'}).count())throw Error('SERVICE_DESK_UNAVAILABLE');
                     }
                     if (route === '/dashboard') {
                         await assertDashboardDragHandles(page, viewport.name);
@@ -1313,11 +1385,11 @@ try {
                             path: resolve(artifactDir, account.label + '-automations-library-' + viewport.name + '-' + theme + '.png'),
                             fullPage: true,
                         });
-                        const recipe = library.getByRole('button', { name: 'Usar modelo Notificar VIP', exact: true });
+                        const recipe = library.getByRole('button', { name: 'Usar modelo Primeiro contato', exact: true });
                         await recipe.click();
                         const editor = page.getByRole('dialog', { name: 'Novo Fluxo de Trabalho' });
                         await editor.waitFor({ state: 'visible', timeout: 8000 });
-                        if (await editor.getByRole('textbox', { name: 'Nome da automação' }).inputValue() !== 'Notificar VIP') {
+                        if (await editor.getByRole('textbox', { name: 'Nome da automação' }).inputValue() !== 'Primeiro contato') {
                             throw new Error('AUTOMATION_RECIPE_PREFILL_FAILED');
                         }
                         for (let step = 1; step <= 3; step++) {
@@ -1326,7 +1398,7 @@ try {
                                 throw new Error('AUTOMATION_RECIPE_TRIGGER_LOST');
                             }
                             if (step === 3) {
-                                if (await editor.getByRole('button', { name: 'Notificação Push', exact: true }).getAttribute('aria-pressed') !== 'true') {
+                                if (await editor.getByRole('button', { name: 'Criar Tarefa', exact: true }).getAttribute('aria-pressed') !== 'true') {
                                     throw new Error('AUTOMATION_RECIPE_ACTION_LOST');
                                 }
                                 await editor.getByRole('button', { name: 'Adicionar ação', exact: true }).click();
@@ -1367,16 +1439,16 @@ try {
                         }
                         await page.keyboard.press('Escape');
                         await editor.waitFor({ state: 'hidden', timeout: 8000 });
-                        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Usar modelo Notificar VIP');
+                        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Usar modelo Primeiro contato');
                         await page.waitForFunction(() => !document.querySelector('[data-slot="crm-dashboard-shell"]')?.inert);
                         await savedFlow.waitFor({ state: 'visible' });
                         profileResult.checks.push({ route, state: 'automation-library-filter-cancel', viewport: viewport.name, theme, status: 'passed' });
-                        // Confirm the recorded counters, not a fabricated event timeline.
+                        // Confirm the persisted empty history of the legacy synthetic rule.
                         const historyButton = page.getByRole('button', { name: 'Ver execuções' }).first();
                         await historyButton.click();
                         const historyDialog = page.getByRole('dialog', { name: 'Execuções de automação' });
                         await historyDialog.waitFor({ state: 'visible', timeout: 8000 });
-                        await historyDialog.getByText('Histórico detalhado indisponível', { exact: true }).waitFor({ state: 'visible' });
+                        await historyDialog.getByText('Nenhuma execução registrada.', { exact: true }).waitFor({ state: 'visible' });
                         if (await historyDialog.getByText(/cliente@email\.com|TIMEOUT|Configurar Notificações de Erro/).count()) {
                             throw new Error('AUTOMATION_HISTORY_CONTAINS_SIMULATED_EVENTS');
                         }
@@ -1457,13 +1529,14 @@ try {
                             status: commandIssues ? 'failed' : 'passed',
                         });
                     }
-                    // The actual Dashboard header mounts the Watson AI drawer.
+                    // The actual Dashboard header mounts the Assistente CRM drawer.
                     // Exercise open/close and axe in the real isolated CRM without
                     // submitting prompts or calling any external AI provider.
                     if (local && profileIndex === 0 && route === '/dashboard') {
-                        await page.getByRole('button', { name: 'Watson AI' }).first().click();
-                        const assistantDialog = page.getByRole('dialog', { name: 'Watson AI' });
+                        await page.getByRole('button', { name: 'Assistente CRM' }).first().click();
+                        const assistantDialog = page.getByRole('dialog', { name: 'Assistente CRM' });
                         await assistantDialog.waitFor({ state: 'visible', timeout: 8_000 });
+                        await assistantDialog.getByRole('heading',{name:'Indicadores reais',exact:true}).waitFor({state:'visible'});
                         const assistantAxe = await runAxe(page, source);
                         const assistantIssues = assistantAxe.violationsCount + assistantAxe.incompleteCount;
                         if (assistantIssues) {
@@ -1491,13 +1564,13 @@ try {
                         await page.keyboard.press('Escape');
                         await assistantDialog.waitFor({ state: 'hidden', timeout: 7_000 });
                         const focusRestored = await page.evaluate(() =>
-                            document.activeElement?.getAttribute('title') === 'Watson AI');
+                            document.activeElement?.getAttribute('title') === 'Assistente CRM');
                         if (!focusRestored) {
                             throw new Error('AI_DRAWER_FOCUS_RESTORE_FAILED: trigger did not regain focus.');
                         }
-                        await page.getByRole('button', { name: 'Watson AI' }).first().click();
+                        await page.getByRole('button', { name: 'Assistente CRM' }).first().click();
                         await assistantDialog.waitFor({ state: 'visible', timeout: 7_000 });
-                        await page.getByRole('button', { name: 'Fechar Watson AI' }).click();
+                        await page.getByRole('button', { name: 'Fechar Assistente CRM' }).click();
                         await assistantDialog.waitFor({ state: 'hidden', timeout: 7_000 });
                         profileResult.checks.push({
                             route, state: 'ai-drawer', viewport: viewport.name, theme,
@@ -1905,6 +1978,21 @@ try {
                                 });
                             });
                             if (!stagesFit) throw new Error('CRM_FINAL_TABLET_KANBAN_CLIPPED');
+                        }
+                        if (route === '/service-desk') {
+                            phase = 'tablet-service-desk-create';
+                            const dialogAudit=await assertServiceDeskCreateDialog(page,source,capture,artifactDir,
+                                account.label+'-service-desk-create-tablet-'+theme+'.png');
+                            const dialogIssues=dialogAudit.violationsCount+dialogAudit.incompleteCount;
+                            if(dialogIssues){
+                                a11yFailureCount++;
+                                a11yFailedRoutes.add('/service-desk?create');
+                                const finding={profileIndex,route,state:'service-desk-create',viewport:'tablet',theme,
+                                    violations:dialogAudit.violations,incomplete:dialogAudit.incomplete};
+                                if(results.failures.length<MAX_A11Y_DIAGNOSTICS)results.failures.push(finding);
+                                process.stderr.write('CRM_SD_CREATE_AXE_DETAIL='+JSON.stringify(finding)+'\n');
+                            }
+                            profileResult.checks.push({route,state:'service-desk-create',viewport:'tablet',theme,status:dialogIssues?'failed':'passed'});
                         }
                         phase = 'tablet-axe';
                         const audit = await runAxe(page, source);
