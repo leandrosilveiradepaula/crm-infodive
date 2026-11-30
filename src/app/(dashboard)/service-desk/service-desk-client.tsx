@@ -32,6 +32,7 @@ export function ServiceDeskClient({tickets,accounts}:ServiceDeskWorkspace){
  const [status,setStatus]=useState('all');
  const [slaFilter,setSlaFilter]=useState('all');
  const attentionCount=tickets.filter(t=>t.sla_review?.needs_attention===true).length;
+ const escalatedCount=tickets.filter(t=>t.escalations_pending>0).length;
  const [selected,setSelected]=useState<string|null>(null);
  const [detail,setDetail]=useState<ServiceDeskDetail|null>(null);
  const [detailLoading,setDetailLoading]=useState(false);
@@ -39,7 +40,7 @@ export function ServiceDeskClient({tickets,accounts}:ServiceDeskWorkspace){
  const detailSequence=useRef(0);
  useEffect(()=>()=>{accountSequence.current++;detailSequence.current++;},[]);
  const visible=tickets.filter(t=>(status==='all'||t.status===status)&&
-   (slaFilter==='all'||(slaFilter==='attention'&&t.sla_review?.needs_attention===true)||(slaFilter==='unconfigured'&&t.sla_review===null))&&
+   (slaFilter==='all'||(slaFilter==='attention'&&t.sla_review?.needs_attention===true)||(slaFilter==='unconfigured'&&t.sla_review===null)||(slaFilter==='escalated'&&t.escalations_pending>0))&&
    (t.subject+' '+(t.account_name||'')+' '+t.ticket_number).toLocaleLowerCase('pt-BR').includes(search.trim().toLocaleLowerCase('pt-BR')));
  async function chooseAccount(id:string){
    const sequence=++accountSequence.current;
@@ -96,13 +97,13 @@ export function ServiceDeskClient({tickets,accounts}:ServiceDeskWorkspace){
    </CardContent></Card>
    <section className="space-y-3" aria-label="Lista de chamados">
      <h2 className="text-section-title font-semibold">Chamados ({tickets.length})</h2>
-     <p className="text-body-ui">SLA: {attentionCount} chamado(s) para revisão na última consulta.</p>
+     <p className="text-body-ui">SLA: {attentionCount} chamado(s) para revisão · {escalatedCount} com escalonamento aguardando ciência.</p>
      <div className="flex flex-wrap gap-2"><Input aria-label="Buscar chamados" placeholder="Buscar assunto, cliente ou número" value={search} onChange={e=>setSearch(e.target.value)} className="flex-1"/>
        <ThemeSelect aria-label="Filtrar situação dos chamados" value={status} onChange={e=>setStatus(e.target.value)} fullWidth={false}>
          <option value="all">Todas as situações</option>{['new','open','in_progress','waiting_customer','waiting_third_party','resolved','closed','reopened'].map(s=><option key={s} value={s}>{statusLabel(s)}</option>)}
        </ThemeSelect>
        <ThemeSelect aria-label="Filtrar revisão de SLA" value={slaFilter} onChange={e=>setSlaFilter(e.target.value)} fullWidth={false}>
-         <option value="all">Todos os prazos</option><option value="attention">SLA requer revisão</option><option value="unconfigured">Sem SLA configurado</option>
+         <option value="all">Todos os prazos</option><option value="attention">SLA requer revisão</option><option value="unconfigured">Sem SLA configurado</option><option value="escalated">Escalonamento aguardando ciência</option>
        </ThemeSelect>
        <Button variant="outline" onClick={()=>router.refresh()}>Atualizar lista</Button>
      </div>
@@ -112,6 +113,7 @@ export function ServiceDeskClient({tickets,accounts}:ServiceDeskWorkspace){
          <p className="text-body-ui text-muted-foreground">{t.account_name||'Cliente histórico indisponível'} · {t.contract_title||'Sem contrato identificado'}</p>
          <p className="text-body-ui">{statusLabel(t.status)} · {priorityLabel(t.priority)}</p>
          <p className="text-body-ui text-muted-foreground">{t.sla_review===undefined?'Consulta de SLA indisponível':t.sla_review===null?'Sem SLA configurado':t.sla_review.needs_attention?'SLA requer revisão':'Sem pendência de revisão identificada'}</p>
+         {t.escalations_pending>0&&<p className="text-body-ui font-medium text-foreground">{t.escalations_pending} escalonamento(s) aguardando ciência</p>}
          <Button variant="outline" size="sm" className="mt-2" onClick={()=>openTicket(t.id)} aria-label={'Abrir chamado '+t.ticket_number}>Abrir chamado</Button>
        </li>)}</ul>}
    </section>

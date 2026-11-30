@@ -2,7 +2,7 @@
 
 import { requireSessionContext } from '../../../lib/auth-server';
 import { createAdminClient } from '../../../lib/supabase/admin';
-import type {ServiceDeskTicket,ServiceDeskAccountContext,ServiceDeskDetail,ServiceDeskWorkspace,ServiceDeskSlaReview} from '../../../types/serviceDesk';
+import type {ServiceDeskTicket,ServiceDeskAccountContext,ServiceDeskDetail,ServiceDeskWorkspace,ServiceDeskSlaReview,ServiceDeskEscalation} from '../../../types/serviceDesk';
 
 type TicketPriority = 'low' | 'normal' | 'high' | 'urgent';
 const validPriorities = new Set(['low','normal','high','urgent']);
@@ -27,6 +27,16 @@ function validSlaReview(value:unknown):value is ServiceDeskSlaReview|null {
   return r.needs_attention===needs;
 }
 
+function validEscalations(value:unknown):value is ServiceDeskEscalation[] {
+  if(!Array.isArray(value)||value.length>3)return false;
+  const date=(v:unknown)=>typeof v==='string'&&Number.isFinite(Date.parse(v));
+  return value.every(e=>e&&UUID.test(e.id)&&UUID.test(e.recipient_id)&&typeof e.recipient==='string'&&
+    ['first_response','update','resolution'].includes(e.milestone)&&date(e.due_at)&&date(e.created_at)&&
+    (e.acknowledged_at===null?e.acknowledged_by===null&&e.acknowledger===null:
+      date(e.acknowledged_at)&&UUID.test(e.acknowledged_by)&&typeof e.acknowledger==='string'))&&
+    new Set(value.map(e=>e.milestone)).size===value.length;
+}
+
 async function requireServiceDeskActor() {
   const session = await requireSessionContext();
   const admin = createAdminClient();
@@ -48,7 +58,7 @@ export async function getServiceDeskWorkspace():Promise<ServiceDeskWorkspace>{
   if(error||data?.success!==true||!Array.isArray(data.tickets)||!Array.isArray(data.accounts)
     ||data.ticket_count!==data.tickets.length||data.account_count!==data.accounts.length
     ||data.tickets.length>1000||data.accounts.length>5000
-    ||data.tickets.some((t:ServiceDeskTicket)=>!t||!UUID.test(t.id)||!validSlaReview(t.sla_review))
+    ||data.tickets.some((t:ServiceDeskTicket)=>!t||!UUID.test(t.id)||!validSlaReview(t.sla_review)||!Number.isSafeInteger(t.escalations_pending)||t.escalations_pending<0||t.escalations_pending>3)
     ||data.accounts.some((a:{id:string})=>!UUID.test(a.id)))throw new Error('Não foi possível confirmar a consulta do Service Desk.');
   return {tickets:data.tickets,accounts:data.accounts};
 }
@@ -69,9 +79,20 @@ export async function getServiceDeskTicketDetail(id:string):Promise<ServiceDeskD
   const {data,error}=await admin.rpc('crm_sd_ticket_detail_v2',{p_actor:userId,p_organization:organizationId,p_ticket:id});
   if(error||data?.success!==true||data.id!==id||data.actor_id!==userId||!UUID.test(data.account_id)
     ||!Number.isSafeInteger(data.total_minutes)||data.total_minutes<0||!validSlaReview(data.sla_review)||
-    (data.sla===null)!==(data.sla_review===null)||
+    (data.sla===null)!==(data.sla_review===null)||!validEscalations(data.escalations)||
     !['comments','time_entries','events','attachments','knowledge','assignees'].every(key=>Array.isArray(data[key])))
     throw new Error('Não foi possível abrir o histórico deste chamado.');
+  return data;
+}
+
+export async function acknowledgeServiceDeskEscalation(ticketId:string,escalationId:string){
+  const {userId,organizationId,admin,role}=await requireServiceDeskActor();
+  if(!['admin','manager'].includes(role)||!UUID.test(ticketId)||!UUID.test(escalationId))throw Error('Confirmação de ciência não autorizada.');
+  const {data,error}=await admin.rpc('crm_sd_acknowledge_escalation',{p_organization:organizationId,p_actor:userId,p_ticket:ticketId,p_escalation:escalationId});
+  if(error||data?.success!==true||data.id!==escalationId||data.ticket_id!==ticketId||
+    typeof data.acknowledged_at!=='string'||!Number.isFinite(Date.parse(data.acknowledged_at))||
+    !UUID.test(data.acknowledged_by)||typeof data.replayed!=='boolean'||(!data.replayed&&data.acknowledged_by!==userId))
+    throw Error('Ciência não confirmada. Atualize o histórico.');
   return data;
 }
 

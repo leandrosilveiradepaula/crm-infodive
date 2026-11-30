@@ -5,15 +5,16 @@ import {Card,CardContent,CardHeader,CardTitle} from '@/components/ui/card';
 import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
 import {ThemeSelect} from '@/components/ui/theme/ThemeComponents';
-import type {ServiceDeskDetail,ServiceDeskAccountContext,ServiceDeskSlaState} from '@/types/serviceDesk';
-import {getServiceDeskTicketDetail,getServiceDeskAccountContext,assignServiceDeskTicket,transitionServiceDeskTicket,addServiceDeskComment,recordServiceDeskTime,linkServiceDeskKnowledge,requestServiceDeskAttachmentUpload,completeServiceDeskAttachmentUpload,getServiceDeskAttachmentUrl} from './actions';
+import type {ServiceDeskDetail,ServiceDeskAccountContext,ServiceDeskSlaState,ServiceDeskMilestone} from '@/types/serviceDesk';
+import {getServiceDeskTicketDetail,getServiceDeskAccountContext,assignServiceDeskTicket,transitionServiceDeskTicket,addServiceDeskComment,recordServiceDeskTime,linkServiceDeskKnowledge,requestServiceDeskAttachmentUpload,completeServiceDeskAttachmentUpload,getServiceDeskAttachmentUrl,acknowledgeServiceDeskEscalation} from './actions';
 
 const statuses:Record<string,string>={new:'Novo',open:'Aberto',in_progress:'Em andamento',waiting_customer:'Aguardando cliente',waiting_third_party:'Aguardando terceiro',resolved:'Resolvido',closed:'Fechado',reopened:'Reaberto'};
 const priorities:Record<string,string>={low:'Baixa',normal:'Normal',high:'Alta',urgent:'Urgente'};
-const eventNames:Record<string,string>={created:'Abertura',status_changed:'Mudança de situação',assignment_changed:'Atribuição de responsável',comment_created:'Comentário registrado',time_recorded:'Tempo registrado',knowledge_linked:'Artigo vinculado',attachment_added:'Anexo registrado',attachment_registered:'Anexo registrado'};
+const eventNames:Record<string,string>={created:'Abertura',status_changed:'Mudança de situação',assignment_changed:'Atribuição de responsável',comment_created:'Comentário registrado',time_recorded:'Tempo registrado',knowledge_linked:'Artigo vinculado',attachment_added:'Anexo registrado',attachment_registered:'Anexo registrado',sla_escalated:'Escalonamento de SLA',sla_escalation_acknowledged:'Ciência do escalonamento registrada'};
 export const statusLabel=(s:string)=>statuses[s]||s;
 export const priorityLabel=(s:string)=>priorities[s]||s;
 const time=(date:string)=>new Date(date).toLocaleString('pt-BR');
+const milestoneLabels:Record<ServiceDeskMilestone,string>={first_response:'Primeira resposta',update:'Atualização',resolution:'Resolução'};
 const slaState:Record<ServiceDeskSlaState,string>={pending:'Prazo em aberto',overdue:'Prazo vencido sem registro',recorded_on_time:'Registro no prazo',recorded_late:'Registro após o prazo',review_required:'Revisão manual necessária'};
 const transitions:Record<string,string[]>={
  new:['open','in_progress','waiting_customer','waiting_third_party','resolved','closed'],
@@ -128,7 +129,19 @@ export function TicketDetails({initial,onChanged,onClose}:{initial:ServiceDeskDe
        }):<p>Consulta de acompanhamento indisponível. Prazos originais: {time(ticket.sla.first_response_at)} · {time(ticket.sla.update_at)} · {time(ticket.sla.resolution_at)}</p>}
        {ticket.sla_review&&<p className="text-metadata-ui text-muted-foreground">Consulta em {time(ticket.sla_review.checked_at)}.</p>}
      </div>:<p className="text-body-ui text-muted-foreground">Nenhum prazo de SLA configurado para este chamado.</p>}
-     <p className="text-metadata-ui text-muted-foreground">Indicadores operacionais: dois primeiros comentários públicos registrados e primeira transição para resolvido; não comprovam entrega ao cliente nem cumprimento contratual. Pausas, esperas e reaberturas exigem revisão manual. Sem alertas automáticos.</p>
+     <p className="text-metadata-ui text-muted-foreground">Indicadores operacionais: dois primeiros comentários públicos registrados e primeira transição para resolvido; não comprovam entrega ao cliente nem cumprimento contratual. Pausas, esperas e reaberturas exigem revisão manual. Escalonamentos internos dependem do executor operacional configurado. Não há envio externo.</p>
+   </section>
+   <section aria-label="Escalonamentos de SLA" className="space-y-3 border-t border-border pt-3">
+     <h3 className="text-section-title font-semibold">Escalonamentos de SLA</h3>
+     <p className="text-body-ui text-muted-foreground">Fila gerencial interna. Registrar ciência não encerra o chamado nem certifica o SLA.</p>
+     {!ticket.escalations.length&&<p className="text-body-ui text-muted-foreground">Nenhum escalonamento registrado.</p>}
+     {ticket.escalations.map(e=><article key={e.id} className="space-y-1 border-b border-border pb-3 text-body-ui">
+       <p className="font-medium">{milestoneLabels[e.milestone]} · {e.acknowledged_at?'Ciência registrada':'Aguardando ciência'}</p>
+       <p>Prazo original: {time(e.due_at)} · Registro: {time(e.created_at)}</p>
+       <p>Encaminhado para: {e.recipient}</p>
+       {e.acknowledged_at?<p>Ciência: {e.acknowledger} · {time(e.acknowledged_at)}</p>:
+        ticket.can_manage_assignment&&<Button variant="outline" disabled={disabled} onClick={()=>execute(()=>acknowledgeServiceDeskEscalation(ticket.id,e.id),'Ciência do escalonamento confirmada.')}>Registrar ciência — {milestoneLabels[e.milestone]}</Button>}
+     </article>)}
    </section>
    <section className="space-y-2 border-t border-border pt-3" aria-label="Atendimento">
      <h3 className="text-section-title font-semibold">Atendimento</h3>
