@@ -1,3 +1,9 @@
+### 2026-11-30 — Release reconciliation and account integrity
+
+Baseline c7d6230 PostgreSQL16/17 SUCCESS (349 each), CRM validation SUCCESS. Read-only aggregate hosted review: 24 checks, 21 zero; 4 duplicate proposal number groups (draft-only), 6 duplicate version groups (2 history/uncertain), 3 historical product links to another deal. No customer rows returned or modified. Security advisor returned 1 INFO and 3 WARN (mutable search_path, authenticated definer EXECUTE, leaked-password protection); require disposition. New candidate adds atomic account create/edit/import and child identity preservation, company extraction auth/bounds, opt-in email-body AI. Backup/restore and external consumer confirmation still absent. Same PR, no production writes or merge.
+
+---
+
 ### 2026-11-30 — Proposal lifecycle/signature candidate
 
 Baseline 254f9df6 all exact-SHA gates succeeded: [PG16/17 317 each](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46404350138), [CI](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46404350147), [QA](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46404350161). Recovered clean source artifact 15371547577 and verified HEAD/tree/fsck. Catalog-only inspection confirmed parent-scoped signature schema and public_token uniqueness. New candidate serializes lifecycle/public sign, records receipts, removes false-success and public overexposure, extends synthetic SQL/HTTP proofs. No hosted changes, no legal signature assurance, exact new SHA required.

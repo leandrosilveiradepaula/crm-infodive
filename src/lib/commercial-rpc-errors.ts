@@ -1,5 +1,11 @@
 // Translate only known, bounded error identifiers; never return raw database details.
 const messages: Record<string, string> = {
+    CRM_ACCOUNT_INPUT_INVALID: 'Dados da empresa, contatos ou filiais inválidos.',
+    CRM_ACCOUNT_DENIED: 'Empresa não encontrada ou acesso negado.',
+    CRM_ACCOUNT_DUPLICATE: 'Há outra empresa com esse CNPJ ou CPF. Revise o cadastro.',
+    CRM_ACCOUNT_CHILD_SCOPE: 'Contato ou filial não pertence à empresa.',
+    CRM_ACCOUNT_CHILD_REFERENCED: 'Contato ou filial vinculada a histórico comercial. Preserve o vínculo.',
+    CRM_ACCOUNT_CONTACT_CONFLICT: 'E-mail já vinculado a outra empresa ou duplicado. Revise a importação.',
     CRM_PROPOSAL_INVALID: 'Dados da proposta inválidos.',
     CRM_ANALYSIS_STALE: 'Oportunidade alterada. Recarregue antes de analisar novamente.',
     CRM_ANALYSIS_INVALID: 'Análise inválida.',
