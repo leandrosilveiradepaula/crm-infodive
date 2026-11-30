@@ -70,6 +70,7 @@ export interface AutomationExecution {
     id: string;
     automationId: string;
     executedAt: string;
+    scheduledFor?: string;
     status: 'success' | 'failed' | 'skipped';
     trigger: string;
     actions: string[];

@@ -31,7 +31,7 @@ function payload(rule:Partial<Automation>) {
 const reasons:Record<string,string>={
     invalid_definition:'Definição incompatível.',activation_actor_inactive:'Responsável pela ativação sem autorização ativa.',
     owner_unavailable:'Oportunidade sem responsável comercial ativo.',
-    condition_not_met:'Condições do fluxo não atendidas pelo evento.',invalid_account:'Vínculo da empresa inválido.',
+    condition_not_met:'Condições do fluxo não atendidas pelo evento.',pending_prior_task:'Tarefa anterior do mesmo fluxo ainda pendente.',invalid_account:'Vínculo da empresa inválido.',
     task_write_failed:'Não foi possível gravar todas as tarefas.'
 };
 export class AutomationService {
@@ -54,13 +54,14 @@ export class AutomationService {
         const automation=mapRule(data.automation,organizationId);
         const history:AutomationExecution[]=data.history.map((r:any)=>{
             if(!UUID.test(r?.id)||!['success','failed','skipped'].includes(r.status)||
-                !['deal_created','deal_moved'].includes(r.trigger)||typeof r.executed_at!=='string')
+                !['deal_created','deal_moved','time_based'].includes(r.trigger)||typeof r.executed_at!=='string')
                 throw new Error('Execução inválida.');
+            if(r.trigger==='time_based'&&(typeof r.scheduled_for!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(r.scheduled_for))) throw new Error('Data programada inválida.');
             const actionCount=count(r.action_count);
             if((r.status==='success')!==(actionCount>0)|| (r.status==='success'&&r.reason!==null))
                 throw new Error('Recibo de execução inválido.');
             return {id:r.id,automationId:id,executedAt:r.executed_at,status:r.status,trigger:r.trigger,
-                actions:[],actionCount,error:r.reason?reasons[r.reason]??'Execução não concluída.':undefined};
+                actions:[],actionCount,scheduledFor:r.trigger==='time_based'?r.scheduled_for:undefined,error:r.reason?reasons[r.reason]??'Execução não concluída.':undefined};
         });
         if(history.length>100||history.length>automation.executionCount||new Set(history.map(r=>r.id)).size!==history.length)
             throw new Error('Histórico inconsistente.');

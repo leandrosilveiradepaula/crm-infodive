@@ -181,6 +181,8 @@ rpc_names = {
  "crm_mutate_contract_atomic": "uuid,uuid,text,uuid,text,jsonb",
  "crm_read_automations": "uuid,uuid,uuid",
  "crm_mutate_automation": "uuid,uuid,text,uuid,text,jsonb",
+ "crm_plan_scheduled_automations": "uuid,uuid,integer",
+ "crm_execute_scheduled_automation": "uuid,uuid,uuid,uuid,date,text",
  "crm_ingest_mail_senders": "uuid,uuid,jsonb",
  "crm_manage_integration_registration": "uuid,uuid,text,text,uuid,jsonb",
  "crm_sd_workspace_v2": "uuid,uuid",
@@ -1007,6 +1009,42 @@ for bad_condition in (
 for bad_config in ({"priority":"invalid"},{"dueDays":-1},{"dueDays":1.5},{"dueDays":366},{"dueDays":"3"}):
     check(denied("crm_mutate_automation",ORG,ADMIN,"create",None,None,Jsonb({**advanced_definition,"actions":[{"type":"create_task","config":{"title":"QA invalid",**bad_config}}]})),"invalid task configuration rejected")
 advanced=toggle_rule(history_rule(advanced)["automation"],False)
+
+# Daily schedule: real server date, explicit activation, no backfill and once-per-day receipts.
+from datetime import timedelta
+daily_def=automation_rule("QA recurring review")
+daily_def["trigger"]={"type":"time_based","config":{"dailyAt":"00:00"}}
+daily_def["conditions"]=[{"field":"value","operator":"equals","value":987654321,"logic":"AND"}]
+daily_def["actions"]=[{"type":"create_task","config":{"title":"QA daily review","priority":"high","dueDays":1}}]
+check(denied("crm_mutate_automation",ORG,ADMIN,"create",None,None,Jsonb({**daily_def,"conditions":[]})),"daily rule requires conditions")
+check(denied("crm_mutate_automation",ORG,ADMIN,"create",None,None,Jsonb({**daily_def,"trigger":{"type":"time_based","config":{"dailyAt":"24:00"}}})),"invalid clock rejected")
+daily=rpc("crm_mutate_automation",ORG,ADMIN,"create",None,None,Jsonb(daily_def))["automation"]
+daily_id=uuid.UUID(daily["id"])
+daily_deal=uid()
+mutate("INSERT INTO public.deals(id,organization_id,title,company,owner_id,stage,value) VALUES(%s,%s,'QA scheduled deal','QA',%s,'qualification',987654321)",(daily_deal,ORG,SELLER))
+check(rpc("crm_plan_scheduled_automations",ORG,ADMIN,25)["count"]==0,"paused daily rule not planned")
+daily=toggle_rule(daily,True)
+check(denied("crm_plan_scheduled_automations",ORG,SELLER,25,code="42501"),"seller cannot invoke scheduler")
+plan=rpc("crm_plan_scheduled_automations",ORG,ADMIN,25)
+day=query("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date")[0]
+check(plan["day"]==str(day) and plan["count"]==1 and plan["items"][0]["deal_id"]==str(daily_deal),"daily plan contains actual matching scoped deal")
+check(rpc("crm_plan_scheduled_automations",OTHER,FOREIGN,25)["count"]==0,"foreign plan excludes daily rule")
+check(denied("crm_execute_scheduled_automation",OTHER,FOREIGN,daily_id,daily_deal,day,daily["revision"],code="42501"),"foreign daily execution denied")
+check(rpc("crm_execute_scheduled_automation",ORG,ADMIN,daily_id,daily_deal,day-timedelta(days=1),daily["revision"])["status"]=="deferred","past day cannot create task")
+check(rpc("crm_execute_scheduled_automation",ORG,ADMIN,daily_id,daily_deal,day,"0"*64)["status"]=="deferred","stale schedule revision rejected")
+scheduled_args=(ORG,ADMIN,daily_id,daily_deal,day,daily["revision"])
+attempts=race(lambda:rpc("crm_execute_scheduled_automation",*scheduled_args),lambda:rpc("crm_execute_scheduled_automation",*scheduled_args))
+check(all(x[0]=="ok" and x[1]["status"]=="success" for x in attempts),"concurrent daily invocation returns success receipt")
+check(sum(not x[1]["replayed"] for x in attempts)==1 and len(set(x[1]["receipt_id"] for x in attempts))==1,"concurrent invocations share one receipt")
+check(query("""SELECT count(*) FROM public.activities WHERE deal_id=%s AND title='QA daily review' AND priority='high' AND "dueDate"::date=%s+1""",(daily_deal,day))[0]==1,"scheduled actual task persisted once")
+check(rpc("crm_plan_scheduled_automations",ORG,ADMIN,25)["count"]==0,"executed candidate no longer due today")
+check(history_rule(daily)["history"][0]["scheduled_for"]==str(day),"history identifies scheduled day")
+# Simulate a previous calendar day using the disposable DB only, keeping the task pending.
+mutate("UPDATE crm_internal.automation_executions SET scheduled_for=%s WHERE automation_id=%s AND deal_id=%s",(day-timedelta(days=1),daily_id,daily_deal))
+check(rpc("crm_execute_scheduled_automation",*scheduled_args)["reason"]=="pending_prior_task","prior unfinished daily task suppresses recurrence")
+check(query("SELECT count(*) FROM public.activities WHERE deal_id=%s AND title='QA daily review'",(daily_deal,))[0]==1,"unfinished task not duplicated across dates")
+daily=toggle_rule(history_rule(daily)["automation"],False)
+check(rpc("crm_plan_scheduled_automations",ORG,ADMIN,25)["count"]==0,"pause suppresses later scheduled work")
 
 # Explicit mail sender ingestion, using normalized identities and actual receipts.
 mail_batch=Jsonb([{"email":"mail-ingest@example.invalid","name":"QA Sender"},{"email":"MAIL-INGEST@example.invalid","name":"QA Duplicate"}])

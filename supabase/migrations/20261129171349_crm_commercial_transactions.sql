@@ -2020,7 +2020,8 @@ ALTER TABLE public.automations ADD COLUMN IF NOT EXISTS runtime_actor_id uuid;
 CREATE TABLE IF NOT EXISTS crm_internal.automation_executions (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), event_id uuid NOT NULL,
  organization_id uuid NOT NULL, automation_id uuid NOT NULL REFERENCES public.automations(id) ON DELETE RESTRICT,
- deal_id uuid NOT NULL, trigger_type text NOT NULL CHECK(trigger_type IN ('deal_created','deal_moved')),
+ deal_id uuid NOT NULL, trigger_type text NOT NULL CHECK(trigger_type IN ('deal_created','deal_moved','time_based')),
+ scheduled_for date CHECK((trigger_type='time_based')=(scheduled_for IS NOT NULL)),
  status text NOT NULL CHECK(status IN ('success','failed','skipped')),
  action_ids uuid[] NOT NULL DEFAULT ARRAY[]::uuid[], reason_code text,
  executed_at timestamptz NOT NULL DEFAULT clock_timestamp(), UNIQUE(event_id,automation_id),
@@ -2031,6 +2032,7 @@ ALTER TABLE crm_internal.automation_executions ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON crm_internal.automation_executions FROM PUBLIC,anon,authenticated;
 GRANT SELECT,INSERT ON crm_internal.automation_executions TO service_role;
 CREATE INDEX IF NOT EXISTS crm_automation_execution_history ON crm_internal.automation_executions(organization_id,automation_id,executed_at DESC,id DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS crm_automation_daily_receipt ON crm_internal.automation_executions(organization_id,automation_id,deal_id,scheduled_for) WHERE scheduled_for IS NOT NULL;
 CREATE INDEX IF NOT EXISTS crm_automation_runtime_active ON public.automations(organization_id,trigger_type,id)
  WHERE runtime_version=1 AND is_active IS TRUE;
 
@@ -2038,10 +2040,17 @@ CREATE OR REPLACE FUNCTION crm_internal.automation_supported(p_trigger text,p_co
 RETURNS boolean LANGUAGE plpgsql IMMUTABLE SECURITY INVOKER SET search_path='' AS $automation$
 DECLARE item jsonb; cfg jsonb; v numeric;
 BEGIN
- IF p_trigger IS NULL OR p_trigger NOT IN ('deal_created','deal_moved') OR p_config IS DISTINCT FROM '{}'::jsonb
+ IF p_trigger IS NULL OR p_trigger NOT IN ('deal_created','deal_moved','time_based')
+ OR jsonb_typeof(p_config) IS DISTINCT FROM 'object'
  OR jsonb_typeof(p_conditions) IS DISTINCT FROM 'array' OR jsonb_typeof(p_actions) IS DISTINCT FROM 'array'
  THEN RETURN false; END IF;
  IF jsonb_array_length(p_conditions)>5 THEN RETURN false; END IF;
+ IF p_trigger='time_based' THEN
+   IF jsonb_array_length(p_conditions)=0 OR jsonb_typeof(p_config->'dailyAt') IS DISTINCT FROM 'string'
+      OR coalesce(p_config->>'dailyAt','') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+      OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_config) k(key) WHERE k.key<>'dailyAt')
+   THEN RETURN false; END IF;
+ ELSIF p_config IS DISTINCT FROM '{}'::jsonb THEN RETURN false; END IF;
  FOR item IN SELECT value FROM jsonb_array_elements(p_conditions) LOOP
    IF jsonb_typeof(item) IS DISTINCT FROM 'object' OR item->>'logic' IS DISTINCT FROM 'AND'
       OR EXISTS(SELECT 1 FROM jsonb_object_keys(item) k(key) WHERE k.key NOT IN ('field','operator','value','logic'))
@@ -2127,7 +2136,7 @@ BEGIN
  SELECT * INTO a FROM public.automations WHERE id=p_id AND organization_id=p_org;
  IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_AUTOMATION_DENIED'; END IF;
  SELECT coalesce(jsonb_agg(jsonb_build_object('id',e.id,'status',e.status,'trigger',e.trigger_type,
-     'executed_at',e.executed_at,'action_count',cardinality(e.action_ids),'reason',e.reason_code)
+     'executed_at',e.executed_at,'action_count',cardinality(e.action_ids),'reason',e.reason_code,'scheduled_for',e.scheduled_for)
      ORDER BY e.executed_at DESC,e.id DESC),'[]'::jsonb)
  INTO rows_json FROM (SELECT * FROM crm_internal.automation_executions
      WHERE organization_id=p_org AND automation_id=p_id ORDER BY executed_at DESC,id DESC LIMIT 100) e;
@@ -2296,6 +2305,126 @@ CREATE TRIGGER crm_deal_automation_runtime AFTER INSERT OR UPDATE OF stage ON pu
  FOR EACH ROW EXECUTE FUNCTION crm_internal.execute_deal_automations();
 REVOKE ALL ON public.automations FROM PUBLIC,anon,authenticated;
 
+
+-- Daily scheduled automation: server-local calendar, no missed-day backfill.
+-- Every candidate is revalidated under deal -> rule locks before a write.
+CREATE OR REPLACE FUNCTION crm_internal.automation_schedule_due(a public.automations,p_now timestamptz)
+RETURNS boolean LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path='' AS $schedule$
+BEGIN
+ IF a.runtime_version<>1 OR a.is_active IS DISTINCT FROM true OR a.trigger_type IS DISTINCT FROM 'time_based'
+    OR NOT crm_internal.automation_supported(a.trigger_type,a.trigger_config,a.conditions,a.actions)
+ THEN RETURN false; END IF;
+ RETURN (p_now AT TIME ZONE 'America/Sao_Paulo')::time >= (a.trigger_config->>'dailyAt')::time;
+END;
+$schedule$;
+REVOKE ALL ON FUNCTION crm_internal.automation_schedule_due(public.automations,timestamptz) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION crm_internal.automation_schedule_due(public.automations,timestamptz) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_plan_scheduled_automations(p_org uuid,p_actor uuid,p_limit integer)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $schedule$
+DECLARE v_now timestamptz:=statement_timestamp(); v_day date; items jsonb; n integer;
+BEGIN
+ PERFORM crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager']);
+ IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION 'CRM_AUTOMATION_LIMIT'; END IF;
+ v_day:=(v_now AT TIME ZONE 'America/Sao_Paulo')::date;
+ IF NOT EXISTS(SELECT 1 FROM public.automations a WHERE a.organization_id=p_org AND crm_internal.automation_schedule_due(a,v_now))
+ THEN RETURN jsonb_build_object('success',true,'day',v_day,'count',0,'has_more',false,'items','[]'::jsonb); END IF;
+ IF (SELECT count(*) FROM (SELECT 1 FROM public.deals d WHERE d.organization_id=p_org
+       AND d.stage IN ('qualification','proposal','negotiation') AND d.won_at IS NULL AND d.lost_at IS NULL LIMIT 5001) q)>5000
+ THEN RAISE EXCEPTION 'CRM_AUTOMATION_SCHEDULE_SCOPE_LIMIT'; END IF;
+ SELECT count(*)::integer,coalesce(jsonb_agg(jsonb_build_object('automation_id',q.automation_id,'deal_id',q.deal_id,'revision',q.revision)
+       ORDER BY q.automation_id,q.deal_id) FILTER(WHERE q.rn<=p_limit),'[]'::jsonb)
+ INTO n,items FROM (
+   SELECT a.id AS automation_id,d.id AS deal_id,crm_internal.automation_revision(a) AS revision,
+          row_number() OVER(ORDER BY a.id,d.id) AS rn
+   FROM public.automations a JOIN public.deals d ON d.organization_id=a.organization_id
+   WHERE a.organization_id=p_org AND d.stage IN ('qualification','proposal','negotiation')
+     AND d.won_at IS NULL AND d.lost_at IS NULL
+     AND CASE WHEN crm_internal.automation_schedule_due(a,v_now)
+       THEN crm_internal.automation_matches(d,a.conditions) ELSE false END
+     AND NOT EXISTS(SELECT 1 FROM crm_internal.automation_executions e WHERE e.organization_id=p_org
+       AND e.automation_id=a.id AND e.deal_id=d.id AND e.scheduled_for=v_day)
+   ORDER BY a.id,d.id LIMIT p_limit+1
+ ) q;
+ RETURN jsonb_build_object('success',true,'day',v_day,'count',least(n,p_limit),'has_more',n>p_limit,'items',items);
+END;
+$schedule$;
+REVOKE ALL ON FUNCTION public.crm_plan_scheduled_automations(uuid,uuid,integer) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_plan_scheduled_automations(uuid,uuid,integer) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_execute_scheduled_automation(
+ p_org uuid,p_actor uuid,p_id uuid,p_deal uuid,p_day date,p_revision text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $schedule$
+DECLARE a public.automations%ROWTYPE; d public.deals%ROWTYPE; e crm_internal.automation_executions%ROWTYPE;
+ v_now timestamptz; v_day date; item jsonb; v_owner uuid; activity_id uuid;
+ ids uuid[]:=ARRAY[]::uuid[]; v_status text:='failed'; reason text;
+BEGIN
+ PERFORM crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager']);
+ IF p_day IS NULL OR p_revision IS NULL OR p_revision !~ '^[a-f0-9]{64}$'
+ THEN RAISE EXCEPTION 'CRM_AUTOMATION_INVALID'; END IF;
+ SELECT * INTO d FROM public.deals WHERE organization_id=p_org AND id=p_deal FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_AUTOMATION_DEAL_DENIED'; END IF;
+ SELECT * INTO a FROM public.automations WHERE organization_id=p_org AND id=p_id FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_AUTOMATION_DENIED'; END IF;
+ SELECT * INTO e FROM crm_internal.automation_executions WHERE organization_id=p_org
+   AND automation_id=p_id AND deal_id=p_deal AND scheduled_for=p_day;
+ IF FOUND THEN RETURN jsonb_build_object('success',true,'day',p_day,'status',e.status,'reason',e.reason_code,
+   'receipt_id',e.id,'action_count',cardinality(e.action_ids),'replayed',true); END IF;
+ v_now:=clock_timestamp(); v_day:=(v_now AT TIME ZONE 'America/Sao_Paulo')::date;
+ IF p_day IS DISTINCT FROM v_day OR crm_internal.automation_revision(a) IS DISTINCT FROM p_revision
+    OR NOT crm_internal.automation_schedule_due(a,v_now)
+    OR d.stage IS NULL OR d.stage NOT IN ('qualification','proposal','negotiation')
+    OR d.won_at IS NOT NULL OR d.lost_at IS NOT NULL
+ THEN RETURN jsonb_build_object('success',true,'day',p_day,'status','deferred','reason','schedule_changed',
+        'receipt_id',NULL,'action_count',0,'replayed',false); END IF;
+ IF NOT crm_internal.automation_matches(d,a.conditions) THEN
+   RETURN jsonb_build_object('success',true,'day',p_day,'status','deferred','reason','condition_not_met',
+        'receipt_id',NULL,'action_count',0,'replayed',false);
+ END IF;
+ BEGIN
+   reason:='activation_actor_inactive';
+   PERFORM crm_internal.require_commercial_actor(p_org,a.runtime_actor_id,ARRAY['admin','manager']);
+   reason:='owner_unavailable';
+   SELECT id INTO v_owner FROM public.profiles WHERE id=d.owner_id AND organization_id=p_org
+       AND status='active' AND role IN ('admin','manager','vendedor') FOR SHARE;
+   IF NOT FOUND THEN v_status:='skipped';
+   ELSIF EXISTS(SELECT 1 FROM crm_internal.automation_executions previous
+     JOIN public.activities task ON task.id=ANY(previous.action_ids) AND task.organization_id=p_org
+     WHERE previous.organization_id=p_org AND previous.automation_id=p_id AND previous.deal_id=p_deal
+       AND previous.status='success' AND task.deal_id=p_deal AND task.source='automation'
+       AND task.status IS DISTINCT FROM 'completed' AND task.status IS DISTINCT FROM 'cancelled')
+   THEN v_status:='skipped'; reason:='pending_prior_task';
+   ELSE
+     reason:='invalid_account';
+     IF d.account_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.accounts WHERE id=d.account_id AND organization_id=p_org)
+     THEN RAISE EXCEPTION 'CRM_AUTOMATION_INVALID'; END IF;
+     reason:='task_write_failed';
+     FOR item IN SELECT value FROM jsonb_array_elements(a.actions) LOOP
+       INSERT INTO public.activities(organization_id,deal_id,account_id,title,description,type,status,priority,"assignedTo","dueDate",source)
+       VALUES(p_org,d.id,d.account_id,btrim(item->'config'->>'title'),item->'config'->>'description',
+         'task','pending',coalesce(item->'config'->>'priority','medium'),v_owner::text,
+         v_day+coalesce((item->'config'->>'dueDays')::numeric::integer,0),'automation')
+       RETURNING id INTO activity_id;
+       IF activity_id IS NULL THEN RAISE EXCEPTION 'CRM_AUTOMATION_TASK_UNCONFIRMED'; END IF;
+       ids:=array_append(ids,activity_id);
+     END LOOP;
+     v_status:='success'; reason:=NULL;
+   END IF;
+ EXCEPTION WHEN others THEN
+   ids:=ARRAY[]::uuid[]; v_status:='failed';
+ END;
+ INSERT INTO crm_internal.automation_executions(event_id,organization_id,automation_id,deal_id,trigger_type,scheduled_for,status,action_ids,reason_code)
+ VALUES(gen_random_uuid(),p_org,p_id,p_deal,'time_based',v_day,v_status,ids,reason) RETURNING * INTO e;
+ UPDATE public.automations SET execution_count=coalesce(execution_count,0)+1,
+   success_count=coalesce(success_count,0)+CASE WHEN v_status='success' THEN 1 ELSE 0 END,
+   failure_count=coalesce(failure_count,0)+CASE WHEN v_status='failed' THEN 1 ELSE 0 END,last_run_at=clock_timestamp()
+ WHERE id=p_id AND organization_id=p_org;
+ RETURN jsonb_build_object('success',true,'day',v_day,'status',v_status,'reason',reason,
+   'receipt_id',e.id,'action_count',cardinality(e.action_ids),'replayed',false);
+END;
+$schedule$;
+REVOKE ALL ON FUNCTION public.crm_execute_scheduled_automation(uuid,uuid,uuid,uuid,date,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_execute_scheduled_automation(uuid,uuid,uuid,uuid,date,text) TO service_role;
 
 -- Mail ingestion is an explicit, bounded, provider-derived operation. Never
 -- store message bodies or overwrite previously reviewed suggestions.

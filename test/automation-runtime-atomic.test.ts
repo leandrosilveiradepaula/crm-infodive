@@ -49,6 +49,13 @@ describe('automation runtime server authority',()=>{
         const result=await getAutomationHistory(ID);
         expect(result.history[0]).toMatchObject({status:'skipped',actionCount:0,error:'Condições do fluxo não atendidas pelo evento.'});
     });
+    it('exposes the persisted scheduled date in execution history',async()=>{
+        mock.rpc.mockResolvedValue({data:{success:true,automation:{...row,execution_count:1,skipped_count:1},history:[{
+            id:ID,status:'skipped',trigger:'time_based',executed_at:'2026-11-30T12:00:00Z',scheduled_for:'2026-11-30',action_count:0,reason:'pending_prior_task'
+        }]},error:null});
+        const result=await getAutomationHistory(ID);
+        expect(result.history[0]).toMatchObject({scheduledFor:'2026-11-30',status:'skipped',error:'Tarefa anterior do mesmo fluxo ainda pendente.'});
+    });
     it('does not query rules for a revoked session',async()=>{
         mock.session.mockRejectedValue(new Error('Unauthorized'));
         await expect(getAutomationWorkspace()).rejects.toThrow();
