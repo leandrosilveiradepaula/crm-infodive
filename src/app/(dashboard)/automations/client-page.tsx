@@ -371,16 +371,16 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-3">
-                                        <label className="relative inline-flex items-center cursor-pointer rounded-full focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background">
+                                        <label className="relative inline-flex min-w-12 min-h-7 items-center cursor-pointer rounded-full focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background">
                                             <input
                                                 type="checkbox"
                                                 aria-label="Habilitar automação"
                                                 checked={automation.enabled}
                                                 disabled={!canManage || !!pendingId || !automation.revision || automation.runtimeState==='legacy' || (automation.runtimeState==='invalid'&&!automation.enabled)}
                                                 onChange={(e) => handleToggle(automation, e.target.checked)}
-                                                className="sr-only peer"
+                                                className="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
                                             />
-                                            <div className="w-12 h-6.5 bg-muted peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-card after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary border border-border"></div>
+                                            <div aria-hidden="true" className="pointer-events-none w-12 h-6.5 bg-muted peer-disabled:opacity-50 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-card after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary border border-border"></div>
                                         </label>
 
                                         <DropdownMenu>

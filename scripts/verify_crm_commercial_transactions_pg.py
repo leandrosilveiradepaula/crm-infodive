@@ -180,6 +180,7 @@ rpc_names = {
  "crm_read_automations": "uuid,uuid,uuid",
  "crm_mutate_automation": "uuid,uuid,text,uuid,text,jsonb",
  "crm_ingest_mail_senders": "uuid,uuid,jsonb",
+ "crm_manage_integration_registration": "uuid,uuid,text,text,uuid,jsonb",
 }
 for name, sig in rpc_names.items():
     full="public."+name+"("+sig+")"
@@ -983,4 +984,38 @@ try:
     check(query("SELECT count(*) FROM public.contact_suggestions WHERE organization_id=%s AND email='aa-mail-rollback@example.invalid'",(ORG,))[0]==0,"failed batch leaves no partial suggestion")
 finally:
     uninject("contact_suggestions")
+
+# Integration configuration is deliberately separate from live connectivity.
+registration=uid()
+legacy_key=uid()
+legacy_webhook=uid()
+mutate("INSERT INTO public.integrations(id,organization_id,name,provider,status,config_json) VALUES(%s,%s,'QA provider','qa','connected',%s)",(registration,ORG,Jsonb({"synthetic_secret":"not projected"})))
+mutate("INSERT INTO public.api_keys(id,organization_id,name,token_prefix,status) VALUES(%s,%s,'QA legacy key','synthetic-prefix','active')",(legacy_key,ORG))
+mutate("INSERT INTO public.webhooks(id,organization_id,url,events,status) VALUES(%s,%s,'https://legacy.example.invalid/path',ARRAY['deal.created'],'active')",(legacy_webhook,ORG))
+def registration_rpc(kind,mode,key,fields=None,actor=ADMIN,org=ORG):
+    return rpc("crm_manage_integration_registration",org,actor,kind,mode,key,Jsonb(fields or {}))
+check(denied("crm_manage_integration_registration",ORG,SELLER,"integration","disconnect",registration,Jsonb({"expected_status":"connected"}),code="42501"),"integration management admin only")
+check(denied("crm_manage_integration_registration",OTHER,FOREIGN,"integration","disconnect",registration,Jsonb({"expected_status":"connected"})),"foreign integration denied")
+check(registration_rpc("integration","disconnect",registration,{"expected_status":"connected"})["status"]=="disconnected","disconnection metadata committed")
+check(denied("crm_manage_integration_registration",ORG,ADMIN,"integration","disconnect",registration,Jsonb({"expected_status":"connected"})),"stale status cannot report success")
+check(denied("crm_manage_integration_registration",ORG,ADMIN,"integration","connect",registration,Jsonb({})),"no fabricated connect")
+check(registration_rpc("api_key","revoke",legacy_key)["status"]=="revoked","legacy key revocation record confirmed")
+check(query("SELECT token_prefix FROM public.api_keys WHERE id=%s",(legacy_key,))[0]=="synthetic-prefix","legacy key record preserved")
+check(denied("crm_manage_integration_registration",ORG,ADMIN,"api_key","create",None,Jsonb({})),"no invented credential")
+check(denied("crm_manage_integration_registration",ORG,ADMIN,"api_key","delete",legacy_key,Jsonb({})),"legacy key history preserved")
+webhook_fields={"url":"https://qa.example.invalid/hook","events":["deal.created"]}
+check(denied("crm_manage_integration_registration",ORG,ADMIN,"webhook","create_draft",None,Jsonb({**webhook_fields,"status":"active"})),"cannot activate via draft")
+check(denied("crm_manage_integration_registration",ORG,ADMIN,"webhook","create_draft",None,Jsonb({"url":"https://qa.example.invalid/?secret=synthetic","events":["deal.created"]})),"credential query rejected")
+check(denied("crm_manage_integration_registration",ORG,ADMIN,"webhook","create_draft",None,Jsonb({"url":"https://qa.example.invalid/hook","events":["unsupported"]})),"unsupported event rejected")
+draft_receipts=race(lambda:registration_rpc("webhook","create_draft",None,webhook_fields),lambda:registration_rpc("webhook","create_draft",None,webhook_fields))
+check(sum(x[0]=="ok" for x in draft_receipts)==1,"concurrent duplicate webhook blocked")
+webhook_id=uuid.UUID(next(x[1]["id"] for x in draft_receipts if x[0]=="ok"))
+check(query("SELECT status,configuration_version,last_triggered FROM public.webhooks WHERE id=%s",(webhook_id,))==("inactive",1,None),"webhook stored as undelivered draft")
+check(registration_rpc("webhook","pause",legacy_webhook)["status"]=="inactive","legacy webhook pause confirmed")
+check(denied("crm_manage_integration_registration",ORG,ADMIN,"webhook","delete_draft",legacy_webhook,Jsonb({})),"legacy webhook cannot delete")
+check(denied("crm_manage_integration_registration",OTHER,FOREIGN,"webhook","delete_draft",webhook_id,Jsonb({})),"foreign draft cannot delete")
+check(registration_rpc("webhook","delete_draft",webhook_id)["status"]=="deleted","new unused draft removal confirmed")
+check(query("SELECT count(*) FROM public.webhooks WHERE id=%s",(webhook_id,))[0]==0,"draft removed")
+for table in ("integrations","api_keys","webhooks"):
+    check(query("SELECT NOT has_table_privilege('authenticated',%s,'SELECT') AND NOT has_table_privilege('authenticated',%s,'UPDATE')",('public.'+table,'public.'+table))[0],"raw registration table denied "+table)
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":postgres_major,"schema_shape":shape,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))

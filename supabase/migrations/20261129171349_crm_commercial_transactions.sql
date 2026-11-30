@@ -2286,5 +2286,70 @@ $mail$;
 REVOKE ALL ON FUNCTION public.crm_ingest_mail_senders(uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.crm_ingest_mail_senders(uuid,uuid,jsonb) TO service_role;
 
+
+-- Integration registrations are configuration, not proof of live connectivity.
+ALTER TABLE public.webhooks ADD COLUMN IF NOT EXISTS configuration_version integer NOT NULL DEFAULT 0;
+CREATE OR REPLACE FUNCTION public.crm_manage_integration_registration(
+ p_org uuid,p_actor uuid,p_kind text,p_mode text,p_id uuid,p_fields jsonb
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $registration$
+DECLARE v_id uuid; v_status text; v_url text; v_events text[]; v_version integer; v_last timestamptz;
+BEGIN
+ PERFORM crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin']);
+ IF p_kind IS NULL OR p_mode IS NULL OR jsonb_typeof(p_fields) IS DISTINCT FROM 'object' OR pg_column_size(p_fields)>10000
+ THEN RAISE EXCEPTION 'CRM_INTEGRATION_INVALID'; END IF;
+ IF p_kind='integration' AND p_mode='disconnect' THEN
+   IF p_id IS NULL OR jsonb_typeof(p_fields->'expected_status') IS DISTINCT FROM 'string'
+     OR p_fields->>'expected_status' NOT IN ('connected','error')
+     OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_fields) k(key) WHERE k.key<>'expected_status')
+   THEN RAISE EXCEPTION 'CRM_INTEGRATION_INVALID'; END IF;
+   UPDATE public.integrations SET status='disconnected'
+    WHERE id=p_id AND organization_id=p_org AND status=p_fields->>'expected_status' RETURNING id,status INTO v_id,v_status;
+ ELSIF p_kind='api_key' AND p_mode='revoke' THEN
+   IF p_id IS NULL OR p_fields<>'{}'::jsonb THEN RAISE EXCEPTION 'CRM_INTEGRATION_INVALID'; END IF;
+   UPDATE public.api_keys SET status='revoked' WHERE id=p_id AND organization_id=p_org
+     AND status IN ('active','revoked') RETURNING id,status INTO v_id,v_status;
+ ELSIF p_kind='webhook' AND p_mode='create_draft' THEN
+   IF p_id IS NOT NULL OR jsonb_typeof(p_fields->'url') IS DISTINCT FROM 'string'
+     OR jsonb_typeof(p_fields->'events') IS DISTINCT FROM 'array'
+     OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_fields) k(key) WHERE k.key NOT IN ('url','events'))
+   THEN RAISE EXCEPTION 'CRM_INTEGRATION_INVALID'; END IF;
+   v_url:=p_fields->>'url';
+   -- Draft only: URL shape validation is not an outbound network safety check.
+   IF length(v_url)>2048 OR v_url !~ '^https://[a-zA-Z0-9.-]+(/[^[:space:]?#@]*)?$'
+      OR v_url ~ '[[:cntrl:]]' OR position(chr(92) in v_url)>0
+      OR jsonb_array_length(p_fields->'events') NOT BETWEEN 1 AND 2
+   THEN RAISE EXCEPTION 'CRM_INTEGRATION_INVALID'; END IF;
+   IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_fields->'events') e(value)
+      WHERE jsonb_typeof(e.value) IS DISTINCT FROM 'string' OR e.value#>>'{}' NOT IN ('deal.created','deal.updated'))
+   THEN RAISE EXCEPTION 'CRM_INTEGRATION_INVALID'; END IF;
+   SELECT array_agg(DISTINCT x ORDER BY x) INTO v_events FROM jsonb_array_elements_text(p_fields->'events') e(x);
+   PERFORM pg_advisory_xact_lock(hashtextextended('crm:webhook-registration:'||p_org::text,0));
+   IF (SELECT count(*) FROM public.webhooks WHERE organization_id=p_org)>=100
+      OR EXISTS(SELECT 1 FROM public.webhooks WHERE organization_id=p_org AND url=v_url)
+   THEN RAISE EXCEPTION 'CRM_INTEGRATION_CONFLICT'; END IF;
+   INSERT INTO public.webhooks(organization_id,url,events,status,configuration_version)
+   VALUES(p_org,v_url,v_events,'inactive',1) RETURNING id,status INTO v_id,v_status;
+ ELSIF p_kind='webhook' AND p_mode='pause' THEN
+   IF p_id IS NULL OR p_fields<>'{}'::jsonb THEN RAISE EXCEPTION 'CRM_INTEGRATION_INVALID'; END IF;
+   UPDATE public.webhooks SET status='inactive' WHERE id=p_id AND organization_id=p_org
+    RETURNING id,status INTO v_id,v_status;
+ ELSIF p_kind='webhook' AND p_mode='delete_draft' THEN
+   IF p_id IS NULL OR p_fields<>'{}'::jsonb THEN RAISE EXCEPTION 'CRM_INTEGRATION_INVALID'; END IF;
+   SELECT configuration_version,last_triggered,status INTO v_version,v_last,v_status FROM public.webhooks
+     WHERE id=p_id AND organization_id=p_org FOR UPDATE;
+   IF NOT FOUND OR v_version<>1 OR v_last IS NOT NULL OR v_status IS DISTINCT FROM 'inactive'
+   THEN RAISE EXCEPTION 'CRM_INTEGRATION_HISTORY_PROTECTED'; END IF;
+   DELETE FROM public.webhooks WHERE id=p_id AND organization_id=p_org RETURNING id INTO v_id;
+   v_status:='deleted';
+ ELSE RAISE EXCEPTION 'CRM_INTEGRATION_UNSUPPORTED';
+ END IF;
+ IF v_id IS NULL THEN RAISE EXCEPTION 'CRM_INTEGRATION_UNCONFIRMED'; END IF;
+ RETURN jsonb_build_object('success',true,'id',v_id,'kind',p_kind,'status',v_status);
+END;
+$registration$;
+REVOKE ALL ON FUNCTION public.crm_manage_integration_registration(uuid,uuid,text,text,uuid,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_manage_integration_registration(uuid,uuid,text,text,uuid,jsonb) TO service_role;
+REVOKE ALL ON public.integrations,public.api_keys,public.webhooks FROM PUBLIC,anon,authenticated;
+
 NOTIFY pgrst,'reload schema';
 COMMIT;

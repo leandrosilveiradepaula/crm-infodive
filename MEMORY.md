@@ -1,3 +1,9 @@
+### 2026-11-30 — Integration registration hardening and automation recovery
+
+8ec08b15 CI/PG16/17 PASS (457 per version); authenticated route matrix PASS, complementary 35/36. Contract document, PDF and internal acceptance passed. Automation TIMEOUT without a phase identifier; fix clickable native checkbox and asynchronous committed-state check; log fixed phase identifier on failure. Staged Inbox 8d213c01 included. Integration records are metadata, not live connection; admin-only atomic registration RPC, explicit projections, no fake keys or connections, only paused webhook drafts. External runtime remains pending. No hosted migration or deploy. Exact new SHA required; reference screenshots not reviewed for this functional block.
+
+---
+
 ### 2026-11-30 — Inbox/Office 365 candidate
 
 Baseline 8ec08b15 CI SUCCESS, PG16/17 457/457 each; QA still executing at start. New candidate prepares scoped mailbox binding, actual folder/text reads, explicit atomic contact suggestion refresh, truthful Graph acceptance response and removal of fake folder counts/inert controls. Real Graph access/send not performed. Existing mailbox sessions need reconnect; only same Supabase identity. Limits: latest 30 per folder, no attachments/write controls/threaded reply, no automatic email-body AI. No hosted migration, deployment or merge. Exact-SHA certification and real integration acceptance required.
