@@ -558,9 +558,28 @@ try {
         check(receipt.deals.every(d=>source.some(s=>s.id===d.id&&Number(s.value)===d.value&&s.stage===d.stage&&Number(s.probability)===d.probability)),'REPORT_CANONICAL_VALUES');
         check(!receipt.deals.some(d=>d.id===foreignDeal.id),'REPORT_TENANT_SCOPE');
         await go(page,'/reports');
+        check(await page.getByRole('heading',{name:'Acesso indisponível',exact:true}).count()===0,'REPORT_WORKSPACE_UNAVAILABLE');
         await page.getByRole('table',{name:'Oportunidades nos relatórios'}).waitFor({state:'visible'});
         check(await page.getByText(foreignDeal.title,{exact:true}).count()===0,'REPORT_BROWSER_SCOPE');
         await capture(page,'reporting-snapshot-real');
+    });
+    await scenario('commercial-recommendation-local-real-acceptance',async()=>{
+        check(page&&org&&seedDeal,'DEPENDENCY');
+        const actor=await one(db.from('profiles').select('id').eq('organization_id',org).eq('email',adminAccount.email),'RECOMMENDATION_ACTOR');
+        const target=read(await db.from('deals').insert({organization_id:org,owner_id:actor.id,title:'Recomendação Jornada '+suffix,company:'Empresa sintética',stage:'qualification',value:100,probability:20,days_in_stage:20}).select('id').single(),'RECOMMENDATION_DEAL');
+        const rpc=await db.rpc('crm_activity_recommendations',{p_org:org,p_actor:actor.id,p_deal:target.id,p_refresh:true});
+        const generated=read(rpc,'RECOMMENDATION_GENERATED');
+        check(generated.source==='commercial_rules_v1'&&generated.created===1&&generated.suggestions.length===1,'RECOMMENDATION_REAL_RULE');
+        const id=generated.suggestions[0].id;
+        await go(page,'/activities');
+        await page.getByText('Recomendações comerciais',{exact:true}).waitFor({state:'visible'});
+        // Resolve the exact row from its containing suggestion, never an arbitrary button.
+        const row=page.locator('[data-recommendation-id="'+id+'"]');
+        await row.getByRole('button',{name:'Aceitar e criar atividade'}).click();
+        const stored=await persisted(()=>db.from('ai_activity_suggestions').select('status,accepted_activity_id').eq('organization_id',org).eq('id',id).eq('status','accepted'),'RECOMMENDATION_ACCEPT');
+        const activity=await one(db.from('activities').select('id,deal_id,assignedTo,source').eq('organization_id',org).eq('id',stored.accepted_activity_id),'RECOMMENDATION_TASK');
+        check(activity.deal_id===target.id&&activity.assignedTo===actor.id&&activity.source==='ai_suggestion','RECOMMENDATION_TASK_REAL');
+        await capture(page,'recommendation-local-persisted');
     });
     for(const device of devices) for(const wanted of ['light','dark']) {
         const name=device.name+'-'+wanted;
@@ -629,4 +648,4 @@ try {
     await writeFile(resolve(evidence,'results.json'),JSON.stringify(result,null,2)+'\n');
 }
 console.log('CRM_PRODUCT_QA_RESULT='+JSON.stringify({sha,passed:result.checks.filter(x=>x.status==='passed').length,failed:result.checks.filter(x=>x.status==='failed').length}));
-if(result.failures.length||result.checks.length!==38) process.exitCode=1;
+if(result.failures.length||result.checks.length!==39) process.exitCode=1;

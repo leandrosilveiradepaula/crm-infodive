@@ -68,6 +68,11 @@ ALTER TABLE public.automations ADD COLUMN IF NOT EXISTS category text DEFAULT 'c
  ADD COLUMN IF NOT EXISTS last_run_at timestamptz;
 ALTER TABLE public.activities ADD COLUMN IF NOT EXISTS source text DEFAULT 'manual';
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.automations TO authenticated;
+-- Match the historical suggestion shape already installed in the CRM.
+ALTER TABLE public.ai_activity_suggestions ADD COLUMN IF NOT EXISTS priority text DEFAULT 'medium',
+ ADD COLUMN IF NOT EXISTS suggested_due_date date, ADD COLUMN IF NOT EXISTS reasoning text,
+ ADD COLUMN IF NOT EXISTS accepted_activity_id uuid REFERENCES public.activities(id) ON DELETE SET NULL,
+ ADD COLUMN IF NOT EXISTS expires_at timestamptz DEFAULT now()+interval '24 hours';
 -- Reproduce the observed hosted Data API grants before testing their restriction.
 -- This is only the isolated fixture; RLS remains enabled.
 GRANT SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON public.deals,public.deal_products,

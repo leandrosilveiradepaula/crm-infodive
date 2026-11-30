@@ -24,7 +24,7 @@ export interface ProposalConfig {
 
 const DEFAULT_CONFIG: ProposalConfig = {
     template: 'executivo',
-    includeAISummary: true,
+    includeAISummary: false,
     includeProductDetails: true,
     includeTechnicalSpecs: false,
     includeROIAnalysis: true,
@@ -45,21 +45,21 @@ export const getTemplateConfig = (t: TemplateType) => {
     switch (t) {
         case 'executivo':
             return {
-                includeAISummary: true,
+                includeAISummary: false,
                 includeProductDetails: false,
                 includeTechnicalSpecs: false,
                 includeROIAnalysis: true,
             };
         case 'tecnico':
             return {
-                includeAISummary: true,
+                includeAISummary: false,
                 includeProductDetails: true,
                 includeTechnicalSpecs: true,
                 includeROIAnalysis: false,
             };
         case 'detalhado':
             return {
-                includeAISummary: true,
+                includeAISummary: false,
                 includeProductDetails: true,
                 includeTechnicalSpecs: true,
                 includeROIAnalysis: true,

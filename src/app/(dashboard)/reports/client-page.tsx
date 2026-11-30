@@ -3,6 +3,7 @@ import {reportCsvCell,stageLabel} from '@/utils/analytics';
 
 import { Download, Filter, TrendingUp, DollarSign, Users, Target, Calendar, Loader2, Search } from 'lucide-react';
 import { useReports, ReportPeriod } from '@/hooks/useReports';
+import type {ReportingDeal} from '@/utils/analytics';
 import {
     ConversionFunnel,
     SalesPerformance,
@@ -17,7 +18,7 @@ import { StatsGrid, type StatItem } from '@/components/layout/StatsGrid';
 import { FilterBar } from '@/components/layout/FilterBar';
 import { UnavailableWorkspaceState } from '@/components/layout/UnavailableWorkspaceState';
 
-export function ReportsClientPage() {
+export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}={}) {
     const {
         allStages,
         stats,
@@ -41,7 +42,7 @@ export function ReportsClientPage() {
         allSources,
         loading,
         error
-    } = useReports();
+    } = useReports(initialDeals);
 
     const handleExportReport = () => {
         if (!stats) return;
@@ -66,6 +67,7 @@ export function ReportsClientPage() {
             ]),
             [''],
             ['Top Produtos'],
+            ...(stats.incompleteWonProductCount?[['Ranking indisponível: '+stats.incompleteWonProductCount+' item(ns) ganho(s) sem preço/quantidade válido(s).']]:[]),
             ['Produto', 'Quantidade', 'Valor de itens ganhos'],
             ...stats.productMetrics.map(p => [
                 p.productName,
@@ -305,7 +307,7 @@ export function ReportsClientPage() {
 
             {/* Product Analysis (Full Width) */}
             <div className="glass-card p-5 rounded-[var(--radius-panel)] bg-card border border-border shadow-control-ui">
-                <ProductAnalysis data={stats.productMetrics} />
+                {stats.incompleteWonProductCount>0?<div role="status" className="space-y-2"><h3 className="text-section-title font-semibold">Produtos em oportunidades ganhas</h3><p className="text-body-ui text-muted-foreground">Ranking indisponível: {stats.incompleteWonProductCount} item(ns) ganho(s) sem preço ou quantidade válidos. Os valores das oportunidades continuam sendo os registrados no CRM.</p></div>:<ProductAnalysis data={stats.productMetrics} />}
             </div>
 
             {/* Drill-down Table: Oportunidades Relacionadas */}

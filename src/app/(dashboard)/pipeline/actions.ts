@@ -9,7 +9,6 @@ import { ProposalService } from '@/services/ProposalService';
 import { AccountService } from '@/services/AccountService';
 import { ContactService } from '@/services/ContactService';
 import { ProductService } from '@/services/ProductService';
-import { ActivityAiService } from '@/services/ActivityAiService';
 import { DocumentService } from '@/services/DocumentService';
 import type { DocumentCategory } from '@/types/document';
 import { Deal } from '@/types/deal';
@@ -31,22 +30,14 @@ export async function getAccountContacts(accountId?: string | null): Promise<Con
 export async function updateDealStage(dealId: string, newStage: string, probability?: number, dealTitle?: string) {
     const { userId, organizationId } = await requirePermission('deals:edit');
     await DealService.updateDealStage(userId, dealId, organizationId, newStage, probability);
-    // Trigger automation on stage change
-    if (dealTitle) {
-        ActivityAiService.onStageChange(userId, organizationId, dealId, newStage, dealTitle).catch(() => {
-            console.error('[PipelineActions] stage change automation failed');
-        });
-    }
+    // The persisted deal trigger is the sole automation dispatcher.
     revalidatePath('/pipeline');
 }
 
 export async function createDeal(deal: Partial<Deal>): Promise<Deal> {
     const { userId, organizationId } = await requirePermission('deals:create');
     const result = await DealService.createDeal(userId, organizationId, deal);
-    // Trigger automation on deal creation
-    ActivityAiService.onDealCreated(userId, organizationId, result.id, result.title).catch(() => {
-        console.error('[PipelineActions] deal creation automation failed');
-    });
+    // The persisted deal trigger is the sole automation dispatcher.
     revalidatePath('/pipeline');
     return result;
 }

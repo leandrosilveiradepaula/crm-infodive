@@ -18,6 +18,7 @@ WITH required(table_name,columns) AS (
  ('sales_order_items',ARRAY['id','organization_id','sales_order_id','product_name','product_sku','quantity','unit_price','cost','margin']),
  ('sales_order_installments',ARRAY['id','organization_id','sales_order_id','amount','due_date','status']),
  ('activities',ARRAY['id','organization_id','deal_id','account_id','title','description','type','status','priority','assignedTo','dueDate','source','created_at']),
+ ('ai_activity_suggestions',ARRAY['id','organization_id','deal_id','type','title','description','priority','suggested_due_date','reasoning','status','accepted_activity_id','created_at','expires_at']),
  ('automations',ARRAY['id','organization_id','name','description','category','trigger_type','trigger_config','action_type','action_config','conditions','actions','is_active','created_by','execution_count','success_count','failure_count','last_run_at','created_at','updated_at']),
  ('automation_logs',ARRAY['automation_id']),
  ('proposals',ARRAY['id','organization_id','deal_id','status','created_by','account_id','lead_id','customer_id','title','company_name','template_id','number','version','content_json','products_json','terms','subtotal','discount','total','valid_until','public_token','allow_signature','interaction_status','sent_at','viewed_at','signed_at','updated_at']),
@@ -52,7 +53,7 @@ WITH required(table_name,columns) AS (
  LEFT JOIN information_schema.columns s ON s.table_schema='public' AND s.table_name=r.table_name AND s.column_name=c.column_name
  WHERE s.column_name IS NULL
 ), commercial AS (
- SELECT unnest(ARRAY['accounts','account_contacts','account_branches','deals','deal_products','documents','proposals','sales_orders','sales_order_items','sales_order_installments','contact_suggestions','contact_blacklists','proposal_signatures','contracts','automations','activities','integrations','api_keys','webhooks','service_contracts','customer_assets']) AS table_name
+ SELECT unnest(ARRAY['accounts','account_contacts','account_branches','deals','deal_products','documents','proposals','sales_orders','sales_order_items','sales_order_installments','contact_suggestions','contact_blacklists','proposal_signatures','contracts','automations','activities','integrations','api_keys','webhooks','service_contracts','customer_assets','ai_activity_suggestions']) AS table_name
 ), bad_acl AS (
  SELECT t.table_name FROM commercial t
  LEFT JOIN pg_catalog.pg_class c ON c.oid=to_regclass('public.'||t.table_name)

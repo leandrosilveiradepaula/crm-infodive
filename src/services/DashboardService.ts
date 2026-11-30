@@ -12,7 +12,7 @@ function validDeal(d:any,organizationId:string){
         (d.days_in_stage==null||finite(d.days_in_stage))&&
         [d.created_at,d.won_at,d.lost_at,d.expected_close_date].every(optionalDate)&&
         Array.isArray(d.deal_products)&&d.deal_products.every((p:any)=>p&&uuid.test(p.id)&&
-            (p.product_id==null||uuid.test(p.product_id))&&typeof p.name==='string'&&finite(p.quantity)&&finite(p.unit_price));
+            (p.product_id==null||uuid.test(p.product_id))&&typeof p.name==='string'&&(p.quantity===null||finite(p.quantity))&&(p.unit_price===null||finite(p.unit_price)));
 }
 export class DashboardService {
     static async getReportingDeals(userId:string,organizationId:string,products=false):Promise<ReportingDeal[]>{

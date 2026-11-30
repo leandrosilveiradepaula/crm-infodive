@@ -1,5 +1,5 @@
 export interface AnalyticsProduct {
-    id:string; product_id?:string|null; name:string; quantity:number; unit_price:number; is_optional?:boolean;
+    id:string; product_id?:string|null; name:string; quantity:number|null; unit_price:number|null; is_optional?:boolean;
 }
 export interface AnalyticsDeal {
     id:string; stage:string; value:number; probability:number; owner:string; owner_id?:string|null;
@@ -99,10 +99,16 @@ export const calculateSalesPerformance=(deals:AnalyticsDeal[]):SalesPerformance[
             totalRevenue:metrics.totalValue,conversionRate:metrics.conversionRate,avgDealSize:metrics.avgDealSize,avgCycleTime:metrics.avgCycleTime};
     }).sort((a,b)=>b.totalRevenue-a.totalRevenue||a.sellerId.localeCompare(b.sellerId));
 };
+export function incompleteWonProductCount(deals:AnalyticsDeal[]):number{
+    return deals.filter(d=>d.stage==='won').flatMap(d=>d.deal_products||[]).filter(p=>
+        !p.is_optional&&(p.quantity==null||p.unit_price==null||!Number.isFinite(p.quantity)||
+            !Number.isFinite(p.unit_price)||p.quantity<=0||p.unit_price<0)).length;
+}
 export const calculateProductMetrics=(deals:AnalyticsDeal[]):ProductMetrics[]=>{
+    if(incompleteWonProductCount(deals)>0)return [];
     const groups=new Map<string,{name:string;quantity:number;revenue:number}>();
     for(const d of deals.filter(d=>d.stage==='won'))for(const p of d.deal_products||[]){
-        if(p.is_optional)continue;
+        if(p.is_optional||p.quantity==null||p.unit_price==null)continue;
         // Catalog identity combines repeat sales; uncatalogued line identity
         // is retained rather than incorrectly equating similarly named SKUs.
         const key=p.product_id||p.id;

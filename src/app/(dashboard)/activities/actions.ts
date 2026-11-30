@@ -43,8 +43,8 @@ export async function deleteActivity(id: string) {
 // ─── AI Suggestions ──────────────────────────────────────────
 
 export async function getSuggestions(dealId?: string) {
-    const { organizationId } = await requireSessionContext();
-    return await ActivityAiService.getSuggestions(organizationId, dealId);
+    const {userId,organizationId}=await requireSessionContext();
+    return ActivityAiService.workspace(userId,organizationId,dealId);
 }
 
 export async function acceptSuggestion(suggestionId: string) {
@@ -55,15 +55,9 @@ export async function acceptSuggestion(suggestionId: string) {
 }
 
 export async function dismissSuggestion(suggestionId: string) {
-    const { organizationId } = await requireSessionContext();
-    await ActivityAiService.dismissSuggestion(organizationId, suggestionId);
-    revalidatePath('/activities');
+    const {userId,organizationId}=await requireSessionContext();
+    const receipt=await ActivityAiService.dismissSuggestion(userId,organizationId,suggestionId);
+    revalidatePath('/activities');return receipt;
 }
 
-// ─── Automation ──────────────────────────────────────────────
-
-export async function evaluateInactiveDeals() {
-    const { userId, organizationId } = await requireSessionContext();
-    await ActivityAiService.evaluateInactiveDeals(userId, organizationId);
-    revalidatePath('/activities');
-}
+// Automatic activity creation belongs exclusively to the persisted deal runtime.
