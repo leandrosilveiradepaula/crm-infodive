@@ -255,7 +255,11 @@ try {
         await modal.getByRole('combobox').first().click();
         await page.getByRole('option',{name:company.name,exact:true}).click();
         const closeDate = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
-        await modal.locator('#value').fill('1500000');
+        // ThemeCurrencyInput masks digit input as cents. Fill the intended reais,
+        // verify the rendered amount, then independently verify persisted money.
+        const estimatedValue=modal.locator('#value');
+        await estimatedValue.fill('1.500.000,00');
+        check((await estimatedValue.inputValue()).replace(/\D/g,'')==='150000000','AUTOMATION_MASKED_VALUE');
         await modal.locator('#expected_close_date').fill(closeDate);
         check(await modal.locator('form').evaluate(form => form.checkValidity()),'DEAL_FORM_INVALID');
         await modal.getByRole('button',{name:'Criar Nova Oportunidade'}).click();
@@ -473,10 +477,17 @@ try {
         await modal.locator('#expected_close_date').fill(new Date(Date.now()+14*86400000).toISOString().slice(0,10));
         await modal.getByRole('button',{name:'Criar Nova Oportunidade'}).click();
         phase='event_receipt';
-        const eventDeal=await persisted(()=>db.from('deals').select('id,owner_id,account_id').eq('organization_id',org).ilike('title',opportunityName),'AUTOMATION_EVENT');
+        const eventDeal=await persisted(()=>db.from('deals').select('id,owner_id,account_id,value').eq('organization_id',org).ilike('title',opportunityName),'AUTOMATION_EVENT');
+        check(Number(eventDeal.value)===1500000,'AUTOMATION_EVENT_AMOUNT_PERSISTED');
         phase='task_receipt';
         const tasks=read(await db.from('activities').select('id,deal_id,account_id,assignedTo,type,status,source,priority,dueDate').eq('organization_id',org).eq('deal_id',eventDeal.id).eq('source','automation').eq('title',taskName),'AUTOMATION_TASK_QUERY');
-        check(tasks.length===1&&tasks[0].type==='task'&&tasks[0].status==='pending'&&tasks[0].assignedTo===eventDeal.owner_id&&tasks[0].account_id===eventDeal.account_id&&tasks[0].priority==='high'&&!!tasks[0].dueDate,'AUTOMATION_TASK_PERSISTED');
+        if(!(tasks.length===1&&tasks[0].type==='task'&&tasks[0].status==='pending'&&tasks[0].assignedTo===eventDeal.owner_id&&tasks[0].account_id===eventDeal.account_id&&tasks[0].priority==='high'&&!!tasks[0].dueDate)){
+            const actor=await one(db.from('profiles').select('id').eq('organization_id',org).eq('email',adminAccount.email),'AUTOMATION_ACTOR');
+            const receipt=read(await db.rpc('crm_read_automations',{p_org:org,p_actor:actor.id,p_id:flow.id}),'AUTOMATION_DIAGNOSTIC_HISTORY');
+            const statuses=['success','skipped','failed'],reasons=['condition_not_met','owner_unavailable','activation_actor_inactive','invalid_account','task_write_failed','invalid_definition'];
+            console.error('CRM_AUTOMATION_DIAGNOSTIC='+JSON.stringify({tasks:tasks.length,history:(receipt.history||[]).slice(0,5).map(r=>({status:statuses.includes(r.status)?r.status:'unknown',reason:reasons.includes(r.reason)?r.reason:null,actionCount:Number.isInteger(r.action_count)?r.action_count:null}))}));
+            throw Error('PRODUCT_QA_AUTOMATION_TASK_PERSISTED');
+        }
         const persistedFlow=await one(db.from('automations').select('execution_count,success_count,failure_count,last_run_at').eq('id',flow.id),'AUTOMATION_COUNTERS');
         check(persistedFlow.execution_count===1&&persistedFlow.success_count===1&&persistedFlow.failure_count===0&&persistedFlow.last_run_at,'AUTOMATION_COUNTERS_PERSISTED');
         const below=read(await db.from('deals').insert({organization_id:org,owner_id:eventDeal.owner_id,account_id:eventDeal.account_id,title:'Fora da condição '+suffix,company:'QA',stage:'qualification',value:1000}).select('id').single(),'AUTOMATION_BELOW_THRESHOLD');

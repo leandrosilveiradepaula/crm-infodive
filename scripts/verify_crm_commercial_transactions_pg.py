@@ -3,6 +3,7 @@ Auth fixture is deliberately minimal; the separate Supabase browser gate verifie
 actual Auth/PostgREST. Every transactional function is the application SQL source.
 """
 import concurrent.futures
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -58,6 +59,47 @@ with connect() as c:
         c.execute((ROOT / file).read_text(encoding="utf-8"))
     if shape == "observed":
         c.execute((ROOT / "test/e2e/local-qa/commercial-observed-shape.sql").read_text(encoding="utf-8"))
+    # Real pre-cutover legacy repair proof, entirely inside a forced rollback
+    # on the disposable database. The tool is not permitted after cutover.
+    spec = importlib.util.spec_from_file_location("legacy_reconcile", ROOT / "scripts/crm-legacy-proposal-reconcile.py")
+    legacy = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(legacy)
+    with c.transaction(force_rollback=True):
+        repair_org, repair_actor, repair_deal = uid(), uid(), uid()
+        other_org, other_actor = uid(), uid()
+        c.execute("INSERT INTO auth.users(id) VALUES(%s),(%s)", (repair_actor,other_actor))
+        c.execute("INSERT INTO public.profiles(id,organization_id,role,status) VALUES(%s,%s,'admin','active'),(%s,%s,'admin','active')",
+                  (repair_actor,repair_org,other_actor,other_org))
+        c.execute("INSERT INTO public.deals(id,organization_id,title,company,owner_id,stage,billing_type,value) VALUES(%s,%s,'Repair fixture','Synthetic',%s,'negotiation','direct',20)",
+                  (repair_deal,repair_org,repair_actor))
+        issued,draft,foreign_proposal = uid(),uid(),uid()
+        c.execute("""INSERT INTO public.proposals(id,organization_id,deal_id,title,number,version,status,total,content_json,sent_at)
+           VALUES(%s,%s,%s,'Issued fixture','PROP-2026-0001',1,'sent',100,'{}',now()),
+                 (%s,%s,%s,'Draft fixture','PROP-2026-0001',1,'draft',200,'{"synthetic":true}',NULL),
+                 (%s,%s,NULL,'Foreign fixture','PROP-2026-0001',1,'draft',300,'{}',NULL)""",
+           (issued,repair_org,repair_deal,draft,repair_org,repair_deal,foreign_proposal,other_org))
+        before = legacy.snapshot(c,str(repair_org),str(repair_actor),locked=True)
+        foreign_before = legacy.snapshot(c,str(other_org),str(other_actor))
+        plan = legacy.make_plan(before,{"host":"127.0.0.1","database":"crm_transactions_test","port":"5432"},str(repair_org),str(repair_actor))
+        assert legacy.summary(plan)["drafts"]==1 and plan["changes"][0]["id"]==str(draft), "repair preserves issued"
+        assert plan["changes"][0]["new_number"]=="PROP-2026-0002" and plan["changes"][0]["new_version"]==2, "repair allocates new identifiers"
+        legacy.apply_mapping(c,str(repair_org),before,plan["changes"])
+        after = legacy.snapshot(c,str(repair_org),str(repair_actor))
+        assert legacy.verify_mapping(before,after,plan["changes"])==[0,0], "repair removes duplicates without changing payload"
+        assert legacy.snapshot(c,str(other_org),str(other_actor))==foreign_before, "repair preserves foreign tenant"
+        assert not legacy.make_plan(after,plan["target"],str(repair_org),str(repair_actor))["changes"], "repair plan idempotent"
+        legacy.apply_mapping(c,str(repair_org),after,plan["changes"],reverse=True)
+        restored=legacy.snapshot(c,str(repair_org),str(repair_actor))
+        assert legacy.verify_mapping(after,restored,plan["changes"],reverse=True)==[1,1], "repair reverses identifiers"
+        c.execute("INSERT INTO public.documents(organization_id,entity_type,entity_id,category,file_path) VALUES(%s,'proposal',%s,'outro','synthetic-review')",(repair_org,draft))
+        protected=legacy.snapshot(c,str(repair_org),str(repair_actor))
+        try:
+            legacy.make_plan(protected,plan["target"],str(repair_org),str(repair_actor))
+        except ValueError as exc:
+            assert str(exc)=="DRAFT_HISTORY_PROTECTED", "protected document blocks repair"
+        else:
+            raise AssertionError("repair ignored document history")
+    print("CRM_LEGACY_REPAIR_ISOLATED=PASS: apply, invariants, foreign scope, replay, rollback, protected history")
     c.execute((ROOT / "supabase/migrations/20261129171349_crm_commercial_transactions.sql").read_text(encoding="utf-8"))
     postgres_major = c.info.server_version // 10000
 
