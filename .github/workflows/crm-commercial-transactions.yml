@@ -53,6 +53,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install 'psycopg[binary]==3.2.10'
+      - name: Legacy proposal reconciliation planner
+        run: python test/test_legacy_proposal_reconcile.py
       - name: Actual transaction rollback, concurrent replay, tenant and ACL proof
         env:
           CRM_TRANSACTIONS_ISOLATED: 'true'
