@@ -3,6 +3,7 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { revalidatePath } from 'next/cache';
 import { requireSessionContext } from '@/lib/auth-server';
+import { commercialRpcError } from '@/lib/commercial-rpc-errors';
 
 export async function getContactSuggestions() {
     const { organizationId } = await requireSessionContext();
@@ -21,88 +22,43 @@ export async function getContactSuggestions() {
     return data;
 }
 
-export async function rejectContactSuggestion(id: string) {
-    const { organizationId } = await requireSessionContext();
-    const supabase = createAdminClient();
-    const { error } = await supabase
-        .from('contact_suggestions')
-        .update({ status: 'rejected' })
-        .eq('id', id)
-        .eq('organization_id', organizationId);
-
-    if (error) throw new Error(error.message);
+async function resolveSuggestion(id: string, action: 'approve' | 'reject' | 'ignore', accountId: string | null = null,
+    account: { name: string; cnpj: string; ie: string } | null = null) {
+    const { organizationId, userId } = await requireSessionContext();
+    const { data, error } = await createAdminClient().rpc('crm_resolve_contact_suggestion', {
+        p_org: organizationId, p_actor: userId, p_suggestion: id,
+        p_action: action, p_account: accountId, p_new_account: account,
+    });
+    if (error || data?.success !== true || data.id !== id || data.action !== action) {
+        throw new Error(commercialRpcError(error, 'Operação da sugestão não confirmada.'));
+    }
     revalidatePath('/dashboard');
+    revalidatePath('/contacts');
+    revalidatePath('/companies');
+    return true;
 }
 
-export async function ignoreContactForever(id: string, email: string) {
-    const { organizationId } = await requireSessionContext();
-    const supabase = createAdminClient();
+export async function rejectContactSuggestion(id: string) {
+    return resolveSuggestion(id, 'reject');
+}
 
-    // 1. Inserir na Blacklist
-    const { error: blockError } = await supabase
-        .from('contact_blacklists')
-        .insert([{
-            organization_id: organizationId,
-            email: email
-        }]);
-
-    if (blockError && blockError.code !== '23505') throw blockError;
-
-    // 2. Marcar como descartado
-    await supabase
-        .from('contact_suggestions')
-        .update({ status: 'rejected' })
-        .eq('id', id)
-        .eq('organization_id', organizationId);
-
-    revalidatePath('/dashboard');
+export async function ignoreContactForever(id: string, _email: string) {
+    // Never trust a client-supplied email; the RPC reads the pending suggestion.
+    return resolveSuggestion(id, 'ignore');
 }
 
 export async function approveContactSuggestion(
     suggestionId: string,
-    contactData: Record<string, any>,
+    _contactData: Record<string, any>,
     accountIdToBind: string | null,
     isCreatingNewAccount: boolean,
-    newAccountData: { name: string; cnpj: string; ie: string; }
+    newAccountData: { name: string; cnpj: string; ie: string }
 ) {
-    const { organizationId } = await requireSessionContext();
-    const supabase = createAdminClient();
-    let accountId = accountIdToBind;
-
-    if (isCreatingNewAccount) {
-        const { data: newAccount, error: accountError } = await supabase
-            .from('accounts')
-            .insert([{
-                ...newAccountData,
-                organization_id: organizationId
-            }])
-            .select()
-            .single();
-
-        if (accountError) throw accountError;
-        accountId = newAccount.id;
-    }
-
-    if (!accountId) throw new Error('Account ID is required for linking contact.');
-
-    const { error: insertError } = await supabase
-        .from('account_contacts')
-        .insert([{
-            account_id: accountId,
-            ...contactData,
-            organization_id: organizationId
-        }]);
-
-    if (insertError) throw insertError;
-
-    await supabase
-        .from('contact_suggestions')
-        .update({ status: 'approved' })
-        .eq('id', suggestionId)
-        .eq('organization_id', organizationId);
-
-    revalidatePath('/dashboard');
-    return true;
+    if (typeof isCreatingNewAccount !== 'boolean') throw new Error('Seleção de empresa inválida.');
+    // Contact identity is authoritative in the persisted suggestion, not in the caller.
+    return resolveSuggestion(suggestionId, 'approve',
+        isCreatingNewAccount ? null : accountIdToBind,
+        isCreatingNewAccount ? newAccountData : null);
 }
 
 export async function getAccountsForSelect() {

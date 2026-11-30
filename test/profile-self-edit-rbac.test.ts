@@ -54,23 +54,26 @@ describe('self-service profile update cannot escalate through service_role',()=>
 describe('server-side cross-tenant administrative writes',()=>{
   beforeEach(()=>{vi.resetAllMocks();});
 
-  it('denies transfer to another tenant before touching deals or archiving a user',async ()=>{
-    const maybeSingle=vi.fn().mockResolvedValue({data:null,error:null});
-    const eq=vi.fn();
-    const chain={eq,maybeSingle};
-    eq.mockReturnValue(chain);
-    const select=vi.fn().mockReturnValue(chain);
-    const from=vi.fn((table:string)=>{
-      if(table==='profiles')return {select};
-      throw new Error('Cross-tenant write reached '+table);
-    });
-    mocked.createAdminClient.mockReturnValue({from});
-    const result=await UserService.archiveUser(USER,ORG,OTHER);
+  it.each([
+    {data:null,error:{message:'CRM_DEAL_OWNER_INVALID'}},
+    {data:{success:true,id:OTHER},error:null},
+    {data:null,error:null},
+  ])('requires the exact scoped RPC receipt for archive',async (response)=>{
+    const rpc=vi.fn().mockResolvedValue(response), from=vi.fn();
+    mocked.createAdminClient.mockReturnValue({rpc,from});
+    const result=await UserService.archiveUser(USER,ORG,OTHER,OTHER);
     expect(result.success).toBe(false);
-    expect(from).toHaveBeenCalledTimes(1);
-    expect(select).toHaveBeenCalledWith('id');
-    expect(eq).toHaveBeenCalledWith('organization_id',ORG);
-    expect(eq).toHaveBeenCalledWith('status','active');
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('crm_archive_user_atomic',
+      {p_org:ORG,p_actor:OTHER,p_target:USER,p_new_owner:OTHER});
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it('accepts an exact atomic archive receipt',async()=>{
+    const rpc=vi.fn().mockResolvedValue({data:{success:true,id:USER,transferred:1},error:null});
+    mocked.createAdminClient.mockReturnValue({rpc});
+    await expect(UserService.archiveUser(USER,ORG,OTHER,'none')).resolves.toEqual({success:true});
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('crm_archive_user_atomic',
+      {p_org:ORG,p_actor:OTHER,p_target:USER,p_new_owner:null});
   });
 
   it('denies pipeline upsert of an ID that already belongs to another tenant',async ()=>{

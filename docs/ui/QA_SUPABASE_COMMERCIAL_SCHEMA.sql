@@ -293,12 +293,14 @@ CREATE TABLE public.deal_quotes (
 CREATE TABLE public.contact_suggestions (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), organization_id uuid NOT NULL,
  account_id uuid REFERENCES public.accounts(id) ON DELETE SET NULL, name text, email text, phone text,
- status text, created_at timestamptz NOT NULL DEFAULT now()
+ role text, company_name text, status text DEFAULT 'pending', created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+ UNIQUE (organization_id,email)
 );
 
 CREATE TABLE public.contact_blacklists (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), organization_id uuid NOT NULL,
- email text, phone text, reason text, created_at timestamptz NOT NULL DEFAULT now()
+ email text, phone text, reason text, created_at timestamptz NOT NULL DEFAULT now(),
+ UNIQUE (organization_id,email)
 );
 
 CREATE TABLE public.ai_activity_suggestions (
