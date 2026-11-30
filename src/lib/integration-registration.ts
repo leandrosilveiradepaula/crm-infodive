@@ -1,5 +1,5 @@
 import {isIP} from 'node:net';
-import {createAdminClient} from './supabase/admin';
+import {createAdminClient} from '@/lib/supabase/admin';
 import type {AuthorizedSessionContext} from '@/lib/auth-server';
 import type {Integration,ApiKey,Webhook,WebhookDraftInput} from '@/types/integration';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

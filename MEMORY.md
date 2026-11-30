@@ -1,3 +1,9 @@
+### 2026-11-30 — Reporting, Inbox gate and Service Desk consolidation
+
+3b6001c4 PostgreSQL and isolation PASS; complementary authenticated QA 36/36, automation journey PASS. Four Inbox navigation timeouts and CI import resolution failure. Server-render disconnected mailbox state after session/binding validation, defer suggestions until successful provider read; repair import and preserve established mocks. Include staged Service Desk and fix actual UUID calendar receipt. Reporting snapshot uses server authority, same scope as Pipeline and complete bounded results; dashboard and reports share calculations, true won dates and planned weighted forecast, no fixed growth, safe CSV. Hosted aggregate-only compatibility check: 30 deals, 105 product rows, no missing relevant numeric/date fields checked. No real Graph/AI call, hosted DML/DDL, deploy or merge. Tests required on exact new SHA; visual acceptance not established; backup deferred.
+
+---
+
 ### 2026-11-30 — Service Desk operational candidate
 
 Prior 3b6001c4 PG and tenant isolation passed; CI failed Vitest resolution of new integration-registration alias, corrected in this block. Hosted catalog-only review found 15 Service Desk tables and 16 v1 RPCs, private documents bucket, zero tickets/contracts/assets, but two historical migration versions missing from registry. Do not replay or mark them applied. Previous browser QA checked unavailable screen; isolated stack now installs exact module SQL and exercises real tickets, assignments, comments, time and knowledge links. Candidate adds scoped context/history reads, protects asset/contract relationships and preserves historic requester identity. No hosted write, live SLA monitoring or deployment; exact SHA and reference visual acceptance pending. Backup deferred.

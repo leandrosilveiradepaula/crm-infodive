@@ -549,6 +549,19 @@ try {
         check(await other.getByText(title,{exact:false}).count()===0,'SD_CROSS_TENANT_LIST');
         await capture(page,'service-desk-persisted-history');
     });
+    await scenario('reporting-snapshot-real-scope-and-commercial-values',async()=>{
+        check(page&&org&&otherOrg&&foreignDeal,'DEPENDENCY');
+        const actor=await one(db.from('profiles').select('id').eq('organization_id',org).eq('email',adminAccount.email),'REPORT_ACTOR');
+        const receipt=read(await db.rpc('crm_reporting_snapshot',{p_org:org,p_actor:actor.id,p_products:true}),'REPORT_RECEIPT');
+        const source=read(await db.from('deals').select('id,value,stage,probability').eq('organization_id',org),'REPORT_SOURCE');
+        check(receipt.success===true&&receipt.count===source.length&&receipt.count===receipt.deals.length,'REPORT_COMPLETE');
+        check(receipt.deals.every(d=>source.some(s=>s.id===d.id&&Number(s.value)===d.value&&s.stage===d.stage&&Number(s.probability)===d.probability)),'REPORT_CANONICAL_VALUES');
+        check(!receipt.deals.some(d=>d.id===foreignDeal.id),'REPORT_TENANT_SCOPE');
+        await go(page,'/reports');
+        await page.getByRole('table',{name:'Oportunidades nos relatórios'}).waitFor({state:'visible'});
+        check(await page.getByText(foreignDeal.title,{exact:true}).count()===0,'REPORT_BROWSER_SCOPE');
+        await capture(page,'reporting-snapshot-real');
+    });
     for(const device of devices) for(const wanted of ['light','dark']) {
         const name=device.name+'-'+wanted;
         await scenario('editor-'+name,async()=>{
@@ -616,4 +629,4 @@ try {
     await writeFile(resolve(evidence,'results.json'),JSON.stringify(result,null,2)+'\n');
 }
 console.log('CRM_PRODUCT_QA_RESULT='+JSON.stringify({sha,passed:result.checks.filter(x=>x.status==='passed').length,failed:result.checks.filter(x=>x.status==='failed').length}));
-if(result.failures.length||result.checks.length!==37) process.exitCode=1;
+if(result.failures.length||result.checks.length!==38) process.exitCode=1;

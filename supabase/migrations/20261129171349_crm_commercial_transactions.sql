@@ -2623,5 +2623,55 @@ $sd$;
 REVOKE ALL ON FUNCTION service_desk.require_actor(uuid,uuid,boolean) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION service_desk.require_actor(uuid,uuid,boolean) TO service_role;
 
+
+-- One bounded commercial snapshot, with the same scope as Pipeline. This is
+-- a read model, not another source of financial truth. No client-controlled
+-- organization, owner or role. All projected children share the tenant.
+CREATE OR REPLACE FUNCTION public.crm_reporting_snapshot(p_org uuid,p_actor uuid,p_products boolean)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $reporting$
+DECLARE v_role text; v_rows jsonb; v_count bigint; v_product_count bigint;
+BEGIN
+ v_role:=crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager','vendedor','support']);
+ IF p_products IS NULL THEN RAISE EXCEPTION 'CRM_REPORT_INVALID'; END IF;
+ WITH selected AS MATERIALIZED (
+   SELECT d.* FROM public.deals d WHERE d.organization_id=p_org
+      AND (v_role IN ('admin','manager') OR d.owner_id=p_actor)
+   ORDER BY d.created_at DESC NULLS LAST,d.id DESC LIMIT 5001
+ ), product_rows AS MATERIALIZED (
+   SELECT p.id,p.deal_id,p.product_id,p.name,p.quantity,p.unit_price
+   FROM public.deal_products p JOIN selected d ON d.id=p.deal_id
+   WHERE p_products AND p.organization_id=p_org AND p.is_optional IS NOT TRUE
+   ORDER BY p.id LIMIT 50001
+ ), grouped AS (
+   SELECT deal_id,jsonb_agg(jsonb_build_object('id',id,'product_id',product_id,'name',name,
+      'quantity',quantity,'unit_price',unit_price) ORDER BY id) AS items
+   FROM product_rows GROUP BY deal_id
+ ), projected AS (
+   SELECT d.id,d.created_at,jsonb_build_object(
+      'id',d.id,'organization_id',d.organization_id,'title',d.title,'company',coalesce(a.name,d.company,'Cliente não identificado'),
+      'owner_id',d.owner_id,'owner',coalesce(nullif(btrim(p.full_name),''),'Responsável não identificado'),
+      'account_id',a.id,'stage',d.stage,'value',d.value,'probability',d.probability,
+      'days_in_stage',d.days_in_stage,'billing_type',d.billing_type,'created_at',d.created_at,
+      'expected_close_date',d.expected_close_date,'won_at',d.won_at,'lost_at',d.lost_at,
+      'loss_reason',d.loss_reason,'lead_source',to_jsonb(d)->>'lead_source','segment',a.segment,
+      'relationshipType',a.relationship_type,'deal_products',coalesce(g.items,'[]'::jsonb)
+   ) AS row_value
+   FROM selected d LEFT JOIN public.accounts a ON a.id=d.account_id AND a.organization_id=p_org
+   LEFT JOIN public.profiles p ON p.id=d.owner_id AND p.organization_id=p_org
+   LEFT JOIN grouped g ON g.deal_id=d.id
+ )
+ SELECT count(*),(SELECT count(*) FROM product_rows),
+     coalesce(jsonb_agg(row_value ORDER BY created_at DESC NULLS LAST,id DESC),'[]'::jsonb)
+ INTO v_count,v_product_count,v_rows FROM projected;
+ IF v_count>5000 OR v_product_count>50000 OR octet_length(v_rows::text)>3000000
+ THEN RAISE EXCEPTION 'CRM_REPORT_LIMIT'; END IF;
+ RETURN jsonb_build_object('success',true,'organization_id',p_org,'actor_id',p_actor,
+    'scope',CASE WHEN v_role IN ('admin','manager') THEN 'tenant' ELSE 'own' END,
+    'includes_products',p_products,'count',v_count,'product_count',v_product_count,'deals',v_rows);
+END;
+$reporting$;
+REVOKE ALL ON FUNCTION public.crm_reporting_snapshot(uuid,uuid,boolean) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_reporting_snapshot(uuid,uuid,boolean) TO service_role;
+
 NOTIFY pgrst,'reload schema';
 COMMIT;

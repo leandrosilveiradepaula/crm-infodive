@@ -187,6 +187,7 @@ rpc_names = {
  "crm_sd_account_context_v2": "uuid,uuid,uuid",
  "crm_sd_ticket_detail_v2": "uuid,uuid,uuid",
  "crm_sd_assign_ticket_v2": "uuid,uuid,uuid,uuid,uuid",
+ "crm_reporting_snapshot": "uuid,uuid,boolean",
 }
 for name, sig in rpc_names.items():
     full="public."+name+"("+sig+")"
@@ -1049,7 +1050,7 @@ check(ctx["assets"][0]["id"]==str(sd_asset) and "synthetic-private-license" not 
 check(denied("crm_sd_account_context_v2",SUPPORT,ORG,foreign_account,code="42501"),"foreign customer context denied")
 check(denied("crm_sd_workspace_v2",SELLER,ORG,code="42501"),"seller cannot enter service desk")
 calendar=rpc("crm_sd_create_sla_calendar_v1",ADMIN,ORG,"QA calendar","America/Sao_Paulo","business_hours",[1,2,3,4,5],540,1080,[])
-rpc("crm_sd_create_sla_rule_v1",ADMIN,ORG,sd_contract,uuid.UUID(calendar["id"]),"high",60,120,480)
+rpc("crm_sd_create_sla_rule_v1",ADMIN,ORG,sd_contract,uuid.UUID(str(calendar)),"high",60,120,480)
 sd=rpc("crm_sd_create_ticket_v1",SUPPORT,ORG,acc_id,sd_contract,"QA ticket","QA description","high")
 sd_id=uuid.UUID(sd["id"])
 check(sd["sla_configured"],"actual ticket uses versioned SLA")
@@ -1099,4 +1100,27 @@ finally:
     mutate("UPDATE public.profiles SET status='active' WHERE id=%s",(SUPPORT,))
 check(sql_denied("UPDATE service_desk.tickets SET account_id=%s WHERE id=%s",(sd_other_account,sd_id)),"historical ticket customer immutable")
 check(query("SELECT NOT has_table_privilege('authenticated','public.customer_assets','UPDATE') AND NOT has_table_privilege('authenticated','public.service_contracts','INSERT')")[0],"direct post-sales mutation denied")
+
+# Reporting scope and one bounded product snapshot: closed amounts are the
+# canonical deal values; optional items are never presented as sold.
+report_deal,_=make_deal(owner=SELLER,products=False)
+report_admin_deal,_=make_deal(owner=ADMIN,products=False)
+report_foreign,_=make_deal(owner=FOREIGN,org=OTHER,products=False)
+mutate("INSERT INTO public.deal_products(organization_id,deal_id,name,quantity,unit_price,is_optional) VALUES(%s,%s,'QA actual line',2,10,false),(%s,%s,'QA optional line',2,100,true)",(ORG,report_deal,ORG,report_deal))
+admin_report=rpc("crm_reporting_snapshot",ORG,ADMIN,True)
+seller_report=rpc("crm_reporting_snapshot",ORG,SELLER,True)
+support_report=rpc("crm_reporting_snapshot",ORG,SUPPORT,False)
+check(admin_report["count"]==len(admin_report["deals"]) and admin_report["scope"]=="tenant","complete reporting receipt")
+check(all(row["organization_id"]==str(ORG) for row in admin_report["deals"]),"report same tenant")
+check(not any(row["id"]==str(report_foreign) for row in admin_report["deals"]),"foreign report excluded")
+check(seller_report["scope"]=="own" and all(row["owner_id"]==str(SELLER) for row in seller_report["deals"]),"seller cannot report colleagues")
+check(any(row["id"]==str(report_admin_deal) for row in admin_report["deals"]) and not any(row["id"]==str(report_admin_deal) for row in seller_report["deals"]),"admin and seller differ by ownership")
+check(support_report["scope"]=="own" and all(row["owner_id"]==str(SUPPORT) for row in support_report["deals"]),"support mirrors pipeline scope")
+reported=next(row for row in seller_report["deals"] if row["id"]==str(report_deal))
+check([item["name"] for item in reported["deal_products"]]==["QA actual line"],"optional line excluded from report")
+check(seller_report["product_count"]==sum(len(row["deal_products"]) for row in seller_report["deals"]),"complete scoped line count")
+brief=rpc("crm_reporting_snapshot",ORG,SELLER,False)
+check(brief["product_count"]==0 and all(not row["deal_products"] for row in brief["deals"]),"dashboard omits product detail")
+check(denied("crm_reporting_snapshot",OTHER,SELLER,True,code="42501"),"forged report tenant rejected")
+check(denied("crm_reporting_snapshot",ORG,SELLER,True,role="authenticated",code="42501"),"browser cannot invoke privileged snapshot")
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":postgres_major,"schema_shape":shape,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))

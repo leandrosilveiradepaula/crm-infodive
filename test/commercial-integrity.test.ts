@@ -85,9 +85,10 @@ describe('commercial transaction RPC boundaries', () => {
         expect(rpc).toHaveBeenCalledWith('crm_create_order_atomic',{p_org:ORG,p_actor:USER,p_request:'request',p_order:order,p_items:items});
     });
     it('propagates failed database reads instead of inventing zero dashboard metrics', async () => {
-        const {pending}=script([failure('deals')]);
+        const rpc=vi.fn().mockResolvedValue({data:null,error:{message:'unavailable'}});
+        mock.createAdminClient.mockReturnValue({rpc});
         await expect(DashboardService.getDashboardMetrics(USER,ORG)).rejects.toThrow();
-        expect(pending).toHaveLength(0);
+        expect(rpc).toHaveBeenCalledWith('crm_reporting_snapshot',{p_org:ORG,p_actor:USER,p_products:false});
     });
 });
 

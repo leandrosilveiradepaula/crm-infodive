@@ -1,25 +1,20 @@
 import { Suspense } from 'react';
-import { getDashboardMetrics, getRecentDeals, getUpcomingTasks, getDashboardDeals } from './actions';
+import { getDashboardWorkspace, getUpcomingTasks } from './actions';
 import { DashboardClientPage } from './client-page';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { UnavailableWorkspaceState } from '@/components/layout/UnavailableWorkspaceState';
 
 export default async function DashboardPage() {
     try {
-    const [metrics, recentDeals, tasks, allDeals] = await Promise.all([
-        getDashboardMetrics(),
-        getRecentDeals(),
-        getUpcomingTasks(),
-        getDashboardDeals()
-    ]);
+    const [workspace,tasks]=await Promise.all([getDashboardWorkspace(),getUpcomingTasks()]);
 
     return (
         <Suspense fallback={<div className="p-8 text-foreground">Carregando dashboard...</div>}>
             <DashboardClientPage
-                initialMetrics={metrics}
-                initialRecentDeals={recentDeals}
+                initialMetrics={workspace.metrics}
+                initialRecentDeals={workspace.recentDeals}
                 initialTasks={tasks}
-                initialDeals={allDeals}
+                initialDeals={workspace.deals}
             />
         </Suspense>
     );

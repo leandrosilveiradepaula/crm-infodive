@@ -65,7 +65,7 @@ export function ServiceDeskClient({tickets,accounts}:ServiceDeskWorkspace){
    }catch{setMessage('Criação não confirmada. Atualize a lista antes de repetir a operação.');}
    finally{createLock.current=false;setBusy(false);}
  }
- return <main className="space-y-6 pb-10">
+ return <div className="space-y-6 pb-10">
    <PageHeader title="Service Desk" description="Chamados, atendimento e histórico vinculados aos clientes do CRM."/>
    {message&&<p role="status" className="rounded-[var(--radius-control)] border border-border bg-muted px-3 py-2 text-body-ui text-muted-foreground">{message}</p>}
    <Card><CardHeader><CardTitle>Novo chamado</CardTitle></CardHeader><CardContent>
@@ -111,5 +111,5 @@ export function ServiceDeskClient({tickets,accounts}:ServiceDeskWorkspace){
        detail&&<TicketDetails key={detail.id} initial={detail} onChanged={()=>router.refresh()} onClose={closeTicket}/>}
      {(detailLoading||detailError)&&<Button variant="outline" onClick={closeTicket}>Fechar detalhes</Button>}
    </section>}
- </main>;
+ </div>;
 }
