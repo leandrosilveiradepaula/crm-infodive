@@ -47,6 +47,17 @@ const base = env.CRM_E2E_BASE_URL;
 const devices = [{ name:'desktop',width:1440,height:960 }, {name:'tablet',width:768,height:1024}, {name:'mobile',width:390,height:844}];
 const token = () => randomBytes(16).toString('hex');
 function check(ok, code) { if (!ok) throw new Error('PRODUCT_QA_' + code); }
+
+// ThemeCurrencyInput interprets digits as cents, not reais. Use the same
+// explicit integer-cent fixture for the input and the independent DB assertion.
+async function fillEstimatedDealValue(modal, cents, code) {
+    check(Number.isSafeInteger(cents)&&cents>=0,code+'_INVALID_CENTS');
+    const field=modal.locator('#value');
+    await field.fill(String(cents));
+    const rendered=await field.inputValue();
+    check(Number(rendered.replace(/\D/g,''))===cents,code+'_MASKED_VALUE');
+    return cents/100;
+}
 function read(response, code) { check(!response.error, code); return response.data; }
 async function one(query, code) { const data = read(await query.maybeSingle(), code); check(data, code); return data; }
 async function persisted(makeQuery, code) {
@@ -255,17 +266,13 @@ try {
         await modal.getByRole('combobox').first().click();
         await page.getByRole('option',{name:company.name,exact:true}).click();
         const closeDate = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
-        // ThemeCurrencyInput masks digit input as cents. Fill the intended reais,
-        // verify the rendered amount, then independently verify persisted money.
-        const estimatedValue=modal.locator('#value');
-        await estimatedValue.fill('1.500.000,00');
-        check((await estimatedValue.inputValue()).replace(/\D/g,'')==='150000000','AUTOMATION_MASKED_VALUE');
+        const expectedValue=await fillEstimatedDealValue(modal,1500000,'DEAL'); // R$ 15.000,00
         await modal.locator('#expected_close_date').fill(closeDate);
         check(await modal.locator('form').evaluate(form => form.checkValidity()),'DEAL_FORM_INVALID');
         await modal.getByRole('button',{name:'Criar Nova Oportunidade'}).click();
         createdDeal=await persisted(()=>db.from('deals').select('id,title,account_id,stage,value,expected_close_date').eq('organization_id',org).ilike('title',dealName),'DEAL');
         check(createdDeal.account_id===company.id,'DEAL_WRONG_COMPANY');
-        check(Number(createdDeal.value)===15000 && String(createdDeal.expected_close_date).slice(0,10)===closeDate,'DEAL_FORM_VALUES');
+        check(Number(createdDeal.value)===expectedValue && String(createdDeal.expected_close_date).slice(0,10)===closeDate,'DEAL_FORM_VALUES');
         await go(page,'/pipeline'); await page.getByText(createdDeal.title,{exact:true}).first().waitFor({state:'visible'});
         await capture(page,'journey-opportunity');
     });
@@ -473,12 +480,13 @@ try {
         await modal.getByPlaceholder('Ex: Renovação Datacenter').fill(opportunityName);
         await modal.getByRole('combobox').first().click();
         await page.getByRole('option',{name:company.name,exact:true}).click();
-        await modal.locator('#value').fill('1500000');
+        const expectedValue=await fillEstimatedDealValue(modal,150000000,'AUTOMATION'); // R$ 1.500.000,00
+        check(expectedValue>1000000,'AUTOMATION_FIXTURE_THRESHOLD');
         await modal.locator('#expected_close_date').fill(new Date(Date.now()+14*86400000).toISOString().slice(0,10));
         await modal.getByRole('button',{name:'Criar Nova Oportunidade'}).click();
         phase='event_receipt';
         const eventDeal=await persisted(()=>db.from('deals').select('id,owner_id,account_id,value').eq('organization_id',org).ilike('title',opportunityName),'AUTOMATION_EVENT');
-        check(Number(eventDeal.value)===1500000,'AUTOMATION_EVENT_AMOUNT_PERSISTED');
+        check(Number(eventDeal.value)===expectedValue,'AUTOMATION_EVENT_AMOUNT_PERSISTED');
         phase='task_receipt';
         const tasks=read(await db.from('activities').select('id,deal_id,account_id,assignedTo,type,status,source,priority,dueDate').eq('organization_id',org).eq('deal_id',eventDeal.id).eq('source','automation').eq('title',taskName),'AUTOMATION_TASK_QUERY');
         if(!(tasks.length===1&&tasks[0].type==='task'&&tasks[0].status==='pending'&&tasks[0].assignedTo===eventDeal.owner_id&&tasks[0].account_id===eventDeal.account_id&&tasks[0].priority==='high'&&!!tasks[0].dueDate)){
