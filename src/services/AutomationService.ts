@@ -30,7 +30,8 @@ function payload(rule:Partial<Automation>) {
 }
 const reasons:Record<string,string>={
     invalid_definition:'Definição incompatível.',activation_actor_inactive:'Responsável pela ativação sem autorização ativa.',
-    owner_unavailable:'Oportunidade sem responsável comercial ativo.',invalid_account:'Vínculo da empresa inválido.',
+    owner_unavailable:'Oportunidade sem responsável comercial ativo.',
+    condition_not_met:'Condições do fluxo não atendidas pelo evento.',invalid_account:'Vínculo da empresa inválido.',
     task_write_failed:'Não foi possível gravar todas as tarefas.'
 };
 export class AutomationService {

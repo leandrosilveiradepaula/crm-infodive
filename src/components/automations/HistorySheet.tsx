@@ -67,6 +67,7 @@ export function AutomationHistorySheet({ automation, open, onOpenChange }: Autom
                             <dt className="text-label-ui text-muted-foreground">Falhas registradas</dt>
                             <dd className="mt-1 text-section-title font-semibold text-foreground">{displayed.failureCount || 0}</dd>
                         </div>
+                        <div className="rounded-[var(--radius-panel)] border border-border bg-surface-subtle p-3"><dt className="text-label-ui text-muted-foreground">Eventos ignorados</dt><dd className="mt-1 text-section-title font-semibold text-foreground">{displayed.skippedCount || 0}</dd></div>
                     </dl>
                     <section aria-label="Histórico de execuções" className="space-y-2 rounded-[var(--radius-panel)] border border-border p-4">
                         <h3 className="text-section-title font-semibold text-foreground">Histórico de execuções</h3>

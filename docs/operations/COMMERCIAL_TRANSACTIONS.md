@@ -1,3 +1,7 @@
+## 2026-11-30 — Conditional commercial automation and Service Desk SQL repair
+
+Continue consolidated PR #226 on baseline 27ed3a828478e6a8199e7e4426c1a6aec95bbdaf. Exact CRM validation and isolation passed; both PostgreSQL jobs and authenticated QA failed during migration parsing because the attachment-path regex lost its end anchor and closing SQL string. Repair the exact malformed line and use callback-based replacements to preserve literal dollar sequences. No change to attachment policy. Expand existing transactional event runtime: up to five AND predicates on actual stage/value/probability, bounded typed values, explicit skip receipt, task priority and due date 0–365 calendar days from event in America/Sao_Paulo. Existing no-condition rules and immediate default tasks remain compatible. No OR, delayed execution, recurring scheduler, external delivery or rule-driven deal mutation. UI edits preserve the wizard and shared controls; editing preserves conditions, and activation remains explicit. Add PostgreSQL and browser scenarios for positive and negative cases and exact history. No hosted changes, merge, deploy or backup. New SHA gates and independent visual acceptance remain required.
+
 # Commercial transactions — internal CRM (PR #226)
 
 ## Scope

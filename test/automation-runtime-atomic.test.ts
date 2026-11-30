@@ -42,6 +42,13 @@ describe('automation runtime server authority',()=>{
         const data=await getAutomationHistory(ID);
         expect(data.history[0]).toMatchObject({status:'failed',actionCount:0,error:'Não foi possível gravar todas as tarefas.'});
     });
+    it('keeps the skip reason distinct from a failure or a successful write',async()=>{
+        mock.rpc.mockResolvedValue({data:{success:true,automation:{...row,execution_count:1,skipped_count:1},history:[{
+            id:ID,status:'skipped',trigger:'deal_created',executed_at:'2026-11-30T12:00:00Z',action_count:0,reason:'condition_not_met'
+        }]},error:null});
+        const result=await getAutomationHistory(ID);
+        expect(result.history[0]).toMatchObject({status:'skipped',actionCount:0,error:'Condições do fluxo não atendidas pelo evento.'});
+    });
     it('does not query rules for a revoked session',async()=>{
         mock.session.mockRejectedValue(new Error('Unauthorized'));
         await expect(getAutomationWorkspace()).rejects.toThrow();
