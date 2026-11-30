@@ -1,7 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { USER_ROLES } from '@/lib/constants';
 import type { Profile } from '@/types/profile';
-import { commercialRpcError } from '@/lib/commercial-rpc-errors';
+import { commercialRpcError } from '../lib/commercial-rpc-errors';
 
 export class UserService {
     static async getUserProfile(userId: string, organizationId: string) {

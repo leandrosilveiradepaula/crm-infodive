@@ -3,7 +3,7 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { revalidatePath } from 'next/cache';
 import { requireSessionContext } from '@/lib/auth-server';
-import { commercialRpcError } from '@/lib/commercial-rpc-errors';
+import { commercialRpcError } from '../../../lib/commercial-rpc-errors';
 
 export async function getContactSuggestions() {
     const { organizationId } = await requireSessionContext();

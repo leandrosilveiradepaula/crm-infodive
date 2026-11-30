@@ -1,3 +1,9 @@
+### 2026-11-30 — Repair of failed alternate-write candidate and deal analysis
+
+Previous b7c168ff gates failed: [PG](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46400974717) and [QA](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46400973958) SQL delimiter syntax; [CI](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46400974153) two unresolved test imports. Source recovered and verified via artifact 15368879341. Metadata-only hosted review confirmed contact fields and risk_factors jsonb. This block repairs the known failures and adds scoped analysis opt-in and fenced persistence. No hosted changes or external inference. New exact-SHA gates required; proposals remain a release blocker.
+
+---
+
 ### 2026-11-29 — PR #226 release and Storage recovery
 
 Baseline d7f8297cd796e1767455b42f5c22e6b046ba90ed all succeeded: [CI](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46288232480), [PG16/17 226 each](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46288232469), [QA 491 + Storage 12](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46288232460). Verified original generated migration artifact 15321396468 checksum and source equality; canonical migration version 20261129171349 was not registered on hosted CRM at metadata inspection. Versioned candidate extended with pre-upload receipts, atomic link, definite orphan queue and bounded recovery; uncertain uploads never automatically removed. New exact SHA proof required. Read-only preflight and release runbook added. No hosted changes.
