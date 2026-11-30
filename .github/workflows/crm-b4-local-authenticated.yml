@@ -132,6 +132,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3000
           npm run start -- -p 3000 >"$RUNNER_TEMP/crm-b4-next.log" 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT

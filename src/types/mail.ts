@@ -13,3 +13,5 @@ export interface MailMessage extends MailSummary {
     body:string;
     truncated:boolean;
 }
+
+export interface MailProfile {displayName:string;email:string|null;userPrincipalName:string|null;}
