@@ -84,6 +84,11 @@ jobs:
           test "$CRM_E2E_BACKEND_ISOLATED" = true
           test "$CRM_E2E_TEST_TARGET" = isolated
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f test/e2e/local-qa/commercial-transaction-fixture.sql
+          # Install the actual historical Service Desk schema in the pristine disposable stack.
+          # Never replay these files on hosted CRM: its catalog already contains the module.
+          for sd in 20261027123000_service_desk_crm_module.sql 20261027145000_service_desk_private_attachments.sql; do
+            psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f "supabase/migrations/$sd"
+          done
           migration="supabase/migrations/20261129171349_crm_commercial_transactions.sql"
           report="$(psql -X -A -t -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f supabase/preflight/commercial_transactions.sql)"
           node -e 'const x=JSON.parse(process.argv[1]); if(x.status!=="READY_FOR_REHEARSAL") throw Error(JSON.stringify(x)); console.log(JSON.stringify(x));' "$report"

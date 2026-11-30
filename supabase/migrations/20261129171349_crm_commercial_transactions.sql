@@ -2351,5 +2351,277 @@ REVOKE ALL ON FUNCTION public.crm_manage_integration_registration(uuid,uuid,text
 GRANT EXECUTE ON FUNCTION public.crm_manage_integration_registration(uuid,uuid,text,text,uuid,jsonb) TO service_role;
 REVOKE ALL ON public.integrations,public.api_keys,public.webhooks FROM PUBLIC,anon,authenticated;
 
+
+-- Service Desk already exists in the CRM database. Historical installations
+-- are a prerequisite, not replayed or silently marked applied by this patch.
+DO $sd_baseline$
+BEGIN
+ IF to_regprocedure('service_desk.require_actor(uuid,uuid,boolean)') IS NULL
+ OR to_regclass('service_desk.ticket_attachments') IS NULL
+ OR to_regclass('service_desk.ticket_sla_targets') IS NULL
+ OR to_regclass('service_desk.ticket_knowledge') IS NULL
+ THEN RAISE EXCEPTION 'CRM_SD_BASELINE_MISSING'; END IF;
+END;
+$sd_baseline$;
+
+-- Keep historic requesters valid after personnel leave. New tickets and new
+-- assignments still require an active profile; historical IDs never change.
+CREATE OR REPLACE FUNCTION service_desk.assert_ticket_scope()
+RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $sd$
+BEGIN
+ IF TG_OP='UPDATE' THEN
+   IF NEW.id IS DISTINCT FROM OLD.id OR NEW.organization_id IS DISTINCT FROM OLD.organization_id
+      OR NEW.ticket_number IS DISTINCT FROM OLD.ticket_number OR NEW.requester_user_id IS DISTINCT FROM OLD.requester_user_id
+      OR NEW.account_id IS DISTINCT FROM OLD.account_id OR NEW.service_contract_id IS DISTINCT FROM OLD.service_contract_id
+   THEN RAISE EXCEPTION 'CRM_SD_HISTORY_PROTECTED'; END IF;
+ END IF;
+ PERFORM 1 FROM public.accounts a WHERE a.id=NEW.account_id AND a.organization_id=NEW.organization_id FOR KEY SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'CRM_SD_ACCOUNT_SCOPE'; END IF;
+ IF NEW.service_contract_id IS NOT NULL THEN
+   PERFORM 1 FROM public.service_contracts c WHERE c.id=NEW.service_contract_id AND c.account_id=NEW.account_id
+       AND c.organization_id=NEW.organization_id
+       AND (TG_OP<>'INSERT' OR (c.status='active' AND (c.start_date IS NULL OR c.start_date<=current_date)
+       AND (c.end_date IS NULL OR c.end_date>=current_date))) FOR SHARE;
+   IF NOT FOUND THEN RAISE EXCEPTION 'CRM_SD_CONTRACT_SCOPE'; END IF;
+ END IF;
+ IF TG_OP='INSERT' THEN
+   PERFORM 1 FROM public.profiles WHERE id=NEW.requester_user_id AND organization_id=NEW.organization_id
+       AND status='active' AND role IN ('admin','manager','support') FOR SHARE;
+   IF NOT FOUND THEN RAISE EXCEPTION 'CRM_SD_REQUESTER_SCOPE'; END IF;
+ END IF;
+ IF NEW.assignee_user_id IS NOT NULL AND (TG_OP='INSERT' OR NEW.assignee_user_id IS DISTINCT FROM OLD.assignee_user_id) THEN
+   PERFORM 1 FROM public.profiles WHERE id=NEW.assignee_user_id AND organization_id=NEW.organization_id
+       AND status='active' AND role IN ('admin','manager','support') FOR SHARE;
+   IF NOT FOUND THEN RAISE EXCEPTION 'CRM_SD_ASSIGNEE_SCOPE'; END IF;
+ END IF;
+ IF TG_OP='UPDATE' AND NEW.status IS DISTINCT FROM OLD.status AND NOT EXISTS(
+   SELECT 1 FROM service_desk.status_transitions WHERE from_status=OLD.status AND to_status=NEW.status)
+ THEN RAISE EXCEPTION 'CRM_SD_TRANSITION_INVALID'; END IF;
+ NEW.updated_at:=clock_timestamp();
+ RETURN NEW;
+END;
+$sd$;
+REVOKE ALL ON FUNCTION service_desk.assert_ticket_scope() FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION service_desk.assert_ticket_scope() TO service_role;
+
+-- Scoped metadata projection. No asset serial/license key, financial values,
+-- raw attachment path, unrestricted event payload or full articles in list.
+CREATE OR REPLACE FUNCTION public.crm_sd_workspace_v2(p_actor uuid,p_organization uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $sd$
+DECLARE v_tickets jsonb; v_accounts jsonb; n bigint; a_count bigint;
+BEGIN
+ PERFORM crm_internal.require_commercial_actor(p_organization,p_actor,ARRAY['admin','manager','support']);
+ SELECT count(*),coalesce(jsonb_agg(jsonb_build_object('id',s.id,'ticket_number',s.ticket_number,
+     'subject',s.subject,'priority',s.priority,'status',s.status,'account_name',a.name,
+     'contract_title',c.title,'created_at',s.created_at) ORDER BY s.created_at DESC,s.id DESC),'[]'::jsonb)
+ INTO n,v_tickets FROM (
+   SELECT t.* FROM service_desk.tickets t WHERE t.organization_id=p_organization
+   ORDER BY created_at DESC,id DESC LIMIT 1001
+ ) s LEFT JOIN public.accounts a ON a.id=s.account_id AND a.organization_id=p_organization
+ LEFT JOIN public.service_contracts c ON c.id=s.service_contract_id AND c.organization_id=p_organization AND c.account_id=s.account_id;
+ IF n>1000 THEN RAISE EXCEPTION 'CRM_SD_LIST_LIMIT'; END IF;
+ SELECT count(*),coalesce(jsonb_agg(jsonb_build_object('id',a.id,'name',a.name) ORDER BY a.name,a.id),'[]'::jsonb)
+ INTO a_count,v_accounts FROM (SELECT id,name FROM public.accounts WHERE organization_id=p_organization ORDER BY name,id LIMIT 5001) a;
+ IF a_count>5000 THEN RAISE EXCEPTION 'CRM_SD_ACCOUNT_LIMIT'; END IF;
+ RETURN jsonb_build_object('success',true,'tickets',v_tickets,'ticket_count',n,'accounts',v_accounts,'account_count',a_count);
+END;
+$sd$;
+REVOKE ALL ON FUNCTION public.crm_sd_workspace_v2(uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_sd_workspace_v2(uuid,uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_sd_account_context_v2(p_actor uuid,p_organization uuid,p_account uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $sd$
+DECLARE v_contracts jsonb; v_assets jsonb; nc bigint; na bigint;
+BEGIN
+ PERFORM crm_internal.require_commercial_actor(p_organization,p_actor,ARRAY['admin','manager','support']);
+ IF NOT EXISTS(SELECT 1 FROM public.accounts a WHERE a.id=p_account AND a.organization_id=p_organization)
+ THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_SD_ACCOUNT_SCOPE'; END IF;
+ SELECT count(*),coalesce(jsonb_agg(jsonb_build_object('id',c.id,'title',c.title,'type',c.type,
+   'status',c.status,'start_date',c.start_date,'end_date',c.end_date,'coverage_details',left(c.coverage_details,5000),
+   'eligible',c.status='active' AND (c.start_date IS NULL OR c.start_date<=current_date)
+       AND (c.end_date IS NULL OR c.end_date>=current_date)) ORDER BY c.title,c.id),'[]'::jsonb)
+ INTO nc,v_contracts FROM (SELECT * FROM public.service_contracts WHERE organization_id=p_organization AND account_id=p_account
+   ORDER BY title,id LIMIT 1001) c;
+ SELECT count(*),coalesce(jsonb_agg(jsonb_build_object('id',a.id,'type',a.type,'manufacturer',a.manufacturer,
+   'name_model',a.name_model,'status',a.status,'warranty_expires_at',a.warranty_expires_at,
+   'service_contract_id',sc.id,'contract_title',sc.title) ORDER BY a.name_model,a.id),'[]'::jsonb)
+ INTO na,v_assets FROM (SELECT * FROM public.customer_assets WHERE organization_id=p_organization AND account_id=p_account
+   ORDER BY name_model,id LIMIT 1001) a
+ LEFT JOIN public.service_contracts sc ON sc.id=a.service_contract_id AND sc.organization_id=p_organization AND sc.account_id=p_account;
+ IF nc>1000 OR na>1000 THEN RAISE EXCEPTION 'CRM_SD_CONTEXT_LIMIT'; END IF;
+ RETURN jsonb_build_object('success',true,'account_id',p_account,'contracts',v_contracts,'assets',v_assets);
+END;
+$sd$;
+REVOKE ALL ON FUNCTION public.crm_sd_account_context_v2(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_sd_account_context_v2(uuid,uuid,uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_sd_ticket_detail_v2(p_actor uuid,p_organization uuid,p_ticket uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $sd$
+DECLARE t service_desk.tickets%ROWTYPE; v_role text; v_name text; v_assignee text;
+ v_comments jsonb; v_time jsonb; v_events jsonb; v_attachments jsonb; v_articles jsonb; v_options jsonb; v_sla jsonb;
+ v_total bigint; nc bigint; nt bigint; ne bigint; nf bigint; nk bigint; no bigint;
+BEGIN
+ v_role:=crm_internal.require_commercial_actor(p_organization,p_actor,ARRAY['admin','manager','support']);
+ SELECT * INTO t FROM service_desk.tickets WHERE id=p_ticket AND organization_id=p_organization;
+ IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_SD_TICKET_SCOPE'; END IF;
+ SELECT coalesce(nullif(btrim(full_name),''),'Usuário do CRM') INTO v_name FROM public.profiles
+   WHERE id=t.requester_user_id AND organization_id=p_organization;
+ SELECT coalesce(nullif(btrim(full_name),''),'Usuário do CRM') INTO v_assignee FROM public.profiles
+   WHERE id=t.assignee_user_id AND organization_id=p_organization;
+ SELECT count(*),coalesce(jsonb_agg(jsonb_build_object('id',c.id,'body',c.body,'visibility',c.visibility,
+   'created_at',c.created_at,'author',coalesce(nullif(btrim(p.full_name),''),'Usuário histórico')) ORDER BY c.created_at DESC,c.id DESC),'[]'::jsonb)
+ INTO nc,v_comments FROM (SELECT * FROM service_desk.ticket_comments WHERE organization_id=p_organization AND ticket_id=p_ticket
+   ORDER BY created_at DESC,id DESC LIMIT 201) c LEFT JOIN public.profiles p ON p.id=c.author_user_id AND p.organization_id=p_organization;
+ SELECT count(*),coalesce(jsonb_agg(jsonb_build_object('id',e.id,'minutes',e.minutes,'description',e.description,
+   'created_at',e.created_at,'author',coalesce(nullif(btrim(p.full_name),''),'Usuário histórico')) ORDER BY e.created_at DESC,e.id DESC),'[]'::jsonb)
+ INTO nt,v_time FROM (SELECT * FROM service_desk.time_entries WHERE organization_id=p_organization AND ticket_id=p_ticket
+   ORDER BY created_at DESC,id DESC LIMIT 201) e LEFT JOIN public.profiles p ON p.id=e.author_user_id AND p.organization_id=p_organization;
+ SELECT coalesce(sum(minutes),0) INTO v_total FROM service_desk.time_entries WHERE organization_id=p_organization AND ticket_id=p_ticket;
+ SELECT count(*),coalesce(jsonb_agg(jsonb_build_object('id',e.id,'event_type',e.event_type,'occurred_at',e.occurred_at,
+   'author',coalesce(nullif(btrim(p.full_name),''),'Usuário histórico'),
+   'from_status',CASE WHEN e.event_type='status_changed' THEN e.detail->>'from' ELSE NULL END,
+   'to_status',CASE WHEN e.event_type='status_changed' THEN e.detail->>'to' ELSE NULL END)
+   ORDER BY e.occurred_at DESC,e.id DESC),'[]'::jsonb)
+ INTO ne,v_events FROM (SELECT * FROM service_desk.ticket_events WHERE organization_id=p_organization AND ticket_id=p_ticket
+   ORDER BY occurred_at DESC,id DESC LIMIT 201) e LEFT JOIN public.profiles p ON p.id=e.actor_user_id AND p.organization_id=p_organization;
+ SELECT count(*),coalesce(jsonb_agg(jsonb_build_object('id',f.id,'filename',f.filename,'mime_type',f.mime_type,
+   'file_size',f.file_size,'created_at',f.created_at) ORDER BY f.created_at DESC,f.id DESC),'[]'::jsonb)
+ INTO nf,v_attachments FROM (SELECT * FROM service_desk.ticket_attachments WHERE organization_id=p_organization AND ticket_id=p_ticket
+   ORDER BY created_at DESC,id DESC LIMIT 201) f;
+ SELECT count(*),coalesce(jsonb_agg(jsonb_build_object('id',a.id,'title',a.title,'status',a.status,'revision',a.revision,
+   'linked',EXISTS(SELECT 1 FROM service_desk.ticket_knowledge k WHERE k.organization_id=p_organization AND k.ticket_id=p_ticket AND k.article_id=a.id))
+   ORDER BY a.title,a.id),'[]'::jsonb)
+ INTO nk,v_articles FROM (SELECT a0.* FROM service_desk.knowledge_articles a0
+    WHERE a0.organization_id=p_organization AND (a0.account_id IS NULL OR a0.account_id=t.account_id)
+    AND (a0.author_user_id=p_actor OR v_role IN ('admin','manager') OR (a0.status='published' AND a0.visibility IN ('tenant','public')))
+    AND (a0.status='published' OR EXISTS(SELECT 1 FROM service_desk.ticket_knowledge k WHERE k.organization_id=p_organization AND k.ticket_id=p_ticket AND k.article_id=a0.id))
+    ORDER BY a0.title,a0.id LIMIT 501) a;
+ SELECT count(*),coalesce(jsonb_agg(jsonb_build_object('id',p.id,'name',coalesce(nullif(btrim(p.full_name),''),'Usuário do CRM'))
+   ORDER BY p.full_name,p.id),'[]'::jsonb)
+ INTO no,v_options FROM (SELECT id,full_name FROM public.profiles WHERE organization_id=p_organization
+   AND status='active' AND role IN ('admin','manager','support') ORDER BY full_name,id LIMIT 501) p;
+ IF nc>200 OR nt>200 OR ne>200 OR nf>200 OR nk>500 OR no>500 THEN RAISE EXCEPTION 'CRM_SD_DETAIL_LIMIT'; END IF;
+ SELECT jsonb_build_object('first_response_at',s.first_response_at,'update_at',s.update_at,'resolution_at',s.resolution_at)
+ INTO v_sla FROM service_desk.ticket_sla_targets s WHERE s.ticket_id=p_ticket AND s.organization_id=p_organization
+    AND s.contract_id=t.service_contract_id;
+ RETURN jsonb_build_object('success',true,'id',t.id,'ticket_number',t.ticket_number,'account_id',t.account_id,
+   'subject',t.subject,'description',t.description,'priority',t.priority,'status',t.status,'requester',v_name,
+   'assignee_id',t.assignee_user_id,'assignee',v_assignee,'comments',v_comments,'time_entries',v_time,'events',v_events,
+   'attachments',v_attachments,'knowledge',v_articles,'assignees',v_options,'total_minutes',v_total,'sla',v_sla,
+   'can_assign',t.status<>'closed','can_manage_assignment',v_role IN ('admin','manager'),'actor_id',p_actor);
+END;
+$sd$;
+REVOKE ALL ON FUNCTION public.crm_sd_ticket_detail_v2(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_sd_ticket_detail_v2(uuid,uuid,uuid) TO service_role;
+
+-- Admin/manager may assign any eligible technician. Support may claim an
+-- unassigned ticket or release its own assignment, not take another's work.
+CREATE OR REPLACE FUNCTION public.crm_sd_assign_ticket_v2(
+ p_actor uuid,p_organization uuid,p_ticket uuid,p_expected uuid,p_assignee uuid
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $sd$
+DECLARE t service_desk.tickets%ROWTYPE; v_role text;
+BEGIN
+ v_role:=crm_internal.require_commercial_actor(p_organization,p_actor,ARRAY['admin','manager','support']);
+ SELECT * INTO t FROM service_desk.tickets WHERE id=p_ticket AND organization_id=p_organization FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_SD_TICKET_SCOPE'; END IF;
+ IF t.assignee_user_id IS DISTINCT FROM p_expected THEN RAISE EXCEPTION 'CRM_SD_ASSIGNMENT_STALE'; END IF;
+ IF t.status='closed' THEN RAISE EXCEPTION 'CRM_SD_HISTORY_PROTECTED'; END IF;
+ IF v_role='support' AND NOT coalesce((p_expected IS NULL AND p_assignee=p_actor) OR
+      (p_expected=p_actor AND (p_assignee IS NULL OR p_assignee=p_actor)),false)
+ THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_SD_ASSIGNMENT_DENIED'; END IF;
+ IF p_assignee IS NOT NULL THEN
+   PERFORM 1 FROM public.profiles WHERE id=p_assignee AND organization_id=p_organization
+     AND status='active' AND role IN ('admin','manager','support') FOR SHARE;
+   IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_SD_ASSIGNEE_SCOPE'; END IF;
+ END IF;
+ IF p_expected IS DISTINCT FROM p_assignee THEN
+   UPDATE service_desk.tickets SET assignee_user_id=p_assignee WHERE id=p_ticket AND organization_id=p_organization;
+   INSERT INTO service_desk.ticket_events(organization_id,ticket_id,actor_user_id,event_type,detail)
+   VALUES(p_organization,p_ticket,p_actor,'assignment_changed',jsonb_build_object('previous',p_expected,'assignee',p_assignee));
+ END IF;
+ RETURN jsonb_build_object('success',true,'id',p_ticket,'assignee_id',p_assignee);
+END;
+$sd$;
+REVOKE ALL ON FUNCTION public.crm_sd_assign_ticket_v2(uuid,uuid,uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_sd_assign_ticket_v2(uuid,uuid,uuid,uuid,uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_sd_link_knowledge_v1(
+ p_actor uuid,p_organization uuid,p_ticket uuid,p_article uuid
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $sd$
+DECLARE t service_desk.tickets%ROWTYPE; a service_desk.knowledge_articles%ROWTYPE; v_role text;
+BEGIN
+ v_role:=crm_internal.require_commercial_actor(p_organization,p_actor,ARRAY['admin','manager','support']);
+ SELECT * INTO t FROM service_desk.tickets WHERE id=p_ticket AND organization_id=p_organization FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_SD_TICKET_SCOPE'; END IF;
+ SELECT * INTO a FROM service_desk.knowledge_articles WHERE id=p_article AND organization_id=p_organization FOR SHARE;
+ IF NOT FOUND OR a.status<>'published' OR (a.account_id IS NOT NULL AND a.account_id<>t.account_id)
+ OR NOT(a.visibility IN ('tenant','public') OR a.author_user_id=p_actor OR v_role IN ('admin','manager'))
+ THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_SD_KNOWLEDGE_SCOPE'; END IF;
+ INSERT INTO service_desk.ticket_knowledge(organization_id,ticket_id,article_id,associated_by_user_id)
+ VALUES(p_organization,p_ticket,p_article,p_actor) ON CONFLICT (organization_id,ticket_id,article_id) DO NOTHING;
+ IF FOUND THEN INSERT INTO service_desk.ticket_events(organization_id,ticket_id,actor_user_id,event_type,detail)
+ VALUES(p_organization,p_ticket,p_actor,'knowledge_linked',jsonb_build_object('article_id',p_article)); END IF;
+ RETURN jsonb_build_object('ticket_id',p_ticket,'article_id',p_article);
+END;
+$sd$;
+REVOKE ALL ON FUNCTION public.crm_sd_link_knowledge_v1(uuid,uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_sd_link_knowledge_v1(uuid,uuid,uuid,uuid) TO service_role;
+
+
+-- Existing post-sales tables remain canonical. Scope guards cover privileged
+-- writes as well as Data API callers; no duplicated asset/contract catalog.
+CREATE OR REPLACE FUNCTION crm_internal.guard_post_sales_scope()
+RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $sd$
+BEGIN
+ IF TG_OP='DELETE' THEN
+   IF TG_TABLE_NAME='service_contracts' AND EXISTS(
+     SELECT 1 FROM public.customer_assets a WHERE a.service_contract_id=OLD.id)
+   THEN RAISE EXCEPTION 'CRM_SD_CONTRACT_ASSET_HISTORY'; END IF;
+   RETURN OLD;
+ END IF;
+ IF TG_OP='UPDATE' AND (NEW.id IS DISTINCT FROM OLD.id
+   OR NEW.organization_id IS DISTINCT FROM OLD.organization_id OR NEW.account_id IS DISTINCT FROM OLD.account_id)
+ THEN RAISE EXCEPTION 'CRM_SD_POST_SALES_IDENTITY'; END IF;
+ PERFORM 1 FROM public.accounts a WHERE a.id=NEW.account_id AND a.organization_id=NEW.organization_id FOR KEY SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'CRM_SD_ACCOUNT_SCOPE'; END IF;
+ IF TG_TABLE_NAME='service_contracts' THEN
+   IF NEW.deal_id IS NOT NULL THEN
+     PERFORM 1 FROM public.deals d WHERE d.id=NEW.deal_id AND d.organization_id=NEW.organization_id AND d.account_id=NEW.account_id;
+     IF NOT FOUND THEN RAISE EXCEPTION 'CRM_SD_CONTRACT_DEAL_SCOPE'; END IF;
+   END IF;
+   IF NEW.start_date IS NOT NULL AND NEW.end_date IS NOT NULL AND NEW.end_date<NEW.start_date
+   THEN RAISE EXCEPTION 'CRM_SD_CONTRACT_DATES'; END IF;
+   IF NEW.monthly_value IS NOT NULL AND (NEW.monthly_value<0 OR NEW.monthly_value::text IN ('NaN','Infinity','-Infinity'))
+   THEN RAISE EXCEPTION 'CRM_SD_CONTRACT_VALUE'; END IF;
+ ELSIF TG_TABLE_NAME='customer_assets' AND NEW.service_contract_id IS NOT NULL THEN
+   PERFORM 1 FROM public.service_contracts c WHERE c.id=NEW.service_contract_id
+     AND c.organization_id=NEW.organization_id AND c.account_id=NEW.account_id FOR SHARE;
+   IF NOT FOUND THEN RAISE EXCEPTION 'CRM_SD_ASSET_CONTRACT_SCOPE'; END IF;
+ END IF;
+ RETURN NEW;
+END;
+$sd$;
+REVOKE ALL ON FUNCTION crm_internal.guard_post_sales_scope() FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION crm_internal.guard_post_sales_scope() TO service_role;
+DROP TRIGGER IF EXISTS crm_guard_service_contract_scope ON public.service_contracts;
+CREATE TRIGGER crm_guard_service_contract_scope BEFORE INSERT OR UPDATE OR DELETE ON public.service_contracts
+ FOR EACH ROW EXECUTE FUNCTION crm_internal.guard_post_sales_scope();
+DROP TRIGGER IF EXISTS crm_guard_customer_asset_scope ON public.customer_assets;
+CREATE TRIGGER crm_guard_customer_asset_scope BEFORE INSERT OR UPDATE ON public.customer_assets
+ FOR EACH ROW EXECUTE FUNCTION crm_internal.guard_post_sales_scope();
+-- Application service paths are authoritative; current role checks in
+-- postSalesActions are the BFF entrypoint. External direct writers require review.
+REVOKE INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON public.service_contracts,public.customer_assets FROM PUBLIC,anon,authenticated;
+
+CREATE OR REPLACE FUNCTION service_desk.require_actor(p_actor uuid,p_organization uuid,p_manage boolean DEFAULT false)
+RETURNS void LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $sd$
+BEGIN
+ IF current_user<>'service_role' THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_SD_ACTOR_DENIED'; END IF;
+ PERFORM crm_internal.require_commercial_actor(p_organization,p_actor,ARRAY['admin','manager','support']);
+END;
+$sd$;
+REVOKE ALL ON FUNCTION service_desk.require_actor(uuid,uuid,boolean) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION service_desk.require_actor(uuid,uuid,boolean) TO service_role;
+
 NOTIFY pgrst,'reload schema';
 COMMIT;

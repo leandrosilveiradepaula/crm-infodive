@@ -52,6 +52,8 @@ with connect() as c:
         "docs/ui/QA_SUPABASE_IDENTITY_BASELINE.sql",
         "docs/ui/QA_SUPABASE_COMMERCIAL_SCHEMA.sql",
         "test/e2e/local-qa/commercial-transaction-fixture.sql",
+        "supabase/migrations/20261027123000_service_desk_crm_module.sql",
+        "supabase/migrations/20261027145000_service_desk_private_attachments.sql",
     ):
         c.execute((ROOT / file).read_text(encoding="utf-8"))
     if shape == "observed":
@@ -181,6 +183,10 @@ rpc_names = {
  "crm_mutate_automation": "uuid,uuid,text,uuid,text,jsonb",
  "crm_ingest_mail_senders": "uuid,uuid,jsonb",
  "crm_manage_integration_registration": "uuid,uuid,text,text,uuid,jsonb",
+ "crm_sd_workspace_v2": "uuid,uuid",
+ "crm_sd_account_context_v2": "uuid,uuid,uuid",
+ "crm_sd_ticket_detail_v2": "uuid,uuid,uuid",
+ "crm_sd_assign_ticket_v2": "uuid,uuid,uuid,uuid,uuid",
 }
 for name, sig in rpc_names.items():
     full="public."+name+"("+sig+")"
@@ -1018,4 +1024,79 @@ check(registration_rpc("webhook","delete_draft",webhook_id)["status"]=="deleted"
 check(query("SELECT count(*) FROM public.webhooks WHERE id=%s",(webhook_id,))[0]==0,"draft removed")
 for table in ("integrations","api_keys","webhooks"):
     check(query("SELECT NOT has_table_privilege('authenticated',%s,'SELECT') AND NOT has_table_privilege('authenticated',%s,'UPDATE')",('public.'+table,'public.'+table))[0],"raw registration table denied "+table)
+
+# Service Desk: exact historical module plus the current canonical extension.
+sd_contract,sd_other_contract,sd_asset,sd_other_account,sd_expired=uid(),uid(),uid(),uid(),uid()
+mutate("INSERT INTO public.accounts(id,organization_id,name) VALUES(%s,%s,'QA separate customer')",(sd_other_account,ORG))
+mutate("INSERT INTO public.service_contracts(id,organization_id,account_id,title,status) VALUES(%s,%s,%s,'QA Support','active')",(sd_contract,ORG,acc_id))
+mutate("INSERT INTO public.service_contracts(id,organization_id,account_id,title,status) VALUES(%s,%s,%s,'QA Other tenant','active')",(sd_other_contract,OTHER,foreign_account))
+mutate("INSERT INTO public.service_contracts(id,organization_id,account_id,title,status,end_date) VALUES(%s,%s,%s,'QA Expired','active',current_date-1)",(sd_expired,ORG,acc_id))
+mutate("INSERT INTO public.customer_assets(id,organization_id,account_id,service_contract_id,manufacturer,name_model,serial_number_or_key) VALUES(%s,%s,%s,%s,'QA','QA Asset','synthetic-private-license')",(sd_asset,ORG,acc_id,sd_contract))
+def sql_denied(stmt,args):
+    try:
+        mutate(stmt,args)
+    except psycopg.Error:
+        return True
+    return False
+check(sql_denied("INSERT INTO public.service_contracts(organization_id,account_id,title) VALUES(%s,%s,'Foreign account')",(ORG,foreign_account)),"post-sales foreign contract account denied")
+check(sql_denied("INSERT INTO public.customer_assets(organization_id,account_id,service_contract_id,manufacturer,name_model) VALUES(%s,%s,%s,'QA','Forged')",(ORG,acc_id,sd_other_contract)),"post-sales foreign asset contract denied")
+check(sql_denied("UPDATE public.customer_assets SET account_id=%s WHERE id=%s",(sd_other_account,sd_asset)),"asset identity preserved")
+check(sql_denied("DELETE FROM public.service_contracts WHERE id=%s",(sd_contract,)),"contract with asset history cannot delete")
+ctx=rpc("crm_sd_account_context_v2",SUPPORT,ORG,acc_id)
+check(ctx["account_id"]==str(acc_id) and any(c["id"]==str(sd_contract) and c["eligible"] for c in ctx["contracts"]),"service contract context eligible")
+check(any(c["id"]==str(sd_expired) and not c["eligible"] for c in ctx["contracts"]),"expired contract excluded from new ticket")
+check(ctx["assets"][0]["id"]==str(sd_asset) and "synthetic-private-license" not in json.dumps(ctx),"asset context without private license")
+check(denied("crm_sd_account_context_v2",SUPPORT,ORG,foreign_account,code="42501"),"foreign customer context denied")
+check(denied("crm_sd_workspace_v2",SELLER,ORG,code="42501"),"seller cannot enter service desk")
+calendar=rpc("crm_sd_create_sla_calendar_v1",ADMIN,ORG,"QA calendar","America/Sao_Paulo","business_hours",[1,2,3,4,5],540,1080,[])
+rpc("crm_sd_create_sla_rule_v1",ADMIN,ORG,sd_contract,uuid.UUID(calendar["id"]),"high",60,120,480)
+sd=rpc("crm_sd_create_ticket_v1",SUPPORT,ORG,acc_id,sd_contract,"QA ticket","QA description","high")
+sd_id=uuid.UUID(sd["id"])
+check(sd["sla_configured"],"actual ticket uses versioned SLA")
+check(denied("crm_sd_create_ticket_v1",SUPPORT,ORG,acc_id,sd_expired,"QA expired",None,"high"),"expired contract cannot open ticket")
+check(denied("crm_sd_create_ticket_v1",SUPPORT,ORG,acc_id,sd_other_contract,"QA wrong contract",None,"high"),"foreign contract cannot open ticket")
+workspace=rpc("crm_sd_workspace_v2",SUPPORT,ORG)
+check(workspace["ticket_count"]==len(workspace["tickets"]) and workspace["account_count"]==len(workspace["accounts"]),"workspace has explicit complete counts")
+check(any(t["id"]==str(sd_id) for t in workspace["tickets"]),"created ticket listed")
+check(not any(t["id"]==str(sd_id) for t in rpc("crm_sd_workspace_v2",FOREIGN,OTHER)["tickets"]),"foreign workspace excludes ticket")
+check(denied("crm_sd_ticket_detail_v2",FOREIGN,OTHER,sd_id,code="42501"),"foreign detail rejected")
+check(denied("crm_sd_assign_ticket_v2",SUPPORT,ORG,sd_id,None,ADMIN,code="42501"),"support cannot assign another user")
+claims=race(lambda:rpc("crm_sd_assign_ticket_v2",SUPPORT,ORG,sd_id,None,SUPPORT),
+            lambda:rpc("crm_sd_assign_ticket_v2",SUPPORT,ORG,sd_id,None,SUPPORT))
+check(sum(x[0]=="ok" for x in claims)==1,"concurrent assignment CAS has one winner")
+check(denied("crm_sd_assign_ticket_v2",ADMIN,ORG,sd_id,SUPPORT,FOREIGN,code="42501"),"cross-tenant assignee denied")
+check(denied("crm_sd_assign_ticket_v2",ADMIN,ORG,sd_id,SUPPORT,SELLER,code="42501"),"ineligible commercial assignee denied")
+check(rpc("crm_sd_assign_ticket_v2",ADMIN,ORG,sd_id,SUPPORT,ADMIN)["assignee_id"]==str(ADMIN),"manager assignment receipt")
+rpc("crm_sd_transition_ticket_v1",ADMIN,ORG,sd_id,"new","in_progress")
+comment=rpc("crm_sd_add_comment_v1",ADMIN,ORG,sd_id,"QA investigation","internal")
+work=rpc("crm_sd_record_time_v1",ADMIN,ORG,sd_id,25,"QA diagnostic work")
+check(comment["ticket_id"]==str(sd_id) and work["minutes"]==25,"existing writes return scoped history receipts")
+def publish_article(account,visibility="tenant"):
+    article=rpc("crm_sd_create_knowledge_v1",ADMIN,ORG,account,"QA article "+str(uid()),"QA article text",visibility)
+    aid=uuid.UUID(article["id"])
+    rpc("crm_sd_transition_knowledge_v1",ADMIN,ORG,aid,1,"in_review")
+    rpc("crm_sd_transition_knowledge_v1",ADMIN,ORG,aid,2,"published")
+    return aid
+sd_article=publish_article(acc_id)
+sd_private=publish_article(acc_id,"private")
+sd_other_article=publish_article(sd_other_account)
+check(denied("crm_sd_link_knowledge_v1",ADMIN,ORG,sd_id,sd_other_article,code="42501"),"cannot link another customer's knowledge")
+check(denied("crm_sd_link_knowledge_v1",SUPPORT,ORG,sd_id,sd_private,code="42501"),"private article not exposed to support")
+rpc("crm_sd_link_knowledge_v1",ADMIN,ORG,sd_id,sd_article)
+rpc("crm_sd_link_knowledge_v1",ADMIN,ORG,sd_id,sd_article)
+check(query("SELECT count(*) FROM service_desk.ticket_knowledge WHERE ticket_id=%s",(sd_id,))[0]==1,"knowledge link idempotent")
+snapshot=rpc("crm_sd_ticket_detail_v2",SUPPORT,ORG,sd_id)
+check(snapshot["status"]=="in_progress" and snapshot["assignee_id"]==str(ADMIN) and snapshot["total_minutes"]==25 and snapshot["sla"] is not None,"ticket detail reflects committed state and target")
+check(snapshot["comments"][0]["body"]=="QA investigation" and snapshot["time_entries"][0]["description"]=="QA diagnostic work","history content readback")
+check(any(a["id"]==str(sd_article) and a["linked"] for a in snapshot["knowledge"]) and not any(a["id"] in (str(sd_private),str(sd_other_article)) for a in snapshot["knowledge"]),"knowledge projection is scoped")
+check(sum(e["event_type"]=="knowledge_linked" for e in snapshot["events"])==1,"one history event for repeated article link")
+check(query("SELECT count(*) FROM service_desk.ticket_events WHERE ticket_id=%s AND event_type='assignment_changed'",(sd_id,))[0]==2,"assignment audit trail persisted")
+mutate("UPDATE public.profiles SET status='inactive' WHERE id=%s",(SUPPORT,))
+try:
+    check(denied("crm_sd_ticket_detail_v2",SUPPORT,ORG,sd_id,code="42501"),"revoked support actor denied")
+    check(rpc("crm_sd_transition_ticket_v1",ADMIN,ORG,sd_id,"in_progress","resolved")["status"]=="resolved","historic requester departure does not block ticket")
+finally:
+    mutate("UPDATE public.profiles SET status='active' WHERE id=%s",(SUPPORT,))
+check(sql_denied("UPDATE service_desk.tickets SET account_id=%s WHERE id=%s",(sd_other_account,sd_id)),"historical ticket customer immutable")
+check(query("SELECT NOT has_table_privilege('authenticated','public.customer_assets','UPDATE') AND NOT has_table_privilege('authenticated','public.service_contracts','INSERT')")[0],"direct post-sales mutation denied")
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":postgres_major,"schema_shape":shape,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))

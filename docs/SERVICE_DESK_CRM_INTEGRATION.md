@@ -1,3 +1,13 @@
+## 30 November 2026 — catalog reconciliation and operational candidate
+
+A read-only inspection of the authoritative CRM Supabase found the private Service Desk schema (15 tables), all 16 v1 RPCs, and the private documents bucket already present. The two historical migration versions 20261027123000 and 20261027145000 were **not present in the hosted migration registry**. This supersedes the older "not applied" text below: the installed objects exist, but their migration lineage is not reconciled. Do not replay or mark them applied merely from the object count. Review exact definitions, ACL and migration history before any production release. The hosted aggregate counts of tickets, service contracts and customer assets were all zero. No hosted records or DDL were changed.
+
+The unpublished canonical candidate 20261129171349 now requires the existing Service Desk baseline and adds v2 workspace, account context, ticket detail and assignment RPCs, using the same active CRM roles and tenant. It reads real comments, worked time, events, attachment metadata, accessible linked articles and stored SLA deadlines. Technical staff can claim/release their own assignments; managers/admins can assign other active eligible staff. Existing history links remain immutable; archived requester profiles no longer block ticket state changes by authorized current staff. Post-sales scope guards preserve contracts and assets within the authoritative customer and reject cross-tenant links; deletion of a referenced contract is refused. Customer asset serial/license fields are not projected into Service Desk. Direct post-sales writers must be reconciled before release. Legacy v1 callers remain; new workspace has explicit bounded results (1000 tickets, 5000 customers, 200 entries per detail history section, 500 staff/articles), with a query error rather than silent truncation at these limits. Pagination is still required for larger histories.
+
+The isolated PostgreSQL and real Supabase browser gates install the exact two historical migrations only in pristine disposable databases, then test the unpublished extension. The earlier browser matrix only proved the unavailable screen; the new journey must create a linked ticket, assign, transition, record time/comment, publish/link knowledge and verify scoped committed receipts. No live support contract, user notification, data import, service-level monitoring, pause calculation, escalation, attachment malware/content scanning or external system is activated. Acceptance of the new code is not established until exact-SHA gates succeed. No backup work, hosted migration, deployment or merge.
+
+---
+
 # CRM #200 / Service Desk #12 — Shared CRM module integration
 
 ## Architectural authority

@@ -491,6 +491,64 @@ try {
             throw error;
         }
     });
+    await scenario('service-desk-actual-ticket-context-and-history',async()=>{
+        check(page&&org&&company&&other,'DEPENDENCY');
+        const actor=await one(db.from('profiles').select('id,full_name').eq('organization_id',org).eq('email',adminAccount.email),'SD_ACTOR');
+        const foreign=await one(db.from('profiles').select('id').eq('organization_id',otherOrg).eq('email',isolatedAccount.email),'SD_FOREIGN');
+        const title='Chamado Jornada '+suffix, contractTitle='Contrato Suporte Jornada '+suffix, assetName='Ativo Jornada '+suffix;
+        const contract=read(await db.from('service_contracts').insert({organization_id:org,account_id:company.id,title:contractTitle,type:'support',status:'active'}).select('id').single(),'SD_CONTRACT');
+        read(await db.from('customer_assets').insert({organization_id:org,account_id:company.id,service_contract_id:contract.id,type:'hardware',manufacturer:'QA',name_model:assetName,status:'active'}).select('id').single(),'SD_ASSET');
+        await go(page,'/service-desk');
+        const form=page.getByRole('form',{name:'Novo chamado'});
+        await form.getByLabel('Cliente do CRM').selectOption(company.id);
+        await form.getByLabel('Contrato de serviço').selectOption(contract.id);
+        await form.getByText(/Contratos e ativos do cliente/).click();
+        await form.getByText('QA '+assetName,{exact:true}).waitFor({state:'visible'});
+        await form.getByLabel('Assunto').fill(title);
+        await form.getByLabel('Descrição').fill('Descrição sintética de atendimento.');
+        await form.getByRole('button',{name:'Criar chamado',exact:true}).click();
+        const detail=page.getByRole('region',{name:'Detalhes do chamado'});
+        await detail.getByRole('heading',{name:new RegExp(title)}).waitFor({state:'visible'});
+        const workspace=read(await db.rpc('crm_sd_workspace_v2',{p_actor:actor.id,p_organization:org}),'SD_WORKSPACE');
+        const ticket=workspace.tickets.find(t=>t.subject===title);
+        check(ticket&&ticket.contract_title===contractTitle&&ticket.status==='new','SD_TICKET_PERSISTED');
+        await detail.getByLabel('Responsável pelo chamado').selectOption(actor.id);
+        await detail.getByRole('button',{name:'Salvar responsável'}).click();
+        await detail.getByText('Responsável atualizado.',{exact:true}).waitFor({state:'visible'});
+        await detail.getByLabel('Nova situação').selectOption('in_progress');
+        await detail.getByRole('button',{name:'Alterar situação'}).click();
+        await detail.getByText('Situação atualizada.',{exact:true}).waitFor({state:'visible'});
+        await detail.getByLabel('Comentário interno').fill('Comentário sintético persistido.');
+        await detail.getByRole('button',{name:'Registrar comentário'}).click();
+        await detail.getByText('Comentário interno registrado.',{exact:true}).waitFor({state:'visible'});
+        await detail.getByLabel('Minutos trabalhados').fill('25');
+        await detail.getByLabel('Descrição do trabalho').fill('Diagnóstico sintético concluído.');
+        await detail.getByRole('button',{name:'Registrar tempo'}).click();
+        await detail.getByText('Total: 25 minutos',{exact:true}).waitFor({state:'visible'});
+        const articleTitle='Artigo Jornada '+suffix;
+        await go(page,'/service-desk/knowledge');
+        await page.getByLabel('Título',{exact:true}).fill(articleTitle);
+        await page.getByLabel('Conteúdo',{exact:true}).fill('Procedimento sintético para diagnóstico.');
+        await page.getByRole('button',{name:'Salvar',exact:true}).click();
+        const article=page.getByRole('article').filter({has:page.getByRole('heading',{name:articleTitle,exact:true})});
+        await article.getByRole('button',{name:'Mover para in_review',exact:true}).click();
+        await article.getByRole('button',{name:'Mover para published',exact:true}).click();
+        await article.getByText(/Estado: published/).waitFor({state:'visible'});
+        await go(page,'/service-desk');
+        await page.getByRole('button',{name:'Abrir chamado '+ticket.ticket_number,exact:true}).click();
+        await detail.getByLabel('Artigo publicado').selectOption({label:articleTitle});
+        await detail.getByRole('button',{name:'Vincular artigo'}).click();
+        await detail.getByText('Artigo vinculado.',{exact:true}).waitFor({state:'visible'});
+        const stored=read(await db.rpc('crm_sd_ticket_detail_v2',{p_actor:actor.id,p_organization:org,p_ticket:ticket.id}),'SD_DETAIL');
+        check(stored.status==='in_progress'&&stored.assignee_id===actor.id&&stored.total_minutes===25&&stored.comments.some(c=>c.body==='Comentário sintético persistido.')&&stored.time_entries.some(t=>t.description==='Diagnóstico sintético concluído.'),'SD_HISTORY_PERSISTED');
+        check(stored.events.some(e=>e.event_type==='assignment_changed')&&stored.events.some(e=>e.event_type==='status_changed'),'SD_EVENT_PERSISTED');
+        check(stored.knowledge.some(a=>a.title===articleTitle&&a.linked),'SD_ARTICLE_LINK_PERSISTED');
+        const foreignAccess=await db.rpc('crm_sd_ticket_detail_v2',{p_actor:foreign.id,p_organization:otherOrg,p_ticket:ticket.id});
+        check(!!foreignAccess.error,'SD_CROSS_TENANT_DETAIL');
+        await go(other,'/service-desk');
+        check(await other.getByText(title,{exact:false}).count()===0,'SD_CROSS_TENANT_LIST');
+        await capture(page,'service-desk-persisted-history');
+    });
     for(const device of devices) for(const wanted of ['light','dark']) {
         const name=device.name+'-'+wanted;
         await scenario('editor-'+name,async()=>{
@@ -558,4 +616,4 @@ try {
     await writeFile(resolve(evidence,'results.json'),JSON.stringify(result,null,2)+'\n');
 }
 console.log('CRM_PRODUCT_QA_RESULT='+JSON.stringify({sha,passed:result.checks.filter(x=>x.status==='passed').length,failed:result.checks.filter(x=>x.status==='failed').length}));
-if(result.failures.length||result.checks.length!==36) process.exitCode=1;
+if(result.failures.length||result.checks.length!==37) process.exitCode=1;

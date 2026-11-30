@@ -1,7 +1,7 @@
 'use server';
 import {requirePermission} from '@/lib/server-authorization';
 import {requireAuditedAdminAction} from '@/lib/admin-audit';
-import {listIntegrations,listApiKeys,listWebhooks,mutateRegistration,normalizeWebhookDraft} from '@/lib/integration-registration';
+import {listIntegrations,listApiKeys,listWebhooks,mutateRegistration,normalizeWebhookDraft} from '../../../lib/integration-registration';
 import {revalidatePath} from 'next/cache';
 import type {WebhookDraftInput} from '@/types/integration';
 export async function getIntegrations(){return listIntegrations(await requirePermission('integrations:manage'));}
