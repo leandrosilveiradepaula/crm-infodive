@@ -34,7 +34,7 @@ const evidence = resolve(env.CRM_E2E_ARTIFACT_DIR, 'product-readiness');
 await mkdir(evidence, { recursive: true });
 const result = { candidateSha: sha, target: 'local-isolated', checks: [], failures: [],
     fixtureMode: 'QA schema plus exact checked-in RPCs; not full migration replay',
-    untested: ['production deployment', 'external services', 'signature execution', 'full migration replay', 'all create/update/delete permutations'] };
+    untested: ['production deployment', 'external services', 'full migration replay', 'all create/update/delete permutations'] };
 const suffix = randomBytes(3).toString('hex');
 const companyName = 'Empresa Jornada ' + suffix;
 const contactName = 'Contato Jornada ' + suffix;
@@ -357,6 +357,37 @@ try {
         const accessed=await one(db.from('deal_rooms').select('last_accessed_at').eq('id',room.id),'ROOM_RECEIPT');
         check(accessed.last_accessed_at,'ROOM_ACCESS_TIMESTAMP');
     });
+    await scenario('public-signature-concurrency-and-projection',async()=>{
+        check(external&&seedDeal&&org,'DEPENDENCY');
+        const price=199;
+        const proposal=read(await db.from('proposals').insert({
+            organization_id:org,deal_id:seedDeal.id,title:'QA assinatura sintética',number:'QA-SIGN-'+suffix,
+            status:'sent',public_token:token(),allow_signature:true,version:1,total:price,subtotal:price,
+            company_name:seedDeal.company,products_json:[{id:'synthetic-product',name:'QA produto',quantity:1,unit_price:price,cost:111,margin:44}],
+            content_json:{activeSections:['cover'],config:{template:'executivo'},products:[{cost:111}]}
+        }).select('id,public_token').single(),'SIGNATURE_FIXTURE');
+        const view=await external.request.get(base+'/api/proposals/public/'+proposal.public_token);
+        check(view.ok(),'PUBLIC_SIGNATURE_VIEW');
+        const visible=await view.json();
+        check(visible.status==='viewed' && visible.products[0].unit_price===price && !('cost' in visible.products[0])
+            && !('margin' in visible.products[0]) && !('organization_id' in visible) && !('products' in visible.content),
+            'PUBLIC_PROJECTION');
+        const payload={token:proposal.public_token,signatureData:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP5sAAAAASUVORK5CYII=',
+            signatureType:'draw',signerName:'Synthetic QA',signerEmail:'signature@example.invalid',agreedToTerms:true};
+        const noConsent=await external.request.post(base+'/api/proposals/sign',{data:{...payload,agreedToTerms:false}});
+        check(noConsent.status()===400,'SIGN_CONSENT_REQUIRED');
+        const concurrent=await Promise.all([1,2].map(()=>external.request.post(base+'/api/proposals/sign',{data:payload})));
+        check(concurrent.every(r=>r.ok()),'SIGN_CONCURRENT_HTTP');
+        const receipts=await Promise.all(concurrent.map(r=>r.json()));
+        check(receipts.every(r=>r.success===true)&&receipts[0].signatureId===receipts[1].signatureId
+            && receipts.filter(r=>!r.replayed).length===1,'SIGN_SINGLE_RECEIPT');
+        const stored=read(await db.from('proposal_signatures').select('id,certificate_hash').eq('proposal_id',proposal.id),'SIGNATURE_ROWS');
+        check(stored.length===1 && stored[0].id===receipts[0].signatureId && stored[0].certificate_hash===receipts[0].certificateHash,'SIGNATURE_PERSISTED');
+        const final=await one(db.from('proposals').select('status,signed_at').eq('id',proposal.id),'SIGNED_STATUS');
+        check(final.status==='signed'&&final.signed_at,'SIGNATURE_STATUS_COMMITTED');
+        const second=await external.request.post(base+'/api/proposals/sign',{data:{...payload,signerEmail:'different@example.invalid'}});
+        check(second.status()===400,'DIFFERENT_SECOND_SIGNATURE_DENIED');
+    });
     for(const device of devices) for(const wanted of ['light','dark']) {
         const name=device.name+'-'+wanted;
         await scenario('editor-'+name,async()=>{
@@ -424,4 +455,4 @@ try {
     await writeFile(resolve(evidence,'results.json'),JSON.stringify(result,null,2)+'\n');
 }
 console.log('CRM_PRODUCT_QA_RESULT='+JSON.stringify({sha,passed:result.checks.filter(x=>x.status==='passed').length,failed:result.checks.filter(x=>x.status==='failed').length}));
-if(result.failures.length||result.checks.length!==33) process.exitCode=1;
+if(result.failures.length||result.checks.length!==34) process.exitCode=1;

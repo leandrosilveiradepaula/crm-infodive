@@ -29,40 +29,18 @@ export class ProposalService {
     }
 
     static async updateProposal(userId: string, proposalId: string, organizationId: string, updates: Partial<Proposal>): Promise<Proposal> {
-        const supabase = createAdminClient();
-        const dbUpdates: any = {};
-
-        if (updates.status) dbUpdates.status = updates.status;
-        if (updates.public_token) dbUpdates.public_token = updates.public_token;
-        if (updates.allow_signature !== undefined) dbUpdates.allow_signature = updates.allow_signature;
-
-        if (updates.sentAt) {
-            dbUpdates.sent_at = updates.sentAt;
+        const lifecycle: Record<string, unknown> = {};
+        if (updates.status !== undefined) lifecycle.status = updates.status;
+        if (updates.allow_signature !== undefined) lifecycle.allow_signature = updates.allow_signature;
+        const { data, error } = await createAdminClient().rpc('crm_update_proposal_lifecycle', {
+            p_org: organizationId, p_actor: userId, p_proposal: proposalId, p_updates: lifecycle,
+        });
+        if (error || data?.id !== proposalId || data.organization_id !== organizationId) {
+            throw new Error(commercialRpcError(error, 'Atualização da proposta não confirmada.'));
         }
-        if (updates.viewedAt) {
-            dbUpdates.viewed_at = updates.viewedAt;
-        }
-        if (updates.signedAt) {
-            dbUpdates.signed_at = updates.signedAt;
-        }
-
-        const { data, error } = await supabase
-            .from('proposals')
-            .update(dbUpdates)
-            .eq('id', proposalId)
-            .eq('organization_id', organizationId)
-            .select()
-            .single();
-
-        if (error) throw new Error('Não foi possível atualizar a proposta.');
-
-        return {
-            ...data,
-            content: data.content_json ?? data.content,
-            createdAt: data.created_at,
-            updatedAt: data.updated_at,
-            dealId: data.deal_id
-        } as Proposal;
+        return { ...data, content: data.content_json ?? data.content, createdAt: data.created_at,
+            updatedAt: data.updated_at, dealId: data.deal_id, sentAt: data.sent_at,
+            viewedAt: data.viewed_at, signedAt: data.signed_at } as Proposal;
     }
 
     static async deleteProposal(userId: string, id: string, organizationId: string) {

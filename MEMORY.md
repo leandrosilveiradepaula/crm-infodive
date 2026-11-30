@@ -1,3 +1,9 @@
+### 2026-11-30 — Proposal lifecycle/signature candidate
+
+Baseline 254f9df6 all exact-SHA gates succeeded: [PG16/17 317 each](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46404350138), [CI](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46404350147), [QA](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46404350161). Recovered clean source artifact 15371547577 and verified HEAD/tree/fsck. Catalog-only inspection confirmed parent-scoped signature schema and public_token uniqueness. New candidate serializes lifecycle/public sign, records receipts, removes false-success and public overexposure, extends synthetic SQL/HTTP proofs. No hosted changes, no legal signature assurance, exact new SHA required.
+
+---
+
 ### 2026-11-30 — Atomic proposal creation candidate
 
 Baseline d04620c5 PG16/17 [46404045236](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46404045236) SUCCESS, 303 checks each. CI/QA pending when extending. Same PR now adds atomic scoped draft creation, persistent number counter, persisted PDF snapshot and legacy generator receipt-first ordering. No hosted changes or migration applied; status/public signature lifecycle remains pending. Exact-SHA certification required.

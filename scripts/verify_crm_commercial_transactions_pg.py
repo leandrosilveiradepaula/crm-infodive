@@ -170,6 +170,9 @@ rpc_names = {
  "crm_deal_analysis_snapshot": "uuid,uuid,uuid",
  "crm_commit_deal_analysis": "uuid,uuid,uuid,text,jsonb",
  "crm_create_proposal_draft": "uuid,uuid,uuid,boolean,jsonb",
+ "crm_update_proposal_lifecycle": "uuid,uuid,uuid,jsonb",
+ "get_proposal_by_public_token": "text",
+ "sign_proposal": "text,text,text,text,text,text,text,text,text",
 }
 for name, sig in rpc_names.items():
     full="public."+name+"("+sig+")"
@@ -461,7 +464,10 @@ def test_proposal(deal_id,status,actor=SELLER):
 draft=test_proposal(draft_deal,"draft")
 sent=test_proposal(draft_deal,"sent")
 signed_draft=test_proposal(draft_deal,"draft")
-mutate("INSERT INTO public.proposal_signatures(organization_id,proposal_id,signed_at) VALUES(%s,%s,now())",(ORG,signed_draft))
+mutate("INSERT INTO public.proposal_signatures SELECT (jsonb_populate_record(NULL::public.proposal_signatures,%s)).*",(
+    Jsonb({"id":str(uid()),"organization_id":str(ORG),"proposal_id":str(signed_draft),"signature_data":"synthetic",
+    "signature_type":"draw","signer_name":"Synthetic","signer_email":"qa@example.invalid",
+    "signed_at":"2026-11-29T12:00:00Z","created_at":"2026-11-29T12:00:00Z","is_valid":True}),))
 unowned=test_proposal(foreign_owner,"draft",ADMIN)
 check(denied("crm_delete_draft_proposal",ORG,SELLER,unowned,code="42501"),"unowned proposal delete denied")
 check(denied("crm_delete_draft_proposal",ORG,SELLER,sent),"issued proposal protected")
@@ -693,4 +699,60 @@ check(rpc("crm_delete_draft_proposal",ORG,SELLER,deleted)["success"],"delete eli
 after_delete=rpc("crm_create_proposal_draft",ORG,SELLER,draft_deal,True,draft_details)
 check(after_delete["number"] not in {x["number"] for x in dp},"deleted proposal number never reused")
 check(query("SELECT NOT has_table_privilege('authenticated','crm_internal.proposal_number_counters','SELECT')")[0],"proposal counter private")
+
+# Same row lock for public and administrative proposal transitions.
+lifecycle=uuid.UUID(after_delete["id"])
+check(denied("crm_update_proposal_lifecycle",ORG,SUPPORT,lifecycle,Jsonb({"status":"sent"}),code="42501"),"proposal status support denied")
+other_prop=rpc("crm_create_proposal_draft",ORG,ADMIN,draft_other,True,draft_details)
+check(denied("crm_update_proposal_lifecycle",ORG,SELLER,uuid.UUID(other_prop["id"]),Jsonb({"status":"sent"}),code="42501"),"proposal status nonowner denied")
+check(denied("crm_update_proposal_lifecycle",ORG,SELLER,lifecycle,Jsonb({"public_token":"forged"})),"caller cannot set token")
+check(rpc("get_proposal_by_public_token",after_delete["public_token"]) is None,"draft link unavailable")
+issued=rpc("crm_update_proposal_lifecycle",ORG,SELLER,lifecycle,Jsonb({"status":"sent","allow_signature":True}))
+check(issued["status"]=="sent" and issued["sent_at"] and issued["public_token"]==after_delete["public_token"],"issue receipt preserves token")
+check(denied("crm_update_proposal_lifecycle",ORG,SELLER,lifecycle,Jsonb({"status":"draft"})),"issued history cannot regress")
+viewed=rpc("get_proposal_by_public_token",issued["public_token"])
+check(viewed["status"]=="viewed" and viewed["viewed_at"],"public view returns committed status")
+check(rpc("get_proposal_by_public_token",issued["public_token"])["viewed_at"]==viewed["viewed_at"],"view timestamp preserved")
+check(denied("crm_update_proposal_lifecycle",ORG,SELLER,lifecycle,Jsonb({"status":"sent"})),"viewed history cannot regress")
+sig_args=(issued["public_token"],"data:image/png;base64,AAAA","draw","Synthetic signer","qa@example.invalid",None,None,None,None)
+bad_sig=(*sig_args[:1],"https://example.invalid/signature",*sig_args[2:])
+check(not rpc("sign_proposal",*bad_sig)["success"],"untrusted signature URL denied")
+inject("proposals","UPDATE",sql.SQL("NEW.status='signed'"))
+try:
+    check(denied("sign_proposal",*sig_args),"signature status failure")
+    check(query("SELECT count(*) FROM public.proposal_signatures WHERE proposal_id=%s",(lifecycle,))[0]==0,"signature rollback on status failure")
+finally:
+    uninject("proposals")
+signed_outcomes=race(lambda:rpc("sign_proposal",*sig_args),lambda:rpc("sign_proposal",*sig_args))
+check(all(x[0]=="ok" and x[1]["success"] for x in signed_outcomes),"identical concurrent signatures replay")
+check(len({x[1]["signatureId"] for x in signed_outcomes})==1 and sum(not x[1]["replayed"] for x in signed_outcomes)==1,"one signature receipt")
+check(query("SELECT count(*) FROM public.proposal_signatures WHERE proposal_id=%s",(lifecycle,))[0]==1,"one signature row")
+check(query("SELECT status,interaction_status FROM public.proposals WHERE id=%s",(lifecycle,))==("signed","signed"),"signature and status committed together")
+different=(*sig_args[:3],"Other signer","other@example.invalid",*sig_args[5:])
+check(not rpc("sign_proposal",*different)["success"],"different second signer denied")
+check(denied("crm_update_proposal_lifecycle",ORG,SELLER,lifecycle,Jsonb({"status":"rejected"})),"signed proposal terminal")
+check(query("SELECT count(*) FROM crm_internal.proposal_lifecycle_events WHERE proposal_id=%s AND source='public_sign'",(lifecycle,))[0]==1,"one signature audit event")
+check(query("SELECT NOT has_table_privilege('authenticated','crm_internal.proposal_lifecycle_events','SELECT') AND NOT has_table_privilege('authenticated','public.proposal_signatures','INSERT')")[0],"lifecycle evidence private")
+manual=rpc("crm_create_proposal_draft",ORG,SELLER,draft_deal,True,draft_details)
+manual_id=uuid.UUID(manual["id"])
+check(rpc("crm_update_proposal_lifecycle",ORG,SELLER,manual_id,Jsonb({"status":"signed"}))["signed_at"],"manual acceptance retains existing behavior")
+check(query("SELECT count(*) FROM public.proposal_signatures WHERE proposal_id=%s",(manual_id,))[0]==0,"manual acceptance is not fabricated signature")
+check(not rpc("sign_proposal",manual["public_token"],*sig_args[1:])["success"],"manual acceptance cannot be replayed as signature")
+
+# Actual competition between public signing and an internal terminal decision.
+contest=rpc("crm_create_proposal_draft",ORG,SELLER,draft_deal,True,draft_details)
+contest_id=uuid.UUID(contest["id"])
+contest=rpc("crm_update_proposal_lifecycle",ORG,SELLER,contest_id,Jsonb({"status":"sent","allow_signature":True}))
+contest_args=(contest["public_token"],*sig_args[1:])
+competition=race(lambda:rpc("crm_update_proposal_lifecycle",ORG,SELLER,contest_id,Jsonb({"status":"rejected"})),
+                 lambda:rpc("sign_proposal",*contest_args))
+winner=query("SELECT status FROM public.proposals WHERE id=%s",(contest_id,))[0]
+signature_count=query("SELECT count(*) FROM public.proposal_signatures WHERE proposal_id=%s",(contest_id,))[0]
+check((winner=="signed" and signature_count==1 and competition[0][0]=="error" and competition[1][0]=="ok" and competition[1][1]["success"])
+   or (winner=="rejected" and signature_count==0 and competition[0][0]=="ok" and competition[1][0]=="ok" and not competition[1][1]["success"]),
+   "public signature versus manual rejection has one winner")
+blocked=rpc("crm_create_proposal_draft",ORG,SELLER,draft_deal,True,draft_details)
+blocked=rpc("crm_update_proposal_lifecycle",ORG,SELLER,uuid.UUID(blocked["id"]),Jsonb({"status":"sent","allow_signature":False}))
+check(not rpc("sign_proposal",blocked["public_token"],*sig_args[1:])["success"],"signature-disabled proposal rejected")
+check(denied("crm_update_proposal_lifecycle",OTHER,FOREIGN,lifecycle,Jsonb({"status":"rejected"}),code="42501"),"foreign proposal status denied")
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":postgres_major,"schema_shape":shape,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))

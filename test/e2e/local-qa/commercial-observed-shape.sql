@@ -6,6 +6,10 @@ DO $guard$ BEGIN IF current_database()<>'crm_transactions_test' OR to_regnamespa
 ALTER TABLE public.leads DROP COLUMN value;
 ALTER TABLE public.scenarios DROP COLUMN organization_id CASCADE;
 ALTER TABLE public.proposal_versions DROP COLUMN organization_id CASCADE;
+ALTER TABLE public.proposal_signatures DROP COLUMN organization_id CASCADE;
+ALTER TABLE public.proposal_signatures ALTER COLUMN proposal_id SET NOT NULL, ALTER COLUMN signature_data SET NOT NULL,
+    ALTER COLUMN signature_type SET NOT NULL, ALTER COLUMN signer_name SET NOT NULL, ALTER COLUMN signer_email SET NOT NULL,
+    ALTER COLUMN signed_at SET NOT NULL;
 ALTER TABLE public.proposals DROP CONSTRAINT IF EXISTS proposals_created_by_fkey;
 ALTER TABLE public.proposals ALTER COLUMN created_by TYPE text USING created_by::text;
 ALTER TABLE public.deals ALTER COLUMN expected_close_date TYPE timestamptz USING expected_close_date::timestamptz;
