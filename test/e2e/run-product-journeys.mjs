@@ -388,6 +388,40 @@ try {
         const second=await external.request.post(base+'/api/proposals/sign',{data:{...payload,signerEmail:'different@example.invalid'}});
         check(second.status()===400,'DIFFERENT_SECOND_SIGNATURE_DENIED');
     });
+    await scenario('contract-draft-document-pdf-and-internal-acceptance',async()=>{
+        check(page&&org&&other,'DEPENDENCY');
+        const title='Contrato Jornada '+suffix;
+        await go(page,'/contracts');
+        await page.getByRole('button',{name:'Novo Contrato',exact:true}).first().click();
+        await page.getByLabel('Título do contrato').fill(title);
+        await page.getByLabel('Empresa',{exact:true}).fill('Empresa QA Contrato');
+        await page.getByLabel('Valor (R$)',{exact:true}).fill('123.45');
+        await page.getByLabel('Texto do contrato').fill('Documento sintético inicial.');
+        await page.getByRole('button',{name:'Salvar rascunho',exact:true}).click();
+        await page.getByRole('article',{name:'Texto salvo do contrato'}).waitFor({state:'visible'});
+        const contract=await persisted(()=>db.from('contracts').select('id,status,value,content_json').eq('organization_id',org).eq('title',title),'CONTRACT');
+        check(contract.status==='draft'&&Number(contract.value)===123.45&&contract.content_json.text==='Documento sintético inicial.','CONTRACT_PERSISTED');
+        await page.getByRole('button',{name:'Editar rascunho'}).click();
+        await page.getByLabel('Texto do contrato').fill('Documento sintético revisado.');
+        await page.getByRole('button',{name:'Salvar rascunho',exact:true}).click();
+        await page.getByText('Documento sintético revisado.',{exact:true}).waitFor({state:'visible'});
+        const updated=await one(db.from('contracts').select('content_json').eq('id',contract.id),'CONTRACT_EDIT');
+        check(updated.content_json.text==='Documento sintético revisado.','CONTRACT_EDIT_PERSISTED');
+        const pdf=await page.request.get(base+'/api/contracts/'+contract.id+'/pdf');
+        check(pdf.ok()&&pdf.headers()['content-type']?.includes('application/pdf')&&(await pdf.body()).subarray(0,5).toString()==='%PDF-','CONTRACT_REAL_PDF');
+        const foreignPdf=await other.request.get(base+'/api/contracts/'+contract.id+'/pdf');
+        check(foreignPdf.status()===404,'CONTRACT_FOREIGN_PDF');
+        await capture(page,'contract-document-persisted');
+        await page.getByRole('button',{name:'Registrar aceite interno',exact:true}).click();
+        await page.getByRole('checkbox',{name:/Confirmo, em meu próprio nome/}).check();
+        await page.getByRole('button',{name:'Confirmar aceite interno'}).click();
+        await page.getByRole('region',{name:'Comprovante de aceite interno'}).waitFor({state:'visible'});
+        const accepted=await one(db.from('contracts').select('status,signer_name,signature_image,content_json').eq('id',contract.id),'CONTRACT_ACCEPT');
+        check(accepted.status==='signed'&&accepted.signer_name&&!accepted.signature_image&&accepted.content_json.text==='Documento sintético revisado.','CONTRACT_ACCEPT_PERSISTED');
+        check(await page.getByRole('button',{name:'Editar rascunho'}).count()===0,'CONTRACT_ACCEPT_IMMUTABLE_UI');
+        await capture(page,'contract-acceptance');
+        await page.getByRole('button',{name:'Fechar',exact:true}).click();
+    });
     for(const device of devices) for(const wanted of ['light','dark']) {
         const name=device.name+'-'+wanted;
         await scenario('editor-'+name,async()=>{
@@ -455,4 +489,4 @@ try {
     await writeFile(resolve(evidence,'results.json'),JSON.stringify(result,null,2)+'\n');
 }
 console.log('CRM_PRODUCT_QA_RESULT='+JSON.stringify({sha,passed:result.checks.filter(x=>x.status==='passed').length,failed:result.checks.filter(x=>x.status==='failed').length}));
-if(result.failures.length||result.checks.length!==34) process.exitCode=1;
+if(result.failures.length||result.checks.length!==35) process.exitCode=1;

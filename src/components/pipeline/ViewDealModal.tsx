@@ -884,17 +884,15 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
                 }
                 {
                     showContractBuilder && (
-                        <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm p-8 flex flex-col animate-in fade-in duration-300">
-                            <ContractBuilder
-                                deal={deal}
-                                onClose={() => setShowContractBuilder(false)}
-                                onSave={(contract) => {
-                                    console.log('Saving contract', contract);
-                                    setShowContractBuilder(false);
-                                    toast.success('Contrato salvo (Mock)');
-                                }}
-                            />
-                        </div>
+                        <ContractBuilder
+                            deal={deal}
+                            onClose={() => setShowContractBuilder(false)}
+                            onSaved={() => {
+                                setShowContractBuilder(false);
+                                toast.success('Rascunho do contrato salvo.');
+                                router.refresh();
+                            }}
+                        />
                     )
                 }
 

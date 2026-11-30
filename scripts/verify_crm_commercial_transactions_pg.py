@@ -175,6 +175,8 @@ rpc_names = {
  "sign_proposal": "text,text,text,text,text,text,text,text,text",
  "crm_save_account_atomic": "uuid,uuid,text,uuid,jsonb,jsonb,jsonb",
  "crm_mutate_contact_atomic": "uuid,uuid,text,uuid,jsonb",
+ "crm_read_contracts": "uuid,uuid,uuid",
+ "crm_mutate_contract_atomic": "uuid,uuid,text,uuid,text,jsonb",
 }
 for name, sig in rpc_names.items():
     full="public."+name+"("+sig+")"
@@ -811,4 +813,59 @@ check(rpc("crm_mutate_contact_atomic",ORG,SELLER,"update",standalone_id,Jsonb({"
 check(query("SELECT linkedin FROM public.account_contacts WHERE id=%s",(standalone_id,))[0]=="https://example.invalid","partial contact update preserves other fields")
 check(rpc("crm_mutate_contact_atomic",ORG,SELLER,"delete",standalone_id,Jsonb({}))["success"],"unreferenced contact delete receipt")
 check(denied("crm_mutate_contact_atomic",ORG,SELLER,"delete",standalone_id,Jsonb({}),code="42501"),"missing contact cannot report deletion success")
+
+# Contract document lifecycle: single database authority, complete bounded read,
+# stale edit protection and an authenticated internal acceptance, not client signature.
+mutate("UPDATE public.profiles SET full_name='QA Internal Actor' WHERE id=%s",(SELLER,))
+contract_deal,_=make_deal()
+colleague_deal,_=make_deal(owner=ADMIN)
+contract_input={"title":"QA contract","type":"service","deal_id":str(contract_deal),"content_json":{"text":"Synthetic approved text"}}
+check(denied("crm_mutate_contract_atomic",ORG,SELLER,"create",None,None,Jsonb({"title":"Unlinked","company_name":"QA","value":0}),code="42501"),"seller cannot create unowned contract")
+check(denied("crm_mutate_contract_atomic",ORG,SELLER,"create",None,None,Jsonb({**contract_input,"deal_id":str(colleague_deal)}),code="42501"),"seller cannot create on colleague deal")
+check(denied("crm_mutate_contract_atomic",ORG,SELLER,"create",None,None,Jsonb({**contract_input,"status":"signed"})),"cannot forge contract status")
+check(denied("crm_mutate_contract_atomic",ORG,SELLER,"create",None,None,Jsonb({**contract_input,"proposal_id":str(other_prop["id"])}),code="42501"),"proposal must match same deal")
+contract=rpc("crm_mutate_contract_atomic",ORG,SELLER,"create",None,None,Jsonb(contract_input))["contract"]
+contract_id=uuid.UUID(contract["id"])
+initial_version=contract["version_token"]
+check(contract["status"]=="draft" and contract["value"]==20 and contract["company_name"]=="Synthetic company","contract derives linked values")
+check(contract["content_json"]["text"]=="Synthetic approved text" and contract["acceptance"] is None,"stored text and no fabricated signature")
+unlinked=rpc("crm_mutate_contract_atomic",ORG,ADMIN,"create",None,None,Jsonb({"title":"QA unlinked","company_name":"QA","value":0}))["contract"]
+colleague=rpc("crm_mutate_contract_atomic",ORG,ADMIN,"create",None,None,Jsonb({**contract_input,"deal_id":str(colleague_deal)}))["contract"]
+seller_list=rpc("crm_read_contracts",ORG,SELLER,None)
+check(contract["id"] in {r["id"] for r in seller_list["contracts"]} and unlinked["id"] not in {r["id"] for r in seller_list["contracts"]} and colleague["id"] not in {r["id"] for r in seller_list["contracts"]},"seller list only owned contracts")
+check(all("content_json" not in r and "signature_image" not in r for r in seller_list["contracts"]),"list excludes document body and raw signature")
+admin_list=rpc("crm_read_contracts",ORG,ADMIN,None)
+check(unlinked["id"] in {r["id"] for r in admin_list["contracts"]} and colleague["id"] in {r["id"] for r in admin_list["contracts"]},"admin sees scoped unlinked and colleague")
+check(denied("crm_read_contracts",OTHER,FOREIGN,contract_id,code="42501"),"cross tenant document denied")
+check(denied("crm_read_contracts",ORG,SUPPORT,None,code="42501"),"support contract list denied")
+check(denied("crm_read_contracts",ORG,SELLER,uuid.UUID(colleague["id"]),code="42501"),"seller colleague detail denied")
+check(denied("crm_mutate_contract_atomic",ORG,SELLER,"update",contract_id,initial_version,Jsonb({"deal_id":str(colleague_deal)})),"contract reparent denied")
+check(denied("crm_mutate_contract_atomic",ORG,SELLER,"update",contract_id,initial_version,Jsonb({"value":999})),"linked value preserved")
+edited=rpc("crm_mutate_contract_atomic",ORG,SELLER,"update",contract_id,initial_version,Jsonb({"content_json":{"text":"Revised synthetic document"}}))["contract"]
+check(edited["version_token"]!=initial_version and edited["content_json"]["text"]=="Revised synthetic document","version updates after edit")
+check(denied("crm_mutate_contract_atomic",ORG,SELLER,"update",contract_id,initial_version,Jsonb({"title":"stale"})),"stale edit denied")
+check(denied("crm_mutate_contract_atomic",ORG,SELLER,"accept",contract_id,edited["version_token"],Jsonb({"confirmed":False})),"consent required")
+check(denied("crm_mutate_contract_atomic",ORG,ADMIN,"accept",uuid.UUID(unlinked["id"]),unlinked["version_token"],Jsonb({"confirmed":True})),"no acceptance without document")
+inject("contracts","UPDATE",sql.SQL("NEW.status='signed'"))
+try:
+    check(denied("crm_mutate_contract_atomic",ORG,SELLER,"accept",contract_id,edited["version_token"],Jsonb({"confirmed":True})),"acceptance failure")
+    check(query("SELECT count(*) FROM crm_internal.contract_acceptances WHERE contract_id=%s",(contract_id,))[0]==0,"acceptance receipt rolled back")
+finally:
+    uninject("contracts")
+accept_args=(ORG,SELLER,"accept",contract_id,edited["version_token"],Jsonb({"confirmed":True}))
+receipts=race(lambda:rpc("crm_mutate_contract_atomic",*accept_args),lambda:rpc("crm_mutate_contract_atomic",*accept_args))
+check(all(x[0]=="ok" and x[1]["contract"]["acceptance"]["matches_document"] for x in receipts),"concurrent identical internal acceptance replay")
+check(sum(not x[1]["replayed"] for x in receipts)==1,"single internal acceptance")
+accepted=rpc("crm_read_contracts",ORG,SELLER,contract_id)["contract"]
+check(accepted["acceptance"]["actor_name"]=="QA Internal Actor" and accepted["status"]=="signed","actual authenticated actor and status")
+check(query("SELECT signature_image FROM public.contracts WHERE id=%s",(contract_id,))[0] is None,"no fabricated signature image")
+check(denied("crm_mutate_contract_atomic",ORG,ADMIN,"accept",contract_id,edited["version_token"],Jsonb({"confirmed":True})),"different actor cannot replay acceptance")
+check(denied("crm_mutate_contract_atomic",ORG,SELLER,"update",contract_id,accepted["version_token"],Jsonb({"title":"rewrite"})),"accepted document immutable")
+check(denied("crm_mutate_contract_atomic",ORG,SELLER,"delete",contract_id,accepted["version_token"],Jsonb({})),"accepted history cannot delete")
+check(rpc("crm_mutate_contract_atomic",ORG,ADMIN,"delete",uuid.UUID(unlinked["id"]),unlinked["version_token"],Jsonb({}))["success"],"unlinked draft deletion confirmed")
+check(query("SELECT NOT has_table_privilege('authenticated','public.contracts','SELECT') AND NOT has_table_privilege('authenticated','public.contracts','UPDATE') AND NOT has_table_privilege('authenticated','crm_internal.contract_acceptances','SELECT')")[0],"raw contract and acceptance API denied")
+# More than the historic PostgREST row cap in a single consistent scoped snapshot.
+mutate("INSERT INTO public.contracts(organization_id,title,company_name,deal_id) SELECT %s,'QA list '||g,'QA',%s FROM generate_series(1,1100) g",(ORG,contract_deal))
+large=rpc("crm_read_contracts",ORG,SELLER,None)
+check(large["count"]==len(large["contracts"]) and large["count"]>=1101,"complete scoped list beyond 1000")
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":postgres_major,"schema_shape":shape,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))

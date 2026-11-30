@@ -679,7 +679,7 @@ CREATE OR REPLACE FUNCTION crm_internal.has_external_reference(p_table regclass,
 RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE f record; found_reference boolean;
 BEGIN
- IF p_table NOT IN ('public.accounts'::regclass,'public.deals'::regclass,'public.sales_orders'::regclass,'public.documents'::regclass,'public.account_contacts'::regclass,'public.account_branches'::regclass)
+ IF p_table NOT IN ('public.accounts'::regclass,'public.deals'::regclass,'public.sales_orders'::regclass,'public.documents'::regclass,'public.account_contacts'::regclass,'public.account_branches'::regclass,'public.contracts'::regclass)
  THEN RAISE EXCEPTION 'CRM_REFERENCE_TARGET_INVALID'; END IF;
  FOR f IN SELECT c.conrelid::regclass AS child,c.conkey,c.confkey,a.attname AS child_column,b.attname AS parent_column
     FROM pg_catalog.pg_constraint c
@@ -1812,6 +1812,204 @@ $contact$;
 REVOKE ALL ON FUNCTION public.crm_mutate_contact_atomic(uuid,uuid,text,uuid,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.crm_mutate_contact_atomic(uuid,uuid,text,uuid,jsonb) TO service_role;
 REVOKE INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON public.account_contacts,public.account_branches FROM PUBLIC,anon,authenticated;
+
+
+-- Contract history is distinct from public proposal signatures. Record an
+-- authenticated actor's own internal acceptance, never a customer signature.
+CREATE TABLE IF NOT EXISTS crm_internal.contract_acceptances (
+ contract_id uuid PRIMARY KEY REFERENCES public.contracts(id), organization_id uuid NOT NULL,
+ actor_id uuid NOT NULL, actor_name text NOT NULL, actor_role text NOT NULL,
+ accepted_at timestamptz NOT NULL, document_hash text NOT NULL CHECK(length(document_hash)=64),
+ source_version text NOT NULL CHECK(length(source_version)=64)
+);
+ALTER TABLE crm_internal.contract_acceptances ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON crm_internal.contract_acceptances FROM PUBLIC,anon,authenticated;
+GRANT SELECT,INSERT ON crm_internal.contract_acceptances TO service_role;
+
+CREATE OR REPLACE FUNCTION crm_internal.contract_document_hash(p_row public.contracts)
+RETURNS text LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path='' AS $contract$
+ SELECT encode(sha256(convert_to(jsonb_build_object('id',p_row.id,'title',p_row.title,
+   'company',p_row.company_name,'value',p_row.value,'type',p_row.type,
+   'deal_id',p_row.deal_id,'proposal_id',p_row.proposal_id,'content',p_row.content_json)::text,'UTF8')),'hex')
+$contract$;
+REVOKE ALL ON FUNCTION crm_internal.contract_document_hash(public.contracts) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION crm_internal.contract_document_hash(public.contracts) TO service_role;
+
+CREATE OR REPLACE FUNCTION crm_internal.contract_version(p_row public.contracts)
+RETURNS text LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $contract$
+ SELECT encode(sha256(convert_to(to_jsonb(p_row)::text,'UTF8')),'hex')
+$contract$;
+REVOKE ALL ON FUNCTION crm_internal.contract_version(public.contracts) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION crm_internal.contract_version(public.contracts) TO service_role;
+
+CREATE OR REPLACE FUNCTION crm_internal.contract_projection(p_row public.contracts,p_detail boolean)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $contract$
+ SELECT jsonb_build_object('id',p_row.id,'organization_id',p_row.organization_id,'title',p_row.title,
+   'company_name',p_row.company_name,'value',p_row.value,'status',p_row.status,'type',p_row.type,
+   'deal_id',p_row.deal_id,'proposal_id',p_row.proposal_id,'created_at',p_row.created_at,'updated_at',p_row.updated_at,
+   'document_available',coalesce(jsonb_typeof(p_row.content_json->'text')='string' AND nullif(btrim(p_row.content_json->>'text'),'') IS NOT NULL,false),
+   'acceptance',(SELECT jsonb_build_object('actor_name',a.actor_name,'actor_role',a.actor_role,
+       'accepted_at',a.accepted_at,'document_hash',a.document_hash,
+       'matches_document',p_row.status='signed' AND a.document_hash=crm_internal.contract_document_hash(p_row))
+       FROM crm_internal.contract_acceptances a WHERE a.contract_id=p_row.id AND a.organization_id=p_row.organization_id))
+ || CASE WHEN p_detail THEN jsonb_build_object('content_json',jsonb_build_object('text',
+       CASE WHEN jsonb_typeof(p_row.content_json->'text')='string' THEN p_row.content_json->>'text' ELSE NULL END),
+       'version_token',crm_internal.contract_version(p_row),'signer_name',p_row.signer_name,
+       'signer_role',p_row.signer_role) ELSE '{}'::jsonb END
+$contract$;
+REVOKE ALL ON FUNCTION crm_internal.contract_projection(public.contracts,boolean) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION crm_internal.contract_projection(public.contracts,boolean) TO service_role;
+
+-- One bounded snapshot, no giant IN filter, offset truncation or raw signatures
+-- in the list. A safety cap fails explicitly instead of returning partial data.
+CREATE OR REPLACE FUNCTION public.crm_read_contracts(p_org uuid,p_actor uuid,p_id uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $contract$
+DECLARE v_role text; v_row public.contracts%ROWTYPE; v_rows jsonb; v_count bigint;
+BEGIN
+ v_role:=crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager','vendedor']);
+ IF p_id IS NOT NULL THEN
+   SELECT c.* INTO v_row FROM public.contracts c
+     WHERE c.id=p_id AND c.organization_id=p_org
+       AND ((c.deal_id IS NULL AND v_role<>'vendedor') OR EXISTS(
+          SELECT 1 FROM public.deals d WHERE d.id=c.deal_id AND d.organization_id=p_org
+           AND (v_role<>'vendedor' OR d.owner_id=p_actor)))
+       AND (c.proposal_id IS NULL OR EXISTS(SELECT 1 FROM public.proposals p WHERE p.id=c.proposal_id
+          AND p.organization_id=p_org AND p.deal_id IS NOT DISTINCT FROM c.deal_id));
+   IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_CONTRACT_DENIED'; END IF;
+   RETURN jsonb_build_object('success',true,'contract',crm_internal.contract_projection(v_row,true));
+ END IF;
+ SELECT count(*),coalesce(jsonb_agg(crm_internal.contract_projection(s.row_value,false)
+     ORDER BY s.created_at DESC NULLS LAST,s.id DESC),'[]'::jsonb)
+ INTO v_count,v_rows FROM (
+   SELECT c AS row_value,c.created_at,c.id FROM public.contracts c
+   WHERE c.organization_id=p_org
+     AND ((c.deal_id IS NULL AND v_role<>'vendedor') OR EXISTS(
+       SELECT 1 FROM public.deals d WHERE d.id=c.deal_id AND d.organization_id=p_org
+       AND (v_role<>'vendedor' OR d.owner_id=p_actor)))
+     AND (c.proposal_id IS NULL OR EXISTS(SELECT 1 FROM public.proposals p WHERE p.id=c.proposal_id
+       AND p.organization_id=p_org AND p.deal_id IS NOT DISTINCT FROM c.deal_id))
+   ORDER BY c.created_at DESC NULLS LAST,c.id DESC LIMIT 5001
+ ) s;
+ IF v_count>5000 THEN RAISE EXCEPTION 'CRM_CONTRACT_LIST_LIMIT'; END IF;
+ RETURN jsonb_build_object('success',true,'contracts',v_rows,'count',v_count,'can_create_standalone',v_role IN ('admin','manager'));
+END;
+$contract$;
+REVOKE ALL ON FUNCTION public.crm_read_contracts(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_read_contracts(uuid,uuid,uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_mutate_contract_atomic(
+ p_org uuid,p_actor uuid,p_mode text,p_id uuid,p_version text,p_fields jsonb
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $contract$
+DECLARE v_role text; c public.contracts%ROWTYPE; v public.contracts%ROWTYPE; d public.deals%ROWTYPE;
+ v_deal uuid; v_proposal uuid; v_receipt crm_internal.contract_acceptances%ROWTYPE;
+ v_name text; v_now timestamptz;
+BEGIN
+ v_role:=crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager','vendedor']);
+ IF p_mode IS NULL OR p_mode NOT IN ('create','update','delete','accept')
+ OR (p_mode='create' AND (p_id IS NOT NULL OR p_version IS NOT NULL))
+ OR (p_mode<>'create' AND (p_id IS NULL OR p_version IS NULL OR p_version !~ '^[a-f0-9]{64}$'))
+ OR jsonb_typeof(p_fields) IS DISTINCT FROM 'object' OR pg_column_size(p_fields)>500000
+ THEN RAISE EXCEPTION 'CRM_CONTRACT_INVALID'; END IF;
+ IF p_mode IN ('create','update') THEN
+   IF EXISTS(SELECT 1 FROM jsonb_object_keys(p_fields) k(key) WHERE k.key NOT IN
+     ('title','company_name','value','type','deal_id','proposal_id','content_json'))
+   THEN RAISE EXCEPTION 'CRM_CONTRACT_INVALID'; END IF;
+ ELSIF p_mode='accept' THEN
+   IF p_fields IS DISTINCT FROM '{"confirmed":true}'::jsonb THEN RAISE EXCEPTION 'CRM_CONTRACT_CONSENT_REQUIRED'; END IF;
+ ELSIF p_fields<>'{}'::jsonb THEN RAISE EXCEPTION 'CRM_CONTRACT_INVALID'; END IF;
+ IF p_mode='create' THEN
+   v_deal:=(p_fields->>'deal_id')::uuid;
+   v_proposal:=(p_fields->>'proposal_id')::uuid;
+ ELSE
+   SELECT deal_id,proposal_id INTO v_deal,v_proposal FROM public.contracts WHERE id=p_id AND organization_id=p_org;
+   IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_CONTRACT_DENIED'; END IF;
+ END IF;
+ -- Keep the same parent-first locking order as proposal and deal operations.
+ IF v_deal IS NOT NULL THEN
+   d:=crm_internal.lock_owned_deal(p_org,p_actor,v_deal,false);
+ ELSIF v_role='vendedor' THEN
+   RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_CONTRACT_DENIED';
+ END IF;
+ IF v_proposal IS NOT NULL THEN
+   PERFORM 1 FROM public.proposals WHERE id=v_proposal AND organization_id=p_org
+      AND deal_id IS NOT DISTINCT FROM v_deal FOR SHARE;
+   IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_CONTRACT_DENIED'; END IF;
+ END IF;
+ IF p_mode<>'create' THEN
+   SELECT * INTO c FROM public.contracts WHERE id=p_id AND organization_id=p_org
+     AND deal_id IS NOT DISTINCT FROM v_deal AND proposal_id IS NOT DISTINCT FROM v_proposal FOR UPDATE;
+   IF NOT FOUND THEN RAISE EXCEPTION 'CRM_CONTRACT_STALE'; END IF;
+   SELECT * INTO v_receipt FROM crm_internal.contract_acceptances WHERE contract_id=p_id;
+   IF FOUND THEN
+     IF p_mode='accept' AND c.status='signed' AND v_receipt.organization_id=p_org AND v_receipt.actor_id=p_actor
+        AND v_receipt.source_version=p_version AND v_receipt.document_hash=crm_internal.contract_document_hash(c)
+     THEN RETURN jsonb_build_object('success',true,'id',c.id,'contract',crm_internal.contract_projection(c,true),'replayed',true); END IF;
+     RAISE EXCEPTION 'CRM_CONTRACT_HISTORY_PROTECTED';
+   END IF;
+   IF crm_internal.contract_version(c) IS DISTINCT FROM p_version THEN RAISE EXCEPTION 'CRM_CONTRACT_STALE'; END IF;
+   IF nullif(btrim(c.signature_image),'') IS NOT NULL OR c.status NOT IN ('draft','sent','viewed') THEN
+     RAISE EXCEPTION 'CRM_CONTRACT_HISTORY_PROTECTED';
+   END IF;
+   IF p_mode IN ('update','delete') AND c.status IS DISTINCT FROM 'draft' THEN
+     RAISE EXCEPTION 'CRM_CONTRACT_HISTORY_PROTECTED';
+   END IF;
+   IF p_mode='delete' THEN
+     IF crm_internal.has_external_reference('public.contracts'::regclass,p_id,ARRAY[]::regclass[])
+        OR EXISTS(SELECT 1 FROM public.documents doc WHERE doc.entity_type='contract' AND doc.entity_id=p_id)
+     THEN RAISE EXCEPTION 'CRM_CONTRACT_HISTORY_PROTECTED'; END IF;
+     DELETE FROM public.contracts WHERE id=p_id AND organization_id=p_org;
+     RETURN jsonb_build_object('success',true,'id',p_id);
+   ELSIF p_mode='accept' THEN
+     IF jsonb_typeof(c.content_json->'text') IS DISTINCT FROM 'string' OR nullif(btrim(c.content_json->>'text'),'') IS NULL
+       OR length(c.content_json->>'text')>100000 THEN RAISE EXCEPTION 'CRM_CONTRACT_DOCUMENT_REQUIRED'; END IF;
+     SELECT full_name INTO v_name FROM public.profiles WHERE id=p_actor AND organization_id=p_org AND status='active';
+     IF nullif(btrim(v_name),'') IS NULL THEN RAISE EXCEPTION 'CRM_CONTRACT_INVALID'; END IF;
+     v_now:=clock_timestamp();
+     INSERT INTO crm_internal.contract_acceptances(contract_id,organization_id,actor_id,actor_name,actor_role,accepted_at,document_hash,source_version)
+     VALUES(c.id,p_org,p_actor,btrim(v_name),v_role,v_now,crm_internal.contract_document_hash(c),p_version);
+     UPDATE public.contracts SET status='signed',signer_name=btrim(v_name),signer_role=v_role,updated_at=v_now
+      WHERE id=c.id AND organization_id=p_org RETURNING * INTO c;
+     RETURN jsonb_build_object('success',true,'id',c.id,'contract',crm_internal.contract_projection(c,true),'replayed',false);
+   END IF;
+   -- No implicit relocation of a draft or its proposal to another opportunity.
+   IF (p_fields?'deal_id' AND (p_fields->>'deal_id')::uuid IS DISTINCT FROM v_deal)
+      OR (p_fields?'proposal_id' AND (p_fields->>'proposal_id')::uuid IS DISTINCT FROM v_proposal)
+   THEN RAISE EXCEPTION 'CRM_CONTRACT_LINK_IMMUTABLE'; END IF;
+ END IF;
+ v:=jsonb_populate_record(c,p_fields);
+ IF p_mode='create' THEN
+   v.type:=coalesce(v.type,'service'); v.value:=coalesce(v.value,0);
+   IF v_deal IS NOT NULL THEN v.company_name:=d.company; v.value:=coalesce(d.value,0); END IF;
+ ELSIF v_deal IS NOT NULL THEN
+   IF v.company_name IS DISTINCT FROM c.company_name OR v.value IS DISTINCT FROM c.value
+   THEN RAISE EXCEPTION 'CRM_CONTRACT_LINK_IMMUTABLE'; END IF;
+ END IF;
+ IF nullif(btrim(v.title),'') IS NULL OR length(v.title)>500
+ OR nullif(btrim(v.company_name),'') IS NULL OR length(v.company_name)>500
+ OR v.type IS NULL OR v.type NOT IN ('service','nda','sales') OR v.value IS NULL OR v.value<0
+ OR v.value::text IN ('NaN','Infinity','-Infinity') OR v.value>=10000000000000
+ OR (v.content_json IS NOT NULL AND (jsonb_typeof(v.content_json) IS DISTINCT FROM 'object'
+    OR (v.content_json?'text' AND jsonb_typeof(v.content_json->'text') IS DISTINCT FROM 'string')
+    OR length(coalesce(v.content_json->>'text',''))>100000))
+ OR (p_fields?'content_json' AND EXISTS(SELECT 1 FROM jsonb_object_keys(p_fields->'content_json') k(key) WHERE k.key<>'text'))
+ THEN RAISE EXCEPTION 'CRM_CONTRACT_INVALID'; END IF;
+ IF p_mode='create' THEN
+   INSERT INTO public.contracts(organization_id,title,company_name,value,status,type,deal_id,proposal_id,content_json)
+   VALUES(p_org,btrim(v.title),btrim(v.company_name),v.value,'draft',v.type,v_deal,v_proposal,v.content_json) RETURNING * INTO c;
+ ELSE
+   UPDATE public.contracts SET title=btrim(v.title),company_name=btrim(v.company_name),value=v.value,
+      type=v.type,content_json=v.content_json,updated_at=clock_timestamp()
+   WHERE id=p_id AND organization_id=p_org RETURNING * INTO c;
+ END IF;
+ IF c.id IS NULL OR c.organization_id IS DISTINCT FROM p_org OR c.deal_id IS DISTINCT FROM v_deal
+ OR c.proposal_id IS DISTINCT FROM v_proposal THEN RAISE EXCEPTION 'CRM_CONTRACT_STALE'; END IF;
+ RETURN jsonb_build_object('success',true,'id',c.id,'contract',crm_internal.contract_projection(c,true));
+END;
+$contract$;
+REVOKE ALL ON FUNCTION public.crm_mutate_contract_atomic(uuid,uuid,text,uuid,text,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_mutate_contract_atomic(uuid,uuid,text,uuid,text,jsonb) TO service_role;
+-- The old tenant-only direct API policy bypasses owner-based contract access.
+REVOKE ALL ON public.contracts FROM PUBLIC,anon,authenticated;
 
 NOTIFY pgrst,'reload schema';
 COMMIT;

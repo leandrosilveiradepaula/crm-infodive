@@ -1,3 +1,9 @@
+### 2026-11-30 — Consolidated contract candidate
+
+Baseline 28aa7483 PG16/17 SUCCESS; CI failed TypeScript useContacts union, corrected in this block. Prior candidate acf85039 all three gates passed. Reconciled #207/#222 behavior without merging old Factory branches. Catalog/aggregate-only hosted review confirmed four unlinked draft contracts without text; no data modified. Candidate replaces unsafe read and write paths, mock editor/viewer, inert PDF and fake signature with scoped snapshot, atomic draft lifecycle, actual PDF and authenticated internal acceptance receipt. Backup deferred by owner; no hosted migration, release or external signing. Exact SHA gates pending. Service Desk, automation runtime, real integrations and post-sales service_contracts remain unresolved.
+
+---
+
 ### 2026-11-30 — Release reconciliation and account integrity
 
 Baseline c7d6230 PostgreSQL16/17 SUCCESS (349 each), CRM validation SUCCESS. Read-only aggregate hosted review: 24 checks, 21 zero; 4 duplicate proposal number groups (draft-only), 6 duplicate version groups (2 history/uncertain), 3 historical product links to another deal. No customer rows returned or modified. Security advisor returned 1 INFO and 3 WARN (mutable search_path, authenticated definer EXECUTE, leaked-password protection); require disposition. New candidate adds atomic account create/edit/import and child identity preservation, company extraction auth/bounds, opt-in email-body AI. Backup/restore and external consumer confirmation still absent. Same PR, no production writes or merge.

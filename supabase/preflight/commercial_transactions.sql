@@ -21,7 +21,7 @@ WITH required(table_name,columns) AS (
  ('proposals',ARRAY['id','organization_id','deal_id','status','created_by','account_id','lead_id','customer_id','title','company_name','template_id','number','version','content_json','products_json','terms','subtotal','discount','total','valid_until','public_token','allow_signature','interaction_status','sent_at','viewed_at','signed_at','updated_at']),
  ('proposal_signatures',ARRAY['id','proposal_id','signature_data','signature_type','signer_name','signer_email','signer_company','signer_title','signer_ip','user_agent','certificate_hash','is_valid','signed_at','created_at']),
  ('proposal_versions',ARRAY['proposal_id']),
- ('contracts',ARRAY['proposal_id']),
+ ('contracts',ARRAY['id','organization_id','title','company_name','value','status','type','signer_name','signer_role','deal_id','proposal_id','content_json','signature_image','created_at','updated_at']),
  ('scenarios',ARRAY['id','user_id','name','revenue_goal','quarterly_percentages'])
 ), missing AS (
  SELECT r.table_name||'.'||c.column_name AS name
@@ -29,7 +29,7 @@ WITH required(table_name,columns) AS (
  LEFT JOIN information_schema.columns s ON s.table_schema='public' AND s.table_name=r.table_name AND s.column_name=c.column_name
  WHERE s.column_name IS NULL
 ), commercial AS (
- SELECT unnest(ARRAY['accounts','account_contacts','account_branches','deals','deal_products','documents','proposals','sales_orders','sales_order_items','sales_order_installments','contact_suggestions','contact_blacklists','proposal_signatures']) AS table_name
+ SELECT unnest(ARRAY['accounts','account_contacts','account_branches','deals','deal_products','documents','proposals','sales_orders','sales_order_items','sales_order_installments','contact_suggestions','contact_blacklists','proposal_signatures','contracts']) AS table_name
 ), bad_acl AS (
  SELECT t.table_name FROM commercial t
  LEFT JOIN pg_catalog.pg_class c ON c.oid=to_regclass('public.'||t.table_name)
