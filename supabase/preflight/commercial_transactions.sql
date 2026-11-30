@@ -4,7 +4,7 @@
 WITH required(table_name,columns) AS (
  VALUES
  ('accounts',ARRAY['id','organization_id','name','cnpj','ie','zip','street','number','complement','neighborhood','city','state','segment','status','tags','relationship_type','logo_url','payment_terms']),
- ('account_contacts',ARRAY['id','organization_id','account_id','name','email','mobile_phone','landline_phone','role','is_primary']),
+ ('account_contacts',ARRAY['id','organization_id','account_id','name','email','mobile_phone','landline_phone','role','is_primary','linkedin']),
  ('account_branches',ARRAY['id','organization_id','account_id','name','zip','street','number','complement','neighborhood','city','state','cnpj','ie','payment_terms']),
  ('contact_suggestions',ARRAY['id','organization_id','status','name','email','phone','role','updated_at']),
  ('contact_blacklists',ARRAY['organization_id','email']),

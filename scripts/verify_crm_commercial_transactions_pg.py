@@ -174,6 +174,7 @@ rpc_names = {
  "get_proposal_by_public_token": "text",
  "sign_proposal": "text,text,text,text,text,text,text,text,text",
  "crm_save_account_atomic": "uuid,uuid,text,uuid,jsonb,jsonb,jsonb",
+ "crm_mutate_contact_atomic": "uuid,uuid,text,uuid,jsonb",
 }
 for name, sig in rpc_names.items():
     full="public."+name+"("+sig+")"
@@ -507,7 +508,7 @@ check(query("SELECT count(*) FROM public.documents WHERE id IN (%s,%s,%s)",(prot
 
 
 # The verified application server path must not be bypassable via raw authenticated DML.
-for table in ("deals","deal_products","sales_orders","sales_order_items","sales_order_installments","documents","proposals","accounts"):
+for table in ("deals","deal_products","sales_orders","sales_order_items","sales_order_installments","documents","proposals","accounts","account_contacts","account_branches"):
     check(query("SELECT has_table_privilege('authenticated',%s,'SELECT') AND NOT has_table_privilege('authenticated',%s,'INSERT') AND NOT has_table_privilege('authenticated',%s,'UPDATE') AND NOT has_table_privilege('authenticated',%s,'DELETE') AND NOT has_table_privilege('authenticated',%s,'TRUNCATE')",(table,table,table,table,table))[0],"direct authenticated write denied:"+table)
     check(query("SELECT has_table_privilege('service_role',%s,'INSERT') AND has_table_privilege('service_role',%s,'UPDATE') AND has_table_privilege('service_role',%s,'DELETE')",(table,table,table))[0],"server writes retained:"+table)
 
@@ -795,4 +796,19 @@ check(query("SELECT count(*) FROM public.account_branches WHERE account_id=%s",(
 check(denied("crm_save_account_atomic",ORG,SELLER,"import",None,Jsonb({"name":"QA Other","cnpj":"98.765.432/0003-11"}),contact_input,None),"import cannot move existing contact to another account")
 check(query("SELECT count(*) FROM public.accounts WHERE cnpj='98.765.432/0003-11'")[0]==0,"conflicting account import rolled back")
 check(denied("crm_save_account_atomic",ORG,SELLER,"create",None,acc_input,None,None),"duplicate normalized CNPJ refused")
+# Standalone contact writes obey the same scoped parent and history contract.
+check(denied("crm_mutate_contact_atomic",ORG,SELLER,"create",None,Jsonb({"name":"QA Foreign","account_id":str(foreign_account)}),code="42501"),"contact creation cannot bind foreign account")
+check(denied("crm_mutate_contact_atomic",ORG,SELLER,"update",foreign_child,Jsonb({"name":"QA Foreign"}),code="42501"),"foreign contact update denied")
+check(denied("crm_mutate_contact_atomic",ORG,SELLER,"delete",foreign_child,Jsonb({}),code="42501"),"foreign contact delete denied")
+check(denied("crm_mutate_contact_atomic",ORG,SELLER,"create",None,Jsonb({"name":"QA Forged","organization_id":str(OTHER)})),"contact caller cannot forge tenant")
+check(denied("crm_mutate_contact_atomic",ORG,SELLER,"delete",contact_id,Jsonb({})),"referenced contact delete denied")
+check(denied("crm_mutate_contact_atomic",ORG,SELLER,"update",contact_id,Jsonb({"account_id":None})),"referenced contact cannot move")
+standalone=rpc("crm_mutate_contact_atomic",ORG,SELLER,"create",None,Jsonb({"name":"QA Standalone","email":"standalone-qa@example.invalid","linkedin":"https://example.invalid"}))
+standalone_id=uuid.UUID(standalone["id"])
+check(standalone["contact"]["account_id"] is None,"standalone contact preserved")
+check(denied("crm_mutate_contact_atomic",ORG,SELLER,"create",None,Jsonb({"name":"QA duplicate","email":"STANDALONE-QA@example.invalid"})),"duplicate contact identity denied")
+check(rpc("crm_mutate_contact_atomic",ORG,SELLER,"update",standalone_id,Jsonb({"account_id":str(acc_id)}))["contact"]["account_id"]==str(acc_id),"valid tenant account bind")
+check(query("SELECT linkedin FROM public.account_contacts WHERE id=%s",(standalone_id,))[0]=="https://example.invalid","partial contact update preserves other fields")
+check(rpc("crm_mutate_contact_atomic",ORG,SELLER,"delete",standalone_id,Jsonb({}))["success"],"unreferenced contact delete receipt")
+check(denied("crm_mutate_contact_atomic",ORG,SELLER,"delete",standalone_id,Jsonb({}),code="42501"),"missing contact cannot report deletion success")
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":postgres_major,"schema_shape":shape,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))
