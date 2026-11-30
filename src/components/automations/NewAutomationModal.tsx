@@ -64,6 +64,7 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
     const triggerTypes: { id: TriggerType; label: string; desc: string }[] = [
         { id: 'deal_created', label: 'Oportunidade Criada', desc: 'Sempre que um novo deal entrar no pipeline' },
         { id: 'deal_moved', label: 'Oportunidade Movida', desc: 'Quando um deal mudar de estágio' },
+        { id: 'time_based', label: 'Revisão diária', desc: 'Oportunidades abertas que atendem às condições, quando o executor diário estiver ativo' },
     ];
 
     const actionTypes: { id: ActionType; label: string; desc: string }[] = [
@@ -72,7 +73,8 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
 
     const conditions = formData.conditions ?? [];
     const changeCondition = (idx:number, patch:Partial<Condition>) => setFormData(prev=>({...prev,conditions:(prev.conditions??[]).map((item,i)=>i===idx?{...item,...patch}:item)}));
-    const conditionsValid=conditions.length<=5&&conditions.every(c=>c.logic==='AND'&&
+    const scheduleValid=formData.trigger?.type!=='time_based'||(conditions.length>0&&typeof formData.trigger.config.dailyAt==='string'&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(formData.trigger.config.dailyAt));
+    const conditionsValid=scheduleValid&&conditions.length<=5&&conditions.every(c=>c.logic==='AND'&&
         (c.field==='stage'?['equals','not_equals'].includes(c.operator)&&['qualification','proposal','negotiation','won','lost'].includes(c.value):
         ['value','probability'].includes(c.field)&&['equals','not_equals','greater_than','less_than'].includes(c.operator)&&typeof c.value==='number'&&Number.isFinite(c.value)&&c.value>=0&&c.value<=(c.field==='probability'?100:999999999999999)));
     const actionsValid = !!formData.actions?.length && formData.actions.length<=5 &&
@@ -206,7 +208,7 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
                                             aria-pressed={formData.trigger?.type === type.id}
                                             onClick={() => setFormData({
                                                 ...formData,
-                                                trigger: formData.trigger?.type === type.id ? formData.trigger : { type: type.id, config: {} }
+                                                trigger: formData.trigger?.type === type.id ? formData.trigger : { type: type.id, config: type.id==='time_based'?{dailyAt:'09:00'}:{} }
                                             })}
                                             className={`focus-ring w-full flex items-start text-left gap-3 p-3 rounded-[var(--radius-control)] border transition-colors ${formData.trigger?.type === type.id
                                                 ? 'bg-primary/10 border-primary/40'
@@ -229,6 +231,10 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
                                     ))}
                                 </div>
                             </div>
+                            {formData.trigger?.type==='time_based'&&<div className="space-y-2">
+                                <label className="block text-label-ui">Horário diário (Brasília)<Input className="mt-1" type="time" value={formData.trigger.config.dailyAt??''} onChange={e=>setFormData(prev=>({...prev,trigger:{type:'time_based',config:{dailyAt:e.target.value}}}))}/></label>
+                                <p className="text-body-ui text-muted-foreground">Obrigatório configurar ao menos uma condição. Apenas oportunidades abertas. Uma avaliação por oportunidade e fluxo a cada dia, sem repetir tarefas pendentes. Depende do executor externo; ativar o fluxo não inicia esse serviço.</p>
+                            </div>}
                             <section className="space-y-3 border-t border-border pt-4" aria-label="Condições do fluxo">
                                 <h3 className="text-section-title font-semibold text-foreground">Condições (opcionais)</h3>
                                 <p className="text-body-ui text-muted-foreground">Todas devem ser atendidas pelos dados da oportunidade no momento do evento. Sem condições, o fluxo é elegível em qualquer evento deste tipo.</p>
@@ -378,7 +384,7 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
                                     <CheckCircle2 className="h-5 w-5 text-primary-foreground" />
                                 </div>
                                 <p className="text-body-ui text-muted-foreground font-medium">
-                                    O fluxo será salvo pausado. Revise e ative-o na lista para novos eventos. A tarefa é criada imediatamente; o vencimento pode ser futuro. Não há envio externo, execução agendada ou retroativa.
+                                    O fluxo será salvo pausado. Revise e ative-o na lista para novos eventos. {formData.trigger?.type==='time_based'?'A revisão diária depende do executor externo configurado; não há recuperação de dias anteriores.':'A tarefa é criada no evento e pode ter vencimento futuro.'} Não há envio externo.
                                 </p>
                             </div>
                         </div>
