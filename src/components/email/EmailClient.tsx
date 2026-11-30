@@ -73,7 +73,7 @@ export function EmailClient(){
         <div className="grid size-12 place-items-center rounded-[var(--radius-control)] bg-info-subtle mx-auto"><AlertCircle className="size-6 text-foreground" aria-hidden="true"/></div>
         <h2 className="text-section-title font-semibold">Conecte sua conta Office 365</h2>
         <p className="text-muted-foreground max-w-md">Conecte a identidade Microsoft vinculada ao seu usuário do CRM. Conexões anteriores precisam ser renovadas.</p>
-        <ConnectEmailButton/>
+        <ConnectEmailButton />
     </div>;
     return <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2 md:hidden">
