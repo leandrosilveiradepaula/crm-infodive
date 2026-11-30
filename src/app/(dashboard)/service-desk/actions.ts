@@ -2,11 +2,30 @@
 
 import { requireSessionContext } from '../../../lib/auth-server';
 import { createAdminClient } from '../../../lib/supabase/admin';
-import type {ServiceDeskTicket,ServiceDeskAccountContext,ServiceDeskDetail,ServiceDeskWorkspace} from '../../../types/serviceDesk';
+import type {ServiceDeskTicket,ServiceDeskAccountContext,ServiceDeskDetail,ServiceDeskWorkspace,ServiceDeskSlaReview} from '../../../types/serviceDesk';
 
 type TicketPriority = 'low' | 'normal' | 'high' | 'urgent';
 const validPriorities = new Set(['low','normal','high','urgent']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function validSlaReview(value:unknown):value is ServiceDeskSlaReview|null {
+  if(value===null)return true;
+  if(!value||typeof value!=='object')return false;
+  const r=value as Record<string,unknown>;
+  const isDate=(v:unknown)=>typeof v==='string'&&Number.isFinite(Date.parse(v));
+  if(!isDate(r.checked_at)||typeof r.needs_attention!=='boolean')return false;
+  const states=['pending','overdue','recorded_on_time','recorded_late','review_required'];
+  const attention=['overdue','recorded_late','review_required'];
+  let needs=false;
+  for(const key of ['first_response','update','resolution']){
+    if(!r[key]||typeof r[key]!=='object')return false;
+    const m=r[key] as Record<string,unknown>;
+    if(!isDate(m.due_at)||(m.evidence_at!==null&&!isDate(m.evidence_at))
+      ||typeof m.state!=='string'||!states.includes(m.state))return false;
+    needs=needs||attention.includes(m.state);
+  }
+  return r.needs_attention===needs;
+}
 
 async function requireServiceDeskActor() {
   const session = await requireSessionContext();
@@ -29,7 +48,7 @@ export async function getServiceDeskWorkspace():Promise<ServiceDeskWorkspace>{
   if(error||data?.success!==true||!Array.isArray(data.tickets)||!Array.isArray(data.accounts)
     ||data.ticket_count!==data.tickets.length||data.account_count!==data.accounts.length
     ||data.tickets.length>1000||data.accounts.length>5000
-    ||data.tickets.some((t:ServiceDeskTicket)=>!UUID.test(t.id))
+    ||data.tickets.some((t:ServiceDeskTicket)=>!t||!UUID.test(t.id)||!validSlaReview(t.sla_review))
     ||data.accounts.some((a:{id:string})=>!UUID.test(a.id)))throw new Error('Não foi possível confirmar a consulta do Service Desk.');
   return {tickets:data.tickets,accounts:data.accounts};
 }
@@ -49,7 +68,8 @@ export async function getServiceDeskTicketDetail(id:string):Promise<ServiceDeskD
   if(!UUID.test(id))throw new Error('Chamado inválido.');
   const {data,error}=await admin.rpc('crm_sd_ticket_detail_v2',{p_actor:userId,p_organization:organizationId,p_ticket:id});
   if(error||data?.success!==true||data.id!==id||data.actor_id!==userId||!UUID.test(data.account_id)
-    ||!Number.isSafeInteger(data.total_minutes)||data.total_minutes<0||
+    ||!Number.isSafeInteger(data.total_minutes)||data.total_minutes<0||!validSlaReview(data.sla_review)||
+    (data.sla===null)!==(data.sla_review===null)||
     !['comments','time_entries','events','attachments','knowledge','assignees'].every(key=>Array.isArray(data[key])))
     throw new Error('Não foi possível abrir o histórico deste chamado.');
   return data;

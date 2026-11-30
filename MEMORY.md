@@ -1,3 +1,7 @@
+## 2026-11-30 — Service Desk SLA review and attachment integrity
+
+Continue the same consolidated PR #226 on baseline ab21570766dac70b62a153fea77c7e0c18849d9d. Previous exact CI completed 631 unit tests, build and WCAG, but diff check rejected a trailing blank line in COMMERCIAL_TRANSACTIONS.md; remove it. PostgreSQL and isolation passed; browser still running at inspection. Implement bounded operational assessment of original stored deadlines, public comment evidence and resolved event, manual review of waits/pauses/reopenings, explicit unavailable/unconfigured and filter. This is not contractual SLA certification or automatic escalation; preserve current assignment and no inferred pause policy. Harden attachment metadata replay using ticket lock and actor/path/metadata match; retain private Storage, verify real synthetic bytes in browser QA. No hosted changes, external sends, merge, deploy or backup. Existing UI tokens and controls retained, no visual approval. Exact successor gates required.
+
 ## 2026-11-30 — integridade de recomendações, assistente e IA externa
 - Continuação da PR #226, sem nova PR. Base 5f98a60e: CI, PostgreSQL e isolamento verdes; QA autenticado 37/38 (relatório indisponível); Service Desk e Inbox passaram.
 - Relatórios: preços/quantidades legados ausentes não são tratados como zero; ranking de produtos ganhos fica indisponível quando incompleto. Consulta inicial no servidor. Causa do erro anterior ainda requer confirmação no novo QA.

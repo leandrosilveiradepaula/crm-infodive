@@ -5,15 +5,16 @@ import {Card,CardContent,CardHeader,CardTitle} from '@/components/ui/card';
 import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
 import {ThemeSelect} from '@/components/ui/theme/ThemeComponents';
-import type {ServiceDeskDetail,ServiceDeskAccountContext} from '@/types/serviceDesk';
+import type {ServiceDeskDetail,ServiceDeskAccountContext,ServiceDeskSlaState} from '@/types/serviceDesk';
 import {getServiceDeskTicketDetail,getServiceDeskAccountContext,assignServiceDeskTicket,transitionServiceDeskTicket,addServiceDeskComment,recordServiceDeskTime,linkServiceDeskKnowledge,requestServiceDeskAttachmentUpload,completeServiceDeskAttachmentUpload,getServiceDeskAttachmentUrl} from './actions';
 
 const statuses:Record<string,string>={new:'Novo',open:'Aberto',in_progress:'Em andamento',waiting_customer:'Aguardando cliente',waiting_third_party:'Aguardando terceiro',resolved:'Resolvido',closed:'Fechado',reopened:'Reaberto'};
 const priorities:Record<string,string>={low:'Baixa',normal:'Normal',high:'Alta',urgent:'Urgente'};
-const eventNames:Record<string,string>={created:'Abertura',status_changed:'Mudança de situação',assignment_changed:'Atribuição de responsável',comment_created:'Comentário registrado',time_recorded:'Tempo registrado',knowledge_linked:'Artigo vinculado',attachment_added:'Anexo registrado'};
+const eventNames:Record<string,string>={created:'Abertura',status_changed:'Mudança de situação',assignment_changed:'Atribuição de responsável',comment_created:'Comentário registrado',time_recorded:'Tempo registrado',knowledge_linked:'Artigo vinculado',attachment_added:'Anexo registrado',attachment_registered:'Anexo registrado'};
 export const statusLabel=(s:string)=>statuses[s]||s;
 export const priorityLabel=(s:string)=>priorities[s]||s;
 const time=(date:string)=>new Date(date).toLocaleString('pt-BR');
+const slaState:Record<ServiceDeskSlaState,string>={pending:'Prazo em aberto',overdue:'Prazo vencido sem registro',recorded_on_time:'Registro no prazo',recorded_late:'Registro após o prazo',review_required:'Revisão manual necessária'};
 const transitions:Record<string,string[]>={
  new:['open','in_progress','waiting_customer','waiting_third_party','resolved','closed'],
  open:['in_progress','waiting_customer','waiting_third_party','resolved','closed'],
@@ -52,6 +53,7 @@ export function TicketDetails({initial,onChanged,onClose}:{initial:ServiceDeskDe
  const [next,setNext]=useState('');
  const [assignee,setAssignee]=useState(initial.assignee_id||'');
  const [comment,setComment]=useState('');
+ const [visibility,setVisibility]=useState<'internal'|'public'>('internal');
  const [minutes,setMinutes]=useState('');
  const [work,setWork]=useState('');
  const [article,setArticle]=useState('');
@@ -119,8 +121,14 @@ export function TicketDetails({initial,onChanged,onClose}:{initial:ServiceDeskDe
    {feedback&&<p role={error?'alert':'status'} className="text-body-ui">{feedback}</p>}
    {context?<CustomerContext context={context}/>:contextError?<div role="alert"><p>Contexto do cliente indisponível.</p><Button variant="outline" onClick={()=>setContextRevision(n=>n+1)}>Consultar novamente</Button></div>:<p role="status" className="text-body-ui">Consultando contexto do cliente...</p>}
    <section aria-label="Prazos do SLA" className="space-y-2 border-t border-border pt-3"><h3 className="text-section-title font-semibold">Prazos de SLA</h3>
-     {ticket.sla?<div className="text-body-ui space-y-1"><p>Primeira resposta: {time(ticket.sla.first_response_at)}</p><p>Atualização: {time(ticket.sla.update_at)}</p><p>Resolução: {time(ticket.sla.resolution_at)}</p></div>:<p className="text-body-ui text-muted-foreground">Nenhum prazo de SLA configurado para este chamado.</p>}
-     <p className="text-metadata-ui text-muted-foreground">Prazos registrados na abertura. Monitoramento, pausas e alertas automáticos ainda não disponíveis.</p>
+     {ticket.sla?<div className="text-body-ui space-y-2">
+       {ticket.sla_review?(['first_response','update','resolution'] as const).map(key=>{
+         const item=ticket.sla_review![key];
+         return <div key={key} className="space-y-1"><p className="font-medium">{key==='first_response'?'Primeira resposta':key==='update'?'Primeira atualização':'Resolução'}: {time(item.due_at)}</p><p>{slaState[item.state]}{item.evidence_at?' · Registro: '+time(item.evidence_at):''}</p></div>;
+       }):<p>Consulta de acompanhamento indisponível. Prazos originais: {time(ticket.sla.first_response_at)} · {time(ticket.sla.update_at)} · {time(ticket.sla.resolution_at)}</p>}
+       {ticket.sla_review&&<p className="text-metadata-ui text-muted-foreground">Consulta em {time(ticket.sla_review.checked_at)}.</p>}
+     </div>:<p className="text-body-ui text-muted-foreground">Nenhum prazo de SLA configurado para este chamado.</p>}
+     <p className="text-metadata-ui text-muted-foreground">Indicadores operacionais: dois primeiros comentários públicos registrados e primeira transição para resolvido; não comprovam entrega ao cliente nem cumprimento contratual. Pausas, esperas e reaberturas exigem revisão manual. Sem alertas automáticos.</p>
    </section>
    <section className="space-y-2 border-t border-border pt-3" aria-label="Atendimento">
      <h3 className="text-section-title font-semibold">Atendimento</h3>
@@ -139,8 +147,12 @@ export function TicketDetails({initial,onChanged,onClose}:{initial:ServiceDeskDe
    <section aria-label="Comentários registrados" className="border-t border-border pt-3 space-y-3"><h3 className="text-section-title font-semibold">Comentários</h3>
      {!ticket.comments.length&&<p className="text-body-ui text-muted-foreground">Nenhum comentário registrado.</p>}
      {ticket.comments.map(c=><article key={c.id} className="border-b border-border pb-2 text-body-ui"><p className="font-medium">{c.author} · {time(c.created_at)}</p><p className="whitespace-pre-wrap break-words">{c.body}</p><p className="text-metadata-ui text-muted-foreground">{c.visibility==='internal'?'Interno':'Compartilhável na organização'}</p></article>)}
-     <label className="text-body-ui block">Comentário interno<Textarea className="mt-1" value={comment} disabled={disabled} maxLength={5000} onChange={e=>setComment(e.target.value)}/></label>
-     <Button variant="outline" disabled={disabled||!comment.trim()} onClick={()=>execute(()=>addServiceDeskComment({ticketId:ticket.id,body:comment,visibility:'internal'}),'Comentário interno registrado.',()=>setComment(''))}>Registrar comentário</Button>
+     <label className="text-body-ui block">Tipo de registro<ThemeSelect className="mt-1" value={visibility} disabled={disabled} onChange={e=>setVisibility(e.target.value==='public'?'public':'internal')}>
+       <option value="internal">Nota interna</option><option value="public">Comunicação com cliente (registro)</option>
+     </ThemeSelect></label>
+     {visibility==='public'&&<p className="text-metadata-ui text-muted-foreground">Registre uma comunicação que ocorreu. O CRM não enviará mensagem ao cliente.</p>}
+     <label className="text-body-ui block">{visibility==='internal'?'Comentário interno':'Registro de comunicação'}<Textarea className="mt-1" value={comment} disabled={disabled} maxLength={5000} onChange={e=>setComment(e.target.value)}/></label>
+     <Button variant="outline" disabled={disabled||!comment.trim()} onClick={()=>execute(()=>addServiceDeskComment({ticketId:ticket.id,body:comment,visibility}),visibility==='internal'?'Comentário interno registrado.':'Comunicação registrada.',()=>{setComment('');setVisibility('internal');})}>Registrar comentário</Button>
    </section>
    <section aria-label="Tempo registrado" className="border-t border-border pt-3 space-y-3"><h3 className="text-section-title font-semibold">Tempo trabalhado</h3><p className="text-body-ui font-medium">Total: {ticket.total_minutes} minutos</p>
      {ticket.time_entries.map(t=><article key={t.id} className="border-b border-border pb-2 text-body-ui"><p className="font-medium">{t.minutes} min · {t.author} · {time(t.created_at)}</p><p className="whitespace-pre-wrap break-words">{t.description}</p></article>)}

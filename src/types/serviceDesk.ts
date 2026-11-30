@@ -1,5 +1,8 @@
+export type ServiceDeskSlaState='pending'|'overdue'|'recorded_on_time'|'recorded_late'|'review_required';
+export type ServiceDeskSlaMilestone={due_at:string;evidence_at:string|null;state:ServiceDeskSlaState};
+export type ServiceDeskSlaReview={checked_at:string;needs_attention:boolean;first_response:ServiceDeskSlaMilestone;update:ServiceDeskSlaMilestone;resolution:ServiceDeskSlaMilestone};
 export type ServiceDeskTicket={id:string;ticket_number:number;subject:string;status:string;
- priority:'low'|'normal'|'high'|'urgent';account_name:string|null;contract_title:string|null;created_at:string};
+ priority:'low'|'normal'|'high'|'urgent';account_name:string|null;contract_title:string|null;created_at:string;sla_review:ServiceDeskSlaReview|null};
 export type ServiceDeskWorkspace={tickets:ServiceDeskTicket[];accounts:{id:string;name:string}[]};
 export type ServiceDeskAccountContext={account_id:string;contracts:{id:string;title:string;type:string;status:string;
  start_date:string|null;end_date:string|null;coverage_details:string|null;eligible:boolean}[];
@@ -14,4 +17,5 @@ export type ServiceDeskDetail={
  knowledge:{id:string;title:string;status:string;revision:number;linked:boolean}[];
  assignees:{id:string;name:string}[];total_minutes:number;
  sla:{first_response_at:string;update_at:string;resolution_at:string}|null;
+ sla_review:ServiceDeskSlaReview|null;
 };
