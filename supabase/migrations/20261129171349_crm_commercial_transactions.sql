@@ -2406,6 +2406,61 @@ GRANT EXECUTE ON FUNCTION service_desk.assert_ticket_scope() TO service_role;
 
 -- Scoped metadata projection. No asset serial/license key, financial values,
 -- raw attachment path, unrestricted event payload or full articles in list.
+-- Operational SLA review, not a contractual compliance certificate.
+-- Uses the original immutable deadlines and recorded CRM evidence only.
+-- Waiting/reopening/pause history requires manual review; never infer a pause.
+CREATE OR REPLACE FUNCTION service_desk.sla_review(
+ p_organization uuid,p_ticket uuid,p_as_of timestamptz
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path='' AS $sla_review$
+DECLARE t service_desk.tickets%ROWTYPE; s service_desk.ticket_sla_targets%ROWTYPE;
+ v_comments timestamptz[]; v_resolved timestamptz; v_complex boolean; v_result jsonb;
+BEGIN
+ SELECT * INTO t FROM service_desk.tickets WHERE organization_id=p_organization AND id=p_ticket;
+ IF NOT FOUND THEN RETURN NULL; END IF;
+ SELECT * INTO s FROM service_desk.ticket_sla_targets
+ WHERE organization_id=p_organization AND ticket_id=p_ticket AND contract_id=t.service_contract_id;
+ IF NOT FOUND THEN RETURN NULL; END IF;
+ SELECT array_agg(c.created_at ORDER BY c.created_at,c.id) INTO v_comments FROM (
+   SELECT id,created_at FROM service_desk.ticket_comments
+   WHERE organization_id=p_organization AND ticket_id=p_ticket AND visibility='public'
+     AND created_at>=t.created_at AND created_at<=p_as_of
+   ORDER BY created_at,id LIMIT 2
+ ) c;
+ SELECT min(e.occurred_at) FILTER (WHERE e.detail->>'to'='resolved') INTO v_resolved
+ FROM service_desk.ticket_events e WHERE e.organization_id=p_organization AND e.ticket_id=p_ticket
+   AND e.event_type='status_changed' AND e.occurred_at>=t.created_at AND e.occurred_at<=p_as_of;
+ v_complex:=t.status IN ('waiting_customer','waiting_third_party','reopened')
+ OR EXISTS(SELECT 1 FROM service_desk.ticket_events e WHERE e.organization_id=p_organization AND e.ticket_id=p_ticket
+   AND e.event_type='status_changed' AND e.occurred_at<=p_as_of
+   AND (e.detail->>'to' IN ('waiting_customer','waiting_third_party','reopened')
+        OR (e.detail->>'from' IN ('resolved','closed') AND e.detail->>'to' NOT IN ('resolved','closed'))))
+ OR EXISTS(SELECT 1 FROM service_desk.sla_pauses p WHERE p.organization_id=p_organization AND p.ticket_id=p_ticket AND p.paused_at<=p_as_of)
+ OR EXISTS(SELECT 1 FROM service_desk.sla_events e WHERE e.organization_id=p_organization AND e.ticket_id=p_ticket
+   AND e.event_type IN ('paused','resumed','reopened') AND e.occurred_at<=p_as_of)
+ OR (t.status IN ('resolved','closed') AND v_resolved IS NULL);
+ WITH milestones(name,due_at,evidence_at) AS (
+   VALUES ('first_response',s.first_response_at,v_comments[1]),
+          ('update',s.update_at,v_comments[2]),
+          ('resolution',s.resolution_at,v_resolved)
+ ), assessed AS (
+   SELECT *,CASE WHEN v_complex THEN 'review_required'
+     WHEN evidence_at IS NOT NULL AND evidence_at<=due_at THEN 'recorded_on_time'
+     WHEN evidence_at IS NOT NULL THEN 'recorded_late'
+     WHEN t.status IN ('resolved','closed') THEN 'review_required'
+     WHEN due_at<p_as_of THEN 'overdue'
+     ELSE 'pending' END AS state
+   FROM milestones
+ )
+ SELECT jsonb_build_object('checked_at',p_as_of,'needs_attention',
+   bool_or(state IN ('review_required','recorded_late','overdue'))) ||
+   jsonb_object_agg(name,jsonb_build_object('due_at',due_at,'evidence_at',evidence_at,'state',state))
+ INTO v_result FROM assessed;
+ RETURN v_result;
+END;
+$sla_review$;
+REVOKE ALL ON FUNCTION service_desk.sla_review(uuid,uuid,timestamptz) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION service_desk.sla_review(uuid,uuid,timestamptz) TO service_role;
+
 CREATE OR REPLACE FUNCTION public.crm_sd_workspace_v2(p_actor uuid,p_organization uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $sd$
 DECLARE v_tickets jsonb; v_accounts jsonb; n bigint; a_count bigint;
@@ -2413,7 +2468,8 @@ BEGIN
  PERFORM crm_internal.require_commercial_actor(p_organization,p_actor,ARRAY['admin','manager','support']);
  SELECT count(*),coalesce(jsonb_agg(jsonb_build_object('id',s.id,'ticket_number',s.ticket_number,
      'subject',s.subject,'priority',s.priority,'status',s.status,'account_name',a.name,
-     'contract_title',c.title,'created_at',s.created_at) ORDER BY s.created_at DESC,s.id DESC),'[]'::jsonb)
+     'contract_title',c.title,'created_at',s.created_at,
+     'sla_review',service_desk.sla_review(p_organization,s.id,statement_timestamp())) ORDER BY s.created_at DESC,s.id DESC),'[]'::jsonb)
  INTO n,v_tickets FROM (
    SELECT t.* FROM service_desk.tickets t WHERE t.organization_id=p_organization
    ORDER BY created_at DESC,id DESC LIMIT 1001
@@ -2508,6 +2564,7 @@ BEGIN
    'subject',t.subject,'description',t.description,'priority',t.priority,'status',t.status,'requester',v_name,
    'assignee_id',t.assignee_user_id,'assignee',v_assignee,'comments',v_comments,'time_entries',v_time,'events',v_events,
    'attachments',v_attachments,'knowledge',v_articles,'assignees',v_options,'total_minutes',v_total,'sla',v_sla,
+   'sla_review',service_desk.sla_review(p_organization,t.id,statement_timestamp()),
    'can_assign',t.status<>'closed','can_manage_assignment',v_role IN ('admin','manager'),'actor_id',p_actor);
 END;
 $sd$;
@@ -2821,6 +2878,44 @@ END;
 $proposal_ai$;
 REVOKE ALL ON FUNCTION public.crm_proposal_ai_context(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.crm_proposal_ai_context(uuid,uuid,uuid) TO service_role;
+
+-- Serialize registration on the parent ticket. Exact retries preserve the
+-- original immutable receipt and history; conflicting metadata fails closed.
+CREATE OR REPLACE FUNCTION public.crm_sd_register_attachment_v1(
+ p_actor uuid,p_organization uuid,p_ticket uuid,p_object_key text,
+ p_filename text,p_mime text,p_size bigint
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $sd_attachment$
+DECLARE v_row service_desk.ticket_attachments%ROWTYPE; v_ext text;
+BEGIN
+ PERFORM crm_internal.require_commercial_actor(p_organization,p_actor,ARRAY['admin','manager','support']);
+ PERFORM 1 FROM service_desk.tickets t WHERE t.id=p_ticket AND t.organization_id=p_organization FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_SD_ATTACHMENT_SCOPE'; END IF;
+ v_ext:=CASE p_mime WHEN 'application/pdf' THEN 'pdf' WHEN 'image/png' THEN 'png'
+   WHEN 'image/jpeg' THEN 'jpg' WHEN 'text/plain' THEN 'txt' ELSE NULL END;
+ IF p_filename IS NULL OR char_length(btrim(p_filename)) NOT BETWEEN 1 AND 255
+    OR v_ext IS NULL OR p_size IS NULL OR p_size NOT BETWEEN 1 AND 5242880
+    OR p_object_key IS NULL OR p_object_key !~ ('^service-desk/'||p_organization::text||'/'||p_ticket::text||
+      '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.]'||v_ext||'
+)
+ THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='CRM_SD_ATTACHMENT_METADATA'; END IF;
+ SELECT * INTO v_row FROM service_desk.ticket_attachments
+ WHERE organization_id=p_organization AND object_key=p_object_key;
+ IF FOUND THEN
+   IF v_row.ticket_id IS DISTINCT FROM p_ticket OR v_row.uploaded_by_user_id IS DISTINCT FROM p_actor
+     OR v_row.filename IS DISTINCT FROM btrim(p_filename) OR v_row.mime_type IS DISTINCT FROM p_mime
+     OR v_row.file_size IS DISTINCT FROM p_size
+   THEN RAISE EXCEPTION USING ERRCODE='23514',MESSAGE='CRM_SD_ATTACHMENT_REPLAY_CONFLICT'; END IF;
+   RETURN jsonb_build_object('id',v_row.id,'ticket_id',p_ticket,'replayed',true);
+ END IF;
+ INSERT INTO service_desk.ticket_attachments(organization_id,ticket_id,uploaded_by_user_id,object_key,filename,mime_type,file_size)
+ VALUES(p_organization,p_ticket,p_actor,p_object_key,btrim(p_filename),p_mime,p_size) RETURNING * INTO v_row;
+ INSERT INTO service_desk.ticket_events(organization_id,ticket_id,actor_user_id,event_type,detail)
+ VALUES(p_organization,p_ticket,p_actor,'attachment_registered',jsonb_build_object('attachment_id',v_row.id));
+ RETURN jsonb_build_object('id',v_row.id,'ticket_id',p_ticket,'replayed',false);
+END;
+$sd_attachment$;
+REVOKE ALL ON FUNCTION public.crm_sd_register_attachment_v1(uuid,uuid,uuid,text,text,text,bigint) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_sd_register_attachment_v1(uuid,uuid,uuid,text,text,text,bigint) TO service_role;
 
 NOTIFY pgrst,'reload schema';
 COMMIT;
