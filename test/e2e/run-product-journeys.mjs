@@ -575,6 +575,18 @@ try {
         await page.getByText('Recomendações comerciais',{exact:true}).waitFor({state:'visible'});
         // Resolve the exact row from its containing suggestion, never an arbitrary button.
         const row=page.locator('[data-recommendation-id="'+id+'"]');
+        await row.waitFor({state:'visible'});
+        const collapse=page.getByRole('button',{name:'Recolher recomendações comerciais',exact:true});
+        check(await collapse.getAttribute('aria-expanded')==='true','RECOMMENDATION_EXPANDED_INITIAL');
+        await collapse.focus();
+        await page.keyboard.press('Enter');
+        await row.waitFor({state:'hidden'});
+        const expand=page.getByRole('button',{name:'Expandir recomendações comerciais',exact:true});
+        check(await expand.getAttribute('aria-expanded')==='false','RECOMMENDATION_COLLAPSED');
+        check(await expand.evaluate(el=>el===document.activeElement),'RECOMMENDATION_FOCUS_PRESERVED');
+        await page.keyboard.press('Space');
+        await row.waitFor({state:'visible'});
+        check(await collapse.getAttribute('aria-expanded')==='true','RECOMMENDATION_EXPANDED_KEYBOARD');
         await row.getByRole('button',{name:'Aceitar e criar atividade'}).click();
         const stored=await persisted(()=>db.from('ai_activity_suggestions').select('status,accepted_activity_id').eq('organization_id',org).eq('id',id).eq('status','accepted'),'RECOMMENDATION_ACCEPT');
         const activity=await one(db.from('activities').select('id,deal_id,assignedTo,source').eq('organization_id',org).eq('id',stored.accepted_activity_id),'RECOMMENDATION_TASK');
