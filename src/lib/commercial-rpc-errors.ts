@@ -1,5 +1,6 @@
 // Translate only known, bounded error identifiers; never return raw database details.
 const messages: Record<string, string> = {
+    CRM_PROPOSAL_INVALID: 'Dados da proposta inválidos.',
     CRM_ANALYSIS_STALE: 'Oportunidade alterada. Recarregue antes de analisar novamente.',
     CRM_ANALYSIS_INVALID: 'Análise inválida.',
     CRM_ARCHIVE_DENIED: 'Arquivamento não autorizado.',

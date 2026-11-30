@@ -169,6 +169,7 @@ rpc_names = {
  "crm_resolve_contact_suggestion": "uuid,uuid,uuid,text,uuid,jsonb",
  "crm_deal_analysis_snapshot": "uuid,uuid,uuid",
  "crm_commit_deal_analysis": "uuid,uuid,uuid,text,jsonb",
+ "crm_create_proposal_draft": "uuid,uuid,uuid,boolean,jsonb",
 }
 for name, sig in rpc_names.items():
     full="public."+name+"("+sig+")"
@@ -664,4 +665,32 @@ check(denied("crm_commit_deal_analysis",ORG,SELLER,analysis_deal,snap["token"],J
 check(rpc("crm_commit_deal_analysis",ORG,SELLER,analysis_deal,snap["token"],diagnosis)["success"],"analysis commit receipt")
 check(query("SELECT health_score,health_trend,risk_factors FROM public.deals WHERE id=%s",(analysis_deal,))==(72,"stable",["QA risk"]),"analysis persisted")
 check(denied("crm_commit_deal_analysis",ORG,SELLER,analysis_deal,snap["token"],diagnosis),"analysis old token cannot overwrite")
+
+# Actual concurrent proposal creation and durable number allocation.
+draft_deal,_=make_deal()
+draft_other,_=make_deal(owner=ADMIN)
+draft_details=Jsonb({"title":"QA draft","template_id":"executivo","content_json":{"editableTexts":{"proposalTitle":"QA draft"}}})
+check(denied("crm_create_proposal_draft",ORG,SELLER,draft_other,True,draft_details,code="42501"),"proposal same tenant nonowner denied")
+check(denied("crm_create_proposal_draft",ORG,SUPPORT,draft_deal,True,draft_details,code="42501"),"proposal support denied")
+check(denied("crm_create_proposal_draft",ORG,SELLER,draft_deal,False,Jsonb({"title":"QA","account_id":str(foreign_account)}),code="42501"),"proposal foreign account denied")
+check(denied("crm_create_proposal_draft",ORG,SELLER,draft_deal,False,Jsonb({"title":"QA","status":"signed"})),"proposal caller cannot forge status")
+mutate("INSERT INTO public.deal_products(organization_id,deal_id,name,quantity,unit_price,is_optional) VALUES(%s,%s,'Optional QA',1,500,true)",(ORG,draft_deal))
+drafts=race(lambda:rpc("crm_create_proposal_draft",ORG,SELLER,draft_deal,True,draft_details),
+            lambda:rpc("crm_create_proposal_draft",ORG,SELLER,draft_deal,True,draft_details))
+check(all(x[0]=="ok" for x in drafts),"concurrent proposal creation")
+dp=[x[1] for x in drafts]
+check(len({x["number"] for x in dp})==2 and {x["version"] for x in dp}=={1,2},"number and version allocated atomically")
+check(all(x["total"]==20 and len(x["products_json"])==2 and x["status"]=="draft" for x in dp),"editor preserves optional exclusion and product snapshot")
+counter_before=query("SELECT last_number FROM crm_internal.proposal_number_counters WHERE organization_id=%s",(ORG,))[0]
+inject("proposals","INSERT",sql.SQL("NEW.title='QA draft'"))
+try:
+    check(denied("crm_create_proposal_draft",ORG,SELLER,draft_deal,True,draft_details),"proposal insert failure")
+    check(query("SELECT last_number FROM crm_internal.proposal_number_counters WHERE organization_id=%s",(ORG,))[0]==counter_before,"number allocation rollback")
+finally:
+    uninject("proposals")
+deleted=uuid.UUID(dp[0]["id"])
+check(rpc("crm_delete_draft_proposal",ORG,SELLER,deleted)["success"],"delete eligible numbered draft")
+after_delete=rpc("crm_create_proposal_draft",ORG,SELLER,draft_deal,True,draft_details)
+check(after_delete["number"] not in {x["number"] for x in dp},"deleted proposal number never reused")
+check(query("SELECT NOT has_table_privilege('authenticated','crm_internal.proposal_number_counters','SELECT')")[0],"proposal counter private")
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":postgres_major,"schema_shape":shape,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))

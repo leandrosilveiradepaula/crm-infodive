@@ -1,6 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { Proposal } from '@/types/proposal';
-import { commercialRpcError } from '@/lib/commercial-rpc-errors';
+import { commercialRpcError } from '../lib/commercial-rpc-errors';
 
 export class ProposalService {
     static async fetchProposals(userId: string, dealId: string, organizationId: string): Promise<Proposal[]> {
@@ -75,65 +75,23 @@ export class ProposalService {
 
     static async createProposal(userId: string, organizationId: string, payload: Partial<Proposal>): Promise<Proposal> {
         const supabase = createAdminClient();
-        
-        // Map frontend camelCase to snake_case database columns
-        const insertData: any = {
-            organization_id: organizationId,
-            created_by: userId,
-            title: payload.title,
-            status: payload.status,
-            number: payload.number,
-            deal_id: payload.dealId || payload.deal_id,
-            account_id: payload.accountId,
-            lead_id: payload.leadId,
-            customer_id: payload.customerId,
-            company_name: (payload as any).company_name || payload.customerName,
+        if (payload.status !== undefined && payload.status !== 'draft') throw new Error('Crie um rascunho antes de emitir a proposta.');
+        const insertData = {
+            title: payload.title, account_id: payload.accountId || (payload as any).account_id,
+            lead_id: payload.leadId, customer_id: payload.customerId,
+            company_name: payload.company_name || payload.customerName,
             template_id: (payload as any).template_id || payload.template,
             content_json: (payload as any).content_json || payload.content,
-            products_json: (payload as any).products_json || payload.products,
-            terms: payload.terms,
-            subtotal: payload.subtotal,
-            discount: payload.discount,
-            total: payload.total,
-            valid_until: payload.validUntil,
-            public_token: payload.public_token,
-            allow_signature: payload.allow_signature
+            products_json: payload.products_json || payload.products,
+            terms: payload.terms, subtotal: payload.subtotal, discount: payload.discount,
+            total: payload.total, valid_until: payload.validUntil,
         };
-
-        // Auto-increment version for the deal
-        if (insertData.deal_id) {
-            const { data: latestProposal } = await supabase
-                .from('proposals')
-                .select('version')
-                .eq('deal_id', insertData.deal_id)
-                .eq('organization_id', organizationId)
-                .order('version', { ascending: false })
-                .limit(1)
-                .maybeSingle();
-
-            insertData.version = (latestProposal?.version || 0) + 1;
-        } else {
-            insertData.version = 1;
-        }
-
-        // Auto-generate proposal number if not provided
-        if (!insertData.number && insertData.organization_id) {
-            const { data: numData, error: numError } = await supabase
-                .rpc('get_next_proposal_number', { p_organization_id: insertData.organization_id });
-            if (!numError && numData) {
-                insertData.number = numData;
-            }
-        }
-
-        const { data, error } = await supabase
-            .from('proposals')
-            .insert([insertData])
-            .select()
-            .single();
-
-        if (error) {
-            console.error('[ProposalService] proposal creation failed');
-            throw new Error('Não foi possível criar a proposta.');
+        const { data, error } = await supabase.rpc('crm_create_proposal_draft', {
+            p_org: organizationId, p_actor: userId, p_deal: payload.dealId || payload.deal_id || null,
+            p_editor: false, p_payload: insertData,
+        });
+        if (error || !data?.id || !data.number || data.status !== 'draft' || data.organization_id !== organizationId) {
+            throw new Error(commercialRpcError(error, 'Criação da proposta não confirmada.'));
         }
 
         return {
