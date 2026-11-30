@@ -42,14 +42,7 @@ export function useProposalGenerator({ deal, config, selectedTemplate, onSuccess
             const aiRes = await fetch('/api/gemini/proposal', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    dealTitle: deal.title,
-                    proposalTitle: config.customTitle,
-                    company: deal.company,
-                    dealValue: deal.value,
-                    dealStage: deal.stage,
-                    probability: deal.probability,
-                    products: deal.deal_products || []
+                body: JSON.stringify({dealId: deal.id
                 })
             });
 
@@ -59,6 +52,7 @@ export function useProposalGenerator({ deal, config, selectedTemplate, onSuccess
             }
 
             const data = await aiRes.json();
+            if (data.source !== 'external_draft' || data.requiresReview !== true) throw new Error('Resposta não confirmada.');
             setAiSummary(data.summary || '');
             setObjectives(data.objectives || []);
             setSoftwareHighlights(data.softwareHighlights || []);

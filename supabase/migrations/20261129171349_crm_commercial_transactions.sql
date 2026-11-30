@@ -2673,5 +2673,154 @@ $reporting$;
 REVOKE ALL ON FUNCTION public.crm_reporting_snapshot(uuid,uuid,boolean) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.crm_reporting_snapshot(uuid,uuid,boolean) TO service_role;
 
+
+-- Existing AI suggestions are historical, unverified and never silently reused.
+-- Runtime v1 uses explainable commercial rules; no external model or implicit
+-- activity creation. One suggestion per deal/rule/day, with actual receipts.
+ALTER TABLE public.ai_activity_suggestions ADD COLUMN IF NOT EXISTS rule_code text;
+ALTER TABLE public.ai_activity_suggestions ADD COLUMN IF NOT EXISTS rule_day date;
+ALTER TABLE public.ai_activity_suggestions ADD COLUMN IF NOT EXISTS rule_owner_id uuid;
+ALTER TABLE public.ai_activity_suggestions ADD COLUMN IF NOT EXISTS decision_actor_id uuid;
+ALTER TABLE public.ai_activity_suggestions ADD COLUMN IF NOT EXISTS decided_at timestamptz;
+CREATE UNIQUE INDEX IF NOT EXISTS crm_recommendation_daily_identity
+ ON public.ai_activity_suggestions(organization_id,deal_id,rule_code,rule_day)
+ WHERE rule_code IS NOT NULL;
+REVOKE ALL ON public.ai_activity_suggestions FROM PUBLIC,anon,authenticated;
+
+CREATE OR REPLACE FUNCTION crm_internal.activity_recommendation_rule(d public.deals, p_day date)
+RETURNS text LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $recommendation$
+ SELECT CASE WHEN d.stage IN ('won','lost') OR d.stage IS NULL THEN NULL
+  WHEN d.expected_close_date IS NOT NULL AND d.expected_close_date<p_day THEN 'past_close_date'
+  WHEN d.days_in_stage>=14 THEN 'stagnant_stage'
+  ELSE NULL END
+$recommendation$;
+REVOKE ALL ON FUNCTION crm_internal.activity_recommendation_rule(public.deals,date) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION crm_internal.activity_recommendation_rule(public.deals,date) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_activity_recommendations(p_org uuid,p_actor uuid,p_deal uuid,p_refresh boolean)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $recommendation$
+DECLARE r text; d public.deals%ROWTYPE; v_rule text; v_day date:=(now() AT TIME ZONE 'America/Sao_Paulo')::date;
+ v_count bigint; v_created integer:=0; v_rows jsonb; v_insert uuid;
+BEGIN
+ r:=crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager','vendedor','support']);
+ IF p_refresh IS NULL THEN RAISE EXCEPTION 'CRM_RECOMMENDATION_INVALID'; END IF;
+ IF p_deal IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.deals WHERE id=p_deal AND organization_id=p_org
+   AND (r IN ('admin','manager') OR owner_id=p_actor))
+ THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_RECOMMENDATION_DENIED'; END IF;
+ IF p_refresh THEN
+   IF r='support' THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_RECOMMENDATION_DENIED'; END IF;
+   IF (SELECT count(*) FROM public.deals WHERE organization_id=p_org AND (p_deal IS NULL OR id=p_deal)
+       AND (r IN ('admin','manager') OR owner_id=p_actor) AND stage NOT IN ('won','lost'))>500
+   THEN RAISE EXCEPTION 'CRM_RECOMMENDATION_LIMIT'; END IF;
+   FOR d IN SELECT d0.* FROM public.deals d0
+       WHERE d0.organization_id=p_org AND (p_deal IS NULL OR d0.id=p_deal)
+        AND (r IN ('admin','manager') OR d0.owner_id=p_actor) AND d0.stage NOT IN ('won','lost')
+       ORDER BY d0.id FOR UPDATE OF d0 LOOP
+     v_rule:=crm_internal.activity_recommendation_rule(d,v_day);
+     IF v_rule IS NULL OR NOT EXISTS(SELECT 1 FROM public.profiles p WHERE p.id=d.owner_id
+       AND p.organization_id=p_org AND p.status='active' AND p.role IN ('admin','manager','vendedor'))
+       OR EXISTS(SELECT 1 FROM public.activities a WHERE a.organization_id=p_org AND a.deal_id=d.id
+           AND a.status='pending' AND a.source IN ('automation','ai_suggestion'))
+       OR EXISTS(SELECT 1 FROM public.ai_activity_suggestions s WHERE s.organization_id=p_org AND s.deal_id=d.id
+           AND s.rule_code IS NOT NULL AND s.status='pending' AND s.expires_at>now() AND s.rule_owner_id=d.owner_id)
+     THEN CONTINUE; END IF;
+     v_insert:=NULL;
+     INSERT INTO public.ai_activity_suggestions(organization_id,deal_id,type,title,description,priority,
+       suggested_due_date,reasoning,status,expires_at,rule_code,rule_day,rule_owner_id)
+     VALUES(p_org,d.id,'task',CASE WHEN v_rule='past_close_date' THEN 'Revisar previsão de fechamento'
+       ELSE 'Revisar oportunidade parada' END,
+       CASE WHEN v_rule='past_close_date' THEN 'Confirme a situação comercial e atualize a previsão de fechamento.'
+       ELSE 'Revise os impedimentos da etapa atual e combine o próximo passo comercial.' END,
+       CASE WHEN v_rule='past_close_date' THEN 'high' ELSE 'medium' END,v_day,
+       CASE WHEN v_rule='past_close_date' THEN 'A data prevista registrada é anterior à data de hoje.'
+       ELSE 'A oportunidade está há pelo menos 14 dias na etapa atual, conforme o cadastro.' END,
+       'pending',now()+interval '24 hours',v_rule,v_day,d.owner_id)
+     ON CONFLICT (organization_id,deal_id,rule_code,rule_day) WHERE rule_code IS NOT NULL DO NOTHING RETURNING id INTO v_insert;
+     IF v_insert IS NOT NULL THEN v_created:=v_created+1; END IF;
+   END LOOP;
+ END IF;
+ SELECT count(*),coalesce(jsonb_agg(jsonb_build_object('id',s.id,'organization_id',s.organization_id,'deal_id',s.deal_id,
+   'deal_title',s.deal_title,'company',s.company,'type',s.type,'title',s.title,'description',s.description,
+   'priority',s.priority,'suggested_due_date',s.suggested_due_date,'reasoning',s.reasoning,
+   'status',s.status,'created_at',s.created_at,'expires_at',s.expires_at,'rule_code',s.rule_code)
+   ORDER BY s.created_at DESC,s.id DESC),'[]'::jsonb)
+ INTO v_count,v_rows FROM (
+   SELECT s0.*,d0.title AS deal_title,coalesce(a.name,d0.company) AS company
+   FROM public.ai_activity_suggestions s0 JOIN public.deals d0 ON d0.id=s0.deal_id AND d0.organization_id=p_org
+   LEFT JOIN public.accounts a ON a.id=d0.account_id AND a.organization_id=p_org
+   WHERE s0.organization_id=p_org AND (p_deal IS NULL OR d0.id=p_deal)
+     AND (r IN ('admin','manager') OR d0.owner_id=p_actor) AND s0.rule_owner_id=d0.owner_id
+     AND s0.rule_code=crm_internal.activity_recommendation_rule(d0,v_day)
+     AND s0.status='pending' AND s0.expires_at>now()
+   ORDER BY s0.created_at DESC,s0.id DESC LIMIT 501
+ ) s;
+ IF v_count>500 THEN RAISE EXCEPTION 'CRM_RECOMMENDATION_LIMIT'; END IF;
+ RETURN jsonb_build_object('success',true,'count',v_count,'created',v_created,'source','commercial_rules_v1',
+   'can_manage',r<>'support','suggestions',v_rows);
+END;
+$recommendation$;
+REVOKE ALL ON FUNCTION public.crm_activity_recommendations(uuid,uuid,uuid,boolean) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_activity_recommendations(uuid,uuid,uuid,boolean) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_resolve_activity_recommendation(p_org uuid,p_actor uuid,p_id uuid,p_action text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $recommendation$
+DECLARE s public.ai_activity_suggestions%ROWTYPE; d public.deals%ROWTYPE; v_deal uuid; v_activity uuid;
+ v_day date:=(now() AT TIME ZONE 'America/Sao_Paulo')::date;
+BEGIN
+ PERFORM crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager','vendedor']);
+ IF p_action IS NULL OR p_action NOT IN ('accept','dismiss') THEN RAISE EXCEPTION 'CRM_RECOMMENDATION_INVALID'; END IF;
+ SELECT deal_id INTO v_deal FROM public.ai_activity_suggestions WHERE id=p_id AND organization_id=p_org AND rule_code IS NOT NULL;
+ IF NOT FOUND OR v_deal IS NULL THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_RECOMMENDATION_DENIED'; END IF;
+ d:=crm_internal.lock_owned_deal(p_org,p_actor,v_deal,false);
+ SELECT * INTO s FROM public.ai_activity_suggestions WHERE id=p_id AND organization_id=p_org AND deal_id=d.id FOR UPDATE;
+ IF NOT FOUND OR s.rule_owner_id IS DISTINCT FROM d.owner_id THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_RECOMMENDATION_DENIED'; END IF;
+ IF s.status='accepted' AND p_action='accept' THEN
+   IF s.accepted_activity_id IS NULL OR NOT EXISTS(SELECT 1 FROM public.activities a WHERE a.id=s.accepted_activity_id
+       AND a.organization_id=p_org AND a.deal_id=d.id AND a.source='ai_suggestion')
+   THEN RAISE EXCEPTION 'CRM_RECOMMENDATION_HISTORY'; END IF;
+   RETURN jsonb_build_object('success',true,'id',s.id,'status','accepted','activity_id',s.accepted_activity_id,'replayed',true);
+ ELSIF s.status='dismissed' AND p_action='dismiss' THEN
+   RETURN jsonb_build_object('success',true,'id',s.id,'status','dismissed','replayed',true);
+ END IF;
+ IF s.status IS DISTINCT FROM 'pending' OR s.expires_at IS NULL OR s.expires_at<=now()
+ OR s.rule_code IS DISTINCT FROM crm_internal.activity_recommendation_rule(d,v_day)
+ THEN RAISE EXCEPTION 'CRM_RECOMMENDATION_STALE'; END IF;
+ IF p_action='accept' THEN
+   PERFORM 1 FROM public.profiles WHERE id=d.owner_id AND organization_id=p_org AND status='active'
+      AND role IN ('admin','manager','vendedor') FOR SHARE;
+   IF NOT FOUND THEN RAISE EXCEPTION 'CRM_RECOMMENDATION_OWNER'; END IF;
+   IF d.account_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.accounts WHERE id=d.account_id AND organization_id=p_org)
+   THEN RAISE EXCEPTION 'CRM_RECOMMENDATION_ACCOUNT'; END IF;
+   IF EXISTS(SELECT 1 FROM public.activities a WHERE a.organization_id=p_org AND a.deal_id=d.id AND a.status='pending'
+       AND a.source IN ('automation','ai_suggestion'))
+   THEN RAISE EXCEPTION 'CRM_RECOMMENDATION_EXISTING_TASK'; END IF;
+   INSERT INTO public.activities(organization_id,deal_id,account_id,title,description,type,status,priority,"assignedTo","dueDate",source)
+    VALUES(p_org,d.id,d.account_id,s.title,s.description,'task','pending',s.priority,d.owner_id::text,v_day,'ai_suggestion') RETURNING id INTO v_activity;
+   IF v_activity IS NULL THEN RAISE EXCEPTION 'CRM_RECOMMENDATION_UNCONFIRMED'; END IF;
+ END IF;
+ UPDATE public.ai_activity_suggestions SET status=CASE WHEN p_action='accept' THEN 'accepted' ELSE 'dismissed' END,
+     accepted_activity_id=v_activity,decision_actor_id=p_actor,decided_at=clock_timestamp()
+   WHERE id=s.id AND organization_id=p_org AND status='pending' RETURNING * INTO s;
+ IF NOT FOUND THEN RAISE EXCEPTION 'CRM_RECOMMENDATION_UNCONFIRMED'; END IF;
+ RETURN jsonb_build_object('success',true,'id',s.id,'status',s.status,'activity_id',v_activity,'replayed',false);
+END;
+$recommendation$;
+REVOKE ALL ON FUNCTION public.crm_resolve_activity_recommendation(uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_resolve_activity_recommendation(uuid,uuid,uuid,text) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_proposal_ai_context(p_org uuid,p_actor uuid,p_deal uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $proposal_ai$
+DECLARE d public.deals%ROWTYPE; v_rows jsonb; n bigint;
+BEGIN
+ d:=crm_internal.lock_owned_deal(p_org,p_actor,p_deal,false);
+ SELECT count(*),coalesce(jsonb_agg(jsonb_build_object('name',s.name,'quantity',s.quantity,'optional',s.is_optional IS TRUE) ORDER BY s.id),'[]'::jsonb) INTO n,v_rows
+ FROM (SELECT id,name,quantity,is_optional FROM public.deal_products WHERE organization_id=p_org AND deal_id=d.id ORDER BY id LIMIT 101) s;
+ IF n>100 OR octet_length(v_rows::text)>40000 THEN RAISE EXCEPTION 'CRM_AI_CONTEXT_LIMIT'; END IF;
+ RETURN jsonb_build_object('success',true,'id',d.id,'count',n,'products',v_rows);
+END;
+$proposal_ai$;
+REVOKE ALL ON FUNCTION public.crm_proposal_ai_context(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_proposal_ai_context(uuid,uuid,uuid) TO service_role;
+
 NOTIFY pgrst,'reload schema';
 COMMIT;

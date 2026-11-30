@@ -188,6 +188,11 @@ rpc_names = {
  "crm_sd_ticket_detail_v2": "uuid,uuid,uuid",
  "crm_sd_assign_ticket_v2": "uuid,uuid,uuid,uuid,uuid",
  "crm_reporting_snapshot": "uuid,uuid,boolean",
+ "crm_activity_recommendations": "uuid,uuid,uuid,boolean",
+ "crm_resolve_activity_recommendation": "uuid,uuid,uuid,text",
+ "crm_proposal_ai_context": "uuid,uuid,uuid",
+ "crm_activity_recommendations": "uuid,uuid,uuid,boolean",
+ "crm_resolve_activity_recommendation": "uuid,uuid,uuid,text",
 }
 for name, sig in rpc_names.items():
     full="public."+name+"("+sig+")"
@@ -1123,4 +1128,45 @@ brief=rpc("crm_reporting_snapshot",ORG,SELLER,False)
 check(brief["product_count"]==0 and all(not row["deal_products"] for row in brief["deals"]),"dashboard omits product detail")
 check(denied("crm_reporting_snapshot",OTHER,SELLER,True,code="42501"),"forged report tenant rejected")
 check(denied("crm_reporting_snapshot",ORG,SELLER,True,role="authenticated",code="42501"),"browser cannot invoke privileged snapshot")
+
+# Commercial recommendations are real, explicit, local and idempotent.
+rec_deal,_=make_deal(owner=SELLER,products=False)
+rec_other,_=make_deal(owner=ADMIN,products=False)
+mutate("UPDATE public.deals SET days_in_stage=20,expected_close_date=current_date+10 WHERE id IN (%s,%s)",(rec_deal,rec_other))
+# Earlier runtime tests enabled automation rules. Remove pending synthetic
+# tasks on these specific test deals, not the global automation/history data.
+mutate("UPDATE public.activities SET status='completed' WHERE deal_id IN (%s,%s)",(rec_deal,rec_other))
+legacy_rec=uid()
+mutate("INSERT INTO public.ai_activity_suggestions(id,organization_id,deal_id,title,type,status,expires_at) VALUES(%s,%s,%s,'Legacy suggestion','task','pending',now()+interval '1 day')",(legacy_rec,ORG,rec_deal))
+before=rpc("crm_activity_recommendations",ORG,SELLER,rec_deal,False)
+check(before["count"]==0 and before["created"]==0,"read never creates suggestions or exposes legacy")
+check(denied("crm_activity_recommendations",ORG,SELLER,rec_other,True,code="42501"),"seller cannot generate for other owner")
+results=race(lambda:rpc("crm_activity_recommendations",ORG,SELLER,rec_deal,True),lambda:rpc("crm_activity_recommendations",ORG,SELLER,rec_deal,True))
+check(all(x[0]=="ok" for x in results) and sum(x[1]["created"] for x in results)==1,"concurrent recommendation generates once")
+rec=rpc("crm_activity_recommendations",ORG,SELLER,rec_deal,False)["suggestions"][0]
+rec_id=uuid.UUID(rec["id"])
+check(rec["rule_code"]=="stagnant_stage" and rec["deal_id"]==str(rec_deal),"recommendation has factual rule provenance")
+check(denied("crm_resolve_activity_recommendation",ORG,SELLER,legacy_rec,"accept",code="42501"),"legacy suggestion cannot create activity")
+check(denied("crm_resolve_activity_recommendation",OTHER,FOREIGN,rec_id,"accept",code="42501"),"foreign suggestion denied")
+inject("ai_activity_suggestions","UPDATE",sql.SQL("NEW.status='accepted'"))
+try:
+    check(denied("crm_resolve_activity_recommendation",ORG,SELLER,rec_id,"accept"),"accept receipt failure")
+    check(query("SELECT count(*) FROM public.activities WHERE deal_id=%s AND source='ai_suggestion'",(rec_deal,))[0]==0,"activity rollback with receipt failure")
+finally:
+    uninject("ai_activity_suggestions")
+accepted=race(lambda:rpc("crm_resolve_activity_recommendation",ORG,SELLER,rec_id,"accept"),lambda:rpc("crm_resolve_activity_recommendation",ORG,SELLER,rec_id,"accept"))
+check(all(x[0]=="ok" for x in accepted) and len({x[1]["activity_id"] for x in accepted})==1,"parallel acceptance one real activity")
+check(query('SELECT count(*) FROM public.activities WHERE deal_id=%s AND source=\'ai_suggestion\' AND "assignedTo"=%s',(rec_deal,str(SELLER)))[0]==1,"task assigned to actual deal owner")
+check(rpc("crm_activity_recommendations",ORG,SELLER,rec_deal,True)["created"]==0,"accepted recommendation not recreated")
+check(denied("crm_resolve_activity_recommendation",ORG,SELLER,rec_id,"dismiss"),"cannot discard accepted history")
+admin_rec=rpc("crm_activity_recommendations",ORG,ADMIN,rec_other,True)["suggestions"][0]
+admin_rec_id=uuid.UUID(admin_rec["id"])
+check(denied("crm_resolve_activity_recommendation",ORG,SELLER,admin_rec_id,"accept",code="42501"),"other seller activity denied")
+check(rpc("crm_resolve_activity_recommendation",ORG,ADMIN,admin_rec_id,"dismiss")["status"]=="dismissed","dismiss confirmed")
+check(rpc("crm_activity_recommendations",ORG,ADMIN,rec_other,True)["created"]==0,"same day dismissed recommendation not recreated")
+check(query("SELECT count(*) FROM public.ai_activity_suggestions WHERE id=%s",(legacy_rec,))[0]==1,"legacy row preserved")
+proposal_context=rpc("crm_proposal_ai_context",ORG,SELLER,report_deal)
+check(proposal_context["count"]==2 and all(set(item)=={"name","quantity","optional"} for item in proposal_context["products"]),"proposal context is minimal and includes optional products")
+check(denied("crm_proposal_ai_context",OTHER,SELLER,report_deal,code="42501"),"proposal context rejects foreign tenant")
+check(denied("crm_proposal_ai_context",ORG,SELLER,report_deal,role="authenticated",code="42501"),"browser cannot invoke privileged context")
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":postgres_major,"schema_shape":shape,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))

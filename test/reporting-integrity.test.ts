@@ -3,7 +3,7 @@ const mock=vi.hoisted(()=>({admin:vi.fn()}));
 vi.mock('@/lib/supabase/admin',()=>({createAdminClient:mock.admin}));
 vi.mock('@/utils/analytics',async()=>await import('../src/utils/analytics'));
 import {DashboardService} from '../src/services/DashboardService';
-import {calculateDealMetrics,calculateDashboardMetrics,calculateConversionFunnel,calculateProductMetrics,calculateRevenueForecast,calculateSalesPerformance,reportCsvCell,reportingQuarter,businessDay,type AnalyticsDeal} from '../src/utils/analytics';
+import {calculateDealMetrics,calculateDashboardMetrics,calculateConversionFunnel,calculateProductMetrics,incompleteWonProductCount,calculateRevenueForecast,calculateSalesPerformance,reportCsvCell,reportingQuarter,businessDay,type AnalyticsDeal} from '../src/utils/analytics';
 const now=new Date('2026-11-30T14:00:00Z');
 const base={id:'d',owner:'QA',owner_id:'owner1',stage:'negotiation',value:1000,probability:50,created_at:'2026-01-01T12:00:00Z',expected_close_date:'2026-11-30',days_in_stage:15};
 const deal=(fields:Partial<AnalyticsDeal>={}):AnalyticsDeal=>({...base,...fields});
@@ -43,6 +43,13 @@ describe('recorded commercial metrics',()=>{
             deal({stage:'negotiation',deal_products:[product]})]);
         expect(rows).toEqual([{productId:'catalog1',productName:'QA product',quantitySold:4,revenue:400,avgPrice:100}]);
     });
+    it('does not present an incomplete won-product ranking as zero or complete',()=>{
+        const rows=[deal({stage:'won',deal_products:[{id:'line',name:'Unpriced',quantity:1,unit_price:null}]})];
+        expect(incompleteWonProductCount(rows)).toBe(1);
+        expect(calculateProductMetrics(rows)).toEqual([]);
+        expect(calculateDealMetrics(rows).totalValue).toBe(1000);
+        expect(incompleteWonProductCount([deal({deal_products:rows[0].deal_products})])).toBe(0);
+    });
     it('quotes CSV values and neutralizes spreadsheet formulas',()=>{
         expect(reportCsvCell('=SUM(A1:A2)')).toBe('"\'=SUM(A1:A2)"');
         expect(reportCsvCell('nome; "teste"')).toBe('"nome; ""teste"""');
@@ -61,6 +68,11 @@ describe('report snapshot integrity',()=>{
         expect(workspace.metrics.totalPipeline).toBe(1000);
         expect(workspace.recentDeals[0].id).toBe(id);
         expect(rpc).toHaveBeenCalledExactlyOnceWith('crm_reporting_snapshot',{p_org:org,p_actor:actor,p_products:false});
+    });
+    it('allows missing legacy item prices without inventing numbers',async()=>{
+        const product={id:'33333333-3333-4333-8333-333333333333',product_id:null,name:'Legacy',quantity:1,unit_price:null};
+        response({...receipt,includes_products:true,product_count:1,deals:[{...row,deal_products:[product]}]});
+        expect((await DashboardService.getReportingDeals(actor,org,true))[0].deal_products[0].unit_price).toBeNull();
     });
     it.each([{...receipt,count:2},{...receipt,actor_id:'wrong'},{...receipt,deals:[{...row,owner_id:org}]},
         {...receipt,deals:[{...row,organization_id:actor}]},{...receipt,deals:[{...row,value:null}]},

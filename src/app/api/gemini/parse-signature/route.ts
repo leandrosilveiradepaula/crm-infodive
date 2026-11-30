@@ -1,3 +1,4 @@
+import {externalAiDenied,readAiInput} from '../../../../lib/external-ai-policy';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { requireSessionContext } from '@/lib/auth-server';
 import { NextResponse } from 'next/server';
@@ -8,6 +9,7 @@ export async function POST(req: Request) {
     } catch {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    const denied=externalAiDenied('signature-extraction');if(denied)return denied;
 
     try {
         const apiKey = process.env.GEMINI_API_KEY;
@@ -15,9 +17,9 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: 'Server configuration error: GEMINI_API_KEY missing' }, { status: 500 });
         }
         const genAI = new GoogleGenerativeAI(apiKey);
-        const { signature, image } = await req.json();
+        const { signature, image } = await readAiInput(req,4200000);
 
-        if (!signature && !image) {
+        if ((!signature&&!image)||(signature!=null&&(typeof signature!=='string'||signature.length>50000))||(image!=null&&(typeof image!=='string'||!/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(image)))) {
             return NextResponse.json({ error: 'Signature text or image is required' }, { status: 400 });
         }
 
@@ -86,8 +88,11 @@ export async function POST(req: Request) {
         const jsonString = text.replace(/```json\n|\n```/g, '').trim();
 
         try {
-            const data = JSON.parse(jsonString);
-            return NextResponse.json({ data });
+            const parsed=JSON.parse(jsonString);
+            if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw Error('Extração inválida.');
+            const fields=['name','email','mobile_phone','landline_phone','whatsapp','role','company','address','linkedin','website'];
+            const data=Object.fromEntries(fields.map(k=>[k,typeof parsed[k]==='string'?parsed[k].slice(0,1000):null]));
+            return NextResponse.json({data,requiresReview:true});
         } catch {
             console.error('[GeminiParseSignatureRoute] signature response parse failed');
             return NextResponse.json({ error: 'Falha ao processar resposta da IA' }, { status: 500 });

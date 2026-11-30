@@ -1,9 +1,10 @@
 import { ReportsClientPage } from './client-page';
-
-export const metadata = {
-    title: 'Relatórios | CRM Next Gen',
-};
-
-export default function ReportsPage() {
-    return <ReportsClientPage />;
+import {getDealsForReports} from './actions';
+import {PageHeader} from '@/components/layout/PageHeader';
+import {UnavailableWorkspaceState} from '@/components/layout/UnavailableWorkspaceState';
+export const metadata={title:'Relatórios | Infodive CRM'};
+export default async function ReportsPage(){
+    try{return <ReportsClientPage initialDeals={await getDealsForReports()}/>;}
+    catch{return <div className="space-y-6"><PageHeader title="Relatórios & Insights"/>
+        <UnavailableWorkspaceState description="Não foi possível consultar os dados. Recarregue a página; os indicadores não foram calculados."/></div>;}
 }

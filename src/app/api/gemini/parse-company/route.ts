@@ -1,3 +1,4 @@
+import {externalAiDenied} from '../../../../lib/external-ai-policy';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { NextResponse } from 'next/server';
 import { requireSessionContext } from '@/lib/auth-server';
@@ -5,6 +6,7 @@ import { requireSessionContext } from '@/lib/auth-server';
 export async function POST(req: Request) {
     try { await requireSessionContext(); }
     catch { return NextResponse.json({ error: 'Unauthorized' }, { status: 401 }); }
+    const denied=externalAiDenied('company-extraction');if(denied)return denied;
     try {
         const apiKey = process.env.GEMINI_API_KEY;
         if (!apiKey) {

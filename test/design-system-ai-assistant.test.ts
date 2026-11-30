@@ -4,20 +4,23 @@ import { describe, expect, it } from 'vitest';
 
 const read = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf8');
 
-describe('Actual CRM Watson AI drawer consumes semantic design primitives', () => {
+describe('Actual CRM Assistente CRM drawer consumes semantic design primitives', () => {
   it('is mounted through the real dashboard header and retains the existing chat action', () => {
     const header = read('src/components/layout/Header.tsx');
     const drawer = read('src/components/ai/AiAssistant.tsx');
     expect(header).toContain('<AiAssistant isOpen={isAiOpen}');
     expect(drawer).toContain('runCRMConsultantChat');
     expect(drawer).toContain('handleSend');
+    expect(drawer).not.toContain('mockAiHistory');
+    expect(drawer).not.toContain('mockInsights');
+    expect(drawer).toContain('validAssistantSummary');
   });
   it('has semantic status/contrast, identifiable dialog and accessible icon-only controls', () => {
     const s = read('src/components/ai/AiAssistant.tsx');
-    expect(s).toContain('role="dialog" aria-label="Watson AI" aria-modal="true"');
-    expect(s).toContain('aria-label="Fechar Watson AI"');
-    expect(s).toContain('aria-label="Enviar mensagem ao Watson AI"');
-    expect(s).toContain('aria-label="Mensagem para Watson AI"');
+    expect(s).toContain('role="dialog" aria-label="Assistente CRM" aria-modal="true"');
+    expect(s).toContain('aria-label="Fechar Assistente CRM"');
+    expect(s).toContain('aria-label="Enviar mensagem ao Assistente CRM"');
+    expect(s).toContain('aria-label="Mensagem para Assistente CRM"');
     expect(s).toContain('bg-success-subtle text-success-readable');
     expect(s).toContain('bg-destructive-subtle text-destructive-readable');
     expect(s).not.toContain('bg-destructive/10 text-destructive');

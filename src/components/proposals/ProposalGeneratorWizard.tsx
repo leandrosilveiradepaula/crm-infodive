@@ -133,7 +133,7 @@ export function ProposalGeneratorWizard({ deal, open, onOpenChange, onSuccess, d
     }, [open, deal.id, deal.title, deal.value, reset, autoConfigure, setAiSummary, setStatus, wizardStep]);
 
     const handleNextFromConfig = async () => {
-        if (config.includeAISummary || config.includeOverview) {
+        if (config.includeAISummary) {
             const success = await handleAnalyzeAI();
             if (success) setWizardStep(3);
         } else {

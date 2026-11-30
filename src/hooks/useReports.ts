@@ -1,10 +1,10 @@
 import {useState,useEffect,useMemo} from 'react';
 import {getDealsForReports} from '@/app/(dashboard)/reports/actions';
-import {calculateDealMetrics,calculateConversionFunnel,calculateSalesPerformance,calculateProductMetrics,calculateRevenueForecast,calculateLossReasonMetrics,reportingQuarter,stageLabel,ownerKey,type ReportingDeal} from '@/utils/analytics';
+import {calculateDealMetrics,calculateConversionFunnel,calculateSalesPerformance,calculateProductMetrics,incompleteWonProductCount,calculateRevenueForecast,calculateLossReasonMetrics,reportingQuarter,stageLabel,ownerKey,type ReportingDeal} from '@/utils/analytics';
 export type ReportPeriod='7d'|'30d'|'90d'|'all';
-export const useReports=()=>{
-    const [deals,setDeals]=useState<ReportingDeal[]>([]);
-    const [loading,setLoading]=useState(true);
+export const useReports=(initialDeals?:ReportingDeal[])=>{
+    const [deals,setDeals]=useState<ReportingDeal[]>(initialDeals??[]);
+    const [loading,setLoading]=useState(initialDeals===undefined);
     const [error,setError]=useState<string|null>(null);
     const [searchTerm,setSearchTerm]=useState('');
     const [sellerFilter,setSellerFilter]=useState('all');
@@ -14,12 +14,13 @@ export const useReports=()=>{
     const [selectedYear,setSelectedYear]=useState(new Date().getFullYear());
     const [selectedQuarters,setSelectedQuarters]=useState<string[]>([]);
     useEffect(()=>{
+        if(initialDeals!==undefined){setDeals(initialDeals);setLoading(false);return;}
         let live=true;
         getDealsForReports().then(data=>{if(live)setDeals(data);})
             .catch(()=>{if(live)setError('Não foi possível consultar os indicadores.');})
             .finally(()=>{if(live)setLoading(false);});
         return ()=>{live=false;};
-    },[]);
+    },[initialDeals]);
     const mappedDeals=useMemo(()=>deals.filter(d=>{
         const search=searchTerm.trim().toLocaleLowerCase('pt-BR');
         const terms=[d.title,d.company,d.owner,stageLabel(d.stage),d.loss_reason|| (d.stage==='lost'?'Não especificado':''),...d.deal_products.map(p=>p.name)];
@@ -31,6 +32,7 @@ export const useReports=()=>{
     const stats=useMemo(()=>loading||error?null:{
         dealMetrics:calculateDealMetrics(mappedDeals),funnelData:calculateConversionFunnel(mappedDeals),
         salesPerformance:calculateSalesPerformance(mappedDeals),productMetrics:calculateProductMetrics(mappedDeals),
+        incompleteWonProductCount:incompleteWonProductCount(mappedDeals),
         revenueForecast:calculateRevenueForecast(mappedDeals),lossReasons:calculateLossReasonMetrics(mappedDeals)
     },[mappedDeals,loading,error]);
     const allSellers=useMemo(()=>[...new Map(deals.map(d=>[ownerKey(d),{id:ownerKey(d),name:d.owner}])).values()].sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id)),[deals]);
