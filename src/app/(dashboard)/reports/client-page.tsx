@@ -1,4 +1,5 @@
 'use client';
+import {reportCsvCell,stageLabel} from '@/utils/analytics';
 
 import { Download, Filter, TrendingUp, DollarSign, Users, Target, Calendar, Loader2, Search } from 'lucide-react';
 import { useReports, ReportPeriod } from '@/hooks/useReports';
@@ -18,6 +19,7 @@ import { UnavailableWorkspaceState } from '@/components/layout/UnavailableWorksp
 
 export function ReportsClientPage() {
     const {
+        allStages,
         stats,
         mappedDeals,
         searchTerm,
@@ -49,7 +51,7 @@ export function ReportsClientPage() {
             [`Gerado em: ${new Date().toLocaleDateString()}`],
             [''],
             ['Métricas Gerais'],
-            ['Total em Vendas', stats.dealMetrics.totalValue],
+            ['Valor de oportunidades ganhas', stats.dealMetrics.totalValue],
             ['Tiquet Médio', stats.dealMetrics.avgDealSize],
             ['Taxa de Conversão', `${stats.dealMetrics.conversionRate}%`],
             ['Ciclo Médio (dias)', stats.dealMetrics.avgCycleTime],
@@ -64,19 +66,20 @@ export function ReportsClientPage() {
             ]),
             [''],
             ['Top Produtos'],
-            ['Produto', 'Quantidade', 'Receita'],
+            ['Produto', 'Quantidade', 'Valor de itens ganhos'],
             ...stats.productMetrics.map(p => [
                 p.productName,
                 p.quantitySold,
                 p.revenue
             ])
-        ].map(e => e.join(';')).join('\n');
+        ].map(e => e.map(reportCsvCell).join(';')).join('\r\n');
 
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const blob = new Blob(['\ufeff',csvContent], { type: 'text/csv;charset=utf-8;' });
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
         link.download = `relatorio_vendas_${new Date().toISOString().split('T')[0]}.csv`;
         link.click();
+        window.setTimeout(()=>URL.revokeObjectURL(link.href),0);
     };
 
     if (error) {
@@ -166,11 +169,7 @@ export function ReportsClientPage() {
                             className="min-w-[80px] cursor-pointer appearance-none bg-transparent ds-type-label font-semibold text-foreground outline-none"
                         >
                             <option value="all">Todos</option>
-                            <option value="qualification">Qualificação</option>
-                            <option value="proposal">Proposta</option>
-                            <option value="negotiation">Negociação</option>
-                            <option value="won">Fechado Ganho</option>
-                            <option value="lost">Fechado Perdido</option>
+                            {allStages.map(stage=><option key={stage} value={stage}>{stageLabel(stage)}</option>)}
                         </select>
                     </div>
 
@@ -203,7 +202,7 @@ export function ReportsClientPage() {
                         >
                             <option value="all">Vendedor: Todos</option>
                             {allSellers.map(seller => (
-                                <option key={seller} value={seller}>{seller}</option>
+                                <option key={seller.id} value={seller.id}>{seller.name}</option>
                             ))}
                         </ThemeSelect>
                     </div>
@@ -218,12 +217,13 @@ export function ReportsClientPage() {
                 </div>
             </FilterBar>
 
+            <p className="ds-type-label text-muted-foreground">Trimestres: ganhos e perdas pela data de fechamento; abertas pela data prevista. Registros sem a data correspondente não entram no filtro.</p>
             {/* KPI Cards */}
             <StatsGrid items={[
                 {
-                    label: "Vendas Totais",
+                    label: "Oportunidades ganhas",
                     value: formatCompact(stats.dealMetrics.totalValue),
-                    description: "Receita de negócios ganhos",
+                    description: "Valor comercial registrado, não faturamento",
                     icon: DollarSign,
                     tone: 'primary',
                 },
@@ -256,7 +256,7 @@ export function ReportsClientPage() {
                 <div className="glass-card p-5 rounded-[var(--radius-panel)] bg-card border border-border shadow-control-ui hover:border-primary/20 transition-all">
                     <h3 className="mb-6 flex items-center gap-2 ds-type-body font-semibold text-muted-foreground">
                         <Filter className="h-4 w-4 text-primary" />
-                        Funil de Conversão
+                        Distribuição atual por etapa
                     </h3>
                     <ConversionFunnel 
                         data={stats.funnelData} 
@@ -284,8 +284,9 @@ export function ReportsClientPage() {
                 <div className="glass-card p-5 rounded-[var(--radius-panel)] bg-card border border-border shadow-control-ui hover:border-info/20 transition-all">
                     <h3 className="mb-6 flex items-center gap-2 ds-type-body font-semibold text-muted-foreground">
                         <TrendingUp className="h-4 w-4 text-foreground" />
-                        Previsão de Receita (3 Meses)
+                        Previsão ponderada (mês atual + 2)
                     </h3>
+                    <p className="ds-type-label text-muted-foreground mb-2">Valor × probabilidade de oportunidades abertas, pela data prevista. Datas anteriores ao mês atual ou ausentes não entram nesta projeção.</p>
                     <RevenueForecast forecast={stats.revenueForecast} />
                 </div>
 
@@ -338,7 +339,7 @@ export function ReportsClientPage() {
                                     <td className="py-2.5">
                                         <p className="font-bold ds-type-body text-foreground group-hover:text-primary transition-colors">{deal.title}</p>
                                         <p className="ds-type-label text-muted-foreground">
-                                            {new Date(deal.created_at).toLocaleDateString()}
+                                            {deal.created_at?new Date(deal.created_at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}):'Data não registrada'}
                                         </p>
                                     </td>
                                     <td className="py-4">
@@ -358,10 +359,7 @@ export function ReportsClientPage() {
                                             deal.stage === 'lost' ? 'bg-destructive-subtle text-foreground border-border' :
                                             'bg-surface-subtle text-foreground border-border'
                                         }`}>
-                                            {deal.stage === 'qualification' ? 'Qualificação' :
-                                             deal.stage === 'proposal' ? 'Proposta' :
-                                             deal.stage === 'negotiation' ? 'Negociação' :
-                                             deal.stage === 'won' ? 'Ganhou' : 'Perdeu'}
+                                            {stageLabel(deal.stage)}
                                         </span>
                                     </td>
                                     <td className="py-4 text-right">

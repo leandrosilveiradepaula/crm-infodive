@@ -3,23 +3,20 @@
 import { DashboardService } from '@/services/DashboardService';
 import { ActivityService } from '@/services/ActivityService';
 import { requireSessionContext } from '@/lib/auth-server';
-import { createAdminClient } from '@/lib/supabase/admin';
+
 
 export async function getDashboardMetrics() {
     const { userId, organizationId } = await requireSessionContext();
     return await DashboardService.getDashboardMetrics(userId, organizationId);
 }
 
-export async function getDashboardDeals() {
-    const { organizationId } = await requireSessionContext();
-    const supabase = createAdminClient();
-    const { data, error } = await supabase
-        .from('deals')
-        .select('id, title, company, stage, value, probability, expected_close_date, won_at, created_at, owner_id')
-        .eq('organization_id', organizationId)
-        .order('created_at', { ascending: false });
-    if (error || !Array.isArray(data)) throw new Error('Não foi possível carregar as oportunidades do dashboard.');
-    return data;
+export async function getDashboardDeals(){
+    const {userId,organizationId}=await requireSessionContext();
+    return DashboardService.getReportingDeals(userId,organizationId);
+}
+export async function getDashboardWorkspace(){
+    const {userId,organizationId}=await requireSessionContext();
+    return DashboardService.getWorkspace(userId,organizationId);
 }
 
 export async function getRecentDeals() {

@@ -1188,16 +1188,17 @@ try {
                     }
                     phase = 'base-layout';
                     await assertLayout(page);
+                    if(local&&route==='/inbox'){
+                        // No real provider credentials in disposable QA. Verify
+                        // the actual disconnected state; do not simulate Graph.
+                        await page.getByRole('heading',{name:'Conecte sua conta Office 365',exact:true}).waitFor({state:'visible',timeout:8000});
+                        if(await page.getByRole('button',{name:'Nova Mensagem',exact:true}).count())throw Error('INBOX_UNBOUND_COMPOSE_VISIBLE');
+                    }
                     if (local && profileIndex === 0 && ['/service-desk', '/service-desk/knowledge'].includes(route)) {
-                        if (process.env.GITHUB_HEAD_REF==='codex/internal-crm-commercial-integrity-20261129') {
-                            // The same historical module SQL is now installed in the disposable stack.
-                            if(route==='/service-desk') await page.getByRole('form',{name:'Novo chamado'}).waitFor({state:'visible',timeout:8000});
-                            else await page.getByRole('heading',{name:'Novo rascunho',exact:true}).waitFor({state:'visible',timeout:8000});
-                            if(await page.getByRole('alert').filter({hasText:'Acesso indisponível'}).count())throw Error('SERVICE_DESK_UNAVAILABLE');
-                        } else {
-                            const unavailable = page.getByRole('alert').filter({ hasText: 'Acesso indisponível' });
-                            await unavailable.getByRole('heading', { name: 'Acesso indisponível' }).waitFor({ state: 'visible', timeout: 8000 });
-                        }
+                        // The isolated stack installs the actual module schema.
+                        if(route==='/service-desk') await page.getByRole('form',{name:'Novo chamado'}).waitFor({state:'visible',timeout:8000});
+                        else await page.getByRole('heading',{name:'Novo rascunho',exact:true}).waitFor({state:'visible',timeout:8000});
+                        if(await page.getByRole('alert').filter({hasText:'Acesso indisponível'}).count())throw Error('SERVICE_DESK_UNAVAILABLE');
                     }
                     if (route === '/dashboard') {
                         await assertDashboardDragHandles(page, viewport.name);

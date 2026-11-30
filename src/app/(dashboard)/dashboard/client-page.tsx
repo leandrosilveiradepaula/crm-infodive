@@ -15,6 +15,7 @@ import { TasksWidget } from '@/components/dashboard/TasksWidget';
 import { ContactSuggestionsWidget } from '@/components/email/ContactSuggestionsWidget';
 import { AiActionsWidget } from '@/components/dashboard/AiActionsWidget';
 import { PageHeader } from '@/components/layout/PageHeader';
+import {calculateDashboardMetrics,reportingQuarter} from '@/utils/analytics';
 
 interface DashboardWidget {
     id: string;
@@ -57,68 +58,6 @@ const DEFAULT_METRICS = {
     monthlyRevenue: []
 };
 
-/** Helper: given an array of deals and selectedQuarters (e.g. ['2026-Q1']), filter deals.
- * If selectedQuarters is empty, return all deals. Filters on expected_close_date. */
-function filterDealsByQuarter(deals: any[], selectedQuarters: string[]) {
-    if (selectedQuarters.length === 0) return deals;
-    return deals.filter(d => {
-        if (!d.expected_close_date) return false;
-        const date = new Date(d.expected_close_date);
-        const year = date.getUTCFullYear();
-        const quarter = Math.floor(date.getUTCMonth() / 3) + 1;
-        return selectedQuarters.includes(`${year}-Q${quarter}`);
-    });
-}
-
-/** Compute metrics from a filtered list of deals (client-side). */
-function computeMetrics(deals: any[], originalMetrics: any) {
-    if (!deals || deals.length === 0) return { ...originalMetrics, totalPipeline: 0, weightedForecast: 0, wonThisMonth: 0, totalDeals: 0, wonDeals: 0, lostDeals: 0, dealsByStage: [], dealsByOwner: [] };
-
-    const active = deals.filter(d => d.stage !== 'won' && d.stage !== 'lost');
-    const won = deals.filter(d => d.stage === 'won');
-    const lost = deals.filter(d => d.stage === 'lost');
-
-    const totalPipeline = active.reduce((s, d) => s + Number(d.value || 0), 0);
-    const weightedForecast = active.reduce((s, d) => s + Number(d.value || 0) * (Number(d.probability || 0) / 100), 0);
-    const wonThisMonth = won.reduce((s, d) => s + Number(d.value || 0), 0);
-    const winRate = deals.length > 0 ? Math.round((won.length / deals.length) * 100) : 0;
-    const avgDealSize = active.length > 0 ? totalPipeline / active.length : 0;
-
-    const stageMap = new Map<string, { count: number; value: number }>();
-    active.forEach(d => {
-        const ex = stageMap.get(d.stage) || { count: 0, value: 0 };
-        stageMap.set(d.stage, { count: ex.count + 1, value: ex.value + Number(d.value || 0) });
-    });
-    const dealsByStage = Array.from(stageMap.entries()).map(([stage, data]) => ({ stage, ...data }));
-
-    const ownerMap = new Map<string, { owner: string; count: number; value: number; won: number }>();
-    deals.forEach(d => {
-        const key = d.owner_id || 'unknown';
-        const ex = ownerMap.get(key) || { owner: d.owner || key, count: 0, value: 0, won: 0 };
-        ownerMap.set(key, {
-            owner: ex.owner,
-            count: ex.count + 1,
-            value: ex.value + (d.stage === 'won' ? Number(d.value || 0) : 0),
-            won: ex.won + (d.stage === 'won' ? 1 : 0)
-        });
-    });
-    const dealsByOwner = Array.from(ownerMap.values());
-
-    return {
-        ...originalMetrics,
-        totalPipeline,
-        weightedForecast,
-        wonThisMonth,
-        winRate,
-        avgDealSize,
-        totalDeals: deals.length,
-        wonDeals: won.length,
-        lostDeals: lost.length,
-        dealsByStage,
-        dealsByOwner
-    };
-}
-
 export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initialTasks, initialDeals }: DashboardClientPageProps) => {
     const metrics = initialMetrics || DEFAULT_METRICS;
     const recentDeals = initialRecentDeals || [];
@@ -135,9 +74,9 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
 
     // Filtered + computed metrics
     const filteredMetrics = useMemo(() => {
-        const filtered = filterDealsByQuarter(allDeals, selectedQuarters);
-        return computeMetrics(filtered, metrics);
-    }, [allDeals, selectedQuarters, metrics]);
+        const filtered=selectedQuarters.length?allDeals.filter(deal=>selectedQuarters.includes(reportingQuarter(deal)||'')):allDeals;
+        return calculateDashboardMetrics(filtered,selectedQuarters);
+    }, [allDeals, selectedQuarters]);
 
     // Handle Drag End
     const onDragEnd = (result: DropResult) => {

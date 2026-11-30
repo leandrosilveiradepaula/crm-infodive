@@ -21,10 +21,10 @@ export const SalesChartWidget = ({ data }: SalesChartWidgetProps) => {
         <div className="bg-card rounded-[var(--radius-panel)] p-4 h-full flex flex-col border border-border">
             <div className="flex items-center justify-between mb-4 shrink-0">
                 <div>
-                    <h2 className="text-body-ui font-bold text-foreground">Performance de Vendas</h2>
+                    <h2 className="text-body-ui font-bold text-foreground">Valor de oportunidades ganhas</h2>
                     <div className="flex items-center space-x-4 mt-1 text-body-ui">
                         <span className="flex items-center text-muted-foreground font-medium"><div className="w-2.5 h-2.5 rounded-full bg-primary mr-2 shadow-card-ui shadow-primary/40"></div>Vendas</span>
-                        <span className="flex items-center text-muted-foreground font-medium"><div className="w-2.5 h-2.5 rounded-full bg-surface-subtle border border-border mr-2"></div>Projeção</span>
+                        <span className="text-muted-foreground">Por data de fechamento</span>
                     </div>
                 </div>
 
