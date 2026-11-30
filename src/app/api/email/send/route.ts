@@ -1,8 +1,9 @@
 import { NextRequest } from 'next/server';
-import { requireMailbox,graphRequest,mailboxResponse,mailboxFailure,MailError,type MailConnection } from '@/lib/mail-graph';
+import { requireMailbox,graphRequest,mailboxResponse,mailboxFailure,MailError,requireSameOriginMailRequest,type MailConnection } from '@/lib/mail-graph';
 export async function POST(request:NextRequest){
     let mail:MailConnection|undefined;
     try{
+        requireSameOriginMailRequest(request);
         mail=await requireMailbox(request);
         if(Number(request.headers.get('content-length'))>500000)throw new MailError(413,'Mensagem muito grande.');
         const raw=await request.text();

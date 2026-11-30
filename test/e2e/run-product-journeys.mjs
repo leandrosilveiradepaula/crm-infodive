@@ -637,6 +637,30 @@ try {
         check(await other.getByText(title,{exact:false}).count()===0,'SD_CROSS_TENANT_LIST');
         await capture(page,'service-desk-persisted-history');
     });
+    await scenario('mailbox-disconnect-preserves-crm-session-and-blocks-unbound-cursors',async()=>{
+        check(page&&org,'DEPENDENCY');
+        await go(page,'/inbox');
+        await page.getByRole('heading',{name:'Conecte sua conta Office 365',exact:true}).waitFor({state:'visible'});
+        const foreign=await page.request.post(base+'/api/email/disconnect',{headers:{origin:'https://untrusted.invalid','sec-fetch-site':'cross-site'}});
+        check(foreign.status()===403,'MAIL_DISCONNECT_ORIGIN');
+        const unbound=await page.request.post(base+'/api/email/page',{headers:{origin:base},data:{folder:'inbox',cursor:'unbound'}});
+        check(unbound.status()===401,'MAIL_CURSOR_UNBOUND');
+        const names=['crm_mail_connection','crm_provider_token','crm_refresh_token','crm_mail_binding','crm_mail_intent'];
+        // Synthetic invalid cookies exercise the real clearing response without Graph.
+        await page.context().addCookies(names.map(name=>({name,value:'synthetic-invalid',url:base,httpOnly:true})));
+        const before=await page.context().cookies();
+        check(names.every(name=>before.some(c=>c.name===name&&c.value==='synthetic-invalid')),'MAIL_DISCONNECT_FIXTURE');
+        const response=await page.request.post(base+'/api/email/disconnect',{headers:{origin:base}});
+        check(response.ok(),'MAIL_LOCAL_DISCONNECT');
+        const receipt=await response.json();
+        check(receipt.success&&receipt.disconnected&&receipt.providerRevoked===false,'MAIL_DISCONNECT_RECEIPT');
+        const cookies=await page.context().cookies();
+        check(!cookies.some(c=>['crm_mail_connection','crm_provider_token','crm_refresh_token','crm_mail_binding','crm_mail_intent'].includes(c.name)&&c.value),'MAIL_COOKIES_CLEARED');
+        await go(page,'/pipeline');
+        await go(page,'/inbox');
+        await page.getByRole('heading',{name:'Conecte sua conta Office 365',exact:true}).waitFor({state:'visible'});
+        await capture(page,'mailbox-local-disconnect');
+    });
     await scenario('reporting-snapshot-real-scope-and-commercial-values',async()=>{
         check(page&&org&&otherOrg&&foreignDeal,'DEPENDENCY');
         const actor=await one(db.from('profiles').select('id').eq('organization_id',org).eq('email',adminAccount.email),'REPORT_ACTOR');

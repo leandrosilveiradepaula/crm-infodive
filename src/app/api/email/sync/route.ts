@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { requireMailbox,loadMailboxFolder,isMailFolder,mailboxResponse,mailboxFailure,MailError,type MailConnection } from '@/lib/mail-graph';
+import { requireMailbox,loadMailboxFolder,loadMailboxProfile,isMailFolder,mailboxResponse,mailboxFailure,MailError,requireSameOriginMailRequest,type MailConnection } from '@/lib/mail-graph';
 
 export async function GET(request:NextRequest){
     let mail:MailConnection|undefined;
@@ -8,7 +8,9 @@ export async function GET(request:NextRequest){
         mail=await requireMailbox(request);
         const folder=request.nextUrl.searchParams.get('folder')||'inbox';
         if(!isMailFolder(folder))throw new MailError(400,'Pasta não suportada.');
-        return mailboxResponse(mail,await loadMailboxFolder(mail,folder));
+        const page=await loadMailboxFolder(mail,folder);
+        const profile=await loadMailboxProfile(mail);
+        return mailboxResponse(mail,{...page,profile});
     }catch(error){return mailboxFailure(mail,error,'Não foi possível sincronizar os e-mails.');}
 }
 
@@ -17,6 +19,7 @@ export async function GET(request:NextRequest){
 export async function POST(request:NextRequest){
     let mail:MailConnection|undefined;
     try{
+        requireSameOriginMailRequest(request);
         mail=await requireMailbox(request);
         const {emails}=await loadMailboxFolder(mail,'inbox');
         const senders=[...new Map(emails.filter((e:{sender:{email:string}})=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.sender.email.trim()))

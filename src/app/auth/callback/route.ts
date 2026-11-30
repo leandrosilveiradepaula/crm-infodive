@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { createClient } from '@/utils/supabase/server';
 import { requireSessionContext } from '@/lib/auth-server';
-import { bindMailTokens, MAIL_COOKIES, MAIL_BINDING_TTL, mailCookieOptions, validMailIntent } from '@/lib/mail-binding';
+import { bindMailTokens, MAIL_COOKIES, MAIL_BINDING_TTL, mailCookieOptions, validMailIntent, newMailConnectionId } from '@/lib/mail-binding';
 
 export async function GET(request:Request){
     const origin=new URL(request.url).origin;
@@ -34,7 +34,9 @@ export async function GET(request:Request){
         response.cookies.set(MAIL_COOKIES.access,access,mailCookieOptions(3600));
         if(refresh) response.cookies.set(MAIL_COOKIES.refresh,refresh,mailCookieOptions(MAIL_BINDING_TTL));
         else response.cookies.delete(MAIL_COOKIES.refresh);
-        response.cookies.set(MAIL_COOKIES.binding,bindMailTokens(ctx,access,refresh),mailCookieOptions(MAIL_BINDING_TTL));
+        const connectionId=newMailConnectionId();
+        response.cookies.set(MAIL_COOKIES.connection,connectionId,mailCookieOptions(MAIL_BINDING_TTL));
+        response.cookies.set(MAIL_COOKIES.binding,bindMailTokens(ctx,access,refresh,connectionId),mailCookieOptions(MAIL_BINDING_TTL));
         return response;
     }catch{
         console.error('[MailCallback] connection failed');
