@@ -1,3 +1,9 @@
+### 2026-11-30 — Atomic proposal creation candidate
+
+Baseline d04620c5 PG16/17 [46404045236](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46404045236) SUCCESS, 303 checks each. CI/QA pending when extending. Same PR now adds atomic scoped draft creation, persistent number counter, persisted PDF snapshot and legacy generator receipt-first ordering. No hosted changes or migration applied; status/public signature lifecycle remains pending. Exact-SHA certification required.
+
+---
+
 ### 2026-11-30 — Repair of failed alternate-write candidate and deal analysis
 
 Previous b7c168ff gates failed: [PG](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46400974717) and [QA](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46400973958) SQL delimiter syntax; [CI](https://github.com/leandrosilveiradepaula/crm-infodive/actions/runs/46400974153) two unresolved test imports. Source recovered and verified via artifact 15368879341. Metadata-only hosted review confirmed contact fields and risk_factors jsonb. This block repairs the known failures and adds scoped analysis opt-in and fenced persistence. No hosted changes or external inference. New exact-SHA gates required; proposals remain a release blocker.

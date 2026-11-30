@@ -19,6 +19,12 @@ ALTER TABLE public.scenarios ADD COLUMN IF NOT EXISTS quarterly_percentages json
 -- Match the observed hosted analysis field types.
 ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS health_trend text, ADD COLUMN IF NOT EXISTS risk_factors jsonb,
     ADD COLUMN IF NOT EXISTS last_analysis_at timestamptz;
+ALTER TABLE public.proposals ADD COLUMN IF NOT EXISTS account_id uuid, ADD COLUMN IF NOT EXISTS lead_id uuid,
+    ADD COLUMN IF NOT EXISTS company_name text, ADD COLUMN IF NOT EXISTS template_id text,
+    ADD COLUMN IF NOT EXISTS content_json jsonb, ADD COLUMN IF NOT EXISTS products_json jsonb, ADD COLUMN IF NOT EXISTS terms text,
+    ADD COLUMN IF NOT EXISTS public_token text UNIQUE DEFAULT md5(gen_random_uuid()::text),
+    ADD COLUMN IF NOT EXISTS allow_signature boolean DEFAULT false, ADD COLUMN IF NOT EXISTS signature_required boolean DEFAULT false,
+    ADD COLUMN IF NOT EXISTS sent_at timestamptz, ADD COLUMN IF NOT EXISTS viewed_at timestamptz, ADD COLUMN IF NOT EXISTS signed_at timestamptz;
 -- Optional business columns used by the actual product editor.
 ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS commission_status text DEFAULT 'pending',
     ADD COLUMN IF NOT EXISTS commission_paid_at timestamptz, ADD COLUMN IF NOT EXISTS commission_value_final numeric;

@@ -65,17 +65,7 @@ export function useProposalGenerator({ deal, config, selectedTemplate, onSuccess
             setBenefitTiles(data.benefitTiles || []);
             setSimplifiedProductNames(data.simplifiedProductNames || {});
 
-            // Also pre-generate proposal number
-            try {
-                const numRes = await fetch('/api/proposals/generate-number');
-                if (numRes.ok) {
-                    const { number } = await numRes.json();
-                    setProposalNumber(number || '');
-                }
-            } catch (numErr) {
-                console.warn('Could not generate proposal number:', numErr);
-            }
-
+            // A preview never reserves a final proposal number.
             setStatus('idle');
             return true;
         } catch (error) {
@@ -91,11 +81,39 @@ export function useProposalGenerator({ deal, config, selectedTemplate, onSuccess
     const handleGeneratePdf = async (customContent?: { aiSummary?: string; objectives?: any[] }) => {
         setLoading(true);
         setStatus('capturing_pages');
+        let savedDraftId: string | undefined;
 
         try {
             // Apply custom/edited content if provided
             if (customContent?.aiSummary) setAiSummary(customContent.aiSummary);
             if (customContent?.objectives) setObjectives(customContent.objectives);
+
+            // Commit the draft and official number before capturing pages.
+            console.log('💾 Saving proposal to database...');
+
+            const proposalResult = await createProposal({
+                deal_id: deal.id,
+                title: config.customTitle || `Proposta: ${deal.title}`,
+                total: deal.value,
+                subtotal: deal.value,
+                template_id: selectedTemplate,
+                status: 'draft',
+                account_id: deal.account_id,
+                company_name: deal.company,
+                products_json: deal.deal_products,
+                content_json: {
+                    aiSummary: customContent?.aiSummary || aiSummary,
+                    objectives: customContent?.objectives || objectives,
+                    config,
+                    generatedAt: new Date().toISOString(),
+                    products: deal.deal_products,
+                    dealProbability: deal.probability
+                }
+            });
+
+            if (!proposalResult.id || !proposalResult.number) throw new Error('Gravação da proposta não confirmada.');
+            savedDraftId = proposalResult.id;
+            flushSync(() => setProposalNumber(proposalResult.number));
 
             // FORCE synchronous DOM update
             flushSync(() => {
@@ -176,39 +194,10 @@ export function useProposalGenerator({ deal, config, selectedTemplate, onSuccess
             if (config.includeSoftware && softwareRef.current) await captureComponent(softwareRef, 'software');
             if (config.includeInvestment && investmentRef.current) await captureComponent(investmentRef, 'investment');
 
+            if (!pageCount) throw new Error('Nenhuma página foi gerada.');
             const filename = `Proposta-${deal.company.replace(/[^a-zA-Z0-9]/g, '-')}.pdf`;
             pdf.save(filename);
 
-            // 3. Save to Database
-            console.log('💾 Saving proposal to database...');
-
-            const proposalResult = await createProposal({
-                deal_id: deal.id,
-                title: config.customTitle || `Proposta: ${deal.title}`,
-                total: deal.value,
-                subtotal: deal.value,
-                template_id: selectedTemplate,
-                status: 'draft',
-                account_id: deal.account_id,
-                company_name: deal.company,
-                number: proposalNumber || undefined, // already generated before capture; DB RPC as fallback
-                products_json: deal.deal_products,
-                version: 1,
-                content_json: {
-                    aiSummary: customContent?.aiSummary || aiSummary,
-                    objectives: customContent?.objectives || objectives,
-                    config,
-                    generatedAt: new Date().toISOString(),
-                    products: deal.deal_products,
-                    dealProbability: deal.probability
-                }
-            });
-
-            console.log('✅ Proposal saved successfully:', proposalResult.id, 'number:', proposalResult.number);
-            // Sync number from DB result in case it was generated server-side as fallback
-            if (proposalResult.number && !proposalNumber) {
-                setProposalNumber(proposalResult.number);
-            }
             toast.success('Proposta gerada e salva com sucesso!');
             setStatus('done');
             if (onSuccess) onSuccess();
@@ -216,7 +205,7 @@ export function useProposalGenerator({ deal, config, selectedTemplate, onSuccess
             return true;
         } catch (error) {
             console.error('❌ PDF Generation error:', error);
-            toast.error(error instanceof Error ? error.message : 'Erro ao gerar PDF');
+            toast.error(savedDraftId ? 'O rascunho foi salvo, mas não foi possível gerar o PDF.' : error instanceof Error ? error.message : 'Erro ao gerar PDF');
             setStatus('idle');
             return false;
         } finally {

@@ -1300,5 +1300,86 @@ $analysis$;
 REVOKE ALL ON FUNCTION public.crm_commit_deal_analysis(uuid,uuid,uuid,text,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.crm_commit_deal_analysis(uuid,uuid,uuid,text,jsonb) TO service_role;
 
+
+-- Durable tenant/year allocation. No count(*) numbering and no reuse
+-- after deleting a draft. The counter starts above existing canonical numbers.
+CREATE TABLE IF NOT EXISTS crm_internal.proposal_number_counters (
+ organization_id uuid NOT NULL, proposal_year text NOT NULL,
+ last_number bigint NOT NULL CHECK(last_number>0),
+ PRIMARY KEY(organization_id,proposal_year)
+);
+ALTER TABLE crm_internal.proposal_number_counters ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON crm_internal.proposal_number_counters FROM PUBLIC,anon,authenticated;
+GRANT SELECT,INSERT,UPDATE ON crm_internal.proposal_number_counters TO service_role;
+
+CREATE OR REPLACE FUNCTION public.crm_create_proposal_draft(p_org uuid,p_actor uuid,p_deal uuid,p_editor boolean,p_payload jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $proposal$
+DECLARE d public.deals%ROWTYPE; p public.proposals%ROWTYPE; input_row public.proposals%ROWTYPE;
+ v_payload jsonb; v_products jsonb; v_total numeric; v_year text; v_number bigint; v_version integer;
+ v_account uuid; v_lead uuid; v_customer uuid;
+BEGIN
+ PERFORM crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager','vendedor']);
+ IF p_editor IS NULL OR jsonb_typeof(p_payload) IS DISTINCT FROM 'object' OR pg_column_size(p_payload)>2000000
+ OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_payload) k(key)
+  WHERE k.key NOT IN ('title','account_id','lead_id','customer_id','company_name','template_id','content_json',
+                      'products_json','terms','subtotal','discount','total','valid_until'))
+ THEN RAISE EXCEPTION 'CRM_PROPOSAL_INVALID'; END IF;
+ IF p_deal IS NOT NULL THEN
+   d:=crm_internal.lock_owned_deal(p_org,p_actor,p_deal,false);
+ ELSIF p_editor THEN
+   RAISE EXCEPTION 'CRM_PROPOSAL_INVALID';
+ END IF;
+ v_account:=coalesce((p_payload->>'account_id')::uuid,d.account_id);
+ v_lead:=(p_payload->>'lead_id')::uuid;
+ v_customer:=(p_payload->>'customer_id')::uuid;
+ IF v_account IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.accounts a WHERE a.id=v_account AND a.organization_id=p_org)
+ OR d.account_id IS NOT NULL AND v_account IS DISTINCT FROM d.account_id
+ OR v_lead IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.leads l WHERE l.id=v_lead AND l.organization_id=p_org)
+ OR v_customer IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.accounts a WHERE a.id=v_customer AND a.organization_id=p_org)
+    AND NOT EXISTS(SELECT 1 FROM public.leads l WHERE l.id=v_customer AND l.organization_id=p_org)
+ THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_PROPOSAL_DENIED'; END IF;
+ v_payload:=p_payload||jsonb_build_object('account_id',v_account,'lead_id',v_lead,'customer_id',v_customer);
+ IF p_editor THEN
+   PERFORM 1 FROM public.deal_products WHERE deal_id=p_deal ORDER BY id FOR SHARE;
+   IF EXISTS(SELECT 1 FROM public.deal_products WHERE deal_id=p_deal AND organization_id IS DISTINCT FROM p_org)
+   THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='CRM_PROPOSAL_DENIED'; END IF;
+   SELECT coalesce(jsonb_agg(to_jsonb(dp) ORDER BY dp.display_order NULLS LAST,dp.id),'[]'::jsonb),
+      coalesce(sum(coalesce(dp.unit_price,0)*coalesce(nullif(dp.quantity,0),1)) FILTER (WHERE NOT coalesce(dp.is_optional,false)),0)
+   INTO v_products,v_total FROM public.deal_products dp WHERE dp.deal_id=p_deal AND dp.organization_id=p_org;
+   v_payload:=v_payload||jsonb_build_object('products_json',v_products,'total',v_total,
+     'company_name',coalesce(d.company,'Cliente'),
+     'title',coalesce(nullif(btrim(p_payload->>'title'),''),'Proposta: '||d.title));
+ END IF;
+ IF nullif(btrim(v_payload->>'title'),'') IS NULL OR length(v_payload->>'title')>500
+ OR v_payload->>'total' IN ('NaN','Infinity','-Infinity')
+ OR v_payload->>'subtotal' IN ('NaN','Infinity','-Infinity')
+ OR v_payload->>'discount' IN ('NaN','Infinity','-Infinity')
+ THEN RAISE EXCEPTION 'CRM_PROPOSAL_INVALID'; END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended('crm:proposal-number:'||p_org::text,0));
+ v_year:=to_char(now(),'YYYY');
+ SELECT coalesce(max(substring(pr.number from ('^PROP-'||v_year||'-([0-9]{1,12})$'))::bigint),0)+1
+ INTO v_number FROM public.proposals pr WHERE pr.organization_id=p_org;
+ INSERT INTO crm_internal.proposal_number_counters AS counters(organization_id,proposal_year,last_number)
+ VALUES(p_org,v_year,v_number)
+ ON CONFLICT(organization_id,proposal_year) DO UPDATE SET last_number=greatest(counters.last_number+1,excluded.last_number)
+ RETURNING last_number INTO v_number;
+ IF p_deal IS NULL THEN v_version:=1;
+ ELSE SELECT coalesce(max(pr.version),0)+1 INTO v_version FROM public.proposals pr WHERE pr.deal_id=p_deal AND pr.organization_id=p_org;
+ END IF;
+ v_payload:=v_payload||jsonb_build_object('organization_id',p_org,'created_by',p_actor,'deal_id',p_deal,'status','draft',
+ 'number','PROP-'||v_year||'-'||lpad(v_number::text,greatest(4,length(v_number::text)),'0'),'version',v_version);
+ SELECT * INTO input_row FROM jsonb_populate_record(NULL::public.proposals,v_payload);
+ INSERT INTO public.proposals(organization_id,created_by,deal_id,account_id,lead_id,customer_id,
+   title,company_name,template_id,number,status,version,content_json,products_json,terms,subtotal,discount,total,valid_until)
+ VALUES(input_row.organization_id,input_row.created_by,input_row.deal_id,input_row.account_id,input_row.lead_id,input_row.customer_id,
+   input_row.title,input_row.company_name,input_row.template_id,input_row.number,'draft',input_row.version,input_row.content_json,input_row.products_json,
+   input_row.terms,coalesce(input_row.subtotal,0),coalesce(input_row.discount,0),coalesce(input_row.total,0),input_row.valid_until)
+ RETURNING * INTO p;
+ RETURN to_jsonb(p)||jsonb_build_object('source_deal_title',d.title);
+END;
+$proposal$;
+REVOKE ALL ON FUNCTION public.crm_create_proposal_draft(uuid,uuid,uuid,boolean,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_create_proposal_draft(uuid,uuid,uuid,boolean,jsonb) TO service_role;
+
 NOTIFY pgrst,'reload schema';
 COMMIT;

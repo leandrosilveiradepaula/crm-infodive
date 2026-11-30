@@ -1,3 +1,9 @@
+### 2026-11-30 — Atomic proposal creation and PDF consistency (PR #226)
+
+Continue owner-authorized consolidated commercial corrections. Baseline d04620c5a95cac35bbeff1a37180c6f6327fce91 PG16/17 passed 303 checks each; CI/QA pending at transition. Preserve active roles, existing editor total formula, public-link rules and no styling changes. All creation paths use one scoped draft/number transaction; counter initialized above existing canonical numbers and rolls back with insert. Legacy preview stops issuing numbers; PDF only after durable draft, with explicit saved-draft error on render failure. Add real isolated SQL coverage. Existing legacy duplicates, external consumers, public signature concurrency and status writes still require review. No hosted write, migration execution, deployment, merge or external calls. Exact final SHA required.
+
+---
+
 ### 2026-11-30 — Repair alternate writes and secure deal analysis (PR #226)
 
 Owner requested continuation. Baseline b7c168ff2ecf9369a73ab3db04c169d4198b8186: SQL delimiter syntax and two Vitest import failures. Fix both without weakening tests. Continue same draft branch, no hosted writes, migrations, deploy or external inference. Metadata-only review confirmed current proposal columns, risk_factors jsonb and contact suggestion fields. Add authoritative analysis snapshot/commit, active role and owner check, default-disabled external transfer, bounded official metrics, validation and stale-result rejection. No invented fallback or successful response without committed receipt. Extend unpublished canonical migration and isolated PG tests. Proposal numbering, lifecycle and PDF consistency remain the next unresolved block. Exact-SHA gates and human release review required.
