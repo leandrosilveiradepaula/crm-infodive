@@ -26,15 +26,16 @@ export async function refreshMicrosoftToken(refreshToken: string) {
             'Content-Type': 'application/x-www-form-urlencoded',
         },
         body: params.toString(),
+        cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(20000),
     });
 
     if (!response.ok) {
-        const errorData = await response.json();
         console.error('[MicrosoftAuth] token refresh failed');
         throw new Error('Microsoft token refresh failed');
     }
 
     const data = await response.json();
+    if (typeof data.access_token !== 'string' || !data.access_token || (data.refresh_token != null && (typeof data.refresh_token !== 'string' || !data.refresh_token)) || !Number.isFinite(Number(data.expires_in)) || Number(data.expires_in) <= 0) throw new Error('Microsoft token refresh response invalid');
     return {
         accessToken: data.access_token,
         refreshToken: data.refresh_token || refreshToken, // Refresh can return a new refresh token

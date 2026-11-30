@@ -11,6 +11,8 @@ export async function POST() {
         cookieStore.delete('crm_access_token');
         cookieStore.delete('crm_provider_token');
         cookieStore.delete('crm_refresh_token');
+    cookieStore.delete('crm_mail_binding');
+    cookieStore.delete('crm_mail_intent');
 
         return NextResponse.json({ success: true });
     } catch {

@@ -179,6 +179,7 @@ rpc_names = {
  "crm_mutate_contract_atomic": "uuid,uuid,text,uuid,text,jsonb",
  "crm_read_automations": "uuid,uuid,uuid",
  "crm_mutate_automation": "uuid,uuid,text,uuid,text,jsonb",
+ "crm_ingest_mail_senders": "uuid,uuid,jsonb",
 }
 for name, sig in rpc_names.items():
     full="public."+name+"("+sig+")"
@@ -959,4 +960,27 @@ check(denied("crm_mutate_automation",ORG,ADMIN,"delete",rule_id,paused_rule["rev
 fresh_rule=create_rule("QA empty rule")
 check(rpc("crm_mutate_automation",ORG,ADMIN,"delete",uuid.UUID(fresh_rule["id"]),fresh_rule["revision"],Jsonb({}))["deleted"],"unused paused rule can delete")
 check(query("SELECT NOT has_table_privilege('authenticated','public.automations','INSERT') AND NOT has_table_privilege('authenticated','crm_internal.automation_executions','SELECT')")[0],"raw rules and receipts protected")
+
+# Explicit mail sender ingestion, using normalized identities and actual receipts.
+mail_batch=Jsonb([{"email":"mail-ingest@example.invalid","name":"QA Sender"},{"email":"MAIL-INGEST@example.invalid","name":"QA Duplicate"}])
+mail_race=race(lambda:rpc("crm_ingest_mail_senders",ORG,SELLER,mail_batch),lambda:rpc("crm_ingest_mail_senders",ORG,SELLER,mail_batch))
+check(all(x[0]=="ok" and x[1]["processed"]==1 for x in mail_race),"concurrent ingestion normalizes duplicate senders")
+check(sum(x[1]["created"] for x in mail_race)==1,"one suggestion for concurrent sync")
+mail_id=query("SELECT id FROM public.contact_suggestions WHERE organization_id=%s AND email='mail-ingest@example.invalid'",(ORG,))[0]
+check(rpc("crm_resolve_contact_suggestion",ORG,SELLER,mail_id,"ignore",None,None)["success"],"ignore provider suggestion")
+check(rpc("crm_ingest_mail_senders",ORG,SELLER,mail_batch)["skipped"]==1,"reviewed suggestion not recreated")
+check(query("SELECT status FROM public.contact_suggestions WHERE id=%s",(mail_id,))[0]=="rejected","review history unchanged")
+check(rpc("crm_ingest_mail_senders",OTHER,FOREIGN,mail_batch)["created"]==1,"different tenant independent identity")
+check(denied("crm_ingest_mail_senders",OTHER,SELLER,mail_batch,code="42501"),"foreign actor cannot ingest")
+check(denied("crm_ingest_mail_senders",ORG,SELLER,Jsonb([{"email":"bad","name":"QA"}])),"invalid sender rejected")
+check(denied("crm_ingest_mail_senders",ORG,SELLER,Jsonb([{"email":"extra@example.invalid","name":"QA","body":"forbidden"}])),"message contents not accepted")
+mutate("INSERT INTO public.contact_blacklists(organization_id,email) VALUES(%s,'BLOCKED-INGEST@example.invalid')",(ORG,))
+check(rpc("crm_ingest_mail_senders",ORG,SELLER,Jsonb([{"email":"blocked-ingest@example.invalid","name":"QA"}]))["skipped"]==1,"case-insensitive blacklist respected")
+check(rpc("crm_ingest_mail_senders",ORG,SELLER,Jsonb([{"email":"ATOMIC-ACCOUNT@example.invalid","name":"QA"}]))["skipped"]==1,"existing contact not suggested")
+inject("contact_suggestions","INSERT",sql.SQL("NEW.email='zz-mail-failure@example.invalid'"))
+try:
+    check(denied("crm_ingest_mail_senders",ORG,SELLER,Jsonb([{"email":"aa-mail-rollback@example.invalid","name":"QA"},{"email":"zz-mail-failure@example.invalid","name":"QA"}])),"batch write failure")
+    check(query("SELECT count(*) FROM public.contact_suggestions WHERE organization_id=%s AND email='aa-mail-rollback@example.invalid'",(ORG,))[0]==0,"failed batch leaves no partial suggestion")
+finally:
+    uninject("contact_suggestions")
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":postgres_major,"schema_shape":shape,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))

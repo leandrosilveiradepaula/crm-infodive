@@ -1,62 +1,43 @@
-import { NextResponse } from 'next/server'
-import { createClient } from '@/utils/supabase/server'
+import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
+import { createClient } from '@/utils/supabase/server';
+import { requireSessionContext } from '@/lib/auth-server';
+import { bindMailTokens, MAIL_COOKIES, MAIL_BINDING_TTL, mailCookieOptions, validMailIntent } from '@/lib/mail-binding';
 
-export async function GET(request: Request) {
-    const { searchParams, origin } = new URL(request.url)
-    const code = searchParams.get('code')
-    const next = searchParams.get('next') ?? '/'
-
-    if (code) {
-        const supabase = await createClient()
-        const { error, data } = await supabase.auth.exchangeCodeForSession(code)
-
-        if (error) {
-            console.error('[AuthCallbackRoute] auth callback failed');
-            return NextResponse.redirect(`${origin}/login?error=auth-code-error`)
+export async function GET(request:Request){
+    const origin=new URL(request.url).origin;
+    const result=(ok:boolean)=>{
+        const response=NextResponse.redirect(origin+(ok?'/inbox':'/inbox?mail_error=connection'));
+        response.cookies.delete(MAIL_COOKIES.intent);
+        response.headers.set('Cache-Control','private, no-store');
+        return response;
+    };
+    try{
+        const ctx=await requireSessionContext();
+        const store=await cookies();
+        const code=new URL(request.url).searchParams.get('code');
+        // Require a current CRM session and a short-lived server-created intent.
+        // PKCE exchange provides the provider's one-time code verification.
+        if(!code||!validMailIntent(ctx,store.get(MAIL_COOKIES.intent)?.value))return result(false);
+        const client=await createClient();
+        const {error,data}=await client.auth.exchangeCodeForSession(code);
+        // Do not bind a mailbox from a different Supabase identity to this CRM login.
+        const session=data?.session;
+        const access=session?.provider_token, refresh=session?.provider_refresh_token;
+        if(error||session?.user?.id!==ctx.userId||typeof access!=='string'||!access){
+            if(session)await client.auth.signOut({scope:'local'});
+            return result(false);
         }
-
-        if (data?.session) {
-            const forwardedHost = request.headers.get('x-forwarded-host')
-            const isLocalEnv = process.env.NODE_ENV === 'development'
-            
-            let redirectUrl: string;
-            if (isLocalEnv) {
-                redirectUrl = `${origin}${next}`;
-            } else if (forwardedHost) {
-                redirectUrl = `https://${forwardedHost}${next}`;
-            } else {
-                redirectUrl = `${origin}${next}`;
-            }
-
-            const response = NextResponse.redirect(redirectUrl);
-
-            // Store provider tokens for email sync (Office 365 / Azure)
-            const providerToken = data.session.provider_token;
-            const refreshToken = data.session.provider_refresh_token;
-
-            if (providerToken) {
-                response.cookies.set('crm_provider_token', providerToken, {
-                    path: '/',
-                    maxAge: 3600,
-                    httpOnly: true,
-                    secure: process.env.NODE_ENV === 'production',
-                    sameSite: 'lax',
-                });
-            }
-
-            if (refreshToken) {
-                response.cookies.set('crm_refresh_token', refreshToken, {
-                    path: '/',
-                    maxAge: 60 * 60 * 24 * 30,
-                    httpOnly: true,
-                    secure: process.env.NODE_ENV === 'production',
-                    sameSite: 'lax',
-                });
-            }
-
-            return response;
-        }
+        const current=await requireSessionContext();
+        if(current.userId!==ctx.userId||current.organizationId!==ctx.organizationId)return result(false);
+        const response=result(true);
+        response.cookies.set(MAIL_COOKIES.access,access,mailCookieOptions(3600));
+        if(refresh) response.cookies.set(MAIL_COOKIES.refresh,refresh,mailCookieOptions(MAIL_BINDING_TTL));
+        else response.cookies.delete(MAIL_COOKIES.refresh);
+        response.cookies.set(MAIL_COOKIES.binding,bindMailTokens(ctx,access,refresh),mailCookieOptions(MAIL_BINDING_TTL));
+        return response;
+    }catch{
+        console.error('[MailCallback] connection failed');
+        return result(false);
     }
-
-    return NextResponse.redirect(`${origin}/login?error=auth-code-error`)
 }

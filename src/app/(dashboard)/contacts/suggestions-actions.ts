@@ -16,8 +16,7 @@ export async function getContactSuggestions() {
         .order('created_at', { ascending: false });
 
     if (error) {
-        console.error('Error fetching suggestions:', error);
-        return [];
+        throw new Error('Não foi possível consultar sugestões de contato.');
     }
     return data;
 }
@@ -73,8 +72,7 @@ export async function getAccountsForSelect() {
         .order('name');
         
     if (error) {
-        console.error('Error fetching accounts for suggestions:', error);
-        return [];
+        throw new Error('Não foi possível consultar empresas.');
     }
     
     return data;

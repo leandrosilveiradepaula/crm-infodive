@@ -1225,7 +1225,7 @@ BEGIN
    END IF;
    -- The account is locked; serialize cooperating approvals for the same email.
    IF nullif(btrim(s.email),'') IS NOT NULL THEN
-     PERFORM pg_advisory_xact_lock(hashtextextended(p_org::text||':contact:'||lower(btrim(s.email)),0));
+     PERFORM pg_advisory_xact_lock(hashtextextended('crm:account-contact-email:'||p_org::text||':'||lower(btrim(s.email)),0));
      IF EXISTS(SELECT 1 FROM public.account_contacts c WHERE c.organization_id=p_org
        AND lower(btrim(c.email))=lower(btrim(s.email))) THEN RAISE EXCEPTION 'CRM_SUGGESTION_CONTACT_EXISTS'; END IF;
    END IF;
@@ -1233,6 +1233,7 @@ BEGIN
      VALUES(p_org,v_account_id,contact_name,nullif(btrim(s.email),''),s.phone,s.role) RETURNING id INTO v_contact_id;
  ELSIF p_action='ignore' THEN
    IF nullif(btrim(s.email),'') IS NULL THEN RAISE EXCEPTION 'CRM_SUGGESTION_INVALID'; END IF;
+   PERFORM pg_advisory_xact_lock(hashtextextended('crm:account-contact-email:'||p_org::text||':'||lower(btrim(s.email)),0));
    INSERT INTO public.contact_blacklists(organization_id,email) VALUES(p_org,btrim(s.email))
      ON CONFLICT(organization_id,email) DO NOTHING;
  END IF;
@@ -2242,6 +2243,48 @@ DROP TRIGGER IF EXISTS crm_deal_automation_runtime ON public.deals;
 CREATE TRIGGER crm_deal_automation_runtime AFTER INSERT OR UPDATE OF stage ON public.deals
  FOR EACH ROW EXECUTE FUNCTION crm_internal.execute_deal_automations();
 REVOKE ALL ON public.automations FROM PUBLIC,anon,authenticated;
+
+
+-- Mail ingestion is an explicit, bounded, provider-derived operation. Never
+-- store message bodies or overwrite previously reviewed suggestions.
+CREATE OR REPLACE FUNCTION public.crm_ingest_mail_senders(p_org uuid,p_actor uuid,p_senders jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $mail$
+DECLARE item jsonb; v_email text; v_name text; created integer:=0; skipped integer:=0; processed integer:=0;
+BEGIN
+ PERFORM crm_internal.require_commercial_actor(p_org,p_actor,ARRAY['admin','manager','vendedor','support']);
+ IF jsonb_typeof(p_senders) IS DISTINCT FROM 'array' OR pg_column_size(p_senders)>50000
+ THEN RAISE EXCEPTION 'CRM_MAIL_SENDERS_INVALID'; END IF;
+ IF jsonb_array_length(p_senders)>30 THEN RAISE EXCEPTION 'CRM_MAIL_SENDERS_INVALID'; END IF;
+ -- Reject the entire input before writes. Order locks by normalized identity.
+ FOR item IN SELECT value FROM jsonb_array_elements(p_senders) LOOP
+   IF jsonb_typeof(item) IS DISTINCT FROM 'object'
+      OR jsonb_typeof(item->'email') IS DISTINCT FROM 'string'
+      OR jsonb_typeof(item->'name') IS DISTINCT FROM 'string'
+      OR length(item->>'email')>320 OR length(item->>'name')>500
+      OR lower(btrim(item->>'email')) !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'
+   THEN RAISE EXCEPTION 'CRM_MAIL_SENDERS_INVALID'; END IF;
+   IF EXISTS(SELECT 1 FROM jsonb_object_keys(item) k(key) WHERE k.key NOT IN ('email','name'))
+   THEN RAISE EXCEPTION 'CRM_MAIL_SENDERS_INVALID'; END IF;
+ END LOOP;
+ FOR item IN SELECT DISTINCT ON (lower(btrim(value->>'email'))) value
+       FROM jsonb_array_elements(p_senders) ORDER BY lower(btrim(value->>'email')),value->>'name' LOOP
+   v_email:=lower(btrim(item->>'email'));
+   v_name:=coalesce(nullif(btrim(item->>'name'),''),v_email);
+   processed:=processed+1;
+   PERFORM pg_advisory_xact_lock(hashtextextended('crm:account-contact-email:'||p_org::text||':'||v_email,0));
+   IF EXISTS(SELECT 1 FROM public.account_contacts c WHERE c.organization_id=p_org AND lower(btrim(c.email))=v_email)
+      OR EXISTS(SELECT 1 FROM public.contact_blacklists b WHERE b.organization_id=p_org AND lower(btrim(b.email))=v_email)
+      OR EXISTS(SELECT 1 FROM public.contact_suggestions s WHERE s.organization_id=p_org AND lower(btrim(s.email))=v_email)
+   THEN skipped:=skipped+1; CONTINUE; END IF;
+   INSERT INTO public.contact_suggestions(organization_id,name,email,status) VALUES(p_org,v_name,v_email,'pending');
+   IF NOT FOUND THEN RAISE EXCEPTION 'CRM_MAIL_SUGGESTION_UNCONFIRMED'; END IF;
+   created:=created+1;
+ END LOOP;
+ RETURN jsonb_build_object('success',true,'processed',processed,'created',created,'skipped',skipped);
+END;
+$mail$;
+REVOKE ALL ON FUNCTION public.crm_ingest_mail_senders(uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.crm_ingest_mail_senders(uuid,uuid,jsonb) TO service_role;
 
 NOTIFY pgrst,'reload schema';
 COMMIT;

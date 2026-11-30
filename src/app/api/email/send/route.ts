@@ -1,108 +1,22 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { requireSessionContext } from '@/lib/auth-server';
-import { refreshMicrosoftToken } from '@/lib/microsoft-auth';
-
-export async function POST(request: NextRequest) {
-    // Auth guard (iron-session)
-    try {
-        await requireSessionContext();
-    } catch {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    // Get provider token from cookie (set during OAuth callback)
-    const providerToken = request.cookies.get('crm_provider_token')?.value;
-
-    if (!providerToken) {
-        return NextResponse.json({ error: 'Not authenticated or missing provider token.' }, { status: 401 });
-    }
-
-    try {
-        const { to, subject, body } = await request.json();
-
-        const sendMail = {
-            message: {
-                subject: subject,
-                body: {
-                    contentType: "Text",
-                    content: body
-                },
-                toRecipients: [
-                    {
-                        emailAddress: {
-                            address: to
-                        }
-                    }
-                ]
-            },
-            saveToSentItems: "true"
-        };
-
-        const sendMailUrl = 'https://graph.microsoft.com/v1.0/me/sendMail';
-
-        let response = await fetch(sendMailUrl, {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${providerToken}`,
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(sendMail)
-        });
-
-        let newTokens = null;
-
-        if (response.status === 401) {
-            const refreshToken = request.cookies.get('crm_refresh_token')?.value;
-            if (refreshToken) {
-                console.info('[EmailSendRoute] token refresh started');
-                try {
-                    newTokens = await refreshMicrosoftToken(refreshToken);
-                    response = await fetch(sendMailUrl, {
-                        method: 'POST',
-                        headers: {
-                            'Authorization': `Bearer ${newTokens.accessToken}`,
-                            'Content-Type': 'application/json'
-                        },
-                        body: JSON.stringify(sendMail)
-                    });
-                } catch {
-                    console.error('[EmailSendRoute] token refresh failed');
-                    return NextResponse.json({ error: 'Session expired. Please reconnect your Office 365 account.' }, { status: 401 });
-                }
-            }
-        }
-
-        if (!response.ok) {
-            console.error('[EmailSendRoute] graph send failed');
-            throw new Error('Microsoft Graph email send failed');
-        }
-
-        const finalResponse = NextResponse.json({ success: true });
-
-        // Update cookies if refreshed
-        if (newTokens) {
-            finalResponse.cookies.set('crm_provider_token', newTokens.accessToken, {
-                path: '/',
-                maxAge: 3600,
-                httpOnly: true,
-                secure: true,
-                sameSite: 'lax',
-            });
-            if (newTokens.refreshToken) {
-                finalResponse.cookies.set('crm_refresh_token', newTokens.refreshToken, {
-                    path: '/',
-                    maxAge: 60 * 60 * 24 * 30,
-                    httpOnly: true,
-                    secure: true,
-                    sameSite: 'lax',
-                });
-            }
-        }
-
-        return finalResponse;
-
-    } catch {
-        console.error('[EmailSendRoute] email send failed');
-        return NextResponse.json({ error: 'Não foi possível enviar o email.' }, { status: 500 });
-    }
+import { NextRequest } from 'next/server';
+import { requireMailbox,graphRequest,mailboxResponse,mailboxFailure,MailError,type MailConnection } from '@/lib/mail-graph';
+export async function POST(request:NextRequest){
+    let mail:MailConnection|undefined;
+    try{
+        mail=await requireMailbox(request);
+        if(Number(request.headers.get('content-length'))>500000)throw new MailError(413,'Mensagem muito grande.');
+        const raw=await request.text();
+        if(raw.length>500000)throw new MailError(413,'Mensagem muito grande.');
+        let data;
+        try{data=JSON.parse(raw);}catch{throw new MailError(400,'Mensagem inválida.');}
+        if(!data||typeof data.to!=='string'||data.to.length>320||!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(data.to.trim())||
+            typeof data.subject!=='string'||!data.subject.trim()||data.subject.length>998||
+            typeof data.body!=='string'||!data.body.trim()||data.body.length>100000)throw new MailError(400,'Informe um destinatário, assunto e mensagem válidos.');
+        const response=await graphRequest(mail,'/me/sendMail',{method:'POST',body:JSON.stringify({
+            message:{subject:data.subject,body:{contentType:'Text',content:data.body},toRecipients:[{emailAddress:{address:data.to.trim()}}]},
+            saveToSentItems:true
+        })});
+        if(response.status!==202)throw new MailError(502,'A Microsoft não confirmou a aceitação do envio. Confira a pasta Enviados antes de tentar novamente.');
+        return mailboxResponse(mail,{success:true,accepted:true,deliveryConfirmed:false},202);
+    }catch(error){return mailboxFailure(mail,error,'Não foi possível confirmar o envio. Confira a pasta Enviados antes de tentar novamente.');}
 }
