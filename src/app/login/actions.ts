@@ -62,6 +62,8 @@ export async function login(formData: FormData) {
 
     // Store JWT in httpOnly cookie (used by middleware to build X-Supabase-Token header)
     const cookieStore = await cookies();
+    // Never inherit another CRM login's mailbox or unfinished OAuth intent.
+    for (const name of ['crm_provider_token','crm_refresh_token','crm_mail_binding','crm_mail_intent']) cookieStore.delete(name);
     cookieStore.set('crm_access_token', data.session.access_token, {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
@@ -152,6 +154,8 @@ export async function logout() {
     cookieStore.delete('crm_access_token');
     cookieStore.delete('crm_provider_token');
     cookieStore.delete('crm_refresh_token');
+    cookieStore.delete('crm_mail_binding');
+    cookieStore.delete('crm_mail_intent');
     
     revalidatePath('/', 'layout');
 }

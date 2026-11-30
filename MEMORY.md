@@ -1,3 +1,9 @@
+### 2026-11-30 — Inbox/Office 365 candidate
+
+Baseline 8ec08b15 CI SUCCESS, PG16/17 457/457 each; QA still executing at start. New candidate prepares scoped mailbox binding, actual folder/text reads, explicit atomic contact suggestion refresh, truthful Graph acceptance response and removal of fake folder counts/inert controls. Real Graph access/send not performed. Existing mailbox sessions need reconnect; only same Supabase identity. Limits: latest 30 per folder, no attachments/write controls/threaded reply, no automatic email-body AI. No hosted migration, deployment or merge. Exact-SHA certification and real integration acceptance required.
+
+---
+
 ### 2026-11-30 — Contract recovery and automation runtime v1
 
 Prior 33222d52 candidate: CI and both PG gates passed (420 each), authenticated QA 34/35 complementary journeys; CONTRACT_EDIT_PERSISTED failure. Exact artifacts 15378112950 and 15379661102 inspected. Potential premature textarea text match fixed by requiring saved viewer and closed editor, plus exact text receipt checks. Catalog-only hosted review found four legacy automations and schema mismatch (is_active/trigger_type vs browser enabled/trigger). New runtime code preserves legacy rules, explicitly activates only supported managed flows, records scoped task execution atomically on real deal events, provides genuine recent history and blocks unsupported actions. No migration or external execution on hosted systems, no new PR or merge. Scope restricted to immediate internal tasks; schedules, other actions, committed failure replay and external integration still pending. Exact-SHA certification required.
