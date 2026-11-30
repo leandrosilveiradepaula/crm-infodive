@@ -2,15 +2,17 @@
 
 import {useState,useRef,useEffect,type FormEvent} from 'react';
 import {useRouter} from 'next/navigation';
+import Link from 'next/link';
 import {createServiceDeskTicket,getServiceDeskAccountContext,getServiceDeskTicketDetail} from './actions';
 import {PageHeader} from '@/components/layout/PageHeader';
 import {Button} from '@/components/ui/button';
-import {Card,CardContent,CardHeader,CardTitle} from '@/components/ui/card';
+import {Dialog,DialogContent,DialogDescription,DialogTitle,DialogTrigger} from '@/components/ui/dialog';
+import {useDialogBackgroundInert} from '@/components/ui/useDialogBackgroundInert';
 import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
 import {ThemeSelect} from '@/components/ui/theme/ThemeComponents';
 import {PremiumEmptyState} from '@/components/ui/PremiumEmptyState';
-import {Inbox} from 'lucide-react';
+import {Inbox,Plus} from 'lucide-react';
 import type {ServiceDeskAccountContext,ServiceDeskDetail,ServiceDeskWorkspace} from '@/types/serviceDesk';
 import {TicketDetails,statusLabel,priorityLabel,CustomerContext} from './ticket-details';
 
@@ -26,6 +28,10 @@ export function ServiceDeskClient({tickets,accounts}:ServiceDeskWorkspace){
  const [description,setDescription]=useState('');
  const [priority,setPriority]=useState<'low'|'normal'|'high'|'urgent'>('normal');
  const [busy,setBusy]=useState(false);
+ const [createOpen,setCreateOpen]=useState(false);
+ const [createError,setCreateError]=useState('');
+ const createTrigger=useRef<HTMLButtonElement>(null);
+ useDialogBackgroundInert(createOpen);
  const createLock=useRef(false);
  const [message,setMessage]=useState('');
  const [search,setSearch]=useState('');
@@ -61,19 +67,33 @@ export function ServiceDeskClient({tickets,accounts}:ServiceDeskWorkspace){
  async function onCreate(e:FormEvent<HTMLFormElement>){
    e.preventDefault();
    if(createLock.current||context?.account_id!==accountId||contextLoading||contextError)return;
-   createLock.current=true;setBusy(true);setMessage('');
+   createLock.current=true;setBusy(true);setMessage('');setCreateError('');
    try{
      const receipt=await createServiceDeskTicket({accountId,contractId:contractId||null,subject,description,priority});
-     setSubject('');setDescription('');setMessage('Chamado #'+receipt.ticket_number+' registrado no CRM.');
+     accountSequence.current++;setAccountId('');setContractId('');setContext(null);setContextLoading(false);setContextError(false);
+     setSubject('');setDescription('');setPriority('normal');setCreateOpen(false);
+     setMessage('Chamado #'+receipt.ticket_number+' registrado no CRM.');
      router.refresh();await openTicket(receipt.id);
-   }catch{setMessage('Criação não confirmada. Atualize a lista antes de repetir a operação.');}
+   }catch{setCreateError('Criação não confirmada. Feche o formulário e atualize a lista antes de repetir a operação.');}
    finally{createLock.current=false;setBusy(false);}
  }
- return <div className="space-y-6 pb-10">
-   <PageHeader title="Service Desk" description="Chamados, atendimento e histórico vinculados aos clientes do CRM."/>
+ return <Dialog open={createOpen} onOpenChange={open=>{if(!createLock.current)setCreateOpen(open);}}>
+ <div className="space-y-6 pb-10">
+   <PageHeader title="Service Desk" description="Chamados, atendimento e histórico vinculados aos clientes do CRM.">
+     <Button variant="outline" asChild><Link href="/service-desk/knowledge">Base de conhecimento</Link></Button>
+     <DialogTrigger asChild><Button ref={createTrigger}><Plus aria-hidden="true"/>Novo chamado</Button></DialogTrigger>
+   </PageHeader>
    {message&&<p role="status" className="rounded-[var(--radius-control)] border border-border bg-muted px-3 py-2 text-body-ui text-muted-foreground">{message}</p>}
-   <Card><CardHeader><CardTitle>Novo chamado</CardTitle></CardHeader><CardContent>
-     <form onSubmit={onCreate} className="grid gap-4" aria-label="Novo chamado">
+   <DialogContent showCloseButton={false} className="flex w-[calc(100%_-_2rem)] max-w-2xl max-h-[90dvh] flex-col gap-0 overflow-hidden bg-card p-0"
+     onInteractOutside={event=>event.preventDefault()} onEscapeKeyDown={event=>{if(createLock.current)event.preventDefault();}}
+     onCloseAutoFocus={event=>{event.preventDefault();requestAnimationFrame(()=>createTrigger.current?.focus());}}>
+     <div className="shrink-0 space-y-2 border-b border-border bg-surface-subtle p-4 sm:px-6">
+       <DialogTitle>Novo chamado</DialogTitle>
+       <DialogDescription>Selecione o cliente e registre o atendimento. Campos preenchidos são mantidos enquanto você permanecer na página, até criar o chamado.</DialogDescription>
+     </div>
+     <form onSubmit={onCreate} className="flex min-h-0 flex-1 flex-col" aria-label="Novo chamado">
+       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+       {createError&&<p role="alert" className="text-body-ui text-destructive-readable">{createError}</p>}
        <label className="text-body-ui font-medium">Cliente do CRM
          <ThemeSelect required value={accountId} onChange={e=>void chooseAccount(e.target.value)} disabled={busy} className="mt-1 w-full">
            <option value="">Selecione</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
@@ -92,9 +112,13 @@ export function ServiceDeskClient({tickets,accounts}:ServiceDeskWorkspace){
        <label className="text-body-ui font-medium">Prioridade <ThemeSelect value={priority} disabled={busy} onChange={e=>setPriority(e.target.value as typeof priority)} className="mt-1 w-full">
          <option value="low">Baixa</option><option value="normal">Normal</option><option value="high">Alta</option><option value="urgent">Urgente</option>
        </ThemeSelect></label>
-       <Button type="submit" disabled={busy||contextLoading||!context||subject.trim().length<3} className="w-fit">Criar chamado</Button>
+       </div>
+       <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-card p-4 sm:px-6">
+         <Button type="button" variant="outline" disabled={busy} onClick={()=>setCreateOpen(false)}>Fechar</Button>
+         <Button type="submit" disabled={busy||contextLoading||contextError||context?.account_id!==accountId||subject.trim().length<3}>{busy?'Registrando...':'Criar chamado'}</Button>
+       </div>
      </form>
-   </CardContent></Card>
+   </DialogContent>
    <section className="space-y-3" aria-label="Lista de chamados">
      <h2 className="text-section-title font-semibold">Chamados ({tickets.length})</h2>
      <p className="text-body-ui">SLA: {attentionCount} chamado(s) para revisão · {escalatedCount} com escalonamento aguardando ciência.</p>
@@ -122,5 +146,5 @@ export function ServiceDeskClient({tickets,accounts}:ServiceDeskWorkspace){
        detail&&<TicketDetails key={detail.id} initial={detail} onChanged={()=>router.refresh()} onClose={closeTicket}/>}
      {(detailLoading||detailError)&&<Button variant="outline" onClick={closeTicket}>Fechar detalhes</Button>}
    </section>}
- </div>;
+ </div></Dialog>;
 }

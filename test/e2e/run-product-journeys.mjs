@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import {evaluateProductCoverage} from '../../scripts/lib/product-qa-coverage.mjs';
 
 const env = process.env;
 if (env.NEXT_PUBLIC_SUPABASE_URL !== 'http://127.0.0.1:54321' ||
@@ -573,14 +574,30 @@ try {
         const slaCalendar=read(await db.rpc('crm_sd_create_sla_calendar_v1',{p_actor:actor.id,p_organization:org,p_name:'Calendário QA '+suffix,p_timezone:'UTC',p_kind:'24x7',p_weekdays:[1,2,3,4,5,6,7],p_start_minute:0,p_end_minute:1440,p_holidays:[]}),'SD_CALENDAR');
         read(await db.rpc('crm_sd_create_sla_rule_v1',{p_actor:actor.id,p_organization:org,p_contract:contract.id,p_calendar:slaCalendar,p_priority:'normal',p_first:0,p_update:0,p_resolution:0}),'SD_RULE');
         await go(page,'/service-desk');
+        const createTrigger=page.getByRole('button',{name:'Novo chamado',exact:true});
+        const queue=page.getByRole('region',{name:'Lista de chamados'});
+        await queue.waitFor({state:'visible'});
         const form=page.getByRole('form',{name:'Novo chamado'});
+        check(await form.count()===0,'SD_FORM_NOT_COLLAPSED');
+        await createTrigger.click();
+        const createDialog=page.getByRole('dialog',{name:'Novo chamado',exact:true});
+        await createDialog.waitFor({state:'visible'});
+        await form.getByLabel('Assunto').fill(title);
+        await page.keyboard.press('Escape');
+        await createDialog.waitFor({state:'hidden'});
+        await page.waitForFunction(()=>document.activeElement?.textContent?.includes('Novo chamado'));
+        await createTrigger.click();
+        await createDialog.waitFor({state:'visible'});
+        check(await form.getByLabel('Assunto').inputValue()===title,'SD_DRAFT_PRESERVED');
         await form.getByLabel('Cliente do CRM').selectOption(company.id);
         await form.getByLabel('Contrato de serviço').selectOption(contract.id);
         await form.getByText(/Contratos e ativos do cliente/).click();
         await form.getByText('QA '+assetName,{exact:true}).waitFor({state:'visible'});
         await form.getByLabel('Assunto').fill(title);
         await form.getByLabel('Descrição').fill('Descrição sintética de atendimento.');
+        await capture(page,'service-desk-create-dialog');
         await form.getByRole('button',{name:'Criar chamado',exact:true}).click();
+        await createDialog.waitFor({state:'hidden'});
         const detail=page.getByRole('region',{name:'Detalhes do chamado'});
         await detail.getByRole('heading',{name:new RegExp(title)}).waitFor({state:'visible'});
         const workspace=read(await db.rpc('crm_sd_workspace_v2',{p_actor:actor.id,p_organization:org}),'SD_WORKSPACE');
@@ -788,7 +805,9 @@ try {
 } finally {
     for(const ctx of contexts) await ctx.close().catch(()=>{});
     await browser.close();
+    result.coverage=evaluateProductCoverage(result.checks);
     await writeFile(resolve(evidence,'results.json'),JSON.stringify(result,null,2)+'\n');
 }
 console.log('CRM_PRODUCT_QA_RESULT='+JSON.stringify({sha,passed:result.checks.filter(x=>x.status==='passed').length,failed:result.checks.filter(x=>x.status==='failed').length}));
-if(result.failures.length||result.checks.length!==39) process.exitCode=1;
+console.log('CRM_PRODUCT_QA_COVERAGE='+JSON.stringify(result.coverage));
+if(result.failures.length||!result.coverage.pass) process.exitCode=1;

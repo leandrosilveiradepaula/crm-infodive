@@ -1196,8 +1196,41 @@ try {
                     }
                     if (local && profileIndex === 0 && ['/service-desk', '/service-desk/knowledge'].includes(route)) {
                         // The isolated stack installs the actual module schema.
-                        if(route==='/service-desk') await page.getByRole('form',{name:'Novo chamado'}).waitFor({state:'visible',timeout:8000});
-                        else await page.getByRole('heading',{name:'Novo rascunho',exact:true}).waitFor({state:'visible',timeout:8000});
+                        if(route==='/service-desk') {
+                            const queue=page.getByRole('region',{name:'Lista de chamados'});
+                            const opener=page.getByRole('button',{name:'Novo chamado',exact:true});
+                            await queue.waitFor({state:'visible',timeout:8000});
+                            const form=page.getByRole('form',{name:'Novo chamado'});
+                            if(await form.count())throw Error('CRM_SD_QUEUE_NOT_PRIMARY');
+                            await opener.focus();
+                            await page.keyboard.press('Enter');
+                            const dialog=page.getByRole('dialog',{name:'Novo chamado',exact:true});
+                            await dialog.waitFor({state:'visible'});
+                            await form.waitFor({state:'visible'});
+                            await page.waitForTimeout(250);
+                            const fits=await dialog.evaluate(node=>{
+                                const box=node.getBoundingClientRect();
+                                const submit=node.querySelector('button[type="submit"]')?.getBoundingClientRect();
+                                return box.left>=-1&&box.right<=innerWidth+1&&box.top>=-1&&box.bottom<=innerHeight+1&&
+                                    !!submit&&submit.top>=box.top-1&&submit.bottom<=box.bottom+1;
+                            });
+                            if(!fits)throw Error('CRM_SD_CREATE_DIALOG_CLIPPED');
+                            await assertAutomationDialogIsolation(page,dialog);
+                            const dialogAxe=await runAxe(page,source);
+                            const dialogIssues=dialogAxe.violationsCount+dialogAxe.incompleteCount;
+                            if(dialogIssues){
+                                a11yFailureCount++;
+                                a11yFailedRoutes.add('/service-desk?create');
+                                const finding={profileIndex,route,state:'service-desk-create',viewport:viewport.name,theme,
+                                    violations:dialogAxe.violations,incomplete:dialogAxe.incomplete};
+                                if(results.failures.length<MAX_A11Y_DIAGNOSTICS)results.failures.push(finding);
+                                process.stderr.write('CRM_SD_CREATE_AXE_DETAIL='+JSON.stringify(finding)+'\n');
+                            }
+                            if(capture)await page.screenshot({path:resolve(artifactDir,account.label+'-service-desk-create-'+viewport.name+'-'+theme+'.png'),fullPage:true});
+                            await assertOpportunityDialogKeyboard(page,opener);
+                            await queue.waitFor({state:'visible'});
+                            profileResult.checks.push({route,state:'service-desk-create',viewport:viewport.name,theme,status:dialogIssues?'failed':'passed'});
+                        } else await page.getByRole('heading',{name:'Novo rascunho',exact:true}).waitFor({state:'visible',timeout:8000});
                         if(await page.getByRole('alert').filter({hasText:'Acesso indisponível'}).count())throw Error('SERVICE_DESK_UNAVAILABLE');
                     }
                     if (route === '/dashboard') {
