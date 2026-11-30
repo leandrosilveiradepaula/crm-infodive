@@ -18,7 +18,7 @@ interface DocumentsTabProps {
     fetchDocuments: (entityId: string) => Promise<EntityDocument[]>;
     uploadDocument: (entityId: string, formData: FormData) => Promise<EntityDocument>;
     getSignedUrl: (documentId: string) => Promise<string>;
-    deleteDocument: (documentId: string) => Promise<boolean>;
+    deleteDocument: (documentId: string) => Promise<boolean | { success: true; cleanupPending: boolean }>;
 }
 
 function formatFileSize(bytes: number): string {
@@ -140,9 +140,11 @@ export const DocumentsTab = ({
     const handleDelete = async (doc: EntityDocument) => {
         try {
             setDeletingId(doc.id);
-            await deleteDocFn(doc.id);
+            const result = await deleteDocFn(doc.id);
+            if (result === false) throw new Error('Exclusão não confirmada.');
             setDocuments((prev) => prev.filter((d) => d.id !== doc.id));
-            toast.success(`"${doc.name}" excluído.`);
+            if (typeof result === 'object' && result.cleanupPending) toast.warning('Documento desvinculado; limpeza do arquivo pendente de verificação.');
+            else toast.success(`"${doc.name}" excluído.`);
         } catch (err: any) {
             toast.error(`Erro ao excluir: ${err.message}`);
         } finally {

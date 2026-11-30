@@ -31,9 +31,9 @@ export const StatsWidget = ({ metrics }: StatsWidgetProps) => {
             onClick: () => router.push('/pipeline')
         },
         {
-            label: "Ganho no Mês",
+            label: "Ganho no mês atual",
             value: formatCompact(metrics.wonThisMonth),
-            description: "Valor das oportunidades ganhas",
+            description: "Fechamentos no mês atual, nos filtros selecionados",
             icon: TrendingUp,
             tone: "success",
             onClick: () => router.push('/pipeline')

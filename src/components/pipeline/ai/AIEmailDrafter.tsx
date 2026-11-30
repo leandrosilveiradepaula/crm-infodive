@@ -28,10 +28,9 @@ export const AIEmailDrafter = ({ deal, onClose }: AIEmailDrafterProps) => {
         }
     };
 
-    const handleCopy = () => {
-        navigator.clipboard.writeText(email);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
+    const handleCopy = async () => {
+        try{await navigator.clipboard.writeText(email);setCopied(true);setTimeout(()=>setCopied(false),2000);}
+        catch{setError('Não foi possível copiar. Selecione o texto manualmente.');}
     };
 
     return (
@@ -44,8 +43,8 @@ export const AIEmailDrafter = ({ deal, onClose }: AIEmailDrafterProps) => {
                             <Sparkles className="h-7 w-7 text-primary-foreground animate-pulse" />
                         </div>
                         <div>
-                            <h2 className="text-page-title font-black text-primary-foreground uppercase tracking-tighter">AI Email Drafter</h2>
-                            <p className="text-metadata-ui font-black text-primary-foreground uppercase tracking-widest mt-1">Inteligência Artificial Generativa</p>
+                            <h2 className="text-page-title font-black text-primary-foreground uppercase tracking-tighter">Rascunho de e-mail</h2>
+                            <p className="text-metadata-ui font-black text-primary-foreground uppercase tracking-widest mt-1">Modelo local editável</p>
                         </div>
                     </div>
                     <button
@@ -68,14 +67,14 @@ export const AIEmailDrafter = ({ deal, onClose }: AIEmailDrafterProps) => {
                             </div>
                             <h3 className="text-page-title font-black text-foreground mb-3 uppercase tracking-tighter">Gere um Email de Follow-up</h3>
                             <p className="text-body-ui text-muted-foreground max-w-md mb-10 leading-relaxed font-bold">
-                                Nossa IA analisará o status atual da oportunidade para <strong>{deal.company}</strong> e criará uma abordagem altamente persuasiva.
+                                Use um modelo de acompanhamento para <strong>{deal.company}</strong>. Revise o texto antes de copiar; nenhum e-mail será enviado.
                             </p>
                             <button
                                 onClick={handleGenerate}
                                 className="px-10 py-4 bg-foreground text-card rounded-[20px] font-black text-metadata-ui uppercase tracking-[0.2em] hover:bg-primary hover:text-primary-foreground transition-all flex items-center gap-3 shadow-[0_20px_40px_rgba(0,0,0,0.3)] hover:-translate-y-1 active:translate-y-0"
                             >
                                 <Sparkles className="h-4 w-4" />
-                                Iniciar Geração IA
+                                Preparar rascunho
                             </button>
                         </div>
                     )}
@@ -87,7 +86,7 @@ export const AIEmailDrafter = ({ deal, onClose }: AIEmailDrafterProps) => {
                                 <Loader2 className="h-16 w-16 text-primary animate-spin relative z-10" />
                             </div>
                             <p className="text-section-title font-black text-foreground uppercase tracking-widest mb-2">Compondo Mensagem...</p>
-                            <p className="text-metadata-ui text-muted-foreground uppercase font-black tracking-widest">Otimizando gatilhos mentais e tom de voz</p>
+                            <p className="text-metadata-ui text-muted-foreground uppercase font-black tracking-widest">Preparando o modelo de acompanhamento</p>
                         </div>
                     )}
 
@@ -143,7 +142,7 @@ export const AIEmailDrafter = ({ deal, onClose }: AIEmailDrafterProps) => {
                             onClick={handleGenerate}
                             className="px-8 py-4 text-metadata-ui font-black uppercase tracking-widest text-muted-foreground hover:text-foreground hover:bg-muted/50 rounded-[var(--radius-panel)] transition-all border border-border"
                         >
-                            Refazer com IA
+                            Restaurar modelo
                         </button>
                         <div className="flex gap-4">
                             <button

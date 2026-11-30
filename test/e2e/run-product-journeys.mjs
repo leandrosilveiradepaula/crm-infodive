@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import {evaluateProductCoverage} from '../../scripts/lib/product-qa-coverage.mjs';
 
 const env = process.env;
 if (env.NEXT_PUBLIC_SUPABASE_URL !== 'http://127.0.0.1:54321' ||
@@ -34,7 +35,7 @@ const evidence = resolve(env.CRM_E2E_ARTIFACT_DIR, 'product-readiness');
 await mkdir(evidence, { recursive: true });
 const result = { candidateSha: sha, target: 'local-isolated', checks: [], failures: [],
     fixtureMode: 'QA schema plus exact checked-in RPCs; not full migration replay',
-    untested: ['production deployment', 'external services', 'signature execution', 'full migration replay', 'all create/update/delete permutations'] };
+    untested: ['production deployment', 'external services', 'full migration replay', 'all create/update/delete permutations'] };
 const suffix = randomBytes(3).toString('hex');
 const companyName = 'Empresa Jornada ' + suffix;
 const contactName = 'Contato Jornada ' + suffix;
@@ -47,6 +48,17 @@ const base = env.CRM_E2E_BASE_URL;
 const devices = [{ name:'desktop',width:1440,height:960 }, {name:'tablet',width:768,height:1024}, {name:'mobile',width:390,height:844}];
 const token = () => randomBytes(16).toString('hex');
 function check(ok, code) { if (!ok) throw new Error('PRODUCT_QA_' + code); }
+
+// ThemeCurrencyInput interprets digits as cents, not reais. Use the same
+// explicit integer-cent fixture for the input and the independent DB assertion.
+async function fillEstimatedDealValue(modal, cents, code) {
+    check(Number.isSafeInteger(cents)&&cents>=0,code+'_INVALID_CENTS');
+    const field=modal.locator('#value');
+    await field.fill(String(cents));
+    const rendered=await field.inputValue();
+    check(Number(rendered.replace(/\D/g,''))===cents,code+'_MASKED_VALUE');
+    return cents/100;
+}
 function read(response, code) { check(!response.error, code); return response.data; }
 async function one(query, code) { const data = read(await query.maybeSingle(), code); check(data, code); return data; }
 async function persisted(makeQuery, code) {
@@ -255,13 +267,13 @@ try {
         await modal.getByRole('combobox').first().click();
         await page.getByRole('option',{name:company.name,exact:true}).click();
         const closeDate = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
-        await modal.locator('#value').fill('1500000');
+        const expectedValue=await fillEstimatedDealValue(modal,1500000,'DEAL'); // R$ 15.000,00
         await modal.locator('#expected_close_date').fill(closeDate);
         check(await modal.locator('form').evaluate(form => form.checkValidity()),'DEAL_FORM_INVALID');
         await modal.getByRole('button',{name:'Criar Nova Oportunidade'}).click();
         createdDeal=await persisted(()=>db.from('deals').select('id,title,account_id,stage,value,expected_close_date').eq('organization_id',org).ilike('title',dealName),'DEAL');
         check(createdDeal.account_id===company.id,'DEAL_WRONG_COMPANY');
-        check(Number(createdDeal.value)===15000 && String(createdDeal.expected_close_date).slice(0,10)===closeDate,'DEAL_FORM_VALUES');
+        check(Number(createdDeal.value)===expectedValue && String(createdDeal.expected_close_date).slice(0,10)===closeDate,'DEAL_FORM_VALUES');
         await go(page,'/pipeline'); await page.getByText(createdDeal.title,{exact:true}).first().waitFor({state:'visible'});
         await capture(page,'journey-opportunity');
     });
@@ -357,6 +369,378 @@ try {
         const accessed=await one(db.from('deal_rooms').select('last_accessed_at').eq('id',room.id),'ROOM_RECEIPT');
         check(accessed.last_accessed_at,'ROOM_ACCESS_TIMESTAMP');
     });
+    await scenario('public-signature-concurrency-and-projection',async()=>{
+        check(external&&seedDeal&&org,'DEPENDENCY');
+        const price=199;
+        const proposal=read(await db.from('proposals').insert({
+            organization_id:org,deal_id:seedDeal.id,title:'QA assinatura sintética',number:'QA-SIGN-'+suffix,
+            status:'sent',public_token:token(),allow_signature:true,version:1,total:price,subtotal:price,
+            company_name:seedDeal.company,products_json:[{id:'synthetic-product',name:'QA produto',quantity:1,unit_price:price,cost:111,margin:44}],
+            content_json:{activeSections:['cover'],config:{template:'executivo'},products:[{cost:111}]}
+        }).select('id,public_token').single(),'SIGNATURE_FIXTURE');
+        const view=await external.request.get(base+'/api/proposals/public/'+proposal.public_token);
+        check(view.ok(),'PUBLIC_SIGNATURE_VIEW');
+        const visible=await view.json();
+        check(visible.status==='viewed' && visible.products[0].unit_price===price && !('cost' in visible.products[0])
+            && !('margin' in visible.products[0]) && !('organization_id' in visible) && !('products' in visible.content),
+            'PUBLIC_PROJECTION');
+        const payload={token:proposal.public_token,signatureData:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP5sAAAAASUVORK5CYII=',
+            signatureType:'draw',signerName:'Synthetic QA',signerEmail:'signature@example.invalid',agreedToTerms:true};
+        const noConsent=await external.request.post(base+'/api/proposals/sign',{data:{...payload,agreedToTerms:false}});
+        check(noConsent.status()===400,'SIGN_CONSENT_REQUIRED');
+        const concurrent=await Promise.all([1,2].map(()=>external.request.post(base+'/api/proposals/sign',{data:payload})));
+        check(concurrent.every(r=>r.ok()),'SIGN_CONCURRENT_HTTP');
+        const receipts=await Promise.all(concurrent.map(r=>r.json()));
+        check(receipts.every(r=>r.success===true)&&receipts[0].signatureId===receipts[1].signatureId
+            && receipts.filter(r=>!r.replayed).length===1,'SIGN_SINGLE_RECEIPT');
+        const stored=read(await db.from('proposal_signatures').select('id,certificate_hash').eq('proposal_id',proposal.id),'SIGNATURE_ROWS');
+        check(stored.length===1 && stored[0].id===receipts[0].signatureId && stored[0].certificate_hash===receipts[0].certificateHash,'SIGNATURE_PERSISTED');
+        const final=await one(db.from('proposals').select('status,signed_at').eq('id',proposal.id),'SIGNED_STATUS');
+        check(final.status==='signed'&&final.signed_at,'SIGNATURE_STATUS_COMMITTED');
+        const second=await external.request.post(base+'/api/proposals/sign',{data:{...payload,signerEmail:'different@example.invalid'}});
+        check(second.status()===400,'DIFFERENT_SECOND_SIGNATURE_DENIED');
+    });
+    await scenario('contract-draft-document-pdf-and-internal-acceptance',async()=>{
+        check(page&&org&&other,'DEPENDENCY');
+        const title='Contrato Jornada '+suffix;
+        await go(page,'/contracts');
+        await page.getByRole('button',{name:'Novo Contrato',exact:true}).first().click();
+        await page.getByLabel('Título do contrato').fill(title);
+        await page.getByLabel('Empresa',{exact:true}).fill('Empresa QA Contrato');
+        await page.getByLabel('Valor (R$)',{exact:true}).fill('123.45');
+        await page.getByLabel('Texto do contrato').fill('Documento sintético inicial.');
+        await page.getByRole('button',{name:'Salvar rascunho',exact:true}).click();
+        await page.getByRole('article',{name:'Texto salvo do contrato'}).waitFor({state:'visible'});
+        const contract=await persisted(()=>db.from('contracts').select('id,status,value,content_json').eq('organization_id',org).eq('title',title),'CONTRACT');
+        check(contract.status==='draft'&&Number(contract.value)===123.45&&contract.content_json.text==='Documento sintético inicial.','CONTRACT_PERSISTED');
+        await page.getByRole('button',{name:'Editar rascunho'}).click();
+        await page.getByLabel('Texto do contrato').fill('Documento sintético revisado.');
+        await page.getByRole('button',{name:'Salvar rascunho',exact:true}).click();
+        // A controlled textarea may expose its new text before the save completes.
+        // Require the editor to close and the saved-document article to render.
+        await page.getByRole('dialog',{name:'Editar rascunho'}).waitFor({state:'hidden'});
+        await page.getByRole('article',{name:'Texto salvo do contrato'}).filter({hasText:'Documento sintético revisado.'}).waitFor({state:'visible'});
+        const updated=await one(db.from('contracts').select('content_json').eq('id',contract.id),'CONTRACT_EDIT');
+        check(updated.content_json.text==='Documento sintético revisado.','CONTRACT_EDIT_PERSISTED');
+        const pdf=await page.request.get(base+'/api/contracts/'+contract.id+'/pdf');
+        check(pdf.ok()&&pdf.headers()['content-type']?.includes('application/pdf')&&(await pdf.body()).subarray(0,5).toString()==='%PDF-','CONTRACT_REAL_PDF');
+        const foreignPdf=await other.request.get(base+'/api/contracts/'+contract.id+'/pdf');
+        check(foreignPdf.status()===404,'CONTRACT_FOREIGN_PDF');
+        await capture(page,'contract-document-persisted');
+        await page.getByRole('button',{name:'Registrar aceite interno',exact:true}).click();
+        await page.getByRole('checkbox',{name:/Confirmo, em meu próprio nome/}).check();
+        await page.getByRole('button',{name:'Confirmar aceite interno'}).click();
+        await page.getByRole('region',{name:'Comprovante de aceite interno'}).waitFor({state:'visible'});
+        const accepted=await one(db.from('contracts').select('status,signer_name,signature_image,content_json').eq('id',contract.id),'CONTRACT_ACCEPT');
+        check(accepted.status==='signed'&&accepted.signer_name&&!accepted.signature_image&&accepted.content_json.text==='Documento sintético revisado.','CONTRACT_ACCEPT_PERSISTED');
+        check(await page.getByRole('button',{name:'Editar rascunho'}).count()===0,'CONTRACT_ACCEPT_IMMUTABLE_UI');
+        await capture(page,'contract-acceptance');
+        await page.getByRole('button',{name:'Fechar',exact:true}).click();
+    });
+    await scenario('automation-configure-activate-real-event-task-history',async()=>{
+        check(page&&org&&company,'DEPENDENCY');
+        const flowName='Fluxo Jornada '+suffix, taskName='Tarefa Fluxo '+suffix, opportunityName='Oportunidade Fluxo '+suffix;
+        let phase='open_workspace';
+        try {
+        await go(page,'/automations');
+        phase='open_editor';
+        await page.getByRole('button',{name:'Criar Fluxo',exact:true}).click();
+        const wizard=page.getByRole('dialog',{name:'Novo Fluxo de Trabalho'});
+        phase='name';
+        await wizard.getByRole('textbox',{name:'Nome da automação'}).fill(flowName);
+        await wizard.getByRole('button',{name:'Próximo',exact:true}).click();
+        phase='trigger';
+        await wizard.getByRole('button',{name:/Oportunidade Criada/}).click();
+        await wizard.getByRole('button',{name:'Adicionar condição',exact:true}).click();
+        await wizard.getByLabel('Campo da condição 1').selectOption('value');
+        await wizard.getByLabel('Comparação 1').selectOption('greater_than');
+        await wizard.getByLabel('Valor da condição 1').fill('1000000');
+        await wizard.getByRole('button',{name:'Próximo',exact:true}).click();
+        phase='action';
+        await wizard.getByLabel('Assunto ou título da ação 1').fill(taskName);
+        await wizard.getByLabel('Prioridade da tarefa 1').selectOption('high');
+        await wizard.getByLabel('Vencimento da tarefa 1 (dias corridos após o evento)').fill('3');
+        phase='save';
+        await wizard.getByRole('button',{name:'Salvar fluxo',exact:true}).click();
+        await wizard.waitFor({state:'hidden'});
+        phase='draft_receipt';
+        const flow=await persisted(()=>db.from('automations').select('id,is_active,runtime_version,trigger_type,conditions,actions').eq('organization_id',org).eq('name',flowName),'AUTOMATION_DRAFT');
+        check(flow.runtime_version===1&&flow.is_active===false&&flow.trigger_type==='deal_created'&&flow.actions?.[0]?.config?.title===taskName&&flow.actions[0].config.priority==='high'&&flow.actions[0].config.dueDays===3&&flow.conditions[0]?.value===1000000,'AUTOMATION_DRAFT_VALUES');
+        phase='locate_rule';
+        const card=page.locator('[data-slot="automation-card"]').filter({has:page.getByRole('heading',{name:flowName,exact:true})});
+        phase='activation';
+        const toggle=card.getByRole('checkbox',{name:'Habilitar automação'});
+        await toggle.click();
+        await persisted(()=>db.from('automations').select('id').eq('id',flow.id).eq('is_active',true),'AUTOMATION_ACTIVATION');
+        phase='open_pipeline';
+        await page.waitForFunction(name=>[...document.querySelectorAll('[data-slot="automation-card"]')].some(card=>card.querySelector('h3')?.textContent===name&&card.querySelector('input[type="checkbox"]')?.checked),flowName);
+        await go(page,'/pipeline');
+        await page.getByRole('button',{name:'Nova Oportunidade',exact:true}).click();
+        const modal=page.getByRole('dialog').last();
+        phase='fill_opportunity';
+        await modal.getByPlaceholder('Ex: Renovação Datacenter').fill(opportunityName);
+        await modal.getByRole('combobox').first().click();
+        await page.getByRole('option',{name:company.name,exact:true}).click();
+        const expectedValue=await fillEstimatedDealValue(modal,150000000,'AUTOMATION'); // R$ 1.500.000,00
+        check(expectedValue>1000000,'AUTOMATION_FIXTURE_THRESHOLD');
+        await modal.locator('#expected_close_date').fill(new Date(Date.now()+14*86400000).toISOString().slice(0,10));
+        await modal.getByRole('button',{name:'Criar Nova Oportunidade'}).click();
+        phase='event_receipt';
+        const eventDeal=await persisted(()=>db.from('deals').select('id,owner_id,account_id,value').eq('organization_id',org).ilike('title',opportunityName),'AUTOMATION_EVENT');
+        check(Number(eventDeal.value)===expectedValue,'AUTOMATION_EVENT_AMOUNT_PERSISTED');
+        phase='task_receipt';
+        const tasks=read(await db.from('activities').select('id,deal_id,account_id,assignedTo,type,status,source,priority,dueDate').eq('organization_id',org).eq('deal_id',eventDeal.id).eq('source','automation').eq('title',taskName),'AUTOMATION_TASK_QUERY');
+        if(!(tasks.length===1&&tasks[0].type==='task'&&tasks[0].status==='pending'&&tasks[0].assignedTo===eventDeal.owner_id&&tasks[0].account_id===eventDeal.account_id&&tasks[0].priority==='high'&&!!tasks[0].dueDate)){
+            const actor=await one(db.from('profiles').select('id').eq('organization_id',org).eq('email',adminAccount.email),'AUTOMATION_ACTOR');
+            const receipt=read(await db.rpc('crm_read_automations',{p_org:org,p_actor:actor.id,p_id:flow.id}),'AUTOMATION_DIAGNOSTIC_HISTORY');
+            const statuses=['success','skipped','failed'],reasons=['condition_not_met','owner_unavailable','activation_actor_inactive','invalid_account','task_write_failed','invalid_definition'];
+            console.error('CRM_AUTOMATION_DIAGNOSTIC='+JSON.stringify({tasks:tasks.length,history:(receipt.history||[]).slice(0,5).map(r=>({status:statuses.includes(r.status)?r.status:'unknown',reason:reasons.includes(r.reason)?r.reason:null,actionCount:Number.isInteger(r.action_count)?r.action_count:null}))}));
+            throw Error('PRODUCT_QA_AUTOMATION_TASK_PERSISTED');
+        }
+        const persistedFlow=await one(db.from('automations').select('execution_count,success_count,failure_count,last_run_at').eq('id',flow.id),'AUTOMATION_COUNTERS');
+        check(persistedFlow.execution_count===1&&persistedFlow.success_count===1&&persistedFlow.failure_count===0&&persistedFlow.last_run_at,'AUTOMATION_COUNTERS_PERSISTED');
+        const below=read(await db.from('deals').insert({organization_id:org,owner_id:eventDeal.owner_id,account_id:eventDeal.account_id,title:'Fora da condição '+suffix,company:'QA',stage:'qualification',value:1000}).select('id').single(),'AUTOMATION_BELOW_THRESHOLD');
+        const belowTasks=read(await db.from('activities').select('id').eq('organization_id',org).eq('deal_id',below.id).eq('title',taskName),'AUTOMATION_FILTERED_TASKS');
+        check(belowTasks.length===0,'AUTOMATION_NONMATCHING_SKIPPED');
+        await go(page,'/automations');
+        phase='history';
+        await card.getByRole('button',{name:'Ver execuções'}).click();
+        const history=page.getByRole('dialog',{name:'Execuções de automação'});
+        await history.getByText('Concluída',{exact:true}).waitFor({state:'visible'});
+        await history.getByText('Condições do fluxo não atendidas pelo evento.',{exact:true}).waitFor({state:'visible'});
+        check(await history.getByText('1 tarefa(s) criada(s)',{exact:true}).count()===1,'AUTOMATION_HISTORY_REAL');
+        await capture(page,'automation-execution-persisted');
+        phase='close_history';
+        await history.getByRole('button',{name:'Fechar',exact:true}).click();
+        phase='pause';
+        await card.getByRole('checkbox',{name:'Habilitar automação'}).click();
+        await persisted(()=>db.from('automations').select('id').eq('id',flow.id).eq('is_active',false),'AUTOMATION_PAUSED');
+        } catch(error) {
+            console.error('CRM_AUTOMATION_PHASE='+phase);
+            if(error?.name==='TimeoutError')throw Error('PRODUCT_QA_AUTOMATION_TIMEOUT_'+phase.toUpperCase());
+            throw error;
+        }
+    });
+    await scenario('automation-daily-schedule-real-task-and-receipt',async()=>{
+        check(page&&org&&company,'DEPENDENCY');
+        const actor=await one(db.from('profiles').select('id').eq('organization_id',org).eq('email',adminAccount.email),'DAILY_ACTOR');
+        const name='Revisão diária '+suffix,taskName='Tarefa diária '+suffix;
+        const deal=read(await db.from('deals').insert({organization_id:org,owner_id:actor.id,account_id:company.id,title:'QA daily '+suffix,company:company.name,stage:'qualification',value:987654321}).select('id').single(),'DAILY_DEAL');
+        await go(page,'/automations');
+        await page.getByRole('button',{name:'Criar Fluxo',exact:true}).click();
+        const wizard=page.getByRole('dialog',{name:'Novo Fluxo de Trabalho'});
+        await wizard.getByRole('textbox',{name:'Nome da automação'}).fill(name);
+        await wizard.getByRole('button',{name:'Próximo',exact:true}).click();
+        await wizard.getByRole('button',{name:/Revisão diária/}).click();
+        await wizard.getByLabel('Horário diário (Brasília)').fill('00:00');
+        await wizard.getByRole('button',{name:'Adicionar condição',exact:true}).click();
+        await wizard.getByLabel('Campo da condição 1').selectOption('value');
+        await wizard.getByLabel('Valor da condição 1').fill('987654321');
+        await wizard.getByRole('button',{name:'Próximo',exact:true}).click();
+        await wizard.getByLabel('Assunto ou título da ação 1').fill(taskName);
+        await wizard.getByRole('button',{name:'Salvar fluxo',exact:true}).click();
+        await wizard.waitFor({state:'hidden'});
+        const flow=await persisted(()=>db.from('automations').select('id,is_active,trigger_type,trigger_config').eq('organization_id',org).eq('name',name),'DAILY_FLOW');
+        check(flow.is_active===false&&flow.trigger_type==='time_based'&&flow.trigger_config.dailyAt==='00:00','DAILY_CONFIG_PERSISTED');
+        const card=page.locator('[data-slot="automation-card"]').filter({has:page.getByRole('heading',{name,exact:true})});
+        await card.getByRole('checkbox',{name:'Habilitar automação'}).click();
+        await persisted(()=>db.from('automations').select('id').eq('id',flow.id).eq('is_active',true),'DAILY_ACTIVATION');
+        const plan=read(await db.rpc('crm_plan_scheduled_automations',{p_org:org,p_actor:actor.id,p_limit:100}),'DAILY_PLAN');
+        const candidate=plan.items.find(x=>x.automation_id===flow.id&&x.deal_id===deal.id);
+        check(candidate,'DAILY_MATCHING_CANDIDATE');
+        const args={p_org:org,p_actor:actor.id,p_id:flow.id,p_deal:deal.id,p_day:plan.day,p_revision:candidate.revision};
+        const receipt=read(await db.rpc('crm_execute_scheduled_automation',args),'DAILY_EXECUTION');
+        const retry=read(await db.rpc('crm_execute_scheduled_automation',args),'DAILY_REPLAY');
+        check(receipt.status==='success'&&receipt.action_count===1&&retry.replayed===true&&retry.receipt_id===receipt.receipt_id,'DAILY_IDEMPOTENCE');
+        const tasks=read(await db.from('activities').select('id,assignedTo,source').eq('organization_id',org).eq('deal_id',deal.id).eq('title',taskName),'DAILY_TASK');
+        check(tasks.length===1&&tasks[0].assignedTo===actor.id&&tasks[0].source==='automation','DAILY_TASK_PERSISTED');
+        await go(page,'/automations');
+        await card.getByRole('button',{name:'Ver execuções'}).click();
+        const history=page.getByRole('dialog',{name:'Execuções de automação'});
+        await history.getByText('Concluída',{exact:true}).waitFor({state:'visible'});
+        await history.getByText(/Dia programado:/).waitFor({state:'visible'});
+        await history.getByRole('button',{name:'Fechar',exact:true}).click();
+        await card.getByRole('checkbox',{name:'Habilitar automação'}).click();
+        await persisted(()=>db.from('automations').select('id').eq('id',flow.id).eq('is_active',false),'DAILY_PAUSED');
+        await capture(page,'automation-daily-receipt');
+    });
+    await scenario('service-desk-actual-ticket-context-and-history',async()=>{
+        check(page&&org&&company&&other,'DEPENDENCY');
+        const actor=await one(db.from('profiles').select('id,full_name').eq('organization_id',org).eq('email',adminAccount.email),'SD_ACTOR');
+        const foreign=await one(db.from('profiles').select('id').eq('organization_id',otherOrg).eq('email',isolatedAccount.email),'SD_FOREIGN');
+        const title='Chamado Jornada '+suffix, contractTitle='Contrato Suporte Jornada '+suffix, assetName='Ativo Jornada '+suffix;
+        const contract=read(await db.from('service_contracts').insert({organization_id:org,account_id:company.id,title:contractTitle,type:'support',status:'active'}).select('id').single(),'SD_CONTRACT');
+        read(await db.from('customer_assets').insert({organization_id:org,account_id:company.id,service_contract_id:contract.id,type:'hardware',manufacturer:'QA',name_model:assetName,status:'active'}).select('id').single(),'SD_ASSET');
+        const slaCalendar=read(await db.rpc('crm_sd_create_sla_calendar_v1',{p_actor:actor.id,p_organization:org,p_name:'Calendário QA '+suffix,p_timezone:'UTC',p_kind:'24x7',p_weekdays:[1,2,3,4,5,6,7],p_start_minute:0,p_end_minute:1440,p_holidays:[]}),'SD_CALENDAR');
+        read(await db.rpc('crm_sd_create_sla_rule_v1',{p_actor:actor.id,p_organization:org,p_contract:contract.id,p_calendar:slaCalendar,p_priority:'normal',p_first:0,p_update:0,p_resolution:0}),'SD_RULE');
+        await go(page,'/service-desk');
+        const createTrigger=page.getByRole('button',{name:'Novo chamado',exact:true});
+        const queue=page.getByRole('region',{name:'Lista de chamados'});
+        await queue.waitFor({state:'visible'});
+        const form=page.getByRole('form',{name:'Novo chamado'});
+        check(await form.count()===0,'SD_FORM_NOT_COLLAPSED');
+        await createTrigger.click();
+        const createDialog=page.getByRole('dialog',{name:'Novo chamado',exact:true});
+        await createDialog.waitFor({state:'visible'});
+        await form.getByLabel('Assunto').fill(title);
+        await page.keyboard.press('Escape');
+        await createDialog.waitFor({state:'hidden'});
+        await page.waitForFunction(()=>document.activeElement?.textContent?.includes('Novo chamado'));
+        await createTrigger.click();
+        await createDialog.waitFor({state:'visible'});
+        check(await form.getByLabel('Assunto').inputValue()===title,'SD_DRAFT_PRESERVED');
+        await form.getByLabel('Cliente do CRM').selectOption(company.id);
+        await form.getByLabel('Contrato de serviço').selectOption(contract.id);
+        await form.getByText(/Contratos e ativos do cliente/).click();
+        await form.getByText('QA '+assetName,{exact:true}).waitFor({state:'visible'});
+        await form.getByLabel('Assunto').fill(title);
+        await form.getByLabel('Descrição').fill('Descrição sintética de atendimento.');
+        await capture(page,'service-desk-create-dialog');
+        await form.getByRole('button',{name:'Criar chamado',exact:true}).click();
+        await createDialog.waitFor({state:'hidden'});
+        const detail=page.getByRole('region',{name:'Detalhes do chamado'});
+        await detail.getByRole('heading',{name:new RegExp(title)}).waitFor({state:'visible'});
+        const workspace=read(await db.rpc('crm_sd_workspace_v2',{p_actor:actor.id,p_organization:org}),'SD_WORKSPACE');
+        const ticket=workspace.tickets.find(t=>t.subject===title);
+        check(ticket&&ticket.contract_title===contractTitle&&ticket.status==='new','SD_TICKET_PERSISTED');
+        await detail.getByText('Prazo vencido sem registro',{exact:true}).first().waitFor({state:'visible'});
+        check(ticket.sla_review?.needs_attention===true,'SD_SLA_REVIEW_PERSISTED_DEADLINE');
+        const plan=read(await db.rpc('crm_sd_plan_escalations',{p_organization:org,p_actor:actor.id,p_recipient:actor.id,p_limit:100}),'SD_ESCALATION_PLAN');
+        const candidate=plan.items.find(i=>i.ticket_id===ticket.id&&i.milestone==='first_response');
+        check(candidate,'SD_ESCALATION_ELIGIBLE');
+        const params={p_organization:org,p_actor:actor.id,p_recipient:actor.id,p_ticket:ticket.id,p_milestone:candidate.milestone,p_due_at:candidate.due_at};
+        const escalation=read(await db.rpc('crm_sd_execute_escalation',params),'SD_ESCALATION_EXECUTION');
+        const replay=read(await db.rpc('crm_sd_execute_escalation',params),'SD_ESCALATION_REPLAY');
+        check(escalation.status==='recorded'&&replay.replayed&&escalation.id===replay.id,'SD_ESCALATION_IDEMPOTENT');
+        await detail.getByRole('button',{name:'Atualizar histórico',exact:true}).click();
+        await detail.getByRole('button',{name:'Registrar ciência — Primeira resposta',exact:true}).click();
+        await detail.getByText('Ciência do escalonamento confirmada.',{exact:true}).waitFor({state:'visible'});
+        const acknowledged=read(await db.rpc('crm_sd_ticket_detail_v2',{p_actor:actor.id,p_organization:org,p_ticket:ticket.id}),'SD_ESCALATION_ACK');
+        check(acknowledged.escalations.some(e=>e.id===escalation.id&&e.acknowledged_by===actor.id)&&acknowledged.status==='new'&&acknowledged.sla_review.first_response.state==='overdue','SD_ESCALATION_ACK_PERSISTED');
+        await page.getByLabel('Filtrar revisão de SLA').selectOption('attention');
+        await page.getByRole('button',{name:'Abrir chamado '+ticket.ticket_number,exact:true}).waitFor({state:'visible'});
+        await detail.getByLabel('Responsável pelo chamado').selectOption(actor.id);
+        await detail.getByRole('button',{name:'Salvar responsável'}).click();
+        await detail.getByText('Responsável atualizado.',{exact:true}).waitFor({state:'visible'});
+        await detail.getByLabel('Nova situação').selectOption('in_progress');
+        await detail.getByRole('button',{name:'Alterar situação'}).click();
+        await detail.getByText('Situação atualizada.',{exact:true}).waitFor({state:'visible'});
+        await detail.getByLabel('Comentário interno').fill('Comentário sintético persistido.');
+        await detail.getByRole('button',{name:'Registrar comentário'}).click();
+        await detail.getByText('Comentário interno registrado.',{exact:true}).waitFor({state:'visible'});
+        await detail.getByLabel('Tipo de registro').selectOption('public');
+        await detail.getByLabel('Registro de comunicação').fill('Comunicação sintética com cliente.');
+        await detail.getByRole('button',{name:'Registrar comentário'}).click();
+        await detail.getByText('Comunicação registrada.',{exact:true}).waitFor({state:'visible'});
+        await detail.getByText(/Registro após o prazo/).first().waitFor({state:'visible'});
+        await detail.getByLabel('Minutos trabalhados').fill('25');
+        await detail.getByLabel('Descrição do trabalho').fill('Diagnóstico sintético concluído.');
+        await detail.getByRole('button',{name:'Registrar tempo'}).click();
+        await detail.getByText('Total: 25 minutos',{exact:true}).waitFor({state:'visible'});
+        const articleTitle='Artigo Jornada '+suffix;
+        await go(page,'/service-desk/knowledge');
+        await page.getByLabel('Título',{exact:true}).fill(articleTitle);
+        await page.getByLabel('Conteúdo',{exact:true}).fill('Procedimento sintético para diagnóstico.');
+        await page.getByRole('button',{name:'Salvar',exact:true}).click();
+        const article=page.getByRole('article').filter({has:page.getByRole('heading',{name:articleTitle,exact:true})});
+        await article.getByRole('button',{name:'Mover para in_review',exact:true}).click();
+        await article.getByRole('button',{name:'Mover para published',exact:true}).click();
+        await article.getByText(/Estado: published/).waitFor({state:'visible'});
+        await go(page,'/service-desk');
+        await page.getByRole('button',{name:'Abrir chamado '+ticket.ticket_number,exact:true}).click();
+        await detail.getByLabel('Artigo publicado').selectOption({label:articleTitle});
+        await detail.getByRole('button',{name:'Vincular artigo'}).click();
+        await detail.getByText('Artigo vinculado.',{exact:true}).waitFor({state:'visible'});
+        const attachmentName='qa-service-desk.txt',attachmentText='Synthetic private attachment '+suffix;
+        await detail.getByLabel('Arquivo (PDF, PNG, JPEG ou TXT, até 5 MB)').setInputFiles({name:attachmentName,mimeType:'text/plain',buffer:Buffer.from(attachmentText)});
+        await detail.getByRole('button',{name:'Enviar anexo'}).click();
+        await detail.getByText('Anexo registrado.',{exact:true}).waitFor({state:'visible'});
+        const stored=read(await db.rpc('crm_sd_ticket_detail_v2',{p_actor:actor.id,p_organization:org,p_ticket:ticket.id}),'SD_DETAIL');
+        const file=stored.attachments.find(a=>a.filename===attachmentName);
+        check(file&&file.file_size===Buffer.byteLength(attachmentText),'SD_ATTACHMENT_METADATA');
+        const pathReceipt=read(await db.rpc('crm_sd_attachment_path_v1',{p_actor:actor.id,p_organization:org,p_attachment:file.id}),'SD_ATTACHMENT_PATH');
+        const storedFile=read(await db.storage.from('documents').download(pathReceipt.object_key),'SD_ATTACHMENT_BYTES');
+        check(await storedFile.text()===attachmentText,'SD_ATTACHMENT_BYTES_MATCH');
+        const foreignFile=await db.rpc('crm_sd_attachment_path_v1',{p_actor:foreign.id,p_organization:otherOrg,p_attachment:file.id});
+        check(!!foreignFile.error,'SD_ATTACHMENT_FOREIGN_DENIED');
+        check(stored.status==='in_progress'&&stored.assignee_id===actor.id&&stored.total_minutes===25&&stored.comments.some(c=>c.body==='Comentário sintético persistido.')&&stored.time_entries.some(t=>t.description==='Diagnóstico sintético concluído.'),'SD_HISTORY_PERSISTED');
+        check(stored.sla_review.first_response.state==='recorded_late'&&stored.comments.some(c=>c.body==='Comunicação sintética com cliente.'&&c.visibility==='public'),'SD_COMMUNICATION_REVIEW');
+        check(stored.events.some(e=>e.event_type==='assignment_changed')&&stored.events.some(e=>e.event_type==='status_changed'),'SD_EVENT_PERSISTED');
+        check(stored.knowledge.some(a=>a.title===articleTitle&&a.linked),'SD_ARTICLE_LINK_PERSISTED');
+        const foreignAccess=await db.rpc('crm_sd_ticket_detail_v2',{p_actor:foreign.id,p_organization:otherOrg,p_ticket:ticket.id});
+        check(!!foreignAccess.error,'SD_CROSS_TENANT_DETAIL');
+        await go(other,'/service-desk');
+        check(await other.getByText(title,{exact:false}).count()===0,'SD_CROSS_TENANT_LIST');
+        await capture(page,'service-desk-persisted-history');
+    });
+    await scenario('mailbox-disconnect-preserves-crm-session-and-blocks-unbound-cursors',async()=>{
+        check(page&&org,'DEPENDENCY');
+        await go(page,'/inbox');
+        await page.getByRole('heading',{name:'Conecte sua conta Office 365',exact:true}).waitFor({state:'visible'});
+        const foreign=await page.request.post(base+'/api/email/disconnect',{headers:{origin:'https://untrusted.invalid','sec-fetch-site':'cross-site'}});
+        check(foreign.status()===403,'MAIL_DISCONNECT_ORIGIN');
+        const unbound=await page.request.post(base+'/api/email/page',{headers:{origin:base},data:{folder:'inbox',cursor:'unbound'}});
+        check(unbound.status()===401,'MAIL_CURSOR_UNBOUND');
+        const names=['crm_mail_connection','crm_provider_token','crm_refresh_token','crm_mail_binding','crm_mail_intent'];
+        // Synthetic invalid cookies exercise the real clearing response without Graph.
+        await page.context().addCookies(names.map(name=>({name,value:'synthetic-invalid',url:base,httpOnly:true})));
+        const before=await page.context().cookies();
+        check(names.every(name=>before.some(c=>c.name===name&&c.value==='synthetic-invalid')),'MAIL_DISCONNECT_FIXTURE');
+        const response=await page.request.post(base+'/api/email/disconnect',{headers:{origin:base}});
+        check(response.ok(),'MAIL_LOCAL_DISCONNECT');
+        const receipt=await response.json();
+        check(receipt.success&&receipt.disconnected&&receipt.providerRevoked===false,'MAIL_DISCONNECT_RECEIPT');
+        const cookies=await page.context().cookies();
+        check(!cookies.some(c=>['crm_mail_connection','crm_provider_token','crm_refresh_token','crm_mail_binding','crm_mail_intent'].includes(c.name)&&c.value),'MAIL_COOKIES_CLEARED');
+        await go(page,'/pipeline');
+        await go(page,'/inbox');
+        await page.getByRole('heading',{name:'Conecte sua conta Office 365',exact:true}).waitFor({state:'visible'});
+        await capture(page,'mailbox-local-disconnect');
+    });
+    await scenario('reporting-snapshot-real-scope-and-commercial-values',async()=>{
+        check(page&&org&&otherOrg&&foreignDeal,'DEPENDENCY');
+        const actor=await one(db.from('profiles').select('id').eq('organization_id',org).eq('email',adminAccount.email),'REPORT_ACTOR');
+        const receipt=read(await db.rpc('crm_reporting_snapshot',{p_org:org,p_actor:actor.id,p_products:true}),'REPORT_RECEIPT');
+        const source=read(await db.from('deals').select('id,value,stage,probability').eq('organization_id',org),'REPORT_SOURCE');
+        check(receipt.success===true&&receipt.count===source.length&&receipt.count===receipt.deals.length,'REPORT_COMPLETE');
+        check(receipt.deals.every(d=>source.some(s=>s.id===d.id&&Number(s.value)===d.value&&s.stage===d.stage&&Number(s.probability)===d.probability)),'REPORT_CANONICAL_VALUES');
+        check(!receipt.deals.some(d=>d.id===foreignDeal.id),'REPORT_TENANT_SCOPE');
+        await go(page,'/reports');
+        check(await page.getByRole('heading',{name:'Acesso indisponível',exact:true}).count()===0,'REPORT_WORKSPACE_UNAVAILABLE');
+        await page.getByRole('table',{name:'Oportunidades nos relatórios'}).waitFor({state:'visible'});
+        check(await page.getByText(foreignDeal.title,{exact:true}).count()===0,'REPORT_BROWSER_SCOPE');
+        await capture(page,'reporting-snapshot-real');
+    });
+    await scenario('commercial-recommendation-local-real-acceptance',async()=>{
+        check(page&&org&&seedDeal,'DEPENDENCY');
+        const actor=await one(db.from('profiles').select('id').eq('organization_id',org).eq('email',adminAccount.email),'RECOMMENDATION_ACTOR');
+        const target=read(await db.from('deals').insert({organization_id:org,owner_id:actor.id,title:'Recomendação Jornada '+suffix,company:'Empresa sintética',stage:'qualification',value:100,probability:20,days_in_stage:20}).select('id').single(),'RECOMMENDATION_DEAL');
+        const rpc=await db.rpc('crm_activity_recommendations',{p_org:org,p_actor:actor.id,p_deal:target.id,p_refresh:true});
+        const generated=read(rpc,'RECOMMENDATION_GENERATED');
+        check(generated.source==='commercial_rules_v1'&&generated.created===1&&generated.suggestions.length===1,'RECOMMENDATION_REAL_RULE');
+        const id=generated.suggestions[0].id;
+        await go(page,'/activities');
+        await page.getByText('Recomendações comerciais',{exact:true}).waitFor({state:'visible'});
+        // Resolve the exact row from its containing suggestion, never an arbitrary button.
+        const row=page.locator('[data-recommendation-id="'+id+'"]');
+        await row.waitFor({state:'visible'});
+        const collapse=page.getByRole('button',{name:'Recolher recomendações comerciais',exact:true});
+        check(await collapse.getAttribute('aria-expanded')==='true','RECOMMENDATION_EXPANDED_INITIAL');
+        await collapse.focus();
+        await page.keyboard.press('Enter');
+        await row.waitFor({state:'hidden'});
+        const expand=page.getByRole('button',{name:'Expandir recomendações comerciais',exact:true});
+        check(await expand.getAttribute('aria-expanded')==='false','RECOMMENDATION_COLLAPSED');
+        check(await expand.evaluate(el=>el===document.activeElement),'RECOMMENDATION_FOCUS_PRESERVED');
+        await page.keyboard.press('Space');
+        await row.waitFor({state:'visible'});
+        check(await collapse.getAttribute('aria-expanded')==='true','RECOMMENDATION_EXPANDED_KEYBOARD');
+        await row.getByRole('button',{name:'Aceitar e criar atividade'}).click();
+        const stored=await persisted(()=>db.from('ai_activity_suggestions').select('status,accepted_activity_id').eq('organization_id',org).eq('id',id).eq('status','accepted'),'RECOMMENDATION_ACCEPT');
+        const activity=await one(db.from('activities').select('id,deal_id,assignedTo,source').eq('organization_id',org).eq('id',stored.accepted_activity_id),'RECOMMENDATION_TASK');
+        check(activity.deal_id===target.id&&activity.assignedTo===actor.id&&activity.source==='ai_suggestion','RECOMMENDATION_TASK_REAL');
+        await capture(page,'recommendation-local-persisted');
+    });
     for(const device of devices) for(const wanted of ['light','dark']) {
         const name=device.name+'-'+wanted;
         await scenario('editor-'+name,async()=>{
@@ -421,7 +805,9 @@ try {
 } finally {
     for(const ctx of contexts) await ctx.close().catch(()=>{});
     await browser.close();
+    result.coverage=evaluateProductCoverage(result.checks);
     await writeFile(resolve(evidence,'results.json'),JSON.stringify(result,null,2)+'\n');
 }
 console.log('CRM_PRODUCT_QA_RESULT='+JSON.stringify({sha,passed:result.checks.filter(x=>x.status==='passed').length,failed:result.checks.filter(x=>x.status==='failed').length}));
-if(result.failures.length||result.checks.length!==33) process.exitCode=1;
+console.log('CRM_PRODUCT_QA_COVERAGE='+JSON.stringify(result.coverage));
+if(result.failures.length||!result.coverage.pass) process.exitCode=1;

@@ -884,17 +884,15 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
                 }
                 {
                     showContractBuilder && (
-                        <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm p-8 flex flex-col animate-in fade-in duration-300">
-                            <ContractBuilder
-                                deal={deal}
-                                onClose={() => setShowContractBuilder(false)}
-                                onSave={(contract) => {
-                                    console.log('Saving contract', contract);
-                                    setShowContractBuilder(false);
-                                    toast.success('Contrato salvo (Mock)');
-                                }}
-                            />
-                        </div>
+                        <ContractBuilder
+                            deal={deal}
+                            onClose={() => setShowContractBuilder(false)}
+                            onSaved={() => {
+                                setShowContractBuilder(false);
+                                toast.success('Rascunho do contrato salvo.');
+                                router.refresh();
+                            }}
+                        />
                     )
                 }
 
@@ -959,28 +957,10 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
                                 }
                             }}
                             onUpdateStatus={async (id, updates) => {
-                                try {
-                                    console.log('🔄 [ViewDealModal] onUpdateStatus called:', { id, updates });
-
-                                    // Call server action to update in database
-                                    await updateProposal(id, updates);
-
-                                    // Update local state
-                                    if (focusedProposal) {
-                                        setFocusedProposal({
-                                            ...focusedProposal,
-                                            ...updates
-                                        });
-                                    }
-
-                                    // Force refresh of proposals tab
-                                    setProposalsRefreshKey((prev) => prev + 1);
-
-                                    console.log('✅ [ViewDealModal] Proposal updated successfully');
-                                } catch (e) {
-                                    console.error('❌ [ViewDealModal] Error updating proposal:', e);
-                                    toast.error('Erro ao atualizar proposta');
-                                }
+                                const confirmed = await updateProposal(id, updates);
+                                if (!confirmed || confirmed.id !== id) throw new Error('Atualização não confirmada.');
+                                setFocusedProposal(prev => prev?.id === id ? { ...prev, ...confirmed } : prev);
+                                setProposalsRefreshKey(prev => prev + 1);
                             }}
                         />
                     )

@@ -1,3 +1,4 @@
+import {externalAiDenied,readAiInput} from '../../../../lib/external-ai-policy';
 import { requireSessionContext } from '@/lib/auth-server';
 import { GoogleGenAI } from '@google/genai';
 import { NextResponse } from 'next/server';
@@ -24,6 +25,7 @@ export async function POST(request: Request) {
     } catch {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    const denied=externalAiDenied('product-extraction');if(denied)return denied;
 
     // 2. Validation
     const apiKey = process.env.GEMINI_API_KEY;
@@ -33,10 +35,10 @@ export async function POST(request: Request) {
 
     try {
         const client = new GoogleGenAI({ apiKey });
-        const payload = await request.json();
+        const payload = await readAiInput(request,7000000);
         const { imageData, mimeType } = payload;
 
-        if (!imageData || !mimeType) {
+        if (typeof imageData!=='string'||!imageData||imageData.length>6500000||!/^[A-Za-z0-9+/]+={0,2}$/.test(imageData)||!['image/png','image/jpeg','image/webp','application/pdf'].includes(mimeType)) {
             return NextResponse.json({ error: "Os campos 'imageData' e 'mimeType' são obrigatórios." }, { status: 400 });
         }
 
@@ -61,8 +63,10 @@ REGRAS IMPORTANTES:
 
         let lastError: unknown;
 
-        // Try models sequentially
-        for (const modelName of VISION_MODELS) {
+        // One configured model only: no automatic fallback charges.
+        const configuredModel=process.env.CRM_GEMINI_MODEL;
+        if(!configuredModel||!/^gemini-[a-z0-9.-]{1,80}$/.test(configuredModel))throw Error('Modelo não configurado.');
+        for (const modelName of [configuredModel]) {
             try {
                 console.log('[GeminiExtractRoute] extraction model attempt started');
 
@@ -112,7 +116,13 @@ REGRAS IMPORTANTES:
                     return true;
                 });
 
-                return NextResponse.json({ products: parsedData });
+                if(!Array.isArray(parsedData)||parsedData.length>500||parsedData.some((p:any)=>
+                    typeof p.name!=='string'||!p.name.trim()||p.name.length>2000||
+                    typeof p.quantity!=='number'||!Number.isFinite(p.quantity)||p.quantity<=0||
+                    typeof p.unit_price!=='number'||!Number.isFinite(p.unit_price)||p.unit_price<0||
+                    typeof p.total!=='number'||!Number.isFinite(p.total)||p.total<0))
+                    throw Error('Itens extraídos incompletos ou inválidos.');
+                return NextResponse.json({ products: parsedData,source:'external_draft',requiresReview:true });
 
             } catch (error: unknown) {
                 console.warn('[GeminiExtractRoute] extraction model failed');

@@ -1,3 +1,4 @@
+import {externalAiDenied,readAiInput} from '../../../../lib/external-ai-policy';
 import { requireSessionContext } from '@/lib/auth-server';
 import { GoogleGenAI } from '@google/genai';
 import { NextResponse } from 'next/server';
@@ -8,6 +9,7 @@ export async function POST(request: Request) {
     } catch {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    const denied=externalAiDenied('hardware-specs');if(denied)return denied;
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
@@ -16,8 +18,9 @@ export async function POST(request: Request) {
 
     try {
         const client = new GoogleGenAI({ apiKey });
-        const { products } = await request.json();
+        const { products } = await readAiInput(request,100000);
 
+        if(!Array.isArray(products)||products.length>100||products.some((p:any)=>typeof p?.name!=='string'||p.name.length>2000||(p.description!=null&&(typeof p.description!=='string'||p.description.length>10000))))throw Error('Produtos inválidos.');
         // Prepare context for AI
         const productList = products.map((p: any) =>
             `Produto: ${p.name}\nDescrição Completa: ${p.description}`
@@ -69,7 +72,8 @@ Seja conciso. "value" deve ser direto.
             specs = JSON.parse(text);
         }
 
-        return NextResponse.json({ specs });
+        if(!Array.isArray(specs)||specs.length>50||specs.some((s:any)=>typeof s?.label!=='string'||s.label.length>300||typeof s.value!=='string'||s.value.length>1500))throw Error('Especificações inválidas.');
+        return NextResponse.json({ specs:specs.map((s:any)=>({label:s.label,value:s.value})),requiresReview:true });
 
     } catch {
         console.error('[GeminiSpecsRoute] specs curation failed');

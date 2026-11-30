@@ -189,15 +189,13 @@ export function ProposalEditorClient({ deal, distributors = [], initialData }: P
             const response = await fetch('/api/gemini/proposal', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    deal: { title: deal.title, company: deal.company, value: totalValue },
-                    products: products.map((p: any) => ({
-                        name: p.name, category: p.category, quantity: p.quantity, unit_price: p.unit_price,
-                    })),
+                body: JSON.stringify({dealId: deal.id
                 }),
             });
+            if (!response.ok) throw new Error('Geração externa indisponível. Use a edição manual.');
             if (response.ok) {
                 const data = await response.json();
+                if (data.source !== 'external_draft' || data.requiresReview !== true) throw new Error('Resposta não confirmada.');
                 setAiData({
                     summary: data.summary || '',
                     objectives: data.objectives || [],

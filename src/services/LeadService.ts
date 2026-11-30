@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { Lead } from '@/types/lead';
+import { commercialRpcError } from '@/lib/commercial-rpc-errors';
 import { normalizeCasing, normalizeTaxId, normalizePhone, normalizeZip } from '@/lib/string-utils';
 
 export class LeadService {
@@ -43,7 +44,8 @@ export class LeadService {
 
     static async updateLead(userId: string, id: string, organizationId: string, updates: Partial<Lead>) {
         const supabase = createAdminClient();
-        const normalizedUpdates = { ...updates };
+        const { id: _id, organization_id: _org, created_at: _created, updated_at: _updated, ...editable } = updates;
+        const normalizedUpdates = { ...editable };
         if (updates.company) normalizedUpdates.company = normalizeCasing(updates.company, 'name');
         if (updates.contact_name) normalizedUpdates.contact_name = normalizeCasing(updates.contact_name, 'name');
         if (updates.cnpj) normalizedUpdates.cnpj = normalizeTaxId(updates.cnpj);
@@ -77,70 +79,21 @@ export class LeadService {
 
     static async convertLeadToDeal(userId: string, organizationId: string, leadId: string, conversionData: Partial<Lead>) {
         const supabase = createAdminClient();
-
-        // 1. Update Lead Status
-        const { error: leadError } = await supabase
-            .from('leads')
-            .update({ ...conversionData, status: 'Convertido' })
-            .eq('id', leadId)
-            .eq('organization_id', organizationId);
-
-        if (leadError) throw new Error('Não foi possível converter o lead.');
-
-        // 2. Create Account
-        const accountData = {
-            organization_id: organizationId,
-            name: normalizeCasing(conversionData.company, 'name'),
-            cnpj: normalizeTaxId(conversionData.cnpj),
-            ie: conversionData.ie,
-            zip: normalizeZip(conversionData.zip),
-            street: normalizeCasing(conversionData.street, 'address'),
-            number: conversionData.number,
-            complement: conversionData.complement,
+        // Explicit address fields only. Company, contact, financial value and
+        // status are read inside the transaction from the persisted lead.
+        const details = {
+            cnpj: normalizeTaxId(conversionData.cnpj), ie: conversionData.ie ?? null,
+            zip: normalizeZip(conversionData.zip), street: normalizeCasing(conversionData.street, 'address'),
+            number: conversionData.number ?? null, complement: conversionData.complement ?? null,
             neighborhood: normalizeCasing(conversionData.neighborhood, 'address'),
-            city: normalizeCasing(conversionData.city, 'address'),
-            state: normalizeCasing(conversionData.state, 'address'),
-            industry: normalizeCasing(conversionData.interest, 'name') || 'Novos Negócios',
-            status: 'Ativo'
+            city: normalizeCasing(conversionData.city, 'address'), state: normalizeCasing(conversionData.state, 'address'),
         };
-
-        const { data: newAccount, error: accError } = await supabase
-            .from('accounts')
-            .insert([accountData])
-            .select()
-            .single();
-
-        if (accError) throw new Error('Não foi possível converter o lead.');
-
-        // 3. Create Contact for Account
-        const contactData = {
-            organization_id: organizationId,
-            account_id: newAccount.id,
-            name: normalizeCasing(conversionData.contact_name, 'name'),
-            email: conversionData.email,
-            mobile_phone: normalizePhone(conversionData.phone),
-            role: 'Contato Comercial',
-            is_primary: true
-        };
-
-        const { error: contactError } = await supabase.from('account_contacts').insert([contactData]);
-        if (contactError) console.error('[LeadService] contact creation failed');
-
-        // 4. Create Deal
-        const dealData = {
-            organization_id: organizationId,
-            title: `Oportunidade: ${conversionData.interest || 'Novos Produtos'}`,
-            account_id: newAccount.id,
-            status: 'qualification',
-            value: 10000,
-            probability: 30,
-            close_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-            owner_id: userId
-        };
-
-        const { error: dealError } = await supabase.from('deals').insert([dealData]);
-        if (dealError) throw new Error('Não foi possível converter o lead.');
-
-        return { success: true };
+        const { data, error } = await supabase.rpc('crm_convert_lead_atomic', {
+            p_org: organizationId, p_actor: userId, p_lead: leadId, p_details: details,
+        });
+        if (error || data?.success !== true || !data.account_id || !data.contact_id || !data.deal_id) {
+            throw new Error(commercialRpcError(error, 'Conversão não confirmada. Recarregue e tente novamente.'));
+        }
+        return data as {success: true; account_id: string; contact_id: string; deal_id: string; replayed: boolean};
     }
 }

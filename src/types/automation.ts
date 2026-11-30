@@ -59,6 +59,8 @@ export interface Action {
         field?: string;
         value?: any;
         assignTo?: string;
+        priority?: 'low'|'medium'|'high'|'urgent';
+        dueDays?: number;
         [key: string]: any;
     };
     delay?: number; // em minutos
@@ -68,10 +70,12 @@ export interface AutomationExecution {
     id: string;
     automationId: string;
     executedAt: string;
+    scheduledFor?: string;
     status: 'success' | 'failed' | 'skipped';
     trigger: string;
     actions: string[];
     error?: string;
+    actionCount?: number;
 }
 
 export interface Automation {
@@ -90,6 +94,9 @@ export interface Automation {
     executionCount: number;
     successCount: number;
     failureCount: number;
+    skippedCount?: number;
+    runtimeState?: 'ready' | 'legacy' | 'invalid';
+    revision?: string;
 }
 
 export interface EmailTemplate {

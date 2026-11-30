@@ -1,5 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { EntityDocument, DocumentCategory, EntityType } from '@/types/document';
+import { commercialRpcError } from '@/lib/commercial-rpc-errors';
+import { reserveStorageUpload, confirmedStorageLinkRejection, queueRejectedStorageUpload } from '@/lib/storage-upload-intent';
 
 const BUCKET = 'documents';
 const MAX_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB
@@ -49,6 +51,25 @@ export class DocumentService {
         if (!data) throw new Error('Entidade não encontrada ou acesso negado.');
     }
 
+    private static async validateWriter(supabase: ReturnType<typeof createAdminClient>, userId: string, organizationId: string, entityType: EntityType, entityId: string) {
+        const { data: actor, error } = await supabase.from('profiles').select('role,status')
+            .eq('id', userId).eq('organization_id', organizationId).single();
+        if (error || actor?.status !== 'active' || !['admin','manager','vendedor'].includes(actor.role)) throw new Error('Operação não autorizada.');
+        await this.validateEntityOwnership(supabase, organizationId, entityType, entityId);
+        if (entityType === 'deal' && actor.role === 'vendedor') {
+            const { data: deal, error: dealError } = await supabase.from('deals').select('id')
+                .eq('id', entityId).eq('organization_id', organizationId).eq('owner_id', userId).maybeSingle();
+            if (dealError || !deal) throw new Error('Oportunidade não encontrada ou acesso negado.');
+        }
+    }
+
+    private static validPath(organizationId: string, entityType: string, entityId: string, path: unknown): path is string {
+        if (typeof path !== 'string' || !Object.hasOwn(ENTITY_TABLE_MAP, entityType) || path.includes('\\')) return false;
+        const parts = path.split('/');
+        return parts.length === 4 && parts[0] === organizationId && parts[1] === entityType && parts[2] === entityId &&
+            !!parts[3] && parts[3] !== '.' && parts[3] !== '..';
+    }
+
     /**
      * List all documents for an entity, scoped to the organization.
      */
@@ -60,34 +81,38 @@ export class DocumentService {
     ): Promise<EntityDocument[]> {
         const supabase = createAdminClient();
 
+        await this.validateEntityOwnership(supabase, organizationId, entityType, entityId);
         if (entityType === 'account') {
             // Query 1: Account documents
-            const { data: accDocs } = await supabase
+            const { data: accDocs, error: accountDocsError } = await supabase
                 .from('documents')
                 .select('*')
                 .eq('organization_id', organizationId)
                 .eq('entity_type', 'account')
                 .eq('entity_id', entityId);
 
+            if (accountDocsError) throw new Error('Não foi possível carregar os documentos da conta.');
             // Query 2: Deals for this account
-            const { data: deals } = await supabase
+            const { data: deals, error: dealsError } = await supabase
                 .from('deals')
                 .select('id, title')
                 .eq('account_id', entityId)
                 .eq('organization_id', organizationId);
             
+            if (dealsError) throw new Error('Não foi possível carregar as oportunidades vinculadas.');
             let dealDocs: EntityDocument[] = [];
             const dealIds = deals ? deals.map(d => d.id) : [];
             const dealMap = new Map((deals || []).map(d => [d.id, d.title]));
 
             // Query 3: Documents for these deals
             if (dealIds.length > 0) {
-                const { data: dDocs } = await supabase
+                const { data: dDocs, error: dealDocsError } = await supabase
                     .from('documents')
                     .select('*')
                     .eq('organization_id', organizationId)
                     .eq('entity_type', 'deal')
                     .in('entity_id', dealIds);
+                if (dealDocsError) throw new Error('Não foi possível carregar os documentos das oportunidades.');
                 if (dDocs) dealDocs = dDocs as EntityDocument[];
             }
             
@@ -112,8 +137,7 @@ export class DocumentService {
                 .order('created_at', { ascending: false });
 
             if (error) {
-                console.error('[DocumentService] documents fetch failed');
-                return [];
+                throw new Error('Não foi possível carregar os documentos.');
             }
 
             return (data ?? []) as EntityDocument[];
@@ -140,22 +164,25 @@ export class DocumentService {
         }
     ): Promise<EntityDocument> {
         // --- Validation ---
-        if (!ALLOWED_MIME_TYPES.includes(file.type)) {
+        if (!ALLOWED_MIME_TYPES.includes(file.type) && !(meta.category === 'nf' && ['application/xml', 'text/xml'].includes(file.type))) {
             throw new Error('Tipo de arquivo não permitido.');
         }
+        if (!file.name.trim() || !Number.isSafeInteger(file.size) || file.size <= 0 || file.arrayBuffer.byteLength !== file.size) throw new Error('Arquivo inválido ou vazio.');
         if (file.size > MAX_SIZE_BYTES) {
             throw new Error(`Arquivo muito grande. Máximo permitido: 25 MB`);
         }
 
         const supabase = createAdminClient();
 
-        // Validate entity ownership
-        await this.validateEntityOwnership(supabase, organizationId, entityType, entityId);
+        // Verify current role and owner before any Storage write.
+        await this.validateWriter(supabase, userId, organizationId, entityType, entityId);
 
         // Unique path: documents/{orgId}/{entityType}/{entityId}/{uuid}-{name}
         const uuid = crypto.randomUUID();
         const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const filePath = `${organizationId}/${entityType}/${entityId}/${uuid}-${safeFileName}`;
+        const filePath = `${organizationId}/${entityType}/${entityId}/${uuid}-${safeFileName.slice(0, 240)}`;
+        if (entityType !== 'account' && entityType !== 'deal') throw new Error('Vínculo do documento requer revisão.');
+        const intent = await reserveStorageUpload(supabase, { organizationId, userId, entityType, entityId, path: filePath });
 
         // --- Upload to Storage ---
         const { error: storageError } = await supabase.storage
@@ -170,31 +197,21 @@ export class DocumentService {
             throw new Error('Não foi possível enviar o documento.');
         }
 
-        // --- Save metadata in DB ---
-        const { data, error: dbError } = await supabase
-            .from('documents')
-            .insert([
-                {
-                    organization_id: organizationId,
-                    entity_type: entityType,
-                    entity_id: entityId,
-                    created_by: userId,
-                    name: file.name,
-                    description: meta.description ?? null,
-                    file_path: filePath,
-                    file_type: file.type,
-                    file_size: file.size,
-                    category: meta.category ?? 'outro',
-                },
-            ])
-            .select()
-            .single();
+        // The metadata write holds the same parent lock as deletion.
+        const { data, error: dbError } = await supabase.rpc('crm_attach_document', {
+            p_org: organizationId, p_actor: userId, p_type: entityType, p_entity: entityId,
+            p_doc: { name:file.name, description:meta.description ?? null, file_path:filePath,
+                file_type:file.type, file_size:file.size, category:meta.category ?? 'outro' },
+        });
 
-        if (dbError) {
-            // Best-effort cleanup: remove the uploaded file
-            await supabase.storage.from(BUCKET).remove([filePath]);
-            console.error('[DocumentService] document metadata insert failed');
-            throw new Error('Não foi possível salvar o documento.');
+        if (dbError || !data?.id) {
+            // A definitive database rejection enters the durable cleanup queue.
+            // Ambiguous failures remain reserved and are never purged automatically.
+            if (confirmedStorageLinkRejection(dbError)) {
+                await queueRejectedStorageUpload(supabase, organizationId, userId, intent);
+            }
+            console.error('[DocumentService] document metadata insert not confirmed');
+            throw new Error('Documento não confirmado. Recarregue a lista antes de repetir o envio.');
         }
 
         return data as EntityDocument;
@@ -213,7 +230,7 @@ export class DocumentService {
         // Validate ownership
         const { data: doc, error: docError } = await supabase
             .from('documents')
-            .select('file_path')
+            .select('file_path,entity_type,entity_id')
             .eq('id', documentId)
             .eq('organization_id', organizationId)
             .single();
@@ -222,6 +239,8 @@ export class DocumentService {
             throw new Error('Documento não encontrado ou acesso negado.');
         }
 
+        if (!this.validPath(organizationId, doc.entity_type, doc.entity_id, doc.file_path)) throw new Error('Vínculo do arquivo inválido.');
+        await this.validateEntityOwnership(supabase, organizationId, doc.entity_type as EntityType, doc.entity_id);
         const { data, error } = await supabase.storage
             .from(BUCKET)
             .createSignedUrl(doc.file_path, 300);
@@ -233,40 +252,26 @@ export class DocumentService {
         return data.signedUrl;
     }
 
-    /**
-     * Delete a document: removes from Storage and DB.
-     */
-    static async deleteDocument(
-        userId: string,
-        organizationId: string,
-        documentId: string
-    ): Promise<void> {
+    /** Detach metadata first, with a durable receipt for physical cleanup. */
+    static async deleteDocument(userId: string, organizationId: string, documentId: string): Promise<{ success: true; cleanupPending: boolean }> {
         const supabase = createAdminClient();
-
-        // Validate ownership and get file_path
-        const { data: doc, error: docError } = await supabase
-            .from('documents')
-            .select('file_path')
-            .eq('id', documentId)
-            .eq('organization_id', organizationId)
-            .single();
-
-        if (docError || !doc) {
-            throw new Error('Documento não encontrado ou acesso negado.');
+        const { data: detached, error } = await supabase.rpc('crm_detach_document_atomic', {
+            p_org: organizationId, p_actor: userId, p_doc: documentId,
+        });
+        if (error || detached?.success !== true || typeof detached.file_path !== 'string' ||
+            !detached.file_path.startsWith(organizationId + '/')) {
+            throw new Error(commercialRpcError(error, 'Exclusão do documento não confirmada.'));
         }
-
-        // Remove from Storage
-        await supabase.storage.from(BUCKET).remove([doc.file_path]);
-
-        // Remove from DB
-        const { error: dbError } = await supabase
-            .from('documents')
-            .delete()
-            .eq('id', documentId)
-            .eq('organization_id', organizationId);
-
-        if (dbError) {
-            throw new Error('Não foi possível excluir o documento.');
+        if (detached.removed === true) return { success: true, cleanupPending: false };
+        try {
+            const { error: storageError } = await supabase.storage.from(BUCKET).remove([detached.file_path]);
+            if (storageError) return { success: true, cleanupPending: true };
+            const { data: ack, error: ackError } = await supabase.rpc('crm_ack_document_cleanup', {
+                p_org: organizationId, p_actor: userId, p_doc: documentId, p_path: detached.file_path,
+            });
+            return { success: true, cleanupPending: !!ackError || ack?.success !== true };
+        } catch {
+            return { success: true, cleanupPending: true };
         }
     }
 }

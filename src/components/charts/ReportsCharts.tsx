@@ -2,6 +2,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { AccessibleChart } from '@/components/charts/AccessibleChart';
 import { Package } from 'lucide-react';
 import { formatCurrency } from '@/utils/format';
+import {monthLabel,reportingMonthKeys} from '@/utils/analytics';
 
 function EmptyChartState({ message = 'Sem dados para os filtros selecionados.' }: { message?: string }) {
     return (
@@ -16,7 +17,7 @@ export function ConversionFunnel({ data, onBarClick }: { data: any[], onBarClick
     return (
         <div className="h-[300px] w-full">
             {data.every((point) => point.count === 0) ? <EmptyChartState /> : (
-            <AccessibleChart label="Conversão por etapa comercial" entries={data.map((point) => `${point.stage}: ${point.count} oportunidades`)} onSelect={onBarClick ? (index) => onBarClick(data[index].stageCode || data[index].stage) : undefined}>
+            <AccessibleChart label="Distribuição atual por etapa comercial" entries={data.map((point) => `${point.stage}: ${point.count} oportunidades`)} onSelect={onBarClick ? (index) => onBarClick(data[index].stageCode || data[index].stage) : undefined}>
 <ResponsiveContainer width="100%" height="100%">
                 <BarChart 
                     data={data} 
@@ -58,7 +59,7 @@ export function SalesPerformance({ data, onBarClick }: { data: any[], onBarClick
     return (
         <div className="h-[300px] w-full">
             {data.length === 0 ? <EmptyChartState /> : (
-            <AccessibleChart label="Receita por vendedor" entries={data.map((point) => `${point.seller}: ${formatCurrency(point.totalRevenue)}`)} onSelect={onBarClick ? (index) => onBarClick(data[index].seller) : undefined}>
+            <AccessibleChart label="Receita por vendedor" entries={data.map((point) => `${point.seller}: ${formatCurrency(point.totalRevenue)}`)} onSelect={onBarClick ? (index) => onBarClick(data[index].sellerId) : undefined}>
 <ResponsiveContainer width="100%" height="100%">
                 <BarChart 
                     data={data} 
@@ -79,8 +80,8 @@ export function SalesPerformance({ data, onBarClick }: { data: any[], onBarClick
                         name="Receita" 
                         className="cursor-pointer"
                         onClick={(entry: any) => {
-                            if (onBarClick && entry && entry.payload && entry.payload.seller) {
-                                onBarClick(entry.payload.seller);
+                            if (onBarClick && entry && entry.payload && entry.payload.sellerId) {
+                                onBarClick(entry.payload.sellerId);
                             }
                         }}
                     />
@@ -93,12 +94,13 @@ export function SalesPerformance({ data, onBarClick }: { data: any[], onBarClick
 }
 
 export function RevenueForecast({ forecast }: { forecast: number[] }) {
-    const data = forecast.map((val, i) => ({ month: `Mês ${i + 1}`, value: val }));
+    const keys=forecast.length?reportingMonthKeys(forecast.length):[];
+    const data=forecast.map((value,i)=>({month:monthLabel(keys[i]),value}));
 
     return (
         <div className="h-[300px] w-full">
-            {data.every((point) => point.value === 0) ? <EmptyChartState message="Não há histórico suficiente para projetar receita nos filtros selecionados." /> : (
-            <AccessibleChart label="Previsão de receita mensal" entries={data.map((point) => `${point.month}: ${formatCurrency(point.value)}`)}>
+            {data.every((point) => point.value === 0) ? <EmptyChartState message="Nenhum valor ponderado para as datas e filtros selecionados." /> : (
+            <AccessibleChart label="Previsão ponderada por mês de fechamento" entries={data.map((point) => `${point.month}: ${formatCurrency(point.value)}`)}>
 <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={data} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
@@ -172,7 +174,7 @@ export const ProductAnalysis = ({ data }: ProductAnalysisProps) => {
     return (
         <div className="glass-card p-6 rounded-[var(--radius-panel)] bg-card border border-border">
             <div className="mb-6">
-                <p className="ds-type-body text-muted-foreground">Produtos mais vendidos por receita</p>
+                <p className="ds-type-body text-muted-foreground">Produtos em oportunidades ganhas por valor dos itens</p>
             </div>
 
             {data.length === 0 ? <EmptyChartState message="Não há produtos ganhos para os filtros selecionados." /> : <>
@@ -198,7 +200,7 @@ export const ProductAnalysis = ({ data }: ProductAnalysisProps) => {
 
             {/* Chart */}
             <div className="h-[250px] w-full">
-                <AccessibleChart label="Receita por produto" entries={data.map((point) => `${point.productName}: ${formatCurrency(point.revenue)}, ${point.quantitySold} unidades`)}>
+                <AccessibleChart label="Valor de itens ganhos por produto" entries={data.map((point) => `${point.productName}: ${formatCurrency(point.revenue)}, ${point.quantitySold} unidades`)}>
 <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={data} layout="vertical">
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />

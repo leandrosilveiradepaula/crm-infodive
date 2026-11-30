@@ -1,187 +1,51 @@
 import { NextResponse } from 'next/server';
 import { requireSessionContext } from '@/lib/auth-server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { EditorProposalError, persistEditorDraft } from '@/lib/editor-proposal-draft';
 import { renderToBuffer } from '@react-pdf/renderer';
 import React from 'react';
 import { ProposalPdfDocument } from '@/components/proposals/pdf/ProposalPdfDocument';
-import type { SectionId, EditableTexts, EditorConfig } from '@/hooks/useProposalEditorState';
 
 export async function POST(request: Request) {
+    let ctx;
+    try { ctx = await requireSessionContext(); }
+    catch { return NextResponse.json({ error: 'Unauthorized' }, { status: 401 }); }
+    let saved: any;
     try {
-        const { userId, organizationId } = await requireSessionContext();
-
-        const body = await request.json();
-        const {
-            dealId,
-            activeSections,
-            editableTexts,
-            config,
-            aiSummary,
-            objectives,
-            simplifiedProductNames,
-            softwareHighlights,
-            benefitTiles,
-        } = body as {
-            dealId: string;
-            activeSections: SectionId[];
-            editableTexts: EditableTexts;
-            config: EditorConfig;
-            aiSummary?: string;
-            objectives?: any[];
-            simplifiedProductNames?: Record<string, string>;
-            softwareHighlights?: Array<{ title: string; value: string }>;
-            benefitTiles?: Array<{ value: string; label: string }>;
-        };
-
-        // Validate required fields
-        if (!dealId || !activeSections || !editableTexts || !config) {
-            return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
-        }
-
-        // Fetch deal with organization isolation
-        const supabase = createAdminClient();
-        const { data: deal, error: dealError } = await supabase
-            .from('deals')
-            .select('*, deal_products(*)')
-            .eq('id', dealId)
-            .eq('organization_id', organizationId)
-            .single();
-
-        if (dealError || !deal) {
-            return NextResponse.json({ error: 'Deal not found or access denied' }, { status: 404 });
-        }
-
-        // Fetch organization theme safely
-        let orgTheme = { theme_primary: null, theme_accent: null };
-        try {
-            const { data: settingData } = await supabase
-                .from('app_settings')
-                .select('value')
-                .eq('organization_id', organizationId)
-                .eq('key', 'organization')
-                .maybeSingle();
-            
-            if (settingData?.value) {
-                const val = settingData.value as any;
-                orgTheme = {
-                    theme_primary: val.primary_color || undefined,
-                    theme_accent: val.secondary_color || undefined
-                };
-            }
-        } catch {
-            console.warn('[ProposalGeneratePdfRoute] organization theme fetch failed');
-        }
-
-        // Generate proposal number
-        const { data: proposalNumber } = await supabase
-            .rpc('get_next_proposal_number', { p_organization_id: organizationId });
-
-        // Fetch distributors referenced by products
-        // Distributors are stored in the 'accounts' table with relationship_type = 'Distribuidor'
-        const distributorIds = [...new Set(
-            (deal.deal_products || [])
-                .map((p: any) => p.distributor_id)
-                .filter(Boolean)
-        )];
+        saved = await persistEditorDraft(ctx, await request.json());
+        const admin = createAdminClient();
+        const { data: settingData } = await admin.from('app_settings').select('value')
+            .eq('organization_id', ctx.organizationId).eq('key', 'organization').maybeSingle();
+        const theme = settingData?.value || {};
+        const products = saved.products_json;
+        const distributorIds = [...new Set(products.map((p: any) => p.distributor_id).filter(Boolean))];
         let distributors: any[] = [];
-        if (distributorIds.length > 0) {
-            const { data: distData } = await supabase
-                .from('accounts')
-                .select('id, name, cnpj, payment_terms')
-                .in('id', distributorIds)
-                .eq('organization_id', organizationId);
-            distributors = distData || [];
+        if (distributorIds.length) {
+            const { data, error } = await admin.from('accounts').select('id, name, cnpj, payment_terms')
+                .in('id', distributorIds).eq('organization_id', ctx.organizationId);
+            if (error || !data) throw new Error('Não foi possível carregar os distribuidores.');
+            distributors = data;
         }
-
-        // Render PDF using @react-pdf/renderer
+        const content = saved.content_json;
         const element = React.createElement(ProposalPdfDocument, {
-            dealTitle: deal.title,
-            companyName: deal.company || 'Cliente',
-            products: deal.deal_products || [],
-            proposalNumber: proposalNumber ? String(proposalNumber) : undefined,
-            activeSections,
-            editableTexts,
-            config,
-            aiSummary,
-            objectives,
-            simplifiedProductNames,
-            softwareHighlights,
-            benefitTiles,
-            distributors,
-            themePrimary: orgTheme.theme_primary || undefined,
-            themeAccent: orgTheme.theme_accent || undefined,
+            dealTitle: saved.source_deal_title || saved.title, companyName: saved.company_name || 'Cliente',
+            products, proposalNumber: String(saved.number), activeSections: content.activeSections,
+            editableTexts: content.editableTexts, config: content.config, aiSummary: content.aiSummary,
+            objectives: content.objectives, simplifiedProductNames: content.simplifiedProductNames,
+            softwareHighlights: content.softwareHighlights, benefitTiles: content.benefitTiles,
+            distributors, themePrimary: theme.primary_color || undefined, themeAccent: theme.secondary_color || undefined,
         });
         const pdfBuffer = await renderToBuffer(element as any);
-
-        // Calculate total value
-        const totalValue = (deal.deal_products || [])
-            .filter((p: any) => !p.is_optional)
-            .reduce((acc: number, p: any) => acc + (p.unit_price || 0) * (p.quantity || 1), 0);
-
-        // Auto-increment version for the deal
-        const { data: latestProposal } = await supabase
-            .from('proposals')
-            .select('version')
-            .eq('deal_id', dealId)
-            .eq('organization_id', organizationId)
-            .order('version', { ascending: false })
-            .limit(1)
-            .maybeSingle();
-
-        const nextVersion = (latestProposal?.version || 0) + 1;
-
-        // Save proposal record in database
-        const proposalData = {
-            deal_id: dealId,
-            organization_id: organizationId,
-            created_by: userId,
-            title: editableTexts.proposalTitle || `Proposta: ${deal.title}`,
-            number: proposalNumber || null,
-            status: 'draft',
-            version: nextVersion,
-            total: totalValue,
-            products_json: deal.deal_products || [],
-            content_json: {
-                activeSections,
-                editableTexts,
-                config,
-                aiSummary,
-                objectives,
-                simplifiedProductNames,
-                softwareHighlights,
-                benefitTiles,
-            },
-            template_id: config.template,
-            company_name: deal.company || 'Cliente',
-        };
-
-        const { data: savedProposal, error: saveError } = await supabase
-            .from('proposals')
-            .insert([proposalData])
-            .select()
-            .single();
-
-        if (saveError) {
-            console.error('[ProposalGeneratePdfRoute] proposal save failed');
-            // Still return PDF even if save fails
-        }
-
-        // Return PDF as Uint8Array (compatible with NextResponse)
-        const pdfUint8 = new Uint8Array(pdfBuffer);
-        return new NextResponse(pdfUint8, {
-            status: 200,
-            headers: {
-                'Content-Type': 'application/pdf',
-                'Content-Disposition': `attachment; filename="proposta-${proposalNumber || 'draft'}.pdf"`,
-                'X-Proposal-Id': savedProposal?.id || '',
-                'X-Proposal-Number': String(proposalNumber || ''),
-            },
+        return new NextResponse(new Uint8Array(pdfBuffer), {
+            status: 200, headers: { 'Content-Type': 'application/pdf',
+                'Content-Disposition': 'attachment; filename="proposta-' + saved.number + '.pdf"',
+                'X-Proposal-Id': saved.id, 'X-Proposal-Number': String(saved.number) },
         });
-    } catch (error: any) {
+    } catch (error) {
+        if (error instanceof EditorProposalError) return NextResponse.json({ error: error.message }, { status: error.status });
         console.error('[ProposalGeneratePdfRoute] pdf generation failed');
-        if (error?.message?.includes('Unauthorized') || error?.message?.includes('session')) {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-        }
-        return NextResponse.json({ error: 'Não foi possível gerar o PDF.' }, { status: 500 });
+        return NextResponse.json(saved
+            ? { error: 'O rascunho foi salvo, mas não foi possível gerar o PDF. Abra a proposta salva para tentar novamente.', proposalId: saved.id }
+            : { error: 'Não foi possível gerar o PDF.' }, { status: 500 });
     }
 }

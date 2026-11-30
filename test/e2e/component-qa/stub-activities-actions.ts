@@ -1,7 +1,7 @@
 /* Test-only actions. No production URLs, credentials, account data or mutations. */
 export async function getSuggestions(dealId?: string) {
-    if (dealId !== 'synthetic-active') return [];
-    return [{
+    if (dealId !== 'synthetic-active') return {suggestions:[],canManage:true,created:0,source:'commercial_rules_v1' as const};
+    return {canManage:true,created:0,source:'commercial_rules_v1' as const,suggestions:[{
         id: 'synthetic-suggestion-1',
         organizationId: 'synthetic-organization',
         dealId: 'synthetic-deal',
@@ -15,7 +15,7 @@ export async function getSuggestions(dealId?: string) {
         status: 'pending',
         createdAt: '2026-01-01T00:00:00Z',
         expiresAt: '2030-01-01T00:00:00Z',
-    }];
+    }]};
 }
-export async function acceptSuggestion(_id: string) { throw new Error('Mutations are disabled in the synthetic QA harness'); }
-export async function dismissSuggestion(_id: string) { throw new Error('Mutations are disabled in the synthetic QA harness'); }
+export async function acceptSuggestion(_id: string):Promise<never> { throw new Error('Mutations are disabled in the synthetic QA harness'); }
+export async function dismissSuggestion(_id: string):Promise<never> { throw new Error('Mutations are disabled in the synthetic QA harness'); }

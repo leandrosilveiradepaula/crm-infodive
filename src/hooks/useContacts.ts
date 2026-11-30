@@ -23,9 +23,8 @@ export const useContacts = () => {
 
     const addContact = async (contact: Partial<Contact>) => {
         try {
-            const { success, error } = await createContactAction(contact);
-
-            if (!success) throw new Error(error || 'Failed to create contact');
+            const result = await createContactAction(contact);
+            if (!result.success) throw new Error(result.error || 'Não foi possível criar o contato.');
             await fetchContacts();
             return true;
         } catch (err: any) {
@@ -36,7 +35,8 @@ export const useContacts = () => {
 
     const updateContact = async (id: string, updates: Partial<Contact>) => {
         try {
-            await updateContactAction(id, updates);
+            const result = await updateContactAction(id, updates);
+            if (!result.success) throw new Error('Atualização do contato não confirmada.');
             await fetchContacts();
             return true;
         } catch (err: any) {
@@ -47,7 +47,8 @@ export const useContacts = () => {
 
     const deleteContact = async (id: string) => {
         try {
-            await deleteContactAction(id);
+            const result = await deleteContactAction(id);
+            if (!result.success) throw new Error('Exclusão do contato não confirmada.');
             await fetchContacts();
             return true;
         } catch (err: any) {

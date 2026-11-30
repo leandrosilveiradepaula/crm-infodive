@@ -1,57 +1,32 @@
-import { useState, useEffect, useCallback } from 'react';
-import { getWebhooks, createWebhook, removeWebhook } from '@/app/(dashboard)/integrations/webhook-actions';
-
-export interface Webhook {
-    id: string;
-    url: string;
-    events: string[];
-    status: 'active' | 'inactive' | 'error';
-    last_triggered: string | null;
-    created_at: string;
+import {useState,useEffect,useCallback} from 'react';
+import {getWebhooks,createWebhook,pauseWebhook,removeWebhook} from '@/app/(dashboard)/integrations/webhook-actions';
+import type {Webhook,WebhookDraftInput} from '@/types/integration';
+export type {Webhook} from '@/types/integration';
+export function useWebhooks(initial:Webhook[]){
+    const [webhooks,setWebhooks]=useState(initial);
+    const [loading,setLoading]=useState(false);
+    const [error,setError]=useState('');
+    useEffect(()=>setWebhooks(initial),[initial]);
+    const refetch=useCallback(async()=>{
+        setLoading(true);setError('');
+        try{setWebhooks(await getWebhooks());}
+        catch(err){setError(err instanceof Error?err.message:'Consulta indisponível.');}
+        finally{setLoading(false);}
+    },[]);
+    async function addWebhook(input:WebhookDraftInput){
+        const receipt=await createWebhook(input);
+        if(receipt.success!==true||receipt.status!=='inactive')throw Error('Rascunho não confirmado.');
+        await refetch();
+    }
+    async function pause(id:string){
+        const receipt=await pauseWebhook(id);
+        if(receipt.success!==true||receipt.id!==id||receipt.status!=='inactive')throw Error('Pausa do registro não confirmada.');
+        await refetch();
+    }
+    async function deleteWebhook(id:string){
+        const receipt=await removeWebhook(id);
+        if(receipt.success!==true||receipt.id!==id||receipt.status!=='deleted')throw Error('Exclusão não confirmada.');
+        setWebhooks(prev=>prev.filter(row=>row.id!==id));
+    }
+    return {webhooks,loading,error,addWebhook,pause,deleteWebhook,refetch};
 }
-
-export const useWebhooks = () => {
-    const [webhooks, setWebhooks] = useState<Webhook[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-
-    const fetchWebhooks = useCallback(async () => {
-        try {
-            setLoading(true);
-            const data = await getWebhooks();
-            setWebhooks(data as Webhook[]);
-        } catch (err: any) {
-            setError(err.message);
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
-    const addWebhook = async (webhook: Omit<Webhook, 'id' | 'created_at' | 'last_triggered'>) => {
-        try {
-            const data = await createWebhook(webhook);
-            setWebhooks(prev => [data as Webhook, ...prev]);
-            return data;
-        } catch (err: any) {
-            setError(err.message);
-            return null;
-        }
-    };
-
-    const deleteWebhook = async (id: string) => {
-        try {
-            await removeWebhook(id);
-            setWebhooks(prev => prev.filter(w => w.id !== id));
-            return true;
-        } catch (err: any) {
-            setError(err.message);
-            return false;
-        }
-    };
-
-    useEffect(() => {
-        fetchWebhooks();
-    }, [fetchWebhooks]);
-
-    return { webhooks, loading, error, addWebhook, deleteWebhook, refetch: fetchWebhooks };
-};

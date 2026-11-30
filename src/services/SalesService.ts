@@ -1,6 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { SalesOrder, SalesOrderItem } from '@/hooks/useSalesOrders';
-import type { DealProduct } from '@/types/deal';
+import { commercialRpcError } from '@/lib/commercial-rpc-errors';
 
 export class SalesService {
     static async getSalesOrders(organizationId: string, dealId?: string): Promise<SalesOrder[]> {
@@ -36,7 +36,8 @@ export class SalesService {
                 const { data: profiles } = await supabase
                     .from('profiles')
                     .select('id, full_name, commission_rules')
-                    .in('id', Array.from(userIds));
+                    .in('id', Array.from(userIds))
+                    .eq('organization_id', organizationId);
                 
                 if (profiles) {
                     profilesMap = (profiles as any[]).reduce((acc, p) => {
@@ -64,63 +65,27 @@ export class SalesService {
         return mappedData as SalesOrder[];
     }
 
-    static async createSalesOrder(organizationId: string, order: Partial<SalesOrder>, items: Partial<SalesOrderItem>[]) {
-        const supabase = createAdminClient();
-
-        // 1. Create Order
-        const { data: orderData, error: orderError } = await supabase
-            .from('sales_orders')
-            .insert([{
-                ...order,
-                organization_id: organizationId,
-                status: order.status || 'pedido_gerado'
-            }])
-            .select()
-            .single();
-
-        if (orderError) throw new Error('Não foi possível salvar os dados de vendas.');
-
-        // 2. Create Items
-        if (items && items.length > 0) {
-            const itemsToInsert = items.map(item => ({
-                ...item,
-                sales_order_id: orderData.id,
-                organization_id: organizationId
-            }));
-
-            const { error: itemsError } = await supabase
-                .from('sales_order_items')
-                .insert(itemsToInsert);
-
-            if (itemsError) throw new Error('Não foi possível salvar os dados de vendas.');
-        }
-
-        return orderData;
+    static async createSalesOrder(organizationId: string, order: Partial<SalesOrder>, items: Partial<SalesOrderItem>[], userId: string, requestId: string = crypto.randomUUID()) {
+        const { data, error } = await createAdminClient().rpc('crm_create_order_atomic', {
+            p_org: organizationId, p_actor: userId, p_request: requestId, p_order: order, p_items: items,
+        });
+        if (error || !data?.id) throw new Error(commercialRpcError(error, 'Pedido não confirmado. Reutilize a mesma solicitação ao repetir.'));
+        return data as SalesOrder;
     }
 
-    static async updateSalesOrder(organizationId: string, id: string, updates: Partial<SalesOrder>) {
-        const supabase = createAdminClient();
-        const { data, error } = await supabase
-            .from('sales_orders')
-            .update(updates)
-            .eq('id', id)
-            .eq('organization_id', organizationId)
-            .select()
-            .single();
-
-        if (error) throw new Error('Não foi possível atualizar os dados de vendas.');
+    static async updateSalesOrder(organizationId: string, id: string, updates: Partial<SalesOrder>, userId: string) {
+        const { data, error } = await createAdminClient().rpc('crm_update_sales_state', {
+            p_org: organizationId, p_actor: userId, p_id: id, p_kind: 'order', p_updates: updates,
+        });
+        if (error || !data?.id) throw new Error(commercialRpcError(error, 'Não foi possível atualizar o pedido.'));
         return data;
     }
 
-    static async deleteSalesOrder(organizationId: string, id: string) {
-        const supabase = createAdminClient();
-        const { error } = await supabase
-            .from('sales_orders')
-            .delete()
-            .eq('id', id)
-            .eq('organization_id', organizationId);
-
-        if (error) throw new Error('Não foi possível excluir os dados de vendas.');
+    static async deleteSalesOrder(organizationId: string, id: string, userId: string) {
+        const { data, error } = await createAdminClient().rpc('crm_delete_draft_order', {
+            p_org: organizationId, p_actor: userId, p_order: id,
+        });
+        if (error || data?.success !== true || data.id !== id) throw new Error(commercialRpcError(error, 'Exclusão do pedido não confirmada.'));
         return true;
     }
 
@@ -128,128 +93,21 @@ export class SalesService {
      * Converts a Won Deal into one or more Sales Orders, 
      * grouped by distributor.
      */
-    static async convertDealToSalesOrders(userId: string, organizationId: string, dealId: string) {
-        const supabase = createAdminClient();
-
-        // 1. Fetch deal and its products
-        const { data: deal, error: dealError } = await supabase
-            .from('deals')
-            .select('*, deal_products(*)')
-            .eq('id', dealId)
-            .eq('organization_id', organizationId)
-            .single();
-
-        if (dealError || !deal) throw new Error('Negócio não encontrado ou acesso negado.');
-
-        const products = deal.deal_products || [];
-        if (products.length === 0) return { success: true, message: 'No products to convert' };
-
-        // 2. Group products by distributor_id
-        const groups: Record<string, DealProduct[]> = {};
-        products.forEach((p: DealProduct) => {
-            const distId = p.distributor_id || 'none';
-            if (!groups[distId]) groups[distId] = [];
-            groups[distId].push(p);
+    static async convertDealToSalesOrders(userId: string, organizationId: string, dealId: string, evidenceId: string) {
+        const { data, error } = await createAdminClient().rpc('crm_close_deal_atomic', {
+            p_org: organizationId, p_actor: userId, p_deal: dealId, p_evidence: evidenceId,
         });
-
-        const results = [];
-
-        // 3. Create a Sales Order for each group
-        for (const [distId, groupItems] of Object.entries(groups)) {
-            const totalValue = groupItems.reduce((sum, item: any) => sum + (item.unit_price * item.quantity), 0);
-            const billingEntity = deal.billing_type === 'direct' ? 'infodive' : 'distributor';
-
-            // Create Order
-            const { data: order, error: orderError } = await supabase
-                .from('sales_orders')
-                .insert([{
-                    deal_id: deal.id,
-                    organization_id: organizationId,
-                    distributor_id: distId === 'none' ? null : distId,
-                    status: 'pedido_gerado',
-                    billing_entity: billingEntity,
-                    total_value: totalValue,
-                    created_by: userId
-                }])
-                .select()
-                .single();
-
-            if (orderError) {
-                console.error('[SalesService] sales order creation failed');
-                continue;
-            }
-
-            // Create Items
-            const itemsToInsert = groupItems.map(item => ({
-                sales_order_id: order.id,
-                organization_id: organizationId,
-                product_sku: item.sku,
-                product_name: item.name,
-                quantity: item.quantity,
-                unit_price: item.unit_price,
-                cost: item.cost,
-                margin: item.margin,
-                external_id: item.external_id
-            }));
-
-            const { error: itemsError } = await supabase
-                .from('sales_order_items')
-                .insert(itemsToInsert);
-
-            if (itemsError) {
-                console.error('[SalesService] order item creation failed');
-            }
-
-            results.push(order);
+        if (error || data?.success !== true || !Array.isArray(data.orders) || !data.orders.length || !data.won_at) {
+            throw new Error(commercialRpcError(error, 'Fechamento não confirmado. Recarregue a oportunidade antes de repetir.'));
         }
-
-        return { success: true, orders: results };
+        return data as { success: true; orders: SalesOrder[]; won_at: string; replayed: boolean };
     }
 
-    static async updateOrderStatus(organizationId: string, orderId: string, updates: Partial<SalesOrder>) {
-        return await this.updateSalesOrder(organizationId, orderId, updates);
-    }
-
-    static async createInstallments(organizationId: string, orderId: string, installments: { dueDate: string; amount: number }[]) {
-        const supabase = createAdminClient();
-
-        const itemsToInsert = installments.map(inst => {
-            // Convert DD/MM/YYYY or YYYY-MM-DD to ISO date string or valid Date string for postgres
-            let isoDate = inst.dueDate;
-            if (isoDate.includes('/')) {
-                const parts = isoDate.split('/');
-                isoDate = `${parts[2]}-${parts[1]}-${parts[0]}`;
-            }
-
-            return {
-                organization_id: organizationId,
-                sales_order_id: orderId,
-                due_date: isoDate,
-                amount: inst.amount,
-                status: 'pending'
-            };
+    static async updateInstallmentStatus(organizationId: string, installmentId: string, newStatus: string, userId: string) {
+        const { data, error } = await createAdminClient().rpc('crm_update_sales_state', {
+            p_org: organizationId, p_actor: userId, p_id: installmentId, p_kind: 'installment', p_updates: { status: newStatus },
         });
-
-        const { data, error } = await supabase
-            .from('sales_order_installments')
-            .insert(itemsToInsert)
-            .select();
-
-        if (error) throw new Error('Não foi possível salvar os dados de vendas.');
-        return data;
-    }
-
-    static async updateInstallmentStatus(organizationId: string, installmentId: string, newStatus: string) {
-        const supabase = createAdminClient();
-        const { data, error } = await supabase
-            .from('sales_order_installments')
-            .update({ status: newStatus })
-            .eq('id', installmentId)
-            .eq('organization_id', organizationId)
-            .select()
-            .single();
-
-        if (error) throw new Error('Não foi possível atualizar os dados de vendas.');
+        if (error || !data?.id) throw new Error(commercialRpcError(error, 'Não foi possível atualizar a parcela.'));
         return data;
     }
 

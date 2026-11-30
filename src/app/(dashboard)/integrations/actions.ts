@@ -1,134 +1,45 @@
 'use server';
-
-import { createAdminClient } from '@/lib/supabase/admin';
-import { requirePermission } from '@/lib/server-authorization';
-import { requireAuditedAdminAction } from '@/lib/admin-audit';
-import { revalidatePath } from 'next/cache';
-import { type Integration, type ApiKey, type Webhook } from '@/types/integration';
-
-export async function getIntegrations(): Promise<Integration[]> {
-    const { organizationId } = await requirePermission('integrations:manage');
-    const supabase = createAdminClient();
-    const { data, error } = await supabase
-        .from('integrations').select('*')
-        .eq('organization_id', organizationId)
-        .order('name');
-
-    if (error) { console.error('[IntegrationsActions] integrations fetch failed'); return []; }
-    return data.map((item: any) => ({
-        id: item.id, name: item.name, provider: item.provider,
-        status: item.status, configJson: item.config_json, lastSync: item.last_sync
-    }));
+import {requirePermission} from '@/lib/server-authorization';
+import {requireAuditedAdminAction} from '@/lib/admin-audit';
+import {listIntegrations,listApiKeys,listWebhooks,mutateRegistration,normalizeWebhookDraft} from '../../../lib/integration-registration';
+import {revalidatePath} from 'next/cache';
+import type {WebhookDraftInput} from '@/types/integration';
+export async function getIntegrations(){return listIntegrations(await requirePermission('integrations:manage'));}
+export async function getApiKeys(){return listApiKeys(await requirePermission('integrations:manage'));}
+export async function getWebhooks(){return listWebhooks(await requirePermission('integrations:manage'));}
+export async function toggleIntegrationStatus(id:string,currentStatus:string){
+    const ctx=await requireAuditedAdminAction('integrations.toggle');
+    if(!['connected','error'].includes(currentStatus))throw Error('Conexão externa ainda não suportada neste cadastro.');
+    const receipt=await mutateRegistration(ctx,'integration','disconnect',id,{expected_status:currentStatus},'disconnected');
+    revalidatePath('/integrations');return receipt;
 }
-
-export async function toggleIntegrationStatus(id: string, currentStatus: string) {
-    const { organizationId } = await requireAuditedAdminAction('integrations.toggle');
-    const supabase = createAdminClient();
-    const newStatus = currentStatus === 'connected' ? 'disconnected' : 'connected';
-    try {
-        const { error } = await supabase
-            .from('integrations')
-            .update({ status: newStatus })
-            .eq('id', id)
-            .eq('organization_id', organizationId);
-        if (error) throw error;
-        revalidatePath('/integrations');
-        return { success: true };
-    } catch { return { success: false, error: 'Não foi possível processar a integração.' }; }
+export async function createApiKey(_name:string){
+    await requireAuditedAdminAction('integrations.apikey.create');
+    throw Error('Emissão indisponível: nenhum endpoint de API foi habilitado para estas chaves.');
 }
-
-export async function getApiKeys(): Promise<ApiKey[]> {
-    const { organizationId } = await requirePermission('integrations:manage');
-    const supabase = createAdminClient();
-    const { data, error } = await supabase
-        .from('api_keys').select('*')
-        .eq('organization_id', organizationId)
-        .order('created_at', { ascending: false });
-    if (error) return [];
-    return data as ApiKey[];
+export async function revokeApiKey(id:string){
+    const ctx=await requireAuditedAdminAction('integrations.apikey.revoke');
+    const receipt=await mutateRegistration(ctx,'api_key','revoke',id,{},'revoked');
+    revalidatePath('/integrations');return receipt;
 }
-
-export async function createApiKey(name: string) {
-    const { organizationId } = await requireAuditedAdminAction('integrations.apikey.create');
-    const supabase = createAdminClient();
-    const tokenPrefix = 'sk_' + Math.random().toString(36).substring(7);
-    try {
-        const { error } = await supabase.from('api_keys').insert([{
-            name, token_prefix: tokenPrefix, status: 'active',
-            organization_id: organizationId, created_at: new Date().toISOString()
-        }]);
-        if (error) throw error;
-        revalidatePath('/integrations');
-        return { success: true };
-    } catch { return { success: false, error: 'Não foi possível processar a integração.' }; }
+export async function deleteApiKey(_id:string){
+    await requireAuditedAdminAction('integrations.apikey.delete');
+    throw Error('Registro legado preservado. A exclusão permanente não está habilitada.');
 }
-
-export async function revokeApiKey(id: string) {
-    const { organizationId } = await requireAuditedAdminAction('integrations.apikey.revoke');
-    const supabase = createAdminClient();
-    try {
-        const { error } = await supabase
-            .from('api_keys')
-            .update({ status: 'revoked' })
-            .eq('id', id)
-            .eq('organization_id', organizationId);
-        if (error) throw error;
-        revalidatePath('/integrations');
-        return { success: true };
-    } catch { return { success: false, error: 'Não foi possível processar a integração.' }; }
+export async function createWebhook(input:WebhookDraftInput){
+    const ctx=await requireAuditedAdminAction('integrations.webhook.create');
+    if(input?.status!==undefined&&input.status!=='inactive')throw Error('O webhook deve ser registrado pausado.');
+    const fields=normalizeWebhookDraft(input);
+    const receipt=await mutateRegistration(ctx,'webhook','create_draft',null,fields,'inactive');
+    revalidatePath('/integrations');return receipt;
 }
-
-export async function deleteApiKey(id: string) {
-    const { organizationId } = await requireAuditedAdminAction('integrations.apikey.delete');
-    const supabase = createAdminClient();
-    try {
-        const { error } = await supabase
-            .from('api_keys')
-            .delete()
-            .eq('id', id)
-            .eq('organization_id', organizationId);
-        if (error) throw error;
-        revalidatePath('/integrations');
-        return { success: true };
-    } catch { return { success: false, error: 'Não foi possível processar a integração.' }; }
+export async function pauseWebhook(id:string){
+    const ctx=await requireAuditedAdminAction('integrations.webhook.pause');
+    const receipt=await mutateRegistration(ctx,'webhook','pause',id,{},'inactive');
+    revalidatePath('/integrations');return receipt;
 }
-
-export async function getWebhooks(): Promise<Webhook[]> {
-    const { organizationId } = await requirePermission('integrations:manage');
-    const supabase = createAdminClient();
-    const { data, error } = await supabase
-        .from('webhooks').select('*')
-        .eq('organization_id', organizationId)
-        .order('created_at', { ascending: false });
-    if (error) return [];
-    return data as Webhook[];
+export async function deleteWebhook(id:string){
+    const ctx=await requireAuditedAdminAction('integrations.webhook.delete');
+    const receipt=await mutateRegistration(ctx,'webhook','delete_draft',id,{},'deleted');
+    revalidatePath('/integrations');return receipt;
 }
-
-export async function createWebhook(data: { url: string; events: string[]; status: string }) {
-    const { organizationId } = await requireAuditedAdminAction('integrations.webhook.create');
-    const supabase = createAdminClient();
-    try {
-        const { error } = await supabase.from('webhooks').insert([{
-            ...data, organization_id: organizationId, created_at: new Date().toISOString()
-        }]);
-        if (error) throw error;
-        revalidatePath('/integrations');
-        return { success: true };
-    } catch { return { success: false, error: 'Não foi possível processar a integração.' }; }
-}
-
-export async function deleteWebhook(id: string) {
-    const { organizationId } = await requireAuditedAdminAction('integrations.webhook.delete');
-    const supabase = createAdminClient();
-    try {
-        const { error } = await supabase
-            .from('webhooks')
-            .delete()
-            .eq('id', id)
-            .eq('organization_id', organizationId);
-        if (error) throw error;
-        revalidatePath('/integrations');
-        return { success: true };
-    } catch { return { success: false, error: 'Não foi possível processar a integração.' }; }
-}
-

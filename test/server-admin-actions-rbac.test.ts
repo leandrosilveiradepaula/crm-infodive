@@ -204,48 +204,18 @@ describe('tenant-scoped user mutation receipts', () => {
     expect(update.update).toHaveBeenCalledWith({ roles: ['vendedor', 'manager'], role: 'vendedor' });
   });
 
-  it.each(['missing target', 'cross-tenant target'])('does not transfer deals when archive target is a %s', async () => {
-    const target = query({ data: null, error: null });
-    const client = adminClient(target);
-    mocked.createAdminClient.mockReturnValue(client);
-
-    await expect(users.archiveUserAction(ID, OTHER_ID)).resolves.toMatchObject({ success: false });
-    expect(client.from).toHaveBeenCalledTimes(1);
-    expect(client.from).toHaveBeenCalledWith('profiles');
-    expect(target.update).not.toHaveBeenCalled();
+  it.each([undefined, OTHER_ID])('delegates both archive entry points to the same actor-scoped transaction', async (newOwner) => {
+    mocked.userService.archiveUser.mockResolvedValue({success:true});
+    await expect(settings.archiveUserAction(ID,newOwner)).resolves.toEqual({success:true});
+    await expect(users.archiveUserAction(ID,newOwner)).resolves.toEqual({success:true});
+    expect(mocked.userService.archiveUser).toHaveBeenNthCalledWith(1,ID,ORG,OTHER_ID,newOwner);
+    expect(mocked.userService.archiveUser).toHaveBeenNthCalledWith(2,ID,ORG,OTHER_ID,newOwner);
+    expect(mocked.createAdminClient).not.toHaveBeenCalled();
   });
 
-  it('fails archive when target lookup reports a database error without transferring deals', async () => {
-    const target = query({ data: null, error: new Error('database unavailable') });
-    const client = adminClient(target);
-    mocked.createAdminClient.mockReturnValue(client);
-
-    await expect(users.archiveUserAction(ID, OTHER_ID)).resolves.toMatchObject({
-      success: false,
-      error: 'database unavailable',
-    });
-    expect(client.from).toHaveBeenCalledTimes(1);
+  it('propagates a failed atomic archive instead of announcing success',async()=>{
+    mocked.userService.archiveUser.mockResolvedValue({success:false,error:'Arquivamento não confirmado'});
+    await expect(users.archiveUserAction(ID,OTHER_ID)).resolves.toMatchObject({success:false});
   });
 
-  it('preserves a legitimate transfer and archive only when both target receipts are valid', async () => {
-    const target = query({ data: { id: ID }, error: null });
-    const owner = query({ data: { id: OTHER_ID }, error: null });
-    const transfer = query({ error: null });
-    const archive = query({ data: { id: ID }, error: null });
-    mocked.createAdminClient.mockReturnValue(adminClient(target, owner, transfer, archive));
-
-    await expect(users.archiveUserAction(ID, OTHER_ID)).resolves.toEqual({ success: true });
-    expect(transfer.update).toHaveBeenCalledWith({ owner_id: OTHER_ID });
-    expect(archive.update).toHaveBeenCalledWith({ status: 'inactive' });
-    expect(archive.select).toHaveBeenCalledWith('id');
-  });
-
-  it('fails archive when the final archive mutation has no target receipt', async () => {
-    const target = query({ data: { id: ID }, error: null });
-    const archive = query({ data: null, error: null });
-    mocked.createAdminClient.mockReturnValue(adminClient(target, archive));
-
-    await expect(users.archiveUserAction(ID)).resolves.toMatchObject({ success: false });
-    expect(archive.update).toHaveBeenCalledWith({ status: 'inactive' });
-  });
 });

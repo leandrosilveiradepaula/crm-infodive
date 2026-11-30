@@ -1,13 +1,8 @@
 'use client';
 
-import {
-    Search,
-    MoreHorizontal,
-    Star,
-    Paperclip
-} from 'lucide-react';
+import { useState } from 'react';
+import { Search, Paperclip } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
@@ -23,11 +18,10 @@ interface Email {
     };
     subject: string;
     preview: string;
-    date: Date;
+    date: string;
     read: boolean;
     labels: string[];
     hasAttachment?: boolean;
-    isStarred?: boolean;
 }
 
 interface EmailListProps {
@@ -37,6 +31,8 @@ interface EmailListProps {
 }
 
 export function EmailList({ emails, selectedEmailId, onSelectEmail }: EmailListProps) {
+    const [search,setSearch]=useState('');
+    const filtered=emails.filter(email=>(email.subject+' '+email.sender.name+' '+email.sender.email+' '+email.preview).toLowerCase().includes(search.trim().toLowerCase()));
     return (
         <div className="flex-1 flex flex-col min-w-0 border-r border-border bg-background/50">
             {/* Header / Search */}
@@ -44,19 +40,20 @@ export function EmailList({ emails, selectedEmailId, onSelectEmail }: EmailListP
                 <div className="relative flex-1">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <Input
-                        placeholder="Pesquisar..."
+                        placeholder="Pesquisar nesta página..."
+                        aria-label="Pesquisar mensagens desta página"
+                        value={search}
+                        onChange={e=>setSearch(e.target.value)}
                         className="pl-9 bg-accent/50 border-transparent focus:bg-background transition-colors"
                     />
                 </div>
-                <Button variant="ghost" size="icon" className="h-8 w-8">
-                    <MoreHorizontal className="h-4 w-4" />
-                </Button>
             </div>
 
             {/* Email List */}
             <ScrollArea className="flex-1">
                 <div className="flex flex-col gap-1 p-2">
-                    {emails.map((email) => (
+                    {filtered.length===0&&<p className="p-4 text-body-ui text-muted-foreground">Nenhuma mensagem nesta consulta.</p>}
+                    {filtered.map((email) => (
                         <button
                             key={email.id}
                             onClick={() => onSelectEmail(email.id)}
@@ -75,7 +72,7 @@ export function EmailList({ emails, selectedEmailId, onSelectEmail }: EmailListP
                                     {email.sender.name}
                                 </span>
                                 <span className="text-metadata-ui text-muted-foreground whitespace-nowrap">
-                                    {formatDistanceToNow(email.date, { addSuffix: true, locale: ptBR })}
+                                    {formatDistanceToNow(new Date(email.date), { addSuffix: true, locale: ptBR })}
                                 </span>
                             </div>
 
@@ -99,7 +96,6 @@ export function EmailList({ emails, selectedEmailId, onSelectEmail }: EmailListP
                                         {label}
                                     </Badge>
                                 ))}
-                                {email.isStarred && <Star className="h-3 w-3 fill-warning text-warning-readable ml-auto" />}
                             </div>
                         </button>
                     ))}

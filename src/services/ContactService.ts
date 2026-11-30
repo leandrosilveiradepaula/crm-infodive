@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { Contact } from '@/types/contact';
+import { commercialRpcError } from '../lib/commercial-rpc-errors';
 import { normalizeCasing, normalizePhone } from '@/lib/string-utils';
 
 export class ContactService {
@@ -51,84 +52,36 @@ export class ContactService {
         return data || [];
     }
 
-    static async createContact(userId: string, organizationId: string, contact: Partial<Contact>) {
-        const supabase = createAdminClient();
-
-        const { organization_id, created_at, updated_at, account, ...contactData } = contact;
-
-        if (contactData.email || contactData.mobile_phone) {
-            let query = supabase
-                .from('account_contacts')
-                .select('id, name, email, mobile_phone')
-                .eq('organization_id', organizationId);
-
-            const conditions: string[] = [];
-            if (contactData.email) conditions.push(`email.eq.${contactData.email}`);
-            if (contactData.mobile_phone) conditions.push(`mobile_phone.eq.${contactData.mobile_phone}`);
-
-            if (conditions.length > 0) {
-                query = query.or(conditions.join(','));
-                const { data: existingContacts } = await query;
-
-                if (existingContacts && existingContacts.length > 0) {
-                    const match = existingContacts[0];
-                    if (match.email === contactData.email) {
-                        return { success: false, error: 'Já existe um contato com estes dados.' };
-                    }
-                    if (match.mobile_phone === contactData.mobile_phone) {
-                        return { success: false, error: 'Já existe um contato com estes dados.' };
-                    }
-                    return { success: false, error: 'Contato duplicado encontrado.' };
-                }
-            }
+    private static async mutateContact(userId: string, organizationId: string, mode: 'create' | 'update' | 'delete', id: string | null, input: Partial<Contact>) {
+        const fields = ['account_id', 'name', 'email', 'mobile_phone', 'landline_phone', 'role', 'linkedin', 'is_primary'] as const;
+        const payload: Record<string, unknown> = Object.fromEntries(fields.filter(key => input[key] !== undefined).map(key => [key, input[key]]));
+        if (input.name !== undefined) payload.name = normalizeCasing(input.name, 'name');
+        if (input.mobile_phone !== undefined) payload.mobile_phone = normalizePhone(input.mobile_phone);
+        if (input.landline_phone !== undefined) payload.landline_phone = normalizePhone(input.landline_phone);
+        if (input.account_id === '') payload.account_id = null;
+        const { data, error } = await createAdminClient().rpc('crm_mutate_contact_atomic', {
+            p_org: organizationId, p_actor: userId, p_mode: mode, p_id: id, p_fields: payload,
+        });
+        if (error || data?.success !== true || !data.id || (id && data.id !== id)
+            || (mode !== 'delete' && (data.contact?.id !== data.id || data.contact?.organization_id !== organizationId))) {
+            throw new Error(commercialRpcError(error, 'Gravação do contato não confirmada.'));
         }
+        return { success: true as const, data: data.contact as Contact | undefined };
+    }
 
-        const normalizedContact = {
-            ...contactData,
-            name: normalizeCasing(contactData.name, 'name'),
-            mobile_phone: normalizePhone(contactData.mobile_phone),
-            landline_phone: normalizePhone(contactData.landline_phone),
-            organization_id: organizationId
-        };
-
-        const { data, error } = await supabase
-            .from('account_contacts')
-            .insert([normalizedContact])
-            .select()
-            .single();
-
-        if (error) return { success: false, error: 'Não foi possível salvar o contato.' };
-        return { success: true, data };
+    static async createContact(userId: string, organizationId: string, contact: Partial<Contact>) {
+        try {
+            return await this.mutateContact(userId, organizationId, 'create', null, contact);
+        } catch (error) {
+            return { success: false as const, error: error instanceof Error ? error.message : 'Não foi possível salvar o contato.' };
+        }
     }
 
     static async updateContact(userId: string, id: string, organizationId: string, updates: Partial<Contact>) {
-        const supabase = createAdminClient();
-
-        const { organization_id: _, created_at, updated_at, account, ...cleanUpdates } = updates;
-        const normalizedUpdates = { ...cleanUpdates };
-        if (cleanUpdates.name) normalizedUpdates.name = normalizeCasing(cleanUpdates.name, 'name');
-        if (cleanUpdates.mobile_phone) normalizedUpdates.mobile_phone = normalizePhone(cleanUpdates.mobile_phone);
-        if (cleanUpdates.landline_phone) normalizedUpdates.landline_phone = normalizePhone(cleanUpdates.landline_phone);
-
-        const { error } = await supabase
-            .from('account_contacts')
-            .update(normalizedUpdates)
-            .eq('id', id)
-            .eq('organization_id', organizationId);
-
-        if (error) throw new Error('Não foi possível atualizar o contato.');
-        return { success: true };
+        return this.mutateContact(userId, organizationId, 'update', id, updates);
     }
 
     static async deleteContact(userId: string, id: string, organizationId: string) {
-        const supabase = createAdminClient();
-        const { error } = await supabase
-            .from('account_contacts')
-            .delete()
-            .eq('id', id)
-            .eq('organization_id', organizationId);
-
-        if (error) throw new Error('Não foi possível excluir o contato.');
-        return { success: true };
+        return this.mutateContact(userId, organizationId, 'delete', id, {});
     }
 }

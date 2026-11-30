@@ -33,7 +33,7 @@ export const useContracts = () => {
 
     const updateContract = async (id: string, updates: Partial<Contract>) => {
         try {
-            const result = await updateContractAction(id, updates);
+            const result = await updateContractAction(id, updates, updates.versionToken ?? '');
             if (!result.success) throw new Error(result.error);
             await fetchContracts();
             return true;
@@ -43,9 +43,9 @@ export const useContracts = () => {
         }
     };
 
-    const deleteContract = async (id: string) => {
+    const deleteContract = async (id: string, versionToken: string) => {
         try {
-            const result = await deleteContractAction(id);
+            const result = await deleteContractAction(id, versionToken);
             if (!result.success) throw new Error(result.error);
             await fetchContracts();
             return true;

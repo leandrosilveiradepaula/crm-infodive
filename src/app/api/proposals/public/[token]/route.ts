@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { publicProposalContent, publicProposalProducts } from '@/lib/public-proposal-payload';
 
 export async function GET(
     request: NextRequest,
@@ -9,7 +10,7 @@ export async function GET(
         const supabase = createAdminClient();
         const { token } = await params;
 
-        if (!token) {
+        if (!token || token.length < 16 || token.length > 256) {
             return NextResponse.json(
                 { error: 'Token não fornecido' },
                 { status: 400 }
@@ -35,24 +36,18 @@ export async function GET(
             );
         }
 
-        // Map snake_case to camelCase for frontend
+        const content = data.content_json ?? data.content;
+        const products = publicProposalProducts(data.products_json ?? data.products ?? content?.products);
         const mappedData = {
-            ...data,
-            dealId: data.deal_id,
-            accountId: data.account_id || data.customer_id,
-            createdAt: data.created_at,
-            updatedAt: data.updated_at,
-            validUntil: data.valid_until,
-            sentAt: data.sent_at,
-            viewedAt: data.viewed_at,
-            signedAt: data.signed_at,
-            createdBy: data.created_by,
-            dealTitle: data.deal_title, // If joined
-            content: data.content_json ?? data.content, // Current editor format, then legacy format
-            products: data.products_json ?? data.products,
+            id: data.id, title: data.title, number: data.number, status: data.status, version: data.version,
+            company_name: data.company_name || data.customer_name, customer_name: data.company_name || data.customer_name,
+            subtotal: data.subtotal, discount: data.discount, total: data.total,
+            createdAt: data.created_at, updatedAt: data.updated_at, validUntil: data.valid_until,
+            sentAt: data.sent_at, viewedAt: data.viewed_at, signedAt: data.signed_at,
+            allow_signature: data.allow_signature === true,
+            content: publicProposalContent(content), products,
         };
-
-        return NextResponse.json(mappedData);
+        return NextResponse.json(mappedData, { headers: { 'Cache-Control': 'private, no-store', 'Referrer-Policy':'no-referrer' } });
     } catch {
         console.error('[PublicProposalRoute] public proposal fetch failed');
         return NextResponse.json(
