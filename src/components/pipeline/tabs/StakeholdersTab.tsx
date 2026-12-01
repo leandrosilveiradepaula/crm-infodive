@@ -299,7 +299,7 @@ export const StakeholdersTab = ({ deal, setDeal, isEditing, allContacts }: Stake
                 {allStakeholders.length === 0 && (
                     <PremiumEmptyState
                         icon={Users}
-                        variant="compact"
+                        variant="inline"
                         title="Nenhum contato vinculado"
                         description={isEditing ? 'Selecione um contato e sua função acima.' : 'Use Editar para vincular os contatos desta oportunidade.'}
                     />
