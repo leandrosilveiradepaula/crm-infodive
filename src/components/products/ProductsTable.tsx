@@ -8,9 +8,9 @@ import { formatCurrency } from '@/utils/format';
 
 interface ProductsTableProps {
     products: Product[];
-    onEdit: (product: Product) => void;
-    onDelete: (id: string) => void;
-    onDuplicate: (product: Product) => void;
+    onEdit?: (product: Product) => void;
+    onDelete?: (id: string) => void;
+    onDuplicate?: (product: Product) => void;
 }
 
 const formatBRL = (value: number | undefined) => formatCurrency(value ?? 0);
@@ -69,15 +69,15 @@ export function ProductsTable({ products, onEdit, onDelete, onDuplicate }: Produ
                             </td>
                             <td>
                                 <div className="flex items-center gap-1 justify-end">
-                                    <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground" aria-label={`Editar produto ${product.name}`} onClick={() => onEdit(product)}>
+                                    {onEdit&&<Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground" aria-label={`Editar produto ${product.name}`} onClick={() => onEdit(product)}>
                                         <Pencil className="h-3.5 w-3.5" />
-                                    </Button>
-                                    <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground" aria-label={`Duplicar produto ${product.name}`} onClick={() => onDuplicate(product)}>
+                                    </Button>}
+                                    {onDuplicate&&<Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground" aria-label={`Duplicar produto ${product.name}`} onClick={() => onDuplicate(product)}>
                                         <Copy className="h-3.5 w-3.5" />
-                                    </Button>
-                                    <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive-readable" aria-label={`Excluir produto ${product.name}`} onClick={() => onDelete(product.id)}>
+                                    </Button>}
+                                    {onDelete&&<Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive-readable" aria-label={`Excluir produto ${product.name}`} onClick={() => onDelete(product.id)}>
                                         <Trash2 className="h-3.5 w-3.5" />
-                                    </Button>
+                                    </Button>}
                                 </div>
                             </td>
                         </tr>
