@@ -6,7 +6,7 @@ import {monthLabel,reportingMonthKeys} from '@/utils/analytics';
 
 function EmptyChartState({ message = 'Sem dados para os filtros selecionados.' }: { message?: string }) {
     return (
-        <div className="flex h-full items-center justify-center rounded-[var(--radius-control)] border border-dashed border-border bg-muted/20 px-6 text-center ds-type-body text-muted-foreground">
+        <div role="status" className="ds-report-empty-plot flex min-w-0 items-center justify-center rounded-[var(--radius-control)] bg-surface-subtle px-3 py-3 text-center ds-type-body text-muted-foreground">
             {message}
         </div>
     );
@@ -15,7 +15,7 @@ function EmptyChartState({ message = 'Sem dados para os filtros selecionados.' }
 export function ConversionFunnel({ data, onBarClick }: { data: any[], onBarClick?: (stage: string) => void }) {
 
     return (
-        <div className="h-[var(--ds-report-chart-height)] w-full">
+        <div className={data.some(point => point.count !== 0) ? "h-[var(--ds-report-chart-height)] w-full" : "min-w-0 w-full"}>
             {data.every((point) => point.count === 0) ? <EmptyChartState /> : (
             <AccessibleChart label="Distribuição atual por etapa comercial" entries={data.map((point) => `${point.stage}: ${point.count} oportunidades`)} onSelect={onBarClick ? (index) => onBarClick(data[index].stageCode || data[index].stage) : undefined}>
 <ResponsiveContainer width="100%" height="100%">
@@ -57,7 +57,7 @@ export function ConversionFunnel({ data, onBarClick }: { data: any[], onBarClick
 
 export function SalesPerformance({ data, onBarClick }: { data: any[], onBarClick?: (seller: string) => void }) {
     return (
-        <div className="h-[var(--ds-report-chart-height)] w-full">
+        <div className={data.some(point => Number(point.totalRevenue) !== 0) ? "h-[var(--ds-report-chart-height)] w-full" : "min-w-0 w-full"}>
             {data.length === 0 ? <EmptyChartState message="Nenhuma receita por vendedor no período selecionado." /> : (
             <AccessibleChart label="Receita por vendedor" entries={data.map((point) => `${point.seller}: ${formatCurrency(point.totalRevenue)}`)} onSelect={onBarClick ? (index) => onBarClick(data[index].sellerId) : undefined}>
 {data.every(point => Number(point.totalRevenue) === 0) ? <EmptyChartState message="Nenhuma receita por vendedor no período selecionado." /> : <ResponsiveContainer width="100%" height="100%">
@@ -98,7 +98,7 @@ export function RevenueForecast({ forecast }: { forecast: number[] }) {
     const data=forecast.map((value,i)=>({month:monthLabel(keys[i]),value}));
 
     return (
-        <div className="h-[var(--ds-report-chart-height)] w-full">
+        <div className={data.some(point => point.value !== 0) ? "h-[var(--ds-report-chart-height)] w-full" : "min-w-0 w-full"}>
             {data.every((point) => point.value === 0) ? <EmptyChartState message="Nenhum valor ponderado para as datas e filtros selecionados." /> : (
             <AccessibleChart label="Previsão ponderada por mês de fechamento" entries={data.map((point) => `${point.month}: ${formatCurrency(point.value)}`)}>
 <ResponsiveContainer width="100%" height="100%">
@@ -121,7 +121,7 @@ export function RevenueForecast({ forecast }: { forecast: number[] }) {
 
 export function LossReasonChart({ data, onPieClick }: { data: any[], onPieClick?: (reason: string) => void }) {
     return (
-        <div className="h-[var(--ds-report-chart-height)] w-full">
+        <div className={data.length > 0 ? "h-[var(--ds-report-chart-height)] w-full" : "min-w-0 w-full"}>
             {data.length === 0 ? <EmptyChartState message="Não há motivos de perda nos filtros selecionados." /> : (
             <AccessibleChart label="Motivos de perda" entries={data.map((point) => `${point.name}: ${point.value} ocorrências`)} onSelect={onPieClick ? (index) => onPieClick(data[index].name) : undefined}>
 <ResponsiveContainer width="100%" height="100%">
