@@ -8,18 +8,18 @@ import { revalidatePath } from 'next/cache';
 import { Campaign, Scenario, UserGoalData } from '@/types/goal';
 import { calculateDealCommission, frozenCommissionValue } from '@/utils/commissionCalculator';
 import { commercialRpcError } from '@/lib/commercial-rpc-errors';
+import { readCommercialScope, requireCompleteCommercialRows } from '@/lib/commercial-read-scope';
 
 export async function getUsersWithGoals() {
-    const { organizationId } = await requireSessionContext();
-    const supabase = createAdminClient();
-
-    const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('organization_id', organizationId)
-        .order('full_name');
-
-    if (error) { console.error('[GoalsCommissionsActions] users fetch failed'); return []; }
+    const ctx=await requireSessionContext();
+    const db=createAdminClient();
+    const scope=await readCommercialScope(db,ctx);
+    let query=db.from('profiles').select('id,organization_id,full_name,email,role,avatar_url,monthly_goal,yearly_goal,quarterly_goals,commission_rules,status',{count:'exact'})
+        .eq('organization_id',ctx.organizationId);
+    if(!scope.viewAll)query=query.eq('id',ctx.userId);
+    const response=await query.order('full_name').order('id').limit(1000);
+    const data=requireCompleteCommercialRows(response.data,response.count,response.error);
+    if(data.some(user=>user.organization_id!==ctx.organizationId||(!scope.viewAll&&user.id!==ctx.userId)))throw Error('Metas indisponíveis.');
 
     return data.map((user: any) => ({
         user_id: user.id || user.user_id,
@@ -133,14 +133,18 @@ export async function deleteScenario(id: string) {
 }
 
 export async function getCommissionDeals() {
-    const { organizationId } = await requireSessionContext();
-    const supabase = createAdminClient();
-    const { data, error } = await supabase
-        .from('deals').select('*, deal_products(*), customer:accounts!deals_account_id_fkey(name)')
-        .eq('organization_id', organizationId)
-        .eq('stage', 'won')
-        .order('won_at', { ascending: false });
-    if (error) return [];
+    const ctx=await requireSessionContext();
+    const db=createAdminClient();
+    const scope=await readCommercialScope(db,ctx);
+    let query=db.from('deals').select('*,deal_products(*),customer:accounts!deals_account_id_fkey(id,organization_id,name)',{count:'exact'})
+        .eq('organization_id',ctx.organizationId).eq('stage','won');
+    if(!scope.viewAll)query=query.eq('owner_id',ctx.userId);
+    const response=await query.order('won_at',{ascending:false}).order('id',{ascending:false}).limit(1000);
+    const data=requireCompleteCommercialRows(response.data,response.count,response.error);
+    if(data.some((d:any)=>d.organization_id!==ctx.organizationId||(!scope.viewAll&&d.owner_id!==ctx.userId)||
+        (d.account_id!=null&&(!d.customer||d.customer.id!==d.account_id||d.customer.organization_id!==ctx.organizationId))||
+        !Array.isArray(d.deal_products)||d.deal_products.some((item:any)=>item.organization_id!==ctx.organizationId||item.deal_id!==d.id)))
+        throw Error('Vínculos de comissão inconsistentes.');
     return data;
 }
 

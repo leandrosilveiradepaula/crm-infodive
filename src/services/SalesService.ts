@@ -1,68 +1,29 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { SalesOrder, SalesOrderItem } from '@/hooks/useSalesOrders';
 import { commercialRpcError } from '@/lib/commercial-rpc-errors';
+import { readCommercialScope, readScopedOrderRows } from '../lib/commercial-read-scope';
 
 export class SalesService {
-    static async getSalesOrders(organizationId: string, dealId?: string): Promise<SalesOrder[]> {
-        const supabase = createAdminClient();
-        let query = supabase
-            .from('sales_orders')
-            .select(`
-                *,
-                items:sales_order_items(*),
-                installments:sales_order_installments(*),
-                deal:deals(title, commission_deduction, owner_id, customer:accounts!deals_account_id_fkey(name))
-            `)
-            .eq('organization_id', organizationId)
-            .order('created_at', { ascending: false });
-
-        if (dealId) {
-            query = query.eq('deal_id', dealId);
+    static async getSalesOrders(userId: string, organizationId: string, dealId?: string): Promise<SalesOrder[]> {
+        const db = createAdminClient();
+        const scope = await readCommercialScope(db,{userId,organizationId});
+        const rows = await readScopedOrderRows(db,scope,{dealId});
+        // The opportunity owner, not the creator of the order, owns the
+        // commission context. Non-managers never retrieve other users' rules.
+        const ids = [...new Set<string>(rows.map(o=>o.deal?.owner_id || (scope.viewAll ? o.created_by : null)).filter(Boolean))];
+        const profiles = new Map<string,{full_name:string;commission_rules:unknown}>();
+        for(let i=0;i<ids.length;i+=50){
+            const batch=ids.slice(i,i+50);
+            const {data,error}=await db.from('profiles').select('id,organization_id,full_name,commission_rules')
+                .eq('organization_id',organizationId).in('id',batch);
+            if(error||!Array.isArray(data)||data.some(row=>row.organization_id!==organizationId||!batch.includes(row.id)))
+                throw new Error('Contexto de vendedores indisponível.');
+            for(const row of data) profiles.set(row.id,row);
         }
-
-        const { data, error } = await query;
-        if (error) throw new Error('Não foi possível carregar os dados de vendas.');
-
-        // Fetch profiles for the users (either via created_by or deal's owner_id)
-        let profilesMap: Record<string, { full_name: string; commission_rules: any }> = {};
-        if (data && data.length > 0) {
-            const userIds = new Set<string>();
-            data.forEach(order => {
-                if (order.created_by) userIds.add(order.created_by);
-                if (order.deal?.owner_id) userIds.add(order.deal.owner_id);
-            });
-
-            if (userIds.size > 0) {
-                const { data: profiles } = await supabase
-                    .from('profiles')
-                    .select('id, full_name, commission_rules')
-                    .in('id', Array.from(userIds))
-                    .eq('organization_id', organizationId);
-                
-                if (profiles) {
-                    profilesMap = (profiles as any[]).reduce((acc, p) => {
-                        acc[p.id] = p;
-                        return acc;
-                    }, {} as Record<string, any>);
-                }
-            }
-        }
-
-        // Map the user into the order
-        const mappedData = (data || []).map(order => {
-            const userId = order.created_by || order.deal?.owner_id;
-            const profile = userId ? profilesMap[userId] : null;
-            
-            return {
-                ...order,
-                user: {
-                    name: profile?.full_name || 'Vendedor',
-                    commission_rules: profile?.commission_rules || null
-                }
-            };
-        });
-
-        return mappedData as SalesOrder[];
+        return rows.map(order=>{
+            const profile=profiles.get(order.deal?.owner_id || (scope.viewAll ? order.created_by : ''));
+            return {...order,user:{name:profile?.full_name || 'Vendedor',commission_rules:profile?.commission_rules ?? null}};
+        }) as SalesOrder[];
     }
 
     static async createSalesOrder(organizationId: string, order: Partial<SalesOrder>, items: Partial<SalesOrderItem>[], userId: string, requestId: string = crypto.randomUUID()) {
@@ -111,23 +72,12 @@ export class SalesService {
         return data;
     }
 
-    static async getAllInstallments(organizationId: string) {
-        const supabase = createAdminClient();
-        const { data, error } = await supabase
-            .from('sales_order_installments')
-            .select(`
-                *,
-                sales_order:sales_orders(
-                    id,
-                    total_value,
-                    status,
-                    deal:deals(title, customer:accounts!deals_account_id_fkey(name))
-                )
-            `)
-            .eq('organization_id', organizationId)
-            .order('due_date', { ascending: true });
-
-        if (error) throw new Error('Não foi possível carregar os dados de vendas.');
-        return data;
+    static async getAllInstallments(userId: string, organizationId: string) {
+        const db=createAdminClient();
+        const scope=await readCommercialScope(db,{userId,organizationId});
+        const rows=await readScopedOrderRows(db,scope);
+        return rows.flatMap(order=>order.installments.map((installment:any)=>({
+            ...installment,sales_order:{id:order.id,total_value:order.total_value,status:order.status,deal:order.deal}
+        }))).sort((a,b)=>String(a.due_date).localeCompare(String(b.due_date)) || String(a.id).localeCompare(String(b.id)));
     }
 }

@@ -35,17 +35,38 @@ export interface DistributorOrderExtraData {
     }>;
 }
 
+export class DistributorOrderInputError extends Error {}
+
+/** The original template has precisely eight rows. Reject incomplete or
+ * oversized input instead of silently dropping items or inventing amounts. */
+export function validateDistributorProducts(value: unknown): Array<{sku:string;quantity:number;unitPrice:number}> {
+    if(!Array.isArray(value)||value.length<1||value.length>8)
+        throw new DistributorOrderInputError('O formulário do distribuidor comporta de 1 a 8 itens. Revise a seleção antes de baixar.');
+    return value.map(item=>{
+        if(!item||typeof item!=='object'||typeof item.sku!=='string'||!item.sku.trim()||item.sku.length>300||
+            (typeof item.quantity!=='number'&&typeof item.quantity!=='string')||
+            (typeof item.unitPrice!=='number'&&typeof item.unitPrice!=='string')||
+            String(item.quantity).trim()===''||String(item.unitPrice).trim()==='')
+            throw new DistributorOrderInputError('Produto, quantidade ou preço do formulário inválido.');
+        const quantity=Number(item.quantity),unitPrice=Number(item.unitPrice);
+        if(!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(unitPrice)||unitPrice<0||!Number.isFinite(quantity*unitPrice))
+            throw new DistributorOrderInputError('Produto, quantidade ou preço do formulário inválido.');
+        return {sku:item.sku.trim(),quantity,unitPrice};
+    });
+}
+
 export class DistributorOrderService {
     /**
      * Generates an Ingram HW Order Excel file for a specific deal using ExcelJS to preserve formatting.
      */
     static async generateIngramHWOrder(
+        userId: string,
         dealId: string,
         organizationId: string,
         extraData?: DistributorOrderExtraData
     ): Promise<{ buffer: Buffer, fileName: string }> {
         // 1. Fetch Deal Data
-        const deal = await DealService.getDealDetails('system', dealId, organizationId);
+        const deal = await DealService.getDealDetails(userId, dealId, organizationId);
         if (!deal) throw new Error('Não foi possível processar o pedido do distribuidor.');
 
         // 2. Fetch Organization Settings
@@ -114,11 +135,11 @@ export class DistributorOrderService {
         }
 
         // 7. Fill Products (Grid starts at row 39)
-        const productsToFill = extraData?.products || (deal.deal_products || []).map((p) => ({
+        const productsToFill = validateDistributorProducts(extraData?.products ?? (deal.deal_products || []).map((p) => ({
             sku: p.sku || p.name,
-            quantity: p.quantity || 1,
-            unitPrice: p.unit_price || 0
-        }));
+            quantity: p.quantity,
+            unitPrice: p.unit_price
+        })));
 
         // --- SURGICAL GRID CLEANING (Deep Fix) ---
         // To prevent "Shared Formula master must exist" error, we must sanitize the entire grid area
@@ -145,14 +166,13 @@ export class DistributorOrderService {
         // --- DATA INJECTION ---
         productsToFill.forEach((product, index: number) => {
             const row = 39 + index;
-            if (row > 46) return;
 
             worksheet.getCell(`B${row}`).value = product.sku;
             worksheet.getCell(`C${row}`).value = product.quantity;
             worksheet.getCell(`D${row}`).value = product.unitPrice;
 
             const totalCell = worksheet.getCell(`E${row}`);
-            totalCell.value = (product.unitPrice || 0) * (product.quantity || 1);
+            totalCell.value = product.unitPrice * product.quantity;
 
             // Apply currency formatting to price cells
             worksheet.getCell(`D${row}`).numFmt = '"R$ "#,##0.00';

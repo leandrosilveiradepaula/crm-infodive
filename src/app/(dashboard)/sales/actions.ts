@@ -4,19 +4,20 @@ import { revalidatePath } from 'next/cache';
 import { SalesService } from '@/services/SalesService';
 import { requireSessionContext } from '@/lib/auth-server';
 import { requirePermission } from '@/lib/server-authorization';
-import { DistributorOrderService } from '@/services/DistributorOrderService';
+import { DistributorOrderService, DistributorOrderInputError } from '@/services/DistributorOrderService';
 import { DocumentService } from '@/services/DocumentService';
 import type { DocumentCategory } from '@/types/document';
 import { SalesOrder, SalesOrderItem } from '@/hooks/useSalesOrders';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { InvoiceExtractionError, parseInvoicePdfText, parseInvoiceXml } from '@/lib/invoice-extraction';
 import { commercialRpcError } from '@/lib/commercial-rpc-errors';
+import { readCommercialScope, readScopedOrderRows } from '@/lib/commercial-read-scope';
 import { reserveStorageUpload, confirmedStorageLinkRejection, queueRejectedStorageUpload } from '@/lib/storage-upload-intent';
 
 export async function getSalesOrders(dealId?: string) {
     try {
-        const { organizationId } = await requireSessionContext();
-        const data = await SalesService.getSalesOrders(organizationId, dealId);
+        const { organizationId,userId } = await requireSessionContext();
+        const data = await SalesService.getSalesOrders(userId,organizationId, dealId);
         return { success: true, data };
     } catch {
         console.error('[SalesActions] sales orders fetch failed');
@@ -102,10 +103,10 @@ export async function processInvoiceAction(orderId: string, formData: FormData) 
         }
         const supabase = createAdminClient();
         // Validate the order and tenant before parsing or writing any files.
-        const { data: order, error: orderError } = await supabase.from('sales_orders')
-            .select('id, deal_id, status, invoice_url, billed_at')
-            .eq('id', orderId).eq('organization_id', organizationId).single();
-        if (orderError || !order) return { success: false, error: 'Pedido não encontrado ou acesso negado.' };
+        const scope=await readCommercialScope(supabase,{userId,organizationId});
+        const orders=await readScopedOrderRows(supabase,scope,{orderId});
+        if (orders.length!==1) return { success: false, error: 'Pedido não encontrado ou acesso negado.' };
+        const order=orders[0];
         const arrayBuffer = await file.arrayBuffer();
         const bytes = Buffer.from(arrayBuffer);
         const extractedData = fileExt === 'xml'
@@ -184,7 +185,7 @@ export async function convertDealToSalesOrdersAction(dealId: string, extraData: 
         // Avoid duplicate document writes on a replay of the committed closure.
         try {
             if (result.replayed) return { ...result, warning: 'Fechamento já registrado. Se necessário, baixe o formulário do distribuidor novamente.' };
-            const { buffer, fileName } = await DistributorOrderService.generateIngramHWOrder(dealId, organizationId, extraData);
+            const { buffer, fileName } = await DistributorOrderService.generateIngramHWOrder(userId, dealId, organizationId, extraData);
 
             await DocumentService.uploadDocument(
                 userId,
@@ -218,13 +219,15 @@ export async function convertDealToSalesOrdersAction(dealId: string, extraData: 
 
 export async function downloadDistributorOrderAction(dealId: string, extraData?: any) {
     try {
-        const { organizationId } = await requireSessionContext();
-        const { buffer, fileName } = await DistributorOrderService.generateIngramHWOrder(dealId, organizationId, extraData);
+        const { organizationId,userId } = await requireSessionContext();
+        await readCommercialScope(createAdminClient(),{userId,organizationId});
+        const { buffer, fileName } = await DistributorOrderService.generateIngramHWOrder(userId, dealId, organizationId, extraData);
 
         // Convert Buffer to base64 for transfer
         const base64 = buffer.toString('base64');
         return { success: true, base64, fileName };
-    } catch {
+    } catch (error) {
+        if(error instanceof DistributorOrderInputError)return {success:false,error:error.message};
         console.error('[SalesActions] distributor order download failed');
         return { success: false, error: 'Não foi possível processar a operação de vendas.' };
     }
@@ -232,8 +235,8 @@ export async function downloadDistributorOrderAction(dealId: string, extraData?:
 
 export async function getAllInstallmentsAction() {
     try {
-        const { organizationId } = await requireSessionContext();
-        const data = await SalesService.getAllInstallments(organizationId);
+        const { organizationId,userId } = await requireSessionContext();
+        const data = await SalesService.getAllInstallments(userId,organizationId);
         return { success: true, data };
     } catch {
         console.error('[SalesActions] installments fetch failed');
@@ -304,17 +307,16 @@ export async function deleteSalesDocument(documentId: string) {
  * Safely validates that the path belongs to the current organization.
  */
 export async function getSignedUrlForRawPath(filePath: string) {
-    const { organizationId } = await requireSessionContext();
-    
-    // Security Check: Ensure the path belongs to the user's organization
-    if (!filePath.startsWith(`${organizationId}/`)) {
+    const { organizationId,userId } = await requireSessionContext();
+    // Prefix alone is not authorization; the linked order must be visible.
+    if (typeof filePath!=='string'||filePath.length>1000||!filePath.startsWith(`${organizationId}/`)) {
         throw new Error('Acesso negado: o arquivo não pertence à sua organização.');
     }
 
     const supabase = createAdminClient();
-    const { data: order, error: orderError } = await supabase.from('sales_orders')
-        .select('id').eq('organization_id', organizationId).eq('invoice_url', filePath).limit(1).maybeSingle();
-    if (orderError || !order) throw new Error('Nota fiscal não encontrada ou acesso negado.');
+    const scope=await readCommercialScope(supabase,{userId,organizationId});
+    const orders=await readScopedOrderRows(supabase,scope,{invoicePath:filePath});
+    if (orders.length!==1) throw new Error('Nota fiscal não encontrada ou acesso negado.');
     const { data, error } = await supabase.storage
         .from('documents')
         .createSignedUrl(filePath, 300);

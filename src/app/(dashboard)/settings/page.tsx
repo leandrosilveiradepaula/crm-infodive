@@ -2,7 +2,7 @@ import { SettingsClientPage } from './client-page';
 import { getOrgSettings } from './actions';
 
 export const metadata = {
-    title: 'Configurações | CRM Next Gen',
+    title: 'Configurações | Infodive CRM',
 };
 
 export default async function SettingsPage() {

@@ -171,7 +171,6 @@ export const fullyMigratedModules = Object.freeze([
   'src/app/(dashboard)/sales/tabs/OrdersTab.tsx',
   'src/app/(dashboard)/sales/tabs/InstallmentsTab.tsx',
   'src/app/(dashboard)/automations/client-page.tsx',
-  'src/components/supply-chain/PurchaseOrderManager.tsx',
   'src/components/pipeline/ProductDetailsTable.tsx',
   'src/components/proposals/ViewProposalModal.tsx',
   'src/components/shared/DocumentsTab.tsx',

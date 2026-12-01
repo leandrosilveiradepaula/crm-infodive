@@ -29,7 +29,7 @@ async function handlePOST(req: NextRequest) {
         const supabase = createAdminClient();
         
         // 1. Fetch pending installments with deal/customer info
-        const { data: installments, error: instError } = await supabase
+        const { data: installments, count, error: instError } = await supabase
             .from('sales_order_installments')
             .select(`
                 id,
@@ -38,18 +38,26 @@ async function handlePOST(req: NextRequest) {
                 status,
                 sales_order:sales_orders!inner (
                     id,
+                    organization_id,
+                    deal_id,
                     deal:deals (
-                        title,
-                        customer:accounts!deals_account_id_fkey(name)
+                        id, organization_id, account_id, title,
+                        customer:accounts!deals_account_id_fkey(id, organization_id, name)
                     )
                 )
-            `)
+            `,{count:'exact'})
             .eq('organization_id', organizationId)
             .eq('sales_order.organization_id', organizationId)
             .eq('sales_order.billing_entity', 'infodive')
             .in('status', ['pending', 'overdue']).limit(1001);
 
-        if (instError || !Array.isArray(installments) || installments.length > 1000) throw new Error('Conciliação indisponível ou lote acima do limite.');
+        if (instError || !Array.isArray(installments) || count!==installments.length || installments.length > 1000 ||
+            installments.some((i:any)=>!i.sales_order||i.sales_order.organization_id!==organizationId||
+                (i.sales_order.deal_id!=null&&(!i.sales_order.deal||i.sales_order.deal.id!==i.sales_order.deal_id||
+                    i.sales_order.deal.organization_id!==organizationId||
+                    (i.sales_order.deal.account_id!=null&&(!i.sales_order.deal.customer||
+                        i.sales_order.deal.customer.organization_id!==organizationId||
+                        i.sales_order.deal.customer.id!==i.sales_order.deal.account_id)))))) throw new Error('Conciliação indisponível, vínculos inconsistentes ou lote acima do limite.');
 
         // 2. Call Gemini v1 API directly to avoid SDK v1beta issues
         const genAIUrl = `https://generativelanguage.googleapis.com/v1/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
