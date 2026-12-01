@@ -20,6 +20,7 @@ const messages: Record<string, string> = {
     CRM_CONTACT_STALE: 'Contato alterado. Recarregue o cadastro.',
     CRM_CONTACT_DUPLICATE: 'Já existe um contato com esses dados.',
     CRM_ACCOUNT_INPUT_INVALID: 'Dados da empresa, contatos ou filiais inválidos.',
+    CRM_ACCOUNT_STALE: 'Empresa alterada por outra operação. Feche e reabra o cadastro para revisar antes de salvar.',
     CRM_ACCOUNT_DENIED: 'Empresa não encontrada ou acesso negado.',
     CRM_ACCOUNT_DUPLICATE: 'Há outra empresa com esse CNPJ ou CPF. Revise o cadastro.',
     CRM_ACCOUNT_CHILD_SCOPE: 'Contato ou filial não pertence à empresa.',

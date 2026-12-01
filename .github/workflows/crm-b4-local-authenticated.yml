@@ -138,6 +138,38 @@ jobs:
           echo "CRM_PIPELINE_VERSIONED_MIGRATION=PASS: 20261201170512, registered once and replay safe, isolated only"
         env:
           PGPASSWORD: postgres
+      - name: Generate and rehearse account integrity migration (disposable only)
+        if: hashFiles('supabase/preflight/account_integrity_candidate.sql') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$NEXT_PUBLIC_SUPABASE_URL" = "http://127.0.0.1:54321"
+          test "$CRM_E2E_BACKEND_ISOLATED" = true
+          test "$CRM_E2E_TEST_TARGET" = isolated
+          cd "$RUNNER_TEMP/crm-b4-local-stack"
+          test ! -f supabase/.temp/project-ref
+          supabase migration new --help > "$RUNNER_TEMP/crm-account-migration-help.txt"
+          supabase migration new crm_account_integrity
+          mapfile -t files < <(find supabase/migrations -maxdepth 1 -type f -name '*_crm_account_integrity.sql')
+          test "${#files[@]}" = "1"
+          migration="$(basename "${files[0]}")"
+          version="${migration%%_*}"
+          [[ "$version" =~ ^[0-9]{14}$ && "$version" > "20261201170512" ]]
+          cp "$GITHUB_WORKSPACE/supabase/preflight/account_integrity_candidate.sql" "${files[0]}"
+          supabase migration up --local
+          count_version() {
+            psql -X -A -t -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -c "SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version='$version'"
+          }
+          test "$(count_version)" = "1"
+          supabase migration up --local
+          test "$(count_version)" = "1"
+          cp "${files[0]}" "$RUNNER_TEMP/crm-generated-migration/"
+          (cd "$RUNNER_TEMP/crm-generated-migration" && sha256sum *.sql > SHA256SUMS)
+          supabase migration list --local > "$RUNNER_TEMP/crm-generated-migration/migration-list.txt"
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -c "NOTIFY pgrst, 'reload schema';"
+          echo "CRM_ACCOUNT_INTEGRITY_CANDIDATE=PASS; version=$version; isolated only"
+        env:
+          PGPASSWORD: postgres
       - name: Upload exact versioned migration and digest for review
         if: (((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || github.head_ref == 'codex/internal-crm-operational-readiness-20261201') || github.head_ref == 'codex/internal-crm-commercial-integrity-20261129' || github.head_ref == 'design-system/central-semantic-core-typography-20261201') || hashFiles('supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != '')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
