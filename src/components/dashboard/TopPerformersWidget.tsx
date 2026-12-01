@@ -18,7 +18,7 @@ export const TopPerformersWidget = ({ data }: TopPerformersWidgetProps) => {
             <div className="space-y-1">
                 {data.length === 0 && <p className="ds-dashboard-empty ds-type-body text-muted-foreground">Nenhum resultado de desempenho no período.</p>}
                 {data.slice(0, 5).map((performer, i) => (
-                    <div key={i} className="flex items-center justify-between gap-2 p-2 rounded-[var(--radius-control)] border-b border-border min-w-0">
+                    <div key={i} className="flex items-center justify-between gap-2 p-2 rounded-[var(--radius-control)] border-b border-border last:border-b-0 min-w-0">
                         <div className="flex min-w-0 items-center gap-2">
                             <div className="w-8 h-8 shrink-0 rounded-[var(--radius-control)] bg-surface-subtle text-foreground flex items-center justify-center ds-type-badge">
                                 {performer.owner.split(' ').map(n => n[0]).join('').slice(0, 2)}

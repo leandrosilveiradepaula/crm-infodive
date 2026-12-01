@@ -2,7 +2,7 @@
 import { Button } from '@/components/ui/button';
 import { DashboardWidgetTitle } from './DashboardWidgetParts';
 import { useRouter } from 'next/navigation';
-import { Calendar, CheckCircle2, Circle, AlertCircle, ArrowUpRight } from 'lucide-react';
+import { Calendar, CheckCircle2, Circle, AlertCircle } from 'lucide-react';
 import { useActivities } from '../../hooks/useActivities';
 import type { Activity } from '../../types/activity';
 
@@ -45,7 +45,7 @@ export const TasksWidget = () => {
                     )}
                 </div>
                 <Button type="button" variant="link" size="sm" onClick={() => router.push('/activities')}>
-                    Ver Todas
+                    Ver atividades
                 </Button>
             </div>
 
@@ -96,10 +96,6 @@ export const TasksWidget = () => {
                 )}
             </div>
 
-            <Button type="button" variant="ghost" className="w-full mt-2 shrink-0" onClick={() => router.push('/activities')}>
-                <ArrowUpRight className="h-3 w-3 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-                Gerenciar Atividades
-            </Button>
         </div>
     );
 };

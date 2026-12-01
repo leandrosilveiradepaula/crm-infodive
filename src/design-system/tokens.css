@@ -873,6 +873,10 @@
     --ds-deal-content-padding: 0.75rem;
     --ds-deal-inspector-padding: 0.75rem;
   }
+  .ds-deal-tabs-row { flex-direction: column; }
+  .ds-deal-tablist { flex: none; }
+  .ds-deal-more-trigger { flex: none; width: 100%; max-width: 100%; }
+  .ds-deal-tablist [data-slot="tabs-trigger"] { white-space: normal; overflow-wrap: anywhere; }
   .ds-deal-primary-facts > :first-child {
     grid-column: 1 / -1;
   }
@@ -1038,10 +1042,13 @@ select.ds-native-select-field:not([multiple]):is(:not([size]), [size="1"]) {
 select.ds-type-control.ds-select-external-indicator { appearance: none; }
 .ds-type-control.ds-control-code { font-family: var(--ds-font-family-mono); }
 
-/* Operational density: content determines dashboard card height. The board retains
+/* Operational density: content determines row height; panels align within each row. The board retains
  * its DOM reading order and all existing widget configuration and drag behavior. */
 @layer components {
-  .ds-dashboard-grid { display: grid; align-items: start; gap: var(--ds-dashboard-grid-gap); }
+  .ds-dashboard-grid { display: grid; align-items: stretch; gap: var(--ds-dashboard-grid-gap); }
+  .ds-dashboard-grid > [data-qa-region] { display: flex; flex-direction: column; min-width: 0; }
+  .ds-dashboard-grid [data-slot="dashboard-widget-content"] { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+  .ds-dashboard-grid [data-slot="dashboard-widget-content"] > .ds-dashboard-widget { flex: 1 1 auto; }
   .ds-dashboard-empty { padding-block: var(--ds-dashboard-empty-padding); }
   .ds-dashboard-chart-empty { min-height: var(--ds-dashboard-chart-empty-height); }
   .ds-report-empty-plot { min-height: var(--ds-report-empty-min-height); }

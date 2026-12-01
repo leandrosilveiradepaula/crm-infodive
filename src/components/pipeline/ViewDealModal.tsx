@@ -551,7 +551,7 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
                                                 }}
                                                 className="text-label-ui font-medium normal-case tracking-normal text-foreground data-[state=active]:text-primary-foreground">
                                                 <tab.icon className="hidden h-4 w-4 shrink-0 sm:inline" aria-hidden="true" />
-                                                <span className="truncate">{tab.label}</span>
+                                                <span className="min-w-0 break-words">{tab.label}</span>
                                             </TabsTrigger>
                                         ))}
                                     </TabsList>
