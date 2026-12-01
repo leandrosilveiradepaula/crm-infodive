@@ -600,6 +600,13 @@ try {
         await createDialog.waitFor({state:'hidden'});
         const detail=page.getByRole('region',{name:'Detalhes do chamado'});
         await detail.getByRole('heading',{name:new RegExp(title)}).waitFor({state:'visible'});
+        const panes=await page.locator('.ds-ticket-workspace').evaluate(node=>{
+            const queue=node.querySelector('[aria-label="Lista de chamados"]')?.getBoundingClientRect();
+            const detail=node.querySelector('[aria-label="Detalhes do chamado"]')?.getBoundingClientRect();
+            return Boolean(queue&&detail&&queue.right<=detail.left+1&&Math.abs(queue.top-detail.top)<=2&&document.documentElement.scrollWidth<=innerWidth+1);
+        });
+        check(panes,'SD_DESKTOP_PANES');
+        await capture(page,'service-desk-selected-workspace');
         const workspace=read(await db.rpc('crm_sd_workspace_v2',{p_actor:actor.id,p_organization:org}),'SD_WORKSPACE');
         const ticket=workspace.tickets.find(t=>t.subject===title);
         check(ticket&&ticket.contract_title===contractTitle&&ticket.status==='new','SD_TICKET_PERSISTED');

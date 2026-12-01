@@ -113,7 +113,7 @@ export function TicketDetails({initial,onChanged,onClose}:{initial:ServiceDeskDe
  const disabled=busy||stale;
  const canChoose=ticket.can_assign&&(ticket.can_manage_assignment||!ticket.assignee_id||ticket.assignee_id===ticket.actor_id);
  const assignees=ticket.can_manage_assignment?ticket.assignees:ticket.assignees.filter(a=>a.id===ticket.actor_id);
- return <Card><CardHeader><CardTitle role="heading" aria-level={2}>Chamado #{ticket.ticket_number} — {ticket.subject}</CardTitle>
+ return <Card className="min-w-0"><CardHeader><CardTitle className="break-words" role="heading" aria-level={2}>Chamado #{ticket.ticket_number} — {ticket.subject}</CardTitle>
    <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={reload}>Atualizar histórico</Button><Button variant="outline" disabled={busy} onClick={onClose}>Fechar detalhes</Button></div></CardHeader>
   <CardContent className="space-y-5">
    <p className="text-body-ui">{statusLabel(ticket.status)} · Prioridade {priorityLabel(ticket.priority)}</p>

@@ -41,8 +41,8 @@ function BrandingSettings({ initial }: { initial: OrgSettings }) {
     };
 
     return (
-        <div className="space-y-6">
-            <div className="flex items-center gap-3 mb-4">
+        <div className="ds-settings-form space-y-4">
+            <div className="flex items-start gap-3">
                 <div className="p-2.5 bg-primary/10 rounded-[var(--radius-panel)]">
                     <Palette className="h-5 w-5 text-primary" />
                 </div>
@@ -138,8 +138,8 @@ function GeneralSettings({ initial }: { initial: OrgSettings }) {
     };
 
     return (
-        <div className="space-y-6">
-            <div className="flex items-center gap-3 mb-4">
+        <div className="ds-settings-form space-y-4">
+            <div className="flex items-start gap-3">
                 <div className="p-2.5 bg-primary/10 rounded-[var(--radius-panel)]">
                     <Building2 className="h-5 w-5 text-primary" />
                 </div>
@@ -149,53 +149,53 @@ function GeneralSettings({ initial }: { initial: OrgSettings }) {
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-[var(--ds-card-gap)]">
                 <div className="space-y-2">
-                    <Label className="text-muted-foreground text-metadata-ui font-semibold ds-case-default tracking-normal">Razão Social / Nome Fantasia</Label>
+                    <Label className="ds-type-label text-foreground">Razão Social / Nome Fantasia</Label>
                     <div className="relative group">
                         <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
                         <Input
                             aria-label="Razão social ou nome fantasia"
                             value={form.name}
                             onChange={e => setForm({ ...form, name: e.target.value })}
-                            className="pl-10 h-[38px] bg-surface-raised border-border focus:bg-background rounded-[var(--radius-panel)] font-bold text-body-ui"
+                            className="pl-10 bg-surface-raised border-border"
                             placeholder="Nome da sua empresa"
                         />
                     </div>
                 </div>
                 <div className="space-y-2">
-                    <Label className="text-muted-foreground text-metadata-ui font-semibold ds-case-default tracking-normal">Email Institucional</Label>
+                    <Label className="ds-type-label text-foreground">Email Institucional</Label>
                     <div className="relative group">
                         <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
                         <Input
                             aria-label="Email institucional"
                             value={form.support_email}
                             onChange={e => setForm({ ...form, support_email: e.target.value })}
-                            className="pl-10 h-[38px] bg-surface-raised border-border focus:bg-background rounded-[var(--radius-panel)] font-bold text-body-ui"
+                            className="pl-10 bg-surface-raised border-border"
                             placeholder="suporte@empresa.com"
                         />
                     </div>
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-[var(--ds-card-gap)]">
                 <div className="space-y-2">
-                    <Label className="text-muted-foreground text-metadata-ui font-semibold ds-case-default tracking-normal">CNPJ</Label>
+                    <Label className="ds-type-label text-foreground">CNPJ</Label>
                     <Input
                         aria-label="CNPJ da empresa"
                             value={form.cnpj || ''}
                         onChange={e => setForm({ ...form, cnpj: e.target.value })}
-                        className="h-[38px] bg-surface-raised border-border focus:bg-background rounded-[var(--radius-panel)] font-mono text-body-ui font-bold"
+                        className="bg-surface-raised border-border ds-control-code"
                         placeholder="00.000.000/0000-00"
                     />
                 </div>
                 <div className="space-y-2">
-                    <Label className="text-muted-foreground text-metadata-ui font-semibold ds-case-default tracking-normal">Inscrição Estadual (IE)</Label>
+                    <Label className="ds-type-label text-foreground">Inscrição Estadual (IE)</Label>
                     <Input
                         aria-label="Inscrição estadual"
                             value={form.ie || ''}
                         onChange={e => setForm({ ...form, ie: e.target.value })}
-                        className="h-[38px] bg-surface-raised border-border focus:bg-background rounded-[var(--radius-panel)] font-mono text-body-ui font-bold"
+                        className="bg-surface-raised border-border ds-control-code"
                         placeholder="IE da empresa"
                     />
                 </div>
@@ -204,69 +204,67 @@ function GeneralSettings({ initial }: { initial: OrgSettings }) {
             <Separator className="bg-border/50" />
 
             <div className="space-y-4">
-                <h4 className="text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal flex items-center gap-2">
-                    <span className="w-6 h-[1px] bg-border" />
-                    Endereço Sede
-                    <span className="flex-1 h-[1px] bg-border" />
+                <h4 className="ds-type-section-title text-foreground">
+                    Endereço da sede
                 </h4>
 
                 <div className="grid grid-cols-1 md:grid-cols-6 gap-4">
                     <div className="md:col-span-2 space-y-2">
-                        <Label className="text-muted-foreground text-metadata-ui font-semibold ds-case-default tracking-normal">CEP</Label>
+                        <Label className="ds-type-label text-foreground">CEP</Label>
                         <Input
                             aria-label="CEP"
                             value={form.zip || ''}
                             onChange={e => setForm({ ...form, zip: e.target.value })}
-                            className="h-[34px] bg-surface-raised border-border focus:bg-background rounded-[var(--radius-panel)] font-bold text-body-ui"
+                            className="bg-surface-raised border-border"
                             placeholder="00000-000"
                         />
                     </div>
                     <div className="md:col-span-3 space-y-2">
-                        <Label className="text-muted-foreground text-metadata-ui font-semibold ds-case-default tracking-normal">Logradouro</Label>
+                        <Label className="ds-type-label text-foreground">Logradouro</Label>
                         <Input
                             aria-label="Logradouro"
                             value={form.street || ''}
                             onChange={e => setForm({ ...form, street: e.target.value })}
-                            className="h-[34px] bg-surface-raised border-border focus:bg-background rounded-[var(--radius-panel)] font-bold text-body-ui"
+                            className="bg-surface-raised border-border"
                         />
                     </div>
                     <div className="md:col-span-1 space-y-2">
-                        <Label className="text-muted-foreground text-metadata-ui font-semibold ds-case-default tracking-normal">Nº</Label>
+                        <Label className="ds-type-label text-foreground">Nº</Label>
                         <Input
                             aria-label="Número do endereço"
                             value={form.number || ''}
                             onChange={e => setForm({ ...form, number: e.target.value })}
-                            className="h-[34px] bg-surface-raised border-border focus:bg-background rounded-[var(--radius-panel)] font-bold text-body-ui"
+                            className="bg-surface-raised border-border"
                         />
                     </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div className="space-y-2">
-                        <Label className="text-muted-foreground text-metadata-ui font-semibold ds-case-default tracking-normal">Bairro</Label>
+                        <Label className="ds-type-label text-foreground">Bairro</Label>
                         <Input
                             aria-label="Bairro"
                             value={form.neighborhood || ''}
                             onChange={e => setForm({ ...form, neighborhood: e.target.value })}
-                            className="h-[34px] bg-surface-raised border-border focus:bg-background rounded-[var(--radius-panel)] font-bold text-body-ui"
+                            className="bg-surface-raised border-border"
                         />
                     </div>
                     <div className="space-y-2">
-                        <Label className="text-muted-foreground text-metadata-ui font-semibold ds-case-default tracking-normal">Cidade</Label>
+                        <Label className="ds-type-label text-foreground">Cidade</Label>
                         <Input
                             aria-label="Cidade"
                             value={form.city || ''}
                             onChange={e => setForm({ ...form, city: e.target.value })}
-                            className="h-[34px] bg-surface-raised border-border focus:bg-background rounded-[var(--radius-panel)] font-bold text-body-ui"
+                            className="bg-surface-raised border-border"
                         />
                     </div>
                     <div className="space-y-2">
-                        <Label className="text-muted-foreground text-metadata-ui font-semibold ds-case-default tracking-normal">UF</Label>
+                        <Label className="ds-type-label text-foreground">UF</Label>
                         <Input
                             aria-label="Estado (UF)"
                             value={form.state || ''}
                             onChange={e => setForm({ ...form, state: e.target.value })}
-                            className="h-[34px] bg-surface-raised border-border focus:bg-background rounded-[var(--radius-panel)] font-bold text-body-ui ds-case-default"
+                            className="bg-surface-raised border-border ds-case-default"
                             maxLength={2}
                         />
                     </div>
@@ -290,7 +288,7 @@ function GeneralSettings({ initial }: { initial: OrgSettings }) {
                     </div>
                     <h3 className="text-body-ui font-semibold text-foreground">Preferências da Aplicação</h3>
                 </div>
-                <div className="flex items-center justify-between p-4 bg-muted/10 rounded-[var(--radius-panel)] border border-border">
+                <div className="flex flex-wrap items-center justify-between gap-3 p-[var(--ds-card-padding-inline)] bg-surface-subtle rounded-[var(--radius-panel)] border border-border">
                     <div className="space-y-0.5">
                         <Label className="text-body-ui text-foreground font-bold">Modo Escuro / Claro</Label>
                         <p className="text-metadata-ui text-muted-foreground font-medium ds-case-default tracking-normal">Alternar tema da interface pessoal</p>
