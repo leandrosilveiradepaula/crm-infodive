@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { SalesService } from '@/services/SalesService';
 import { requireSessionContext } from '@/lib/auth-server';
 import { requirePermission } from '@/lib/server-authorization';
-import { DistributorOrderService } from '@/services/DistributorOrderService';
+import { DistributorOrderService, DistributorOrderInputError } from '@/services/DistributorOrderService';
 import { DocumentService } from '@/services/DocumentService';
 import type { DocumentCategory } from '@/types/document';
 import { SalesOrder, SalesOrderItem } from '@/hooks/useSalesOrders';
@@ -226,7 +226,8 @@ export async function downloadDistributorOrderAction(dealId: string, extraData?:
         // Convert Buffer to base64 for transfer
         const base64 = buffer.toString('base64');
         return { success: true, base64, fileName };
-    } catch {
+    } catch (error) {
+        if(error instanceof DistributorOrderInputError)return {success:false,error:error.message};
         console.error('[SalesActions] distributor order download failed');
         return { success: false, error: 'Não foi possível processar a operação de vendas.' };
     }
