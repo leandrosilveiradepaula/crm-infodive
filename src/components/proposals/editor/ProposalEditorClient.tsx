@@ -1,5 +1,6 @@
 'use client';
 
+import { NativeSelect } from "@/components/ui/native-select";
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -851,7 +852,7 @@ function InspectorPanel({
                                         <div className="w-1 h-5 bg-primary rounded-full" />
                                         <p className="text-metadata-ui font-bold text-foreground truncate">{dist.name}</p>
                                     </div>
-                                    <select
+                                    <NativeSelect
                                         value={override.selectedCnpj}
                                         onChange={e => {
                                             const opt = cnpjOptions.find(o => o.cnpj === e.target.value);
@@ -870,7 +871,7 @@ function InspectorPanel({
                                         {cnpjOptions.map((opt, i) => (
                                             <option key={i} value={opt.cnpj}>{opt.label} — {opt.cnpj}</option>
                                         ))}
-                                    </select>
+                                    </NativeSelect>
                                     <textarea
                                         rows={3}
                                         value={override.paymentTerms}

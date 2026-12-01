@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import React, { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { Label } from '@/components/ui/label';
@@ -62,7 +63,7 @@ interface ThemeSelectProps extends React.SelectHTMLAttributes<HTMLSelectElement>
 export const ThemeSelect = React.forwardRef<HTMLSelectElement, ThemeSelectProps>(
     ({ className, children, fullWidth = true, ...props }, ref) => {
         return (
-            <select
+            <NativeSelect
                 ref={ref}
                 className={cn(
                     "h-[var(--ds-control-height-default)] rounded-[var(--radius-control)] border border-input bg-surface-raised px-2 py-1.5 ds-type-control text-foreground outline-none transition-[color,box-shadow,border-color] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
@@ -73,7 +74,7 @@ export const ThemeSelect = React.forwardRef<HTMLSelectElement, ThemeSelectProps>
 
             >
                 {children}
-            </select>
+            </NativeSelect>
         );
     }
 );

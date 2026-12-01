@@ -20,7 +20,7 @@ describe('native operational form typography', () => {
       function visit(node: ts.Node) {
         if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
           const tag = node.tagName.getText(source);
-          if (['input', 'textarea', 'select'].includes(tag)) {
+          if (['input', 'textarea', 'select', 'NativeSelect'].includes(tag)) {
             const attr = (name: string) => node.attributes.properties.find((a): a is ts.JsxAttribute => ts.isJsxAttribute(a) && a.name.getText(source) === name)?.initializer;
             const type = attr('type');
             if (!(tag === 'input' && type && ts.isStringLiteral(type) && special.has(type.text))) {
@@ -28,7 +28,12 @@ describe('native operational form typography', () => {
               const classes = attr('className')?.getText(source) ?? '';
               const roles = classes.match(/\bds-type-(?:page-title|section-title|body|label|table(?:-heading)?|metadata(?:-emphasis)?|control|record|badge|metric|emphasis)\b/g) ?? [];
               if (roles.length !== 1 || roles[0] !== 'ds-type-control') findings.push(location + ' invalid control role: ' + roles.join(','));
-              if (tag === 'select' && /\bappearance-none\b/.test(classes)) findings.push(location + ' use the central select indicator contract');
+              if (tag === 'select') {
+                if (/\bappearance-none\b/.test(classes)) findings.push(location + ' use the central select indicator contract');
+                if (path !== 'src/components/ui/native-select.tsx' && !classes.includes('ds-select-external-indicator')) {
+                  findings.push(location + ' native select without shared frame or external indicator');
+                }
+              }
               checked++;
             }
           }

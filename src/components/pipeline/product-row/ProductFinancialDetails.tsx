@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import React from 'react';
 import { toast } from 'sonner';
 
@@ -233,7 +234,7 @@ export function ProductFinancialDetails({
                                 <div>
                                     <p className="text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal mb-1.5">Categoria</p>
                                     {isEditing ? (
-                                        <select
+                                        <NativeSelect
                                             className="w-full bg-background border border-input rounded-[var(--radius-panel)] px-2 py-1.5 text-foreground focus:ring-1 focus:ring-primary outline-none h-8 ds-type-control"
                                             value={product.category || ''}
                                             onChange={e => handleUpdateProduct(product.id, 'category', e.target.value)}
@@ -245,7 +246,7 @@ export function ProductFinancialDetails({
                                                     <option key={cat} value={cat}>{cat}</option>
                                                 ))
                                             }
-                                        </select>
+                                        </NativeSelect>
                                     ) : (
                                         <span className={`px-2 py-1.5 rounded-[var(--radius-panel)] text-metadata-ui font-bold border block w-full truncate h-8 flex items-center ${product.category
                                             ? 'bg-background text-foreground border-input'
@@ -278,7 +279,7 @@ export function ProductFinancialDetails({
                                 <div>
                                     <p className="text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal mb-1.5">Distribuidor</p>
                                     {isEditing ? (
-                                        <select
+                                        <NativeSelect
                                             className="w-full bg-background border border-input rounded-[var(--radius-panel)] px-2 py-1.5 text-foreground focus:ring-1 focus:ring-primary outline-none truncate h-8 ds-type-control"
                                             value={product.distributor_id || ''}
                                             onChange={e => handleUpdateProduct(product.id, 'distributor_id', e.target.value)}
@@ -287,7 +288,7 @@ export function ProductFinancialDetails({
                                             {distributors.map((d: any) => (
                                                 <option key={d.id} value={d.id}>{d.name}</option>
                                             ))}
-                                        </select>
+                                        </NativeSelect>
                                     ) : (
                                         <div className="w-full bg-background border border-input rounded-[var(--radius-panel)] px-2 py-1.5 text-metadata-ui font-bold text-muted-foreground truncate h-8 flex items-center">
                                             {distributors.find((d: any) => d.id === product.distributor_id)?.name || '---'}
@@ -300,7 +301,7 @@ export function ProductFinancialDetails({
                                     <div className="animate-in fade-in slide-in-from-top-1 duration-200">
                                         <p className="text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal mb-1.5">CNPJ de Faturamento</p>
                                         {isEditing ? (
-                                            <select
+                                            <NativeSelect
                                                 className="w-full bg-background border border-input rounded-[var(--radius-panel)] px-2 py-1.5 text-foreground focus:ring-1 focus:ring-primary outline-none truncate h-8 ds-type-control"
                                                 value={product.distributor_cnpj || ''}
                                                 onChange={e => handleUpdateProduct(product.id, 'distributor_cnpj', e.target.value)}
@@ -321,7 +322,7 @@ export function ProductFinancialDetails({
                                                         <option key={idx} value={opt.value}>{opt.label}</option>
                                                     ));
                                                 })()}
-                                            </select>
+                                            </NativeSelect>
                                         ) : (
                                             <div className="w-full bg-background border border-input rounded-[var(--radius-panel)] px-2 py-1.5 text-metadata-ui font-bold text-muted-foreground truncate h-8 flex items-center">
                                                 {product.distributor_cnpj || '---'}
@@ -334,14 +335,14 @@ export function ProductFinancialDetails({
                                 <div>
                                     <p className="text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal mb-1.5">Tipo de Faturamento</p>
                                     {isEditing ? (
-                                        <select
+                                        <NativeSelect
                                             className="w-full bg-background border border-input rounded-[var(--radius-panel)] px-3 py-2 text-foreground focus:ring-1 focus:ring-primary outline-none h-[34px] ds-type-control"
                                             value={product.billing_type || 'indirect'}
                                             onChange={e => handleUpdateProduct(product.id, 'billing_type', e.target.value)}
                                         >
                                             <option value="direct">Revenda (Infodive)</option>
                                             <option value="indirect">Direto (Distribuidor)</option>
-                                        </select>
+                                        </NativeSelect>
                                     ) : (
                                         <div className="w-full bg-background border border-input rounded-[var(--radius-panel)] px-3 py-2 text-metadata-ui font-bold text-muted-foreground h-[34px] flex items-center">
                                             {product.billing_type === 'indirect' ? 'Direto (Distribuidor)' : 'Revenda (Infodive)'}
@@ -526,7 +527,7 @@ export function ProductFinancialDetails({
                                         <div>
                                             <label className="text-metadata-ui font-bold text-warning-readable ds-case-default block mb-1">Período</label>
                                             {isEditing ? (
-                                                <select
+                                                <NativeSelect
                                                     className="w-full bg-background border-warning/20 rounded-[var(--radius-panel)] px-2 py-0 text-foreground focus:ring-1 focus:ring-warning outline-none h-8 ds-type-control"
                                                     value={product.duration_unit || ''}
                                                     onChange={(e: any) => handleUpdateProduct(product.id, 'duration_unit', e.target.value || null)}
@@ -534,7 +535,7 @@ export function ProductFinancialDetails({
                                                     <option value="">Nenhum</option>
                                                     <option value="meses">Meses</option>
                                                     <option value="anos">Anos</option>
-                                                </select>
+                                                </NativeSelect>
                                             ) : (
                                                 <div className="w-full bg-background border-warning/10 rounded-[var(--radius-panel)] px-2 py-1.5 text-metadata-ui font-bold text-foreground h-8 flex items-center capitalize">
                                                     {product.duration_unit || '---'}

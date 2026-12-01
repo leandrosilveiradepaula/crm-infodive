@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import React from 'react';
 import { ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react';
 import type { ColumnMapping } from '@/utils/excelParser';
@@ -71,7 +72,7 @@ export const DealProductMapper: React.FC<DealProductMapperProps> = ({
                         <ArrowRight className="h-4 w-4 text-muted-foreground" />
 
                         {/* Spreadsheet Column Selector */}
-                        <select
+                        <NativeSelect
                             value={mapping[field as keyof ColumnMapping] || ''}
                             onChange={(e) => handleMappingChange(field as keyof ColumnMapping, e.target.value)}
                             className="w-full bg-background border border-border rounded-[var(--radius-panel)] px-3 py-2 text-foreground focus:ring-1 focus:ring-primary outline-none ds-type-control"
@@ -82,7 +83,7 @@ export const DealProductMapper: React.FC<DealProductMapperProps> = ({
                                     {header}
                                 </option>
                             ))}
-                        </select>
+                        </NativeSelect>
                     </div>
                 ))}
             </div>

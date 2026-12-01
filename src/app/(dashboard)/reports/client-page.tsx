@@ -1,4 +1,5 @@
 'use client';
+import { NativeSelect } from "@/components/ui/native-select";
 import {reportCsvCell,stageLabel} from '@/utils/analytics';
 
 import { Download, Filter, TrendingUp, DollarSign, Users, Target, Calendar, Loader2, Search } from 'lucide-react';
@@ -164,7 +165,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                     {/* Status Pill */}
                     <div className="flex items-center gap-2 bg-surface-subtle px-3 py-1.5 rounded-[var(--radius-control)] border border-border h-11">
                         <span className="shrink-0 ds-type-label text-muted-foreground">Status:</span>
-                        <select
+                        <NativeSelect
                             aria-label="Filtrar relatórios por status"
                         value={statusFilter}
                             onChange={(e) => setStatusFilter(e.target.value)}
@@ -172,13 +173,13 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                         >
                             <option value="all">Todos</option>
                             {allStages.map(stage=><option key={stage} value={stage}>{stageLabel(stage)}</option>)}
-                        </select>
+                        </NativeSelect>
                     </div>
 
                     {/* Faturamento Pill */}
                     <div className="flex items-center gap-2 bg-surface-subtle px-3 py-1.5 rounded-[var(--radius-control)] border border-border h-11">
                         <span className="shrink-0 ds-type-label text-muted-foreground">Faturamento:</span>
-                        <select
+                        <NativeSelect
                             aria-label="Filtrar relatórios por faturamento"
                         value={billingFilter}
                             onChange={(e) => setBillingFilter(e.target.value)}
@@ -190,7 +191,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                                     {type === 'direct' ? 'Direto' : type === 'indirect' ? 'Indireto' : type}
                                 </option>
                             ))}
-                        </select>
+                        </NativeSelect>
                     </div>
 
 

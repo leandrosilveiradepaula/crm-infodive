@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import React, { useEffect, useState } from 'react';
 import { usePurchaseOrders, type PurchaseOrder } from '../../hooks/usePurchaseOrders';
 import {
@@ -210,7 +211,7 @@ export const PurchaseOrderManager: React.FC = () => {
                 </div>
                 <div className="relative min-w-[200px]">
                     <Filter className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                    <select
+                    <NativeSelect
                         value={statusFilter}
                         onChange={e => setStatusFilter(e.target.value)}
                         className="w-full bg-card border border-border rounded-[var(--radius-panel)] pl-10 pr-4 py-3 text-foreground focus:ring-2 focus:ring-info/50 focus:border-info/50 transition-all text-muted-foreground ds-type-control"
@@ -221,7 +222,7 @@ export const PurchaseOrderManager: React.FC = () => {
                         <option value="confirmed">Confirmado</option>
                         <option value="delivered">Entregue</option>
                         <option value="cancelled">Cancelado</option>
-                    </select>
+                    </NativeSelect>
                 </div>
             </div>
 

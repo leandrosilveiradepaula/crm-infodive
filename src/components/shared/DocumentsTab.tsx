@@ -1,5 +1,6 @@
 'use client';
 
+import { NativeSelect } from "@/components/ui/native-select";
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
     FileText, Download, Trash2, Upload, HardDrive, FileSpreadsheet,
@@ -191,7 +192,7 @@ export const DocumentsTab = ({
                     </p>
                 </div>
                 <div className="flex items-center gap-3">
-                    <select
+                    <NativeSelect
                         value={selectedCategory}
                         onChange={(e) => setSelectedCategory(e.target.value as DocumentCategory)}
                         className="h-9 rounded-[var(--radius-panel)] border border-border bg-card px-2 text-foreground focus:ring-2 focus:ring-primary/20 focus:border-primary ds-type-control"
@@ -201,7 +202,7 @@ export const DocumentsTab = ({
                                 {cat.label}
                             </option>
                         ))}
-                    </select>
+                    </NativeSelect>
 
                     <Button
                         onClick={() => fileInputRef.current?.click()}
