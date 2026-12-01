@@ -1391,11 +1391,11 @@ second=race(lambda:rpc("crm_save_pipeline_order",ORG,ADMIN,revision,Jsonb(order0
 check(sum(x[0]=="ok" for x in second)==1 and sum(x==("error","40001") for x in second)==1,"concurrent updates use expected revision")
 check(rpc("crm_read_pipeline_order",OTHER,FOREIGN)["revision"] is None,"pipeline tenant isolation")
 check(query("SELECT name FROM public.pipeline_stages WHERE id=%s",(legacy_stage,))[0]=="Legacy fixture","legacy stage preserved")
-# Account aggregate optimistic concurrency; apply exact review SQL on disposable DB only.
+# Account aggregate optimistic concurrency; apply exact versioned SQL on disposable DB only.
 with connect() as c:
     c.execute("GRANT TRUNCATE, REFERENCES, TRIGGER ON public.audit_logs TO authenticated")
     c.execute("INSERT INTO public.audit_logs(organization_id,user_name,action,category) VALUES(%s,'QA','qa.audit.preserve','security')",(ORG,))
-    c.execute((ROOT / "supabase/preflight/account_integrity_candidate.sql").read_text(encoding="utf-8"))
+    c.execute((ROOT / "supabase/migrations/20261201191102_crm_account_integrity.sql").read_text(encoding="utf-8"))
 for role in ("anon","authenticated"):
     for privilege in ("INSERT","UPDATE","DELETE","TRUNCATE","REFERENCES","TRIGGER"):
         check(not query("SELECT has_table_privilege(%s,'public.audit_logs',%s)",(role,privilege))[0],"audit direct privilege denied "+role+" "+privilege)

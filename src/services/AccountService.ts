@@ -1,6 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { type Account } from '@/types/account';
-import { normalizeCasing, normalizeTaxId, normalizeZip } from '@/lib/string-utils';
+import { normalizeCasing, normalizeTaxId, normalizeZip } from '../lib/string-utils';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
 
 const PERSISTED_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
