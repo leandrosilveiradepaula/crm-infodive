@@ -19,7 +19,7 @@ export async function getUsersWithGoals() {
     const response=await query.order('full_name').order('id').limit(1000);
     const data=requireCompleteCommercialRows(response.data,response.count,response.error);
     if(data.some(user=>user.organization_id!==ctx.organizationId||(!scope.viewAll&&user.id!==ctx.userId)))throw Error('Metas indisponíveis.');
-    
+
     return data.map((user: any) => ({
         id: user.id,
         name: user.full_name,

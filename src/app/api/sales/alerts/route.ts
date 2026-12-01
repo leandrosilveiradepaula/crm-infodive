@@ -12,7 +12,7 @@ async function handleGET(req: NextRequest) {
         const db = createAdminClient();
         const scope=await readCommercialScope(db,ctx);
         const orders=await readScopedOrderRows(db,scope,{activeOnly:true});
-        
+
         const now = new Date();
         const alerts: any[] = [];
 
