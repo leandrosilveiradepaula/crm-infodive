@@ -28,8 +28,11 @@ describe('CRM #214 B2 commercial workspaces', () => {
 
     it('uses static, semantic stage styles so Tailwind can render every Kanban state', () => {
         const pipeline = source('src/app/(dashboard)/pipeline/client-page.tsx');
-        expect(pipeline).toContain("accent: 'bg-stage-qualification'");
-        expect(pipeline).toContain("surface: 'bg-stage-won/5 border-stage-won/20'");
+        // Neutral columns, with a separate semantic accent and border for every stage.
+        for (const stage of ['qualification', 'proposal', 'negotiation', 'won', 'lost']) {
+            expect(pipeline).toContain(`accent: 'bg-stage-${stage}'`);
+            expect(pipeline).toContain(`surface: 'bg-surface-subtle border-stage-${stage}/20'`);
+        }
         expect(pipeline).toContain('data-qa-stage={stage.id}');
         expect(pipeline).not.toContain('border-${stage.');
         expect(pipeline).not.toContain('bg-${stage.');

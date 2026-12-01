@@ -39,7 +39,14 @@ describe('CRM #214 B3 module presentation', () => {
         }
         expect(automations).toContain('<Button');
         expect(automations).not.toContain('text-white px-8 py-3.5 rounded-2xl');
-        expect(settings).toContain('shadow-[var(--shadow-card)]');
+        expect(settings).toContain('className="ds-workspace-stack"');
+        expect(settings).toContain('<PageHeader');
+        expect(settings).toContain('<TabsList layout="workspace"');
+        expect(settings).toContain('rounded-[var(--radius-panel)] border border-border bg-card p-[var(--ds-card-padding-inline)]');
+        for (const section of ['general', 'branding', 'profile', 'pipeline', 'users', 'security', 'audit']) {
+            expect(settings).toContain(`<TabsTrigger value="${section}"`);
+            expect(settings).toContain(`<TabsContent value="${section}"`);
+        }
     });
     it('keeps icon-based empty states inside a Client Component boundary', () => {
         // Passing Lucide React components as function-valued props from a Server

@@ -78,9 +78,14 @@ describe('Configurable single-source Infodive Design System', () => {
 });
 
 it('keeps the operational type scale independent of responsive geometry', () => {
-  for (const [role, value] of [['body',14],['table',14],['metadata',12],['control',14],['section-title',18],['metric',24]]) {
+  for (const [role, value] of [['body',14],['table',14],['metadata',12],['control',14],['section-title',16],['metric',24]]) {
     expect(tokens).toContain('--ds-type-' + role + '-size: ' + value + 'px;');
   }
+  // Preserve the separate printable scale and responsive page title hierarchy.
+  expect(tokens).toContain('--ds-type-page-title-size: 22px;');
+  expect(tokens).toContain('--ds-type-page-title-size: 24px;');
+  const printable = tokens.slice(tokens.indexOf('.ds-print-document {'), tokens.indexOf('}', tokens.indexOf('.ds-print-document {')));
+  expect(printable).toContain('--ds-type-section-title-size: 1.125rem;');
   expect(tokens).toContain('--ds-type-control-weight: 500;');
   expect(tokens).toContain('--ds-type-metadata-weight: 400;');
   expect(tokens).toContain('--ds-type-letter-spacing: 0em;');
