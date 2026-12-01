@@ -1440,7 +1440,7 @@ with connect() as c:
     if postgres_major >= 17:
         c.execute("GRANT MAINTAIN ON public.products TO authenticated")
     catalog_before = c.execute("SELECT md5(coalesce(string_agg(to_jsonb(p)::text,',' ORDER BY id),'')) FROM public.products p").fetchone()[0]
-    c.execute((ROOT / "docs/operations/product-catalog-acl-candidate.sql").read_text(encoding="utf-8"))
+    c.execute((ROOT / "supabase/migrations/20261201232602_crm_product_catalog_acl.sql").read_text(encoding="utf-8"))
     catalog_after = c.execute("SELECT md5(coalesce(string_agg(to_jsonb(p)::text,',' ORDER BY id),'')) FROM public.products p").fetchone()[0]
 check(catalog_before==catalog_after,"catalog ACL preserves every product field")
 for role in ("anon","authenticated"):
