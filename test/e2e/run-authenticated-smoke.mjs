@@ -895,6 +895,7 @@ async function assertOpportunitySections(page, dialog, capture, artifactDir, scr
                 !danglingIdRef;
         }, expectedLabel);
         if (!valid) throw new Error('Opportunity overflow section has invalid ARIA region semantics.');
+        return region;
     };
     const tabs = ['Resumo', 'Produtos', 'Propostas'];
     for (const label of tabs) {
@@ -967,17 +968,24 @@ async function assertOpportunitySections(page, dialog, capture, artifactDir, scr
     // Navigate the actual nested partner and stakeholder panels without writes.
     for (const item of [
         { label: 'Parceiros', heading: 'Ecosistema de Parceiros', slug: 'partners' },
-        { label: 'Clientes', heading: 'Clientes & Stakeholders', slug: 'stakeholders' },
+        { label: 'Clientes', heading: 'Clientes e contatos', slug: 'stakeholders' },
     ]) {
         await more.click();
         await page.getByRole('option', { name: item.label, exact: true }).click();
-        await assertSecondaryRegion(item.slug, item.label);
-        await dialog.getByText(item.heading, { exact: false }).first()
-            .waitFor({ state: 'visible', timeout: 7_000 });
+        const region = await assertSecondaryRegion(item.slug, item.label);
         await page.waitForTimeout(500);
-        await assertLayout(page);
-        // Capture the actual isolated fixture even if the audit fails.
+        // Capture the actual isolated fixture even if its heading, layout or audit fails.
         if (capture) await page.screenshot({ path: resolve(artifactDir, screenshotPrefix + '-' + item.slug + '.png'), fullPage: true });
+        try {
+            await region.getByRole('heading', { level: 3, name: item.heading, exact: true })
+                .waitFor({ state: 'visible', timeout: 7_000 });
+        } catch (error) {
+            if (error?.name !== 'TimeoutError') throw error;
+            throw new Error(item.slug === 'stakeholders'
+                ? 'CRM_DEAL_STAKEHOLDERS_HEADING_MISSING'
+                : 'CRM_DEAL_PARTNERS_HEADING_MISSING');
+        }
+        await assertLayout(page);
         if (item.slug === 'partners') {
             const noteFits = await dialog.locator('[data-qa-region="deal-partner-manufacturer-note"]').evaluateAll(notes => notes.every(note => {
                 const outer = note.getBoundingClientRect();
