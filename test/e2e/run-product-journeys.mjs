@@ -445,6 +445,18 @@ try {
         const ownOrder=read(await db.from('sales_orders').insert({organization_id:org,deal_id:ownDeal.id,
             created_by:sellerProfile.id,status:'pedido_gerado',billing_entity:'infodive',total_value:2500,
             created_at:'2026-01-01T12:00:00Z',updated_at:'2026-01-01T12:00:00Z'}).select('id').single(),'SALES_SCOPE_OWN_ORDER');
+        // Give both owners a real overdue installment so absence of the
+        // other owner's alert is a meaningful negative assertion.
+        read(await db.from('sales_order_installments').insert([
+            {organization_id:org,sales_order_id:ownOrder.id,amount:10,due_date:'2026-01-01',status:'pending'},
+            {organization_id:org,sales_order_id:order.id,amount:10,due_date:'2026-01-01',status:'pending'}
+        ]),'SALES_SCOPE_OVERDUE_FIXTURES');
+        const adminAlerts=await page.request.get(base+'/api/sales/alerts');
+        check(adminAlerts.ok(),'SALES_SCOPE_ADMIN_ALERTS_HTTP');
+        const adminPayload=await adminAlerts.json();
+        check(adminPayload.success===true&&Array.isArray(adminPayload.alerts)&&
+            adminPayload.alerts.some(a=>a.orderId===ownOrder.id&&a.type==='pagamento_atrasado')&&
+            adminPayload.alerts.some(a=>a.orderId===order.id&&a.type==='pagamento_atrasado'),'SALES_SCOPE_ADMIN_BOTH_ALERTS');
         await go(page,'/sales-orders');
         await page.getByRole('row').filter({hasText:ownTitle}).first().waitFor({state:'visible'});
         await page.getByRole('row').filter({hasText:seedDeal.title}).first().waitFor({state:'visible'});
@@ -455,7 +467,7 @@ try {
         const alerts=await seller.request.get(base+'/api/sales/alerts');
         check(alerts.ok(),'SALES_SCOPE_ALERTS_HTTP');
         const payload=await alerts.json();
-        check(payload.success===true&&Array.isArray(payload.alerts)&&payload.alerts.some(a=>a.orderId===ownOrder.id)&&
+        check(payload.success===true&&Array.isArray(payload.alerts)&&payload.alerts.some(a=>a.orderId===ownOrder.id&&a.type==='pagamento_atrasado')&&
             !payload.alerts.some(a=>a.orderId===order.id),'SALES_SCOPE_ALERTS_OWNERSHIP');
         const debug=await seller.request.get(base+'/debug');
         check(debug.status()===403&&(await debug.json()).error==='Acesso negado.','DEBUG_ROLE_DENIED');
