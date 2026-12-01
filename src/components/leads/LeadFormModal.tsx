@@ -75,7 +75,7 @@ export function LeadFormModal({ isOpen, onClose, lead }: LeadFormModalProps) {
         <Dialog open={isOpen} onOpenChange={onClose}>
             <DialogContent className="sm:max-w-xl bg-card border-border text-foreground p-0 max-h-[var(--ds-form-dialog-max-height)] overflow-y-auto rounded-[var(--radius-panel)] shadow-card-ui">
                 <DialogHeader className="bg-surface-subtle p-[var(--ds-form-dialog-gutter)] border-b border-border relative">
-                    <DialogTitle className="text-page-title font-black tracking-tight text-foreground flex items-center gap-3">
+                    <DialogTitle className="text-page-title font-semibold tracking-normal text-foreground flex items-center gap-3">
                         <div className="p-2.5 bg-primary/20 rounded-[var(--radius-panel)]">
                             <User className="w-5 h-5 text-primary" />
                         </div>

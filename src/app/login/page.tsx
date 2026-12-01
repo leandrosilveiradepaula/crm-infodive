@@ -77,7 +77,7 @@ function LoginForm() {
         return (
             <div className="flex flex-col items-center justify-center p-8 space-y-4">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                <p className="text-muted-foreground text-body-ui font-medium animate-pulse uppercase tracking-widest">Validando acesso...</p>
+                <p className="text-muted-foreground text-body-ui font-medium animate-pulse ds-case-default tracking-normal">Validando acesso...</p>
             </div>
         );
     }
@@ -89,10 +89,10 @@ function LoginForm() {
                     <User className="h-8 w-8 text-primary-foreground" />
                 </div>
                 <div className="space-y-1">
-                    <CardTitle className="text-page-title font-black tracking-tight">
+                    <CardTitle className="text-page-title font-semibold tracking-normal">
                         {isLogin ? 'Bem-vindo de volta' : 'Criar nova conta'}
                     </CardTitle>
-                    <CardDescription className="text-metadata-ui font-semibold text-muted-foreground uppercase tracking-wider">
+                    <CardDescription className="text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">
                         {isLogin ? 'Acesse o CRM Premium para continuar' : 'Preencha seus dados para começar'}
                     </CardDescription>
                 </div>
@@ -100,13 +100,13 @@ function LoginForm() {
             <CardContent>
                 <form action={handleSubmit} className="space-y-4">
                     {error && (
-                        <div className="p-3 bg-destructive/10 border border-destructive/30 rounded-[var(--radius-panel)] flex items-center gap-3 text-destructive-readable text-metadata-ui font-black uppercase">
+                        <div className="p-3 bg-destructive/10 border border-destructive/30 rounded-[var(--radius-panel)] flex items-center gap-3 text-destructive-readable text-metadata-ui font-semibold ds-case-default">
                             <AlertCircle className="h-4 w-4 flex-shrink-0" />
                             {error}
                         </div>
                     )}
                     {success && (
-                        <div className="p-3 bg-success/10 border border-success/30 rounded-[var(--radius-panel)] flex items-center gap-3 text-success-readable text-metadata-ui font-black uppercase">
+                        <div className="p-3 bg-success/10 border border-success/30 rounded-[var(--radius-panel)] flex items-center gap-3 text-success-readable text-metadata-ui font-semibold ds-case-default">
                             <AlertCircle className="h-4 w-4 flex-shrink-0" />
                             {success}
                         </div>
@@ -115,7 +115,7 @@ function LoginForm() {
                     {!isLogin && (
                         <>
                             <div className="space-y-2">
-                                <Label className="text-muted-foreground text-metadata-ui font-black uppercase tracking-widest">Nome Completo</Label>
+                                <Label className="text-muted-foreground text-metadata-ui font-semibold ds-case-default tracking-normal">Nome Completo</Label>
                                 <div className="relative group">
                                     <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
                                     <Input
@@ -132,7 +132,7 @@ function LoginForm() {
 
                     {isLogin && (
                         <div className="space-y-2">
-                            <Label className="text-muted-foreground text-metadata-ui font-black uppercase tracking-widest">Email Corporativo</Label>
+                            <Label className="text-muted-foreground text-metadata-ui font-semibold ds-case-default tracking-normal">Email Corporativo</Label>
                             <div className="relative group">
                                 <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
                                 <Input
@@ -147,7 +147,7 @@ function LoginForm() {
                     )}
 
                     <div className="space-y-2">
-                        <Label className="text-muted-foreground text-metadata-ui font-black uppercase tracking-widest">Senha</Label>
+                        <Label className="text-muted-foreground text-metadata-ui font-semibold ds-case-default tracking-normal">Senha</Label>
                         <div className="relative group">
                             <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
                             <Input
@@ -180,12 +180,12 @@ function LoginForm() {
                     <button
                         type="button"
                         onClick={() => router.push('/login')}
-                        className="text-metadata-ui text-muted-foreground hover:text-primary font-black uppercase tracking-widest transition-colors"
+                        className="text-metadata-ui text-muted-foreground hover:text-primary font-semibold ds-case-default tracking-normal transition-colors"
                     >
                         Já tem uma conta? Voltar para o Login
                     </button>
                 ) : (
-                    <p className="text-metadata-ui text-muted-foreground font-medium tracking-wide cursor-default">
+                    <p className="text-metadata-ui text-muted-foreground font-medium tracking-normal cursor-default">
                         O cadastro no sistema é feito exclusivamente por convite
                     </p>
                 )}
@@ -199,18 +199,18 @@ export default function LoginPage() {
         <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4 relative overflow-hidden">
             {/* Logo area */}
             <div className="mb-12 relative z-10 flex flex-col items-center">
-                <div className="text-metric-ui font-black text-foreground tracking-tighter flex items-center gap-2">
+                <div className="text-metric-ui font-semibold text-foreground tracking-normal flex items-center gap-2">
                     <div className="w-10 h-10 bg-primary rounded-[var(--radius-panel)]" />
                     INFODIVE<span className="text-primary">CRM</span>
                 </div>
-                <div className="text-metadata-ui font-black text-muted-foreground uppercase tracking-[0.4em] mt-2">Next Gen Business Intelligence</div>
+                <div className="text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal mt-2">Next Gen Business Intelligence</div>
             </div>
 
-            <Suspense fallback={<div className="text-muted-foreground animate-pulse font-black uppercase text-metadata-ui tracking-widest">Carregando ambiente...</div>}>
+            <Suspense fallback={<div className="text-muted-foreground animate-pulse font-semibold ds-case-default text-metadata-ui tracking-normal">Carregando ambiente...</div>}>
                 <LoginForm />
             </Suspense>
 
-            <div className="relative z-10 mt-12 bg-background text-metadata-ui font-medium text-muted-foreground tracking-wide select-none">
+            <div className="relative z-10 mt-12 bg-background text-metadata-ui font-medium text-muted-foreground tracking-normal select-none">
                 © 2026 INFODIVE S.A. | Todos os direitos reservados
             </div>
         </div>

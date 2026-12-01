@@ -175,7 +175,7 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
                         <Sparkles className={`${compact ? 'h-3.5 w-3.5' : 'h-4 w-4'} text-primary-foreground`} />
                     </div>
                     <div>
-                        <h3 className={`font-black text-foreground tracking-tight ${compact ? 'text-metadata-ui' : 'text-body-ui'}`}>
+                        <h3 className={`font-semibold text-foreground tracking-normal ${compact ? 'text-metadata-ui' : 'text-body-ui'}`}>
                             Recomendações comerciais
                         </h3>
                         {!compact && (
@@ -185,7 +185,7 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
                         )}
                     </div>
                     {suggestions.length > 0 && (
-                        <span className="px-2.5 py-0.5 text-metadata-ui font-black bg-primary text-primary-foreground rounded-full uppercase tracking-widest">
+                        <span className="px-2.5 py-0.5 text-metadata-ui font-semibold bg-primary text-primary-foreground rounded-full ds-case-default tracking-normal">
                             {suggestions.length}
                         </span>
                     )}
@@ -197,7 +197,7 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
                             handleGenerate();
                         }}
                         disabled={generating||!canManage}
-                        className="px-3 py-1.5 text-metadata-ui font-black uppercase tracking-widest bg-surface-subtle text-foreground rounded-[var(--radius-panel)] hover:bg-muted transition-all flex items-center gap-1.5 disabled:cursor-progress"
+                        className="px-3 py-1.5 text-metadata-ui font-semibold ds-case-default tracking-normal bg-surface-subtle text-foreground rounded-[var(--radius-panel)] hover:bg-muted transition-all flex items-center gap-1.5 disabled:cursor-progress"
                         title="Gerar novas sugestões"
                     >
                         {generating ? (
@@ -292,10 +292,10 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
 
                                                 {/* Badges */}
                                                 <div className={`flex flex-wrap items-center gap-1.5 ${compact ? 'mt-1.5' : 'mt-2'}`}>
-                                                    <span className={`px-2 py-0.5 rounded-[var(--radius-control)] border text-metadata-ui font-black uppercase tracking-wider ${getTypeColor(suggestion.type)}`}>
+                                                    <span className={`px-2 py-0.5 rounded-[var(--radius-control)] border text-metadata-ui font-semibold ds-case-default tracking-normal ${getTypeColor(suggestion.type)}`}>
                                                         {getTypeLabel(suggestion.type)}
                                                     </span>
-                                                    <span className={`px-2 py-0.5 rounded-[var(--radius-control)] border text-metadata-ui font-black uppercase tracking-wider ${getPriorityColor(suggestion.priority)}`}>
+                                                    <span className={`px-2 py-0.5 rounded-[var(--radius-control)] border text-metadata-ui font-semibold ds-case-default tracking-normal ${getPriorityColor(suggestion.priority)}`}>
                                                         {getPriorityLabel(suggestion.priority)}
                                                     </span>
                                                     {suggestion.suggestedDueDate && (

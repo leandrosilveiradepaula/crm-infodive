@@ -1,4 +1,5 @@
 'use client';
+import { DashboardWidgetTitle } from './DashboardWidgetParts';
 import { ResponsiveContainer, FunnelChart, Funnel, Tooltip } from 'recharts';
 import { Activity } from 'lucide-react';
 import { formatCurrency } from '../../utils/analytics';
@@ -14,23 +15,23 @@ export const FunnelWidget = ({ data }: FunnelWidgetProps) => {
     const isDark = theme === 'dark';
 
     return (
-        <div className="bg-card rounded-[var(--radius-panel)] p-4 border border-border flex flex-col h-full">
-            <h2 className="text-body-ui font-bold text-foreground mb-4 flex items-center gap-2 shrink-0">
+        <div className="ds-dashboard-widget">
+            <DashboardWidgetTitle className="mb-4 shrink-0">
                 <Activity className="h-4 w-4 text-primary" />
                 Funil de Vendas
-            </h2>
-            <div className="flex-1" style={{ minHeight: 300 }}>
-                <ResponsiveContainer width="100%" height={300}>
+            </DashboardWidgetTitle>
+            <div className="min-w-0 h-[var(--ds-dashboard-chart-height)] shrink-0">
+                <ResponsiveContainer width="100%" height="100%">
                     <FunnelChart>
                         <Tooltip
                             content={({ active, payload }) => {
                                 if (active && payload && payload.length) {
                                     return (
                                         <div className="glass-card p-4 shadow-card-ui rounded-[var(--radius-panel)] animate-in fade-in zoom-in-95 duration-200">
-                                            <p className="text-metadata-ui font-black uppercase tracking-widest text-muted-foreground mb-2">{payload[0].name}</p>
+                                            <p className="text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground mb-2">{payload[0].name}</p>
                                             <div className="flex justify-between gap-8 items-center">
-                                                <span className="text-metadata-ui font-bold text-muted-foreground uppercase">Valor Total:</span>
-                                                <span className="text-body-ui font-black text-foreground">{formatCurrency(payload[0].value as number)}</span>
+                                                <span className="text-metadata-ui font-bold text-muted-foreground ds-case-default">Valor Total:</span>
+                                                <span className="text-body-ui font-semibold text-foreground">{formatCurrency(payload[0].value as number)}</span>
                                             </div>
                                         </div>
                                     );

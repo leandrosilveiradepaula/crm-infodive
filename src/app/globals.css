@@ -18,7 +18,11 @@
   body {
     @apply bg-background text-foreground antialiased;
     font-family: var(--ds-font-family-body);
+    letter-spacing: var(--ds-type-letter-spacing);
+    text-transform: var(--ds-type-transform);
   }
+
+  b, strong { font-weight: var(--ds-type-emphasis-weight); }
 
   button, input, select, textarea {
     font: inherit;

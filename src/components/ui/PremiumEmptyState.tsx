@@ -31,7 +31,7 @@ export function PremiumEmptyState({
                 </div>
             </div>
 
-            <h3 className={`${isCompact ? 'text-body-ui' : 'text-section-title'} font-semibold text-foreground tracking-tight mb-2`}>{title}</h3>
+            <h3 className={`${isCompact ? 'text-body-ui' : 'text-section-title'} font-semibold text-foreground tracking-normal mb-2`}>{title}</h3>
             <p className={`${isCompact ? 'text-metadata-ui' : 'text-body-ui'} text-foreground max-w-xs mx-auto leading-relaxed ${!isCompact && actionLabel ? 'mb-6' : ''}`}>
                 {description}
             </p>

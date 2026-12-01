@@ -245,7 +245,7 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
         // span and one history button on desktop in both themes.
         expect(src).toContain('<span className="bg-surface-raised text-metadata-ui px-3 py-1 rounded-full text-foreground">');
         expect(src).not.toContain('bg-muted text-metadata-ui px-3 py-1 rounded-full text-muted-foreground');
-        expect(src).toContain('gap-2 text-foreground font-black text-metadata-ui underline underline-offset-4');
+        expect(src).toContain('gap-2 text-foreground font-semibold text-metadata-ui underline underline-offset-4');
         expect(src).not.toContain('gap-2 text-primary font-black text-xs hover:text-foreground');
     });
 

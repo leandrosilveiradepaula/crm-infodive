@@ -55,8 +55,8 @@
     padding: var(--ds-command-group-heading-padding);
     font-size: var(--ds-type-metadata-size);
     font-weight: var(--ds-type-label-weight);
-    text-transform: uppercase;
-    letter-spacing: var(--ds-tracking-wider);
+    text-transform: var(--ds-type-transform);
+    letter-spacing: var(--ds-type-letter-spacing);
     color: var(--muted-foreground);
 }
 

@@ -1,4 +1,6 @@
 'use client';
+import { Button } from '@/components/ui/button';
+import { DashboardWidgetTitle } from './DashboardWidgetParts';
 import { useRouter } from 'next/navigation';
 import { ShieldCheck } from 'lucide-react';
 import type { DashboardMetrics } from '../../hooks/useDashboardMetrics';
@@ -11,20 +13,20 @@ export const HealthWidget = ({ metrics }: HealthWidgetProps) => {
     const router = useRouter();
 
     return (
-        <div className="glass-card rounded-[var(--radius-panel)] p-4 border border-border h-full flex flex-col">
-            <h2 className="text-body-ui font-bold text-foreground mb-4 flex items-center gap-2 shrink-0">
+        <div className="ds-dashboard-widget">
+            <DashboardWidgetTitle className="mb-4 shrink-0">
                 <ShieldCheck className="h-4 w-4 text-success" />
                 Saúde do Pipeline
-            </h2>
+            </DashboardWidgetTitle>
 
             <div className="space-y-6 flex-1">
                 {/* Health Gauge */}
                 <div className="relative pt-1">
                     <div className="flex items-end gap-3 mb-2">
-                        <span className={`text-metric-ui font-black tracking-tighter ${metrics.healthScore > 7 ? 'text-success' : metrics.healthScore > 4 ? 'text-warning' : 'text-destructive'}`}>
+                        <span className={`ds-type-metric tabular-nums ${metrics.healthScore > 7 ? 'text-success-readable' : metrics.healthScore > 4 ? 'text-warning-readable' : 'text-destructive'}`}>
                             {metrics.healthScore}
                         </span>
-                        <div className="mb-1.5 text-metadata-ui text-muted-foreground font-black uppercase tracking-[0.2em]">Índice heurístico / 10</div>
+                        <div className="mb-1.5 ds-type-metadata text-muted-foreground">Índice heurístico / 10</div>
                     </div>
                     <div className="w-full bg-surface-subtle h-3 rounded-full overflow-hidden">
                         <div
@@ -51,12 +53,9 @@ export const HealthWidget = ({ metrics }: HealthWidgetProps) => {
             </div>
 
             <div className="mt-4 shrink-0">
-                <button
-                    onClick={() => router.push('/reports')}
-                    className="w-full py-3 bg-primary text-primary-foreground rounded-[var(--radius-panel)] font-black text-metadata-ui uppercase tracking-widest hover:bg-primary/90 transition-all shadow-card-ui shadow-primary/20 hover:scale-[1.02] active:scale-[0.98]"
-                >
+                <Button type="button" variant="default" className="w-full" onClick={() => router.push('/reports')}>
                     Ver Relatório Detalhado
-                </button>
+                </Button>
             </div>
         </div>
     );

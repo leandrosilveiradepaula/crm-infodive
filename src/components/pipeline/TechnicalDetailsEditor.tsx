@@ -131,7 +131,7 @@ export const TechnicalDetailsEditor: React.FC<TechnicalDetailsEditorProps> = ({ 
                         <LayoutTemplate className="w-4 h-4 text-primary" />
                     </div>
                     <div>
-                        <p className="text-metadata-ui font-black text-primary uppercase tracking-widest leading-none mb-1">Normalizador Automático</p>
+                        <p className="text-metadata-ui font-semibold text-primary ds-case-default tracking-normal leading-normal mb-1">Normalizador Automático</p>
                         <p className="text-metadata-ui text-muted-foreground font-medium">Dividir itens internos pela quantidade do produto ({parentQuantity} un).</p>
                     </div>
                 </div>
@@ -140,7 +140,7 @@ export const TechnicalDetailsEditor: React.FC<TechnicalDetailsEditorProps> = ({ 
                     <button
                         onClick={handleNormalize}
                         disabled={!parentQuantity || parentQuantity <= 1 || details.length === 0}
-                        className="h-9 px-4 bg-primary text-white text-metadata-ui font-black uppercase tracking-widest rounded-[var(--radius-control)] hover:bg-primary disabled:opacity-30 disabled:grayscale transition-all flex items-center gap-2 shadow-control-ui"
+                        className="h-9 px-4 bg-primary text-white text-metadata-ui font-semibold ds-case-default tracking-normal rounded-[var(--radius-control)] hover:bg-primary disabled:opacity-30 disabled:grayscale transition-all flex items-center gap-2 shadow-control-ui"
                     >
                         Normalizar para 1 un.
                     </button>
@@ -152,12 +152,12 @@ export const TechnicalDetailsEditor: React.FC<TechnicalDetailsEditorProps> = ({ 
                     <thead className="bg-muted">
                         <tr>
                             <th className="w-8 px-3 py-2"></th>
-                            <th className="px-3 py-2 text-metadata-ui font-black text-muted-foreground uppercase tracking-wider">Descrição Técnico/Comercial</th>
-                            <th className="w-20 px-3 py-2 text-metadata-ui font-black text-muted-foreground uppercase tracking-wider text-right">Qtd</th>
-                            <th className="w-32 px-3 py-2 text-metadata-ui font-black text-muted-foreground uppercase tracking-wider text-right">Custo (Unit)</th>
-                            <th className="w-32 px-3 py-2 text-metadata-ui font-black text-muted-foreground uppercase tracking-wider text-right">Venda (Unit)</th>
-                            <th className="w-20 px-3 py-2 text-metadata-ui font-black text-muted-foreground uppercase tracking-wider text-center">Proposta</th>
-                            <th className="w-32 px-3 py-2 text-metadata-ui font-black text-muted-foreground uppercase tracking-wider">Destaque</th>
+                            <th className="px-3 py-2 text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">Descrição Técnico/Comercial</th>
+                            <th className="w-20 px-3 py-2 text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal text-right">Qtd</th>
+                            <th className="w-32 px-3 py-2 text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal text-right">Custo (Unit)</th>
+                            <th className="w-32 px-3 py-2 text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal text-right">Venda (Unit)</th>
+                            <th className="w-20 px-3 py-2 text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal text-center">Proposta</th>
+                            <th className="w-32 px-3 py-2 text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">Destaque</th>
                             <th className="w-10 px-3 py-2"></th>
                         </tr>
                     </thead>
@@ -297,9 +297,9 @@ export const TechnicalDetailsEditor: React.FC<TechnicalDetailsEditorProps> = ({ 
                     {details.length > 0 && (
                         <tfoot className="bg-muted/30 border-t border-border">
                             <tr className="divide-x divide-border/10">
-                                <td colSpan={3} className="px-3 py-1.5 text-metadata-ui font-bold text-muted-foreground uppercase text-right">Subtotal Composição:</td>
-                                <td className="px-3 py-1.5 text-right text-metadata-ui font-black text-success-readable/80">{formatCurrency(totals.cost)}</td>
-                                <td className="px-3 py-1.5 text-right text-metadata-ui font-black text-primary/80">{formatCurrency(totals.price)}</td>
+                                <td colSpan={3} className="px-3 py-1.5 text-metadata-ui font-bold text-muted-foreground ds-case-default text-right">Subtotal Composição:</td>
+                                <td className="px-3 py-1.5 text-right text-metadata-ui font-semibold text-success-readable/80">{formatCurrency(totals.cost)}</td>
+                                <td className="px-3 py-1.5 text-right text-metadata-ui font-semibold text-primary/80">{formatCurrency(totals.price)}</td>
                                 <td colSpan={3}></td>
                             </tr>
                         </tfoot>

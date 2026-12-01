@@ -67,7 +67,7 @@ export function PipelineSettings() {
                         <Kanban className="h-5 w-5 text-primary" />
                     </div>
                     <div>
-                        <h3 className="text-section-title font-black text-foreground tracking-tight">Estágios do Pipeline</h3>
+                        <h3 className="text-section-title font-semibold text-foreground tracking-normal">Estágios do Pipeline</h3>
                         <p className="text-metadata-ui text-muted-foreground font-medium">Personalize as etapas do seu processo de vendas.</p>
                     </div>
                 </div>

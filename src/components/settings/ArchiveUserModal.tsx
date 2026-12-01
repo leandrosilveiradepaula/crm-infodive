@@ -54,7 +54,7 @@ export const ArchiveUserModal = ({ isOpen, onClose, user, otherUsers, onSuccess 
                     </div>
 
                     <div className="space-y-2 mb-8">
-                        <h3 className="text-section-title font-bold text-foreground tracking-tight">Arquivar Membro da Equipe</h3>
+                        <h3 className="text-section-title font-bold text-foreground tracking-normal">Arquivar Membro da Equipe</h3>
                         <p className="text-body-ui text-muted-foreground leading-relaxed">
                             Você está prestes a desativar o acesso de <span className="text-foreground font-bold">{user.name}</span>. 
                             O histórico de vendas será preservado.
@@ -65,7 +65,7 @@ export const ArchiveUserModal = ({ isOpen, onClose, user, otherUsers, onSuccess 
                         <div className="flex gap-3">
                             <AlertTriangle className="h-5 w-5 text-warning-readable shrink-0 mt-0.5" />
                             <div className="space-y-1">
-                                <p className="text-metadata-ui font-bold text-foreground tracking-wide uppercase">Transferir Oportunidades</p>
+                                <p className="text-metadata-ui font-bold text-foreground tracking-normal ds-case-default">Transferir Oportunidades</p>
                                 <p className="text-metadata-ui text-muted-foreground leading-relaxed">
                                     Deseja mover as oportunidades ativas deste usuário para outro vendedor agora?
                                 </p>
@@ -94,7 +94,7 @@ export const ArchiveUserModal = ({ isOpen, onClose, user, otherUsers, onSuccess 
                         <button
                             onClick={handleArchive}
                             disabled={loading}
-                            className="w-full bg-destructive hover:bg-destructive text-white py-3 rounded-[var(--radius-panel)] font-black text-metadata-ui uppercase tracking-widest shadow-card-ui shadow-red-500/20 transition-all flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="w-full bg-destructive hover:bg-destructive text-white py-3 rounded-[var(--radius-panel)] font-semibold text-metadata-ui ds-case-default tracking-normal shadow-card-ui shadow-red-500/20 transition-all flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {loading ? (
                                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -107,7 +107,7 @@ export const ArchiveUserModal = ({ isOpen, onClose, user, otherUsers, onSuccess 
                         </button>
                         <button
                             onClick={onClose}
-                            className="w-full bg-muted border border-border py-3 rounded-[var(--radius-panel)] font-black text-metadata-ui uppercase tracking-widest text-muted-foreground hover:text-foreground transition-all"
+                            className="w-full bg-muted border border-border py-3 rounded-[var(--radius-panel)] font-semibold text-metadata-ui ds-case-default tracking-normal text-muted-foreground hover:text-foreground transition-all"
                         >
                             Cancelar
                         </button>

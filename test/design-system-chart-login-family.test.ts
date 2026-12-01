@@ -29,7 +29,7 @@ describe('Login readable metadata in both root themes', () => {
     const login = read('src/app/login/page.tsx');
     expect(login).not.toContain('text-muted-foreground/60');
     expect(login).not.toContain('opacity-30 select-none');
-    expect(login).toContain('text-muted-foreground tracking-wide select-none');
+    expect(login).toContain('text-muted-foreground tracking-normal select-none');
   });
 });
 

@@ -142,13 +142,13 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, index, hasProposal, on
                             {/* Value & Metadata Footer */}
                             <div className="mt-3 pt-2 border-t border-border/50 flex flex-col gap-2">
                                 <div className="flex items-center justify-between">
-                                    <span className="ds-type-body font-black text-foreground tracking-tight group-hover:scale-105 transition-transform origin-left">
+                                    <span className="ds-type-body font-semibold text-foreground tracking-normal group-hover:scale-105 transition-transform origin-left">
                                         {formatCompact(deal.value)}
                                     </span>
 
                                     {/* Owner Bubble - Overlapping or singular */}
                                     <div className={`
-                                        h-6 w-6 rounded-full flex items-center justify-center ds-type-metadata font-black text-white shadow-card-ui ring-2 ring-card
+                                        h-6 w-6 rounded-full flex items-center justify-center ds-type-metadata font-semibold text-white shadow-card-ui ring-2 ring-card
                                         ${deal.owner === 'Leandro Silveira' ? 'bg-primary' : 'bg-info'}
                                     `} title={`Responsável: ${deal.owner || 'N/A'}`}>
                                         {(deal.owner || 'LS').substring(0, 2).toUpperCase()}

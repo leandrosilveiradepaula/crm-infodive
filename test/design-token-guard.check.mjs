@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { countViolations, compareCounts } from '../scripts/check-design-token-policy.mjs';
+import { countViolations, compareCounts, countOperationalTypographyViolations } from '../scripts/check-design-token-policy.mjs';
 
 test('detects local palette, gradients, typography, radius and shadows', () => {
   const counts = countViolations('bg-gradient-to-r from-blue-50 to-white text-emerald-600 text-[9px] rounded-xl shadow-lg');
@@ -19,4 +19,13 @@ test('semantic tokens do not increase styling debt', () => {
 test('allows debt reduction and blocks increases', () => {
   assert.equal(compareCounts('text-blue-500 text-blue-600', 'text-blue-600').length, 0);
   assert.equal(compareCounts('text-blue-500', 'text-blue-600 text-green-500').length, 1);
+});
+
+test('operational typography rejects decorative local decisions and keeps document scope explicit', () => {
+  const file = 'src/components/dashboard/TasksWidget.tsx';
+  const counts = countOperationalTypographyViolations(file, 'font-black uppercase tracking-widest leading-none');
+  assert.equal(Object.values(counts).reduce((sum, n) => sum+n, 0), 4);
+  assert.ok(Object.values(countOperationalTypographyViolations(file, 'ds-type-record ds-type-metadata ds-case-default tracking-normal')).every(n => n === 0));
+  assert.deepEqual(countOperationalTypographyViolations('src/components/proposals/ProposalContentPage.tsx', 'uppercase font-black'), {});
+  assert.ok(countOperationalTypographyViolations(file, 'text-transform: uppercase;')['type-inline-case']);
 });

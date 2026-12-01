@@ -141,7 +141,7 @@ export const SalesOrderDetails: React.FC<SalesOrderDetailsProps> = ({ order, onC
                             </h3>
                             <div className="bg-muted/10 rounded-[var(--radius-panel)] border border-border overflow-hidden">
                                 <table className="w-full text-body-ui text-left">
-                                    <thead className="bg-muted text-muted-foreground uppercase text-metadata-ui">
+                                    <thead className="bg-muted text-muted-foreground ds-case-default text-metadata-ui">
                                         <tr>
                                             <th className="px-4 py-3">Produto</th>
                                             <th className="px-4 py-3 text-right">Qtd</th>
@@ -260,7 +260,7 @@ export const SalesOrderDetails: React.FC<SalesOrderDetailsProps> = ({ order, onC
                                                     {step.label}
                                                 </h4>
                                                 {isCurrent && (
-                                                    <span className="text-metadata-ui uppercase font-bold text-primary bg-primary/10 px-2 py-0.5 rounded">
+                                                    <span className="text-metadata-ui ds-case-default font-bold text-primary bg-primary/10 px-2 py-0.5 rounded">
                                                         Atual
                                                     </span>
                                                 )}

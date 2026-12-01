@@ -320,6 +320,30 @@ async function assertDesignTokenPropagation(page) {
 
 /** Final cross-route audit: use the actual rendered shell, headers, controls and
  * summaries, never a fabricated page. Mutations are temporary CSS-only probes. */
+async function assertRenderedTypography(page) {
+    return page.evaluate(() => {
+        const candidates = [...document.querySelectorAll('main .ds-type-record, main .ds-type-section-title, main .ds-type-metadata, main .ds-type-control, main .ds-type-label, main .ds-type-table-heading, main .ds-type-body, main .ds-type-metric, main .ds-case-default, [role="dialog"] .ds-type-body, [role="dialog"] .ds-type-label')];
+        const visible = candidates.filter(el => el.getClientRects().length && el.textContent?.trim() && getComputedStyle(el).visibility !== 'hidden' && !el.closest('.ds-print-document, .ds-type-code'));
+        const failures = [];
+        for (const el of visible) {
+            const style = getComputedStyle(el);
+            if (Number(style.fontWeight) > 600 || style.textTransform === 'uppercase' || Math.abs(parseFloat(style.letterSpacing) || 0) > 0.01) {
+                failures.push({ tag: el.tagName, weight: style.fontWeight, casing: style.textTransform, spacing: style.letterSpacing });
+            }
+        }
+        const titles = [...document.querySelectorAll('[data-slot="dashboard-widget-title"]')].filter(el => el.getClientRects().length);
+        for (const title of titles) {
+            const style = getComputedStyle(title);
+            const expectedSize = getComputedStyle(document.documentElement).getPropertyValue('--ds-type-section-title-size').trim();
+            if (style.fontSize !== expectedSize || Number(style.fontWeight) !== 600) failures.push({ role: 'dashboard-widget-title', size: style.fontSize, weight: style.fontWeight });
+        }
+        if (location.pathname === '/dashboard' && !titles.length) throw new Error('CRM_DASHBOARD_TYPOGRAPHY_MISSING');
+        if (!visible.length) throw new Error('CRM_OPERATIONAL_TYPOGRAPHY_PROBES_MISSING');
+        if (failures.length) throw new Error('CRM_OPERATIONAL_TYPOGRAPHY: ' + JSON.stringify(failures.slice(0, 12)));
+        return { visible: visible.length, dashboardTitles: titles.length };
+    });
+}
+
 async function assertWorkspaceTokenCoverage(page) {
     return page.evaluate(async () => {
         const root = document.documentElement;
@@ -1207,9 +1231,10 @@ try {
                         });
                     }
                     if (local && profileIndex === 0) {
+                        const typography = await assertRenderedTypography(page);
                         const tokens = await assertWorkspaceTokenCoverage(page);
                         profileResult.checks.push({ route, viewport: viewport.name, theme,
-                            state: 'final-workspace-token-coverage', tokens, status: 'passed' });
+                            state: 'final-workspace-token-coverage', tokens, typography, status: 'passed' });
                         if (route === '/dashboard' && viewport.name === 'mobile') {
                             phase = 'mobile-menu-keyboard';
                             await assertMobileMenuKeyboard(page, source, capture, artifactDir,
@@ -1963,7 +1988,9 @@ try {
                         phase = 'tablet-layout';
                         await assertLayout(page);
                         phase = 'tablet-token-coverage';
+                        const typography = await assertRenderedTypography(page);
                         const tokens = await assertWorkspaceTokenCoverage(page);
+                        profileResult.checks.push({ route, viewport: 'tablet', theme, state: 'rendered-typography', typography, status: 'passed' });
                         phase = 'tablet-keyboard-focus';
                         await assertKeyboardFocus(page);
                         if (route === '/pipeline') {

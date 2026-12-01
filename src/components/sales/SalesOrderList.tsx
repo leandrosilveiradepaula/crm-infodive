@@ -89,7 +89,7 @@ export const SalesOrderList: React.FC = () => {
                     <h1 className="text-page-title font-bold text-foreground">
                         Pedidos de Venda
                     </h1>
-                    <p className="text-metadata-ui text-muted-foreground mt-0.5 font-medium uppercase tracking-wider">Gestão de entregas e faturamento</p>
+                    <p className="text-metadata-ui text-muted-foreground mt-0.5 font-medium ds-case-default tracking-normal">Gestão de entregas e faturamento</p>
                 </div>
                 <div className="flex gap-2">
                     <div className="bg-card border border-border rounded-[var(--radius-panel)] p-2.5 flex items-center gap-2.5">
@@ -97,8 +97,8 @@ export const SalesOrderList: React.FC = () => {
                             <Clock className="h-4 w-4 text-primary" />
                         </div>
                         <div>
-                            <p className="text-metadata-ui text-muted-foreground uppercase font-bold tracking-tight">Pendentes</p>
-                            <p className="text-body-ui font-black leading-tight">
+                            <p className="text-metadata-ui text-muted-foreground ds-case-default font-bold tracking-normal">Pendentes</p>
+                            <p className="text-body-ui font-semibold leading-tight">
                                 {orders.filter(o => o.status === 'pedido_gerado').length}
                             </p>
                         </div>
@@ -108,8 +108,8 @@ export const SalesOrderList: React.FC = () => {
                             <DollarSign className="h-4 w-4 text-success-readable" />
                         </div>
                         <div>
-                            <p className="text-metadata-ui text-muted-foreground uppercase font-bold tracking-tight">Faturados</p>
-                            <p className="text-body-ui font-black leading-tight">
+                            <p className="text-metadata-ui text-muted-foreground ds-case-default font-bold tracking-normal">Faturados</p>
+                            <p className="text-body-ui font-semibold leading-tight">
                                 {orders.filter(o => o.status === 'nf_emitida').length}
                             </p>
                         </div>
@@ -119,8 +119,8 @@ export const SalesOrderList: React.FC = () => {
                             <Truck className="h-4 w-4 text-info" />
                         </div>
                         <div>
-                            <p className="text-metadata-ui text-muted-foreground uppercase font-bold tracking-tight">Entregues</p>
-                            <p className="text-body-ui font-black leading-tight">
+                            <p className="text-metadata-ui text-muted-foreground ds-case-default font-bold tracking-normal">Entregues</p>
+                            <p className="text-body-ui font-semibold leading-tight">
                                 {orders.filter(o => o.status === 'entregue').length}
                             </p>
                         </div>
@@ -176,12 +176,12 @@ export const SalesOrderList: React.FC = () => {
                     <table className="w-full">
                         <thead className="bg-muted sticky top-0 z-10">
                             <tr>
-                                <th className="px-4 py-3 text-left text-metadata-ui font-black text-muted-foreground uppercase tracking-widest">ID / Data</th>
-                                <th className="px-4 py-3 text-left text-metadata-ui font-black text-muted-foreground uppercase tracking-widest">Cliente / Deal</th>
-                                <th className="px-4 py-3 text-left text-metadata-ui font-black text-muted-foreground uppercase tracking-widest">Valor Total</th>
-                                <th className="px-4 py-3 text-left text-metadata-ui font-black text-muted-foreground uppercase tracking-widest">Status</th>
-                                <th className="px-4 py-3 text-left text-metadata-ui font-black text-muted-foreground uppercase tracking-widest">NF-e</th>
-                                <th className="px-4 py-3 text-right text-metadata-ui font-black text-muted-foreground uppercase tracking-widest">Ações</th>
+                                <th className="px-4 py-3 text-left text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">ID / Data</th>
+                                <th className="px-4 py-3 text-left text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">Cliente / Deal</th>
+                                <th className="px-4 py-3 text-left text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">Valor Total</th>
+                                <th className="px-4 py-3 text-left text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">Status</th>
+                                <th className="px-4 py-3 text-left text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">NF-e</th>
+                                <th className="px-4 py-3 text-right text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">Ações</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border">
@@ -192,14 +192,14 @@ export const SalesOrderList: React.FC = () => {
                                     onClick={() => setSelectedOrder(order)}
                                 >
                                     <td className="px-4 py-3 whitespace-nowrap border-r border-border/10">
-                                        <div className="text-body-ui font-black text-foreground leading-none">#{order.id.slice(0, 8)}</div>
+                                        <div className="text-body-ui font-semibold text-foreground leading-normal">#{order.id.slice(0, 8)}</div>
                                         <div className="text-metadata-ui text-muted-foreground mt-1 flex items-center gap-1 font-bold">
                                             <Calendar className="h-3 w-3" />
                                             {new Date(order.created_at).toLocaleDateString('pt-BR')}
                                         </div>
                                     </td>
                                     <td className="px-4 py-3">
-                                        <div className="text-body-ui font-bold text-primary border-b border-transparent group-hover:border-primary/50 inline-block transition-colors leading-none">
+                                        <div className="text-body-ui font-bold text-primary border-b border-transparent group-hover:border-primary/50 inline-block transition-colors leading-normal">
                                             {order.deal?.customer?.name || 'Cliente N/A'}
                                         </div>
                                         <div className="text-metadata-ui text-muted-foreground mt-1 truncate max-w-[250px] font-medium opacity-80">
@@ -207,12 +207,12 @@ export const SalesOrderList: React.FC = () => {
                                         </div>
                                     </td>
                                     <td className="px-4 py-3 whitespace-nowrap">
-                                        <div className="text-body-ui font-black text-success-readable tracking-tighter">
+                                        <div className="text-body-ui font-semibold text-success-readable tracking-normal">
                                             {formatCurrency(Number(order.total_value))}
                                         </div>
                                     </td>
                                     <td className="px-4 py-3 whitespace-nowrap">
-                                        <span className={`inline-flex items-center px-2 py-0.5 rounded-[var(--radius-control)] text-metadata-ui font-black uppercase tracking-widest border ${getStatusColor(order.status)}`}>
+                                        <span className={`inline-flex items-center px-2 py-0.5 rounded-[var(--radius-control)] text-metadata-ui font-semibold ds-case-default tracking-normal border ${getStatusColor(order.status)}`}>
                                             {getStatusLabel(order.status)}
                                         </span>
                                     </td>
@@ -231,7 +231,7 @@ export const SalesOrderList: React.FC = () => {
                                                         toast.error(err.message || 'Erro ao abrir arquivo');
                                                     }
                                                 }}
-                                                className="text-primary hover:text-primary/80 flex items-center gap-1 text-metadata-ui font-bold uppercase tracking-wider transition-colors focus:outline-none"
+                                                className="text-primary hover:text-primary/80 flex items-center gap-1 text-metadata-ui font-bold ds-case-default tracking-normal transition-colors focus:outline-none"
                                             >
                                                 <FileText className="h-3.5 w-3.5" />
                                                 Visualizar

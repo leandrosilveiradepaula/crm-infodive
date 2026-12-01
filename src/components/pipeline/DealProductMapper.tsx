@@ -41,7 +41,7 @@ export const DealProductMapper: React.FC<DealProductMapperProps> = ({
                     <ArrowRight className="h-4 w-4 text-primary" />
                 </div>
                 <div>
-                    <p className="text-body-ui font-black text-foreground">Mapeamento de Colunas</p>
+                    <p className="text-body-ui font-semibold text-foreground">Mapeamento de Colunas</p>
                     <p className="text-metadata-ui text-muted-foreground font-bold">Relacione as colunas da planilha com os campos da oportunidade</p>
                 </div>
             </div>
@@ -62,7 +62,7 @@ export const DealProductMapper: React.FC<DealProductMapperProps> = ({
                             <div>
                                 <p className="text-body-ui font-bold text-foreground">{label}</p>
                                 {isRequired(field) && (
-                                    <p className="text-metadata-ui text-warning-readable font-bold uppercase tracking-wider">Obrigatório</p>
+                                    <p className="text-metadata-ui text-warning-readable font-bold ds-case-default tracking-normal">Obrigatório</p>
                                 )}
                             </div>
                         </div>
@@ -90,13 +90,13 @@ export const DealProductMapper: React.FC<DealProductMapperProps> = ({
             {/* Preview */}
             {previewRows.length > 0 && mapping.name && (
                 <div className="bg-muted/10 border border-border rounded-[var(--radius-panel)] p-6">
-                    <p className="text-metadata-ui font-black text-muted-foreground uppercase tracking-widest mb-3">Preview (primeiras 3 linhas)</p>
+                    <p className="text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal mb-3">Preview (primeiras 3 linhas)</p>
                     <div className="overflow-x-auto">
                         <table className="min-w-full text-metadata-ui">
                             <thead>
                                 <tr className="border-b border-border">
                                     {Object.entries(mapping).filter(([_, value]) => value).map(([field, _]) => (
-                                        <th key={field} className="px-3 py-2 text-left text-metadata-ui font-black text-muted-foreground uppercase tracking-widest">
+                                        <th key={field} className="px-3 py-2 text-left text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">
                                             {FIELD_LABELS[field as keyof typeof FIELD_LABELS]}
                                         </th>
                                     ))}

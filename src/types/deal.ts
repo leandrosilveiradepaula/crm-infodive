@@ -50,6 +50,16 @@ export interface DealProduct {
     [key: string]: any;
 }
 
+/** Dashboard reporting projection; not a full editable Deal. */
+export interface DashboardRecentDeal {
+    id: string;
+    name: string;
+    account_name: string;
+    stage: string;
+    value: number;
+    owner_name: string;
+}
+
 export interface Deal {
     id: string;
     organization_id: string;
