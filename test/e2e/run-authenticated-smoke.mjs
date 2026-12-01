@@ -222,10 +222,15 @@ async function assertDashboardVisualHierarchy(page) {
     const result = await page.evaluate(() => {
         const grid = document.querySelector('.ds-dashboard-grid');
         const order = grid ? Array.from(grid.children).map(node => node.getAttribute('data-qa-region')).filter(Boolean) : [];
+        const panels = grid ? Array.from(grid.querySelectorAll('[data-slot="dashboard-widget-content"] > .ds-dashboard-widget')) : [];
+        const rectangles = panels.map(node => node.getBoundingClientRect());
+        const alignedRows = rectangles.every((rect, index) => rectangles.slice(index + 1).every(other =>
+            Math.abs(rect.top - other.top) > 2 || Math.abs(rect.bottom - other.bottom) <= 2));
         const sidebar = document.querySelector('#crm-sidebar');
         const rail = sidebar?.firstElementChild;
         const plot = document.querySelector('[data-slot="dashboard-sales-plot"][data-empty="true"]');
         return {
+            alignedRows,
             statsFirst: order[0] === 'dashboard-stats-widget',
             tasksBeforeRecommendations: order.indexOf('tasks') >= 0 && order.indexOf('ai_actions') > order.indexOf('tasks'),
             recentBeforeRecommendations: order.indexOf('recent_deals') >= 0 && order.indexOf('ai_actions') > order.indexOf('recent_deals'),
@@ -878,6 +883,15 @@ async function assertOpportunitySections(page, dialog, capture, artifactDir, scr
         if (!(await tab.isVisible())) {
             throw new Error('A primary opportunity section is not visible on this viewport.');
         }
+        const readable = await tab.evaluate(node => {
+            const label = node.querySelector('span');
+            if (!label) return false;
+            const range = document.createRange();
+            range.selectNodeContents(label);
+            const outer = node.getBoundingClientRect();
+            return [...range.getClientRects()].every(rect => rect.left >= outer.left - 1 && rect.right <= outer.right + 1 && rect.top >= outer.top - 1 && rect.bottom <= outer.bottom + 1);
+        });
+        if (!readable) throw new Error('CRM_DEAL_PRIMARY_LABEL_CLIPPED');
         await tab.click();
         if (await tab.getAttribute('data-state') !== 'active') {
             throw new Error('A primary opportunity section did not activate when selected.');
@@ -889,6 +903,16 @@ async function assertOpportunitySections(page, dialog, capture, artifactDir, scr
     if (barOverflows) throw new Error('Opportunity section navigation overflows the viewport.');
 
     const more = dialog.getByRole('combobox', { name: 'Outras seções da oportunidade' });
+    const moreReadable = await more.evaluate(node => {
+        const label = node.querySelector('[data-slot="select-value"]');
+        const icon = node.querySelector('svg');
+        if (!label || !icon) return false;
+        const range = document.createRange(); range.selectNodeContents(label);
+        const outer = node.getBoundingClientRect();
+        const iconBounds = icon.getBoundingClientRect();
+        return [...range.getClientRects()].every(rect => rect.left >= outer.left - 1 && rect.right <= iconBounds.left + 1);
+    });
+    if (!moreReadable) throw new Error('CRM_DEAL_MORE_LABEL_CLIPPED');
     await more.click();
     for (const label of ['Parceiros', 'Clientes', 'Documentos', 'Comunicações', 'Histórico']) {
         if (!(await page.getByRole('option', { name: label, exact: true }).isVisible())) {

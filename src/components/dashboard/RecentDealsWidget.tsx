@@ -1,6 +1,5 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { ArrowUpRight } from 'lucide-react';
 import { formatCompact, stageLabel } from '@/utils/analytics';
 import type { DashboardRecentDeal } from '@/types/deal';
 import { Badge } from '@/components/ui/badge';
@@ -18,7 +17,7 @@ export const RecentDealsWidget = ({ deals }: RecentDealsWidgetProps) => {
         <section className="ds-dashboard-widget">
             <div className="flex flex-wrap items-center justify-between gap-2 shrink-0 mb-3">
                 <DashboardWidgetTitle>Oportunidades recentes</DashboardWidgetTitle>
-                <Button type="button" variant="link" size="sm" onClick={() => router.push('/pipeline')}>Ver todas</Button>
+                <Button type="button" variant="link" size="sm" onClick={() => router.push('/pipeline')}>Ver pipeline</Button>
             </div>
             <div className="space-y-1 min-w-0">
                 {deals.length === 0 && <Typography variant="supporting">Nenhuma oportunidade recente.</Typography>}
@@ -46,9 +45,6 @@ export const RecentDealsWidget = ({ deals }: RecentDealsWidgetProps) => {
                     );
                 })}
             </div>
-            <Button type="button" variant="ghost" className="w-full mt-2" onClick={() => router.push('/pipeline')}>
-                <ArrowUpRight aria-hidden="true" /> Ver pipeline completo
-            </Button>
         </section>
     );
 };

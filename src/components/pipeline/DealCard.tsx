@@ -66,30 +66,30 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, index, hasProposal, on
                             {/* Dedicated drag handle prevents nested interactive descendants:
                                 Space lifts/drops the card via dnd keyboard sensor, while
                                 Enter on the independent action opens the details. */}
-                            <div className="mb-2 flex items-center justify-between gap-2">
+                            <div className="flex items-start justify-between gap-2">
+                                <h4 className="min-w-0 flex-1 ds-type-emphasis text-foreground">
+                                    {onClick ? (
+                                        <button type="button" aria-label={`Abrir detalhes da oportunidade ${deal.title}`}
+                                            onClick={(event) => { event.stopPropagation(); onClick(); }}
+                                            className="focus-ring block w-full rounded-[var(--radius-control)] text-left break-words hover:text-primary">
+                                            {deal.title}
+                                        </button>
+                                    ) : <span className="break-words">{deal.title}</span>}
+                                </h4>
                                 <button
                                     {...provided.dragHandleProps}
                                     type="button"
                                     aria-label={`Arrastar oportunidade ${deal.title}`}
                                     onClick={(event) => event.stopPropagation()}
-                                    className="focus-ring rounded-[var(--radius-control)] p-1.5 text-muted-foreground hover:bg-surface-subtle"
+                                    className="focus-ring shrink-0 rounded-[var(--radius-control)] p-1.5 text-muted-foreground hover:bg-surface-subtle"
                                 >
                                     <GripHorizontal className="h-3.5 w-3.5" />
                                 </button>
-                                {onClick && (
-                                    <button
-                                        type="button"
-                                        onClick={(event) => { event.stopPropagation(); onClick(); }}
-                                        className="focus-ring rounded-[var(--radius-control)] px-2 py-1 ds-type-label text-primary hover:bg-muted"
-                                    >
-                                        Abrir detalhes <span className="sr-only">da oportunidade {deal.title}</span>
-                                    </button>
-                                )}
                             </div>
 
                             {/* Tags & Header */}
                             <div className="space-y-1.5">
-                                <div className="flex flex-wrap gap-1">
+                                <div className="flex flex-wrap gap-1 empty:hidden">
                                     {(deal.tags || []).slice(0, 3).map((tag: string) => (
                                         <span key={tag} className="rounded-[var(--radius-control)] border border-border/50 bg-muted px-1.5 py-0.5 ds-type-metadata-emphasis text-muted-foreground">
                                             {tag}
@@ -101,12 +101,9 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, index, hasProposal, on
                                 </div>
 
                                 <div>
-                                    <h4 className="text-foreground ds-type-emphasis group-hover:text-primary transition-colors line-clamp-2">
-                                        {deal.title}
-                                    </h4>
-                                    <div className="mt-1 flex items-center gap-1.5 truncate ds-type-label text-muted-foreground">
-                                        <ShoppingBag className="h-3 w-3 shrink-0" />
-                                        <span>{deal.company || 'Cliente Desconhecido'}</span>
+                                    <div className="mt-1 flex items-start gap-1.5 ds-type-label text-muted-foreground">
+                                        <ShoppingBag className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+                                        <span className="min-w-0 break-words">{deal.company || 'Cliente Desconhecido'}</span>
                                     </div>
                                 </div>
 
@@ -171,7 +168,7 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, index, hasProposal, on
                             </div>
                         </div>
 
-                        {/* Quick Action Overlay (Glass) - MUST be pointer-events-auto */}
+                        {/* Secondary actions keep the same destinations without floating shadows. */}
                         <div className="flex flex-wrap items-center gap-1 mt-1.5 pl-1.5 empty:hidden">
                             <AnimatePresence>
                                 {onDuplicate && (
@@ -186,7 +183,7 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, index, hasProposal, on
                                             e.stopPropagation();
                                             onDuplicate(deal.id);
                                         }}
-                                        className="p-2 bg-popover shadow-overlay-ui border border-primary/30 rounded-[var(--radius-panel)] text-primary hover:text-primary/80 hover:border-primary/50 transition-all"
+                                        className="focus-ring rounded-[var(--radius-control)] p-2 text-muted-foreground hover:bg-surface-subtle hover:text-primary"
                                         title="Duplicar Oportunidade"
                                     >
                                         <Copy className="h-4 w-4" />
@@ -204,7 +201,7 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, index, hasProposal, on
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         onClick={(e) => e.stopPropagation()}
-                                        className="p-2 bg-popover shadow-overlay-ui border border-success/30 rounded-[var(--radius-panel)] text-success hover:text-success/80 hover:border-success/50 transition-all"
+                                        className="focus-ring rounded-[var(--radius-control)] p-2 text-muted-foreground hover:bg-surface-subtle hover:text-success-readable"
                                         title={`WhatsApp: ${deal.contact_phone}`}
                                     >
                                         <Phone className="h-4 w-4" />
@@ -221,7 +218,7 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, index, hasProposal, on
                                         whileTap={{ scale: 0.9 }}
                                         href={`mailto:${deal.contact_email}`}
                                         onClick={(e) => e.stopPropagation()}
-                                        className="p-2 bg-popover shadow-overlay-ui border border-primary/30 rounded-[var(--radius-panel)] text-primary hover:text-primary/80 hover:border-primary/50 transition-all"
+                                        className="focus-ring rounded-[var(--radius-control)] p-2 text-muted-foreground hover:bg-surface-subtle hover:text-primary"
                                         title={`Email: ${deal.contact_email}`}
                                     >
                                         <Mail className="h-4 w-4" />
@@ -238,7 +235,7 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, index, hasProposal, on
                                         whileTap={{ scale: 0.9 }}
                                         href={`tel:${deal.contact_phone}`}
                                         onClick={(e) => e.stopPropagation()}
-                                        className="p-2 bg-popover shadow-overlay-ui border border-info/30 rounded-[var(--radius-panel)] text-info hover:text-info/80 hover:border-info/50 transition-all"
+                                        className="focus-ring rounded-[var(--radius-control)] p-2 text-muted-foreground hover:bg-surface-subtle hover:text-primary"
                                         title={`Ligar: ${deal.contact_phone}`}
                                     >
                                         <Phone className="h-4 w-4" />
