@@ -31,7 +31,7 @@ describe('actual distributor workbook contract',()=>{
         await expect(DistributorOrderService.generateIngramHWOrder(actor,deal,org)).rejects.toThrow();
         expect(mocks.settings).not.toHaveBeenCalled();
     });
-    it.each([[],Array(9).fill(product),[{...product,quantity:0}],[{...product,quantity:null}],[{...product,unitPrice:null}],[{...product,unitPrice:-1}],[{...product,unitPrice:Infinity}],[{...product,sku:' '}],[{...product,unitPrice:''}]])('rejects partial/invalid orders %#',rows=>{
+    it.each([[],Array(9).fill(product),[{...product,quantity:0}],[{...product,quantity:null}],[{...product,unitPrice:null}],[{...product,unitPrice:-1}],[{...product,unitPrice:Infinity}],[{...product,sku:' '}],[{...product,unitPrice:''}]].map(rows=>({rows})))('rejects partial/invalid orders %#',({rows})=>{
         expect(()=>validateDistributorProducts(rows)).toThrow();
     });
     it('accepts exactly eight items and preserves a confirmed zero price',()=>{
