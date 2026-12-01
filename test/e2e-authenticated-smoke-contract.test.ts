@@ -83,6 +83,27 @@ describe('authenticated E2E smoke contract', () => {
         expect(source).toContain("'-history.png'");
 
     });
+    it('keeps opportunity overflow checks aligned with the actual accessible section headings', () => {
+        const sections = [
+            ['partners', 'Parceiros', 'PartnersTab.tsx', 'Ecosistema de Parceiros'],
+            ['stakeholders', 'Clientes', 'StakeholdersTab.tsx', 'Clientes e contatos'],
+        ];
+        for (const [slug, label, file, heading] of sections) {
+            const component = readFileSync(resolve(process.cwd(), 'src/components/pipeline/tabs', file), 'utf8');
+            expect(component.match(/<h3[^>]*>([^<]+)<\/h3>/)?.[1]).toBe(heading);
+            expect(source).toContain(`{ label: '${label}', heading: '${heading}', slug: '${slug}' }`);
+        }
+        const loop = source.slice(source.indexOf('const region = await assertSecondaryRegion(item.slug, item.label);'));
+        const headingCheck = "region.getByRole('heading', { level: 3, name: item.heading, exact: true })";
+        const screenshot = "screenshotPrefix + '-' + item.slug + '.png'";
+        expect(loop).toContain(headingCheck);
+        expect(loop.indexOf(screenshot)).toBeGreaterThanOrEqual(0);
+        expect(loop.indexOf(screenshot)).toBeLessThan(loop.indexOf(headingCheck));
+        expect(loop.indexOf('await assertLayout(page);')).toBeGreaterThan(loop.indexOf(headingCheck));
+        expect(loop.indexOf('const audit = await runAxe(page, source);')).toBeGreaterThan(loop.indexOf(headingCheck));
+        expect(loop).toContain('CRM_DEAL_STAKEHOLDERS_HEADING_MISSING');
+        expect(loop).toContain('CRM_DEAL_PARTNERS_HEADING_MISSING');
+    });
     it('only enumerates existing concrete dashboard routes, never an absent module', () => {
         const section = source.match(/const defaultRoutes = \[([\s\S]*?)\];/)?.[1];
         expect(section).toBeDefined();
