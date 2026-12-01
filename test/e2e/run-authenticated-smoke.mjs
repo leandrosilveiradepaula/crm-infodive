@@ -217,6 +217,26 @@ async function assertKeyboardFocus(page) {
  * than a violation when an externally generated description ID is missing.
  * Do not log element text, ARIA values, account details or selectors.
  */
+async function assertDashboardVisualHierarchy(page) {
+    const result = await page.evaluate(() => {
+        const grid = document.querySelector('.ds-dashboard-grid');
+        const order = grid ? Array.from(grid.children).map(node => node.getAttribute('data-qa-region')).filter(Boolean) : [];
+        const sidebar = document.querySelector('#crm-sidebar');
+        const rail = sidebar?.firstElementChild;
+        const plot = document.querySelector('[data-slot="dashboard-sales-plot"][data-empty="true"]');
+        return {
+            statsFirst: order[0] === 'dashboard-stats-widget',
+            tasksBeforeRecommendations: order.indexOf('tasks') >= 0 && order.indexOf('ai_actions') > order.indexOf('tasks'),
+            recentBeforeRecommendations: order.indexOf('recent_deals') >= 0 && order.indexOf('ai_actions') > order.indexOf('recent_deals'),
+            railOnly: innerWidth < 1024 || (!!sidebar && !!rail && sidebar.getAttribute('data-desktop-rail-only') === 'true' && Math.abs(sidebar.getBoundingClientRect().width - rail.getBoundingClientRect().width) <= 2),
+            emptyPlotCompact: !plot || (!plot.querySelector('.recharts-wrapper') && plot.getBoundingClientRect().height < 240)
+        };
+    });
+    if (Object.values(result).some(value => !value)) {
+        throw new Error('CRM_DASHBOARD_VISUAL_HIERARCHY ' + JSON.stringify(result));
+    }
+}
+
 async function assertDashboardDragHandles(page, viewportName) {
     const state = await page.evaluate((isMobile) => {
         const handles = Array.from(document.querySelectorAll('[data-rfd-drag-handle-draggable-id]'));
@@ -1347,6 +1367,7 @@ try {
                     }
                     if (route === '/dashboard') {
                         await assertDashboardDragHandles(page, viewport.name);
+                        await assertDashboardVisualHierarchy(page);
                         if (local && profileIndex === 0) {
                             const recent = page.locator('[data-slot="dashboard-recent-deal"]');
                             await recent.filter({ hasText: 'Oportunidade Fictícia Servidores' }).filter({ hasText: 'Empresa Exemplo Aurora' }).first().waitFor({ state: 'visible', timeout: 8000 });
@@ -1933,10 +1954,13 @@ try {
                         await assertLayout(page);
                         const bounds = await dialog.evaluate(el => {
                             const rect = el.getBoundingClientRect();
-                            return { left: rect.left, right: rect.right, width: innerWidth };
+                            return { left: rect.left, right: rect.right, top: rect.top, width: innerWidth };
                         });
                         if (bounds.left < -1 || bounds.right > bounds.width + 1) {
                             throw new Error('Opportunity detail extends outside the device viewport.');
+                        }
+                        if (bounds.width >= 1024 && (Math.abs(bounds.right - bounds.width) > 2 || Math.abs(bounds.top) > 2)) {
+                            throw new Error('CRM_DEAL_INSPECTOR_NOT_DOCKED');
                         }
                         // Regression for the clipped title/company/actions seen in
                         // the real 96d8253c mobile and desktop QA screenshots.
@@ -2093,6 +2117,7 @@ try {
                         }
                         if (route === '/dashboard') {
                             await assertDashboardDragHandles(page, 'tablet');
+                            await assertDashboardVisualHierarchy(page);
                             phase = 'tablet-menu-keyboard';
                             await assertMobileMenuKeyboard(page, source, capture, artifactDir,
                                 account.label + '-navigation-tablet-' + theme + '.png');
