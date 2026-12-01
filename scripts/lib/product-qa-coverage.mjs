@@ -3,9 +3,11 @@
 const baseJourneys=[
     'synthetic-fixture-boundaries',
     'authenticate-administrator',
+    'operational-readiness-and-authorization',
     'configure-pipeline-order-and-apply-to-board',
     'create-company-through-form',
     'create-contact-linked-to-company',
+    'reject-stale-company-edit-and-preserve-newer-save',
     'create-lead-through-form',
     'create-opportunity-linked-to-company',
     'create-activity-linked-to-opportunity',

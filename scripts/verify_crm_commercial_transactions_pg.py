@@ -1391,4 +1391,45 @@ second=race(lambda:rpc("crm_save_pipeline_order",ORG,ADMIN,revision,Jsonb(order0
 check(sum(x[0]=="ok" for x in second)==1 and sum(x==("error","40001") for x in second)==1,"concurrent updates use expected revision")
 check(rpc("crm_read_pipeline_order",OTHER,FOREIGN)["revision"] is None,"pipeline tenant isolation")
 check(query("SELECT name FROM public.pipeline_stages WHERE id=%s",(legacy_stage,))[0]=="Legacy fixture","legacy stage preserved")
+# Account aggregate optimistic concurrency; apply exact versioned SQL on disposable DB only.
+with connect() as c:
+    c.execute("GRANT TRUNCATE, REFERENCES, TRIGGER ON public.audit_logs TO authenticated")
+    c.execute("INSERT INTO public.audit_logs(organization_id,user_name,action,category) VALUES(%s,'QA','qa.audit.preserve','security')",(ORG,))
+    c.execute((ROOT / "supabase/migrations/20261201191102_crm_account_integrity.sql").read_text(encoding="utf-8"))
+for role in ("anon","authenticated"):
+    for privilege in ("INSERT","UPDATE","DELETE","TRUNCATE","REFERENCES","TRIGGER"):
+        check(not query("SELECT has_table_privilege(%s,'public.audit_logs',%s)",(role,privilege))[0],"audit direct privilege denied "+role+" "+privilege)
+check(query("SELECT has_table_privilege('service_role','public.audit_logs','INSERT')")[0],"audit service insert retained")
+check(query("SELECT count(*) FROM public.audit_logs WHERE action='qa.audit.preserve'")[0]==1,"prior audit preserved")
+check(query("SELECT count(*) FROM public.accounts WHERE aggregate_revision IS NULL")[0]==0,"existing accounts revisioned")
+revision_create=rpc("crm_save_account_revisioned",ORG,SELLER,"create",None,None,Jsonb({"name":"QA revisioned account"}),Jsonb([{"name":"QA revisioned contact","email":"revision-contact@example.invalid"}]),Jsonb([{"name":"QA revisioned branch"}]))
+revision_id=uuid.UUID(revision_create["id"])
+def account_revision():
+    return query("SELECT aggregate_revision FROM public.accounts WHERE id=%s AND organization_id=%s",(revision_id,ORG))[0]
+rev=account_revision()
+check(revision_create["account"]["aggregate_revision"]==str(rev),"receipt reflects final aggregate including children")
+check(denied("crm_save_account_revisioned",OTHER,FOREIGN,"update",revision_id,rev,Jsonb({"name":"Forbidden"}),None,None,code="42501"),"revision foreign tenant denied")
+check(denied("crm_save_account_revisioned",ORG,SELLER,"update",revision_id,rev,Jsonb({"name":"Forbidden"}),None,None,role="authenticated",code="42501"),"revision browser RPC denied")
+check(denied("crm_save_account_revisioned",ORG,SELLER,"update",revision_id,None,Jsonb({}),None,None,code="22023"),"missing revision denied")
+revision_race=race(lambda:rpc("crm_save_account_revisioned",ORG,SELLER,"update",revision_id,rev,Jsonb({"name":"QA Revision winner A"}),None,None),lambda:rpc("crm_save_account_revisioned",ORG,ADMIN,"update",revision_id,rev,Jsonb({"name":"QA Revision winner B"}),None,None))
+check(sum(x[0]=="ok" for x in revision_race)==1 and sum(x==("error","40001") for x in revision_race)==1,"concurrent account revisions yield one winner")
+current=account_revision();check(current!=rev,"winning save advanced revision")
+revision_contact=query("SELECT id FROM public.account_contacts WHERE account_id=%s",(revision_id,))[0]
+revision_branch=query("SELECT id FROM public.account_branches WHERE account_id=%s",(revision_id,))[0]
+rpc("crm_mutate_contact_atomic",ORG,SELLER,"update",revision_contact,Jsonb({"name":"QA contact newer"}))
+check(account_revision()!=current,"standalone contact update invalidates parent revision")
+check(denied("crm_save_account_revisioned",ORG,SELLER,"update",revision_id,current,Jsonb({"name":"QA stale"}),Jsonb([]),None,code="40001"),"stale aggregate cannot remove newer contact")
+check(query("SELECT name FROM public.account_contacts WHERE id=%s",(revision_contact,))[0]=="QA contact newer","newer contact preserved")
+current=account_revision()
+mutate("UPDATE public.account_branches SET name='QA branch newer' WHERE id=%s",(revision_branch,))
+check(account_revision()!=current,"branch change invalidates parent revision")
+current=account_revision(); before_name=query("SELECT name FROM public.accounts WHERE id=%s",(revision_id,))[0]
+inject("account_branches","UPDATE",sql.SQL("NEW.name='QA reject branch'"))
+try:
+    check(denied("crm_save_account_revisioned",ORG,SELLER,"update",revision_id,current,Jsonb({"name":"QA rollback"}),None,Jsonb([{"id":str(revision_branch),"name":"QA reject branch"}])),"revisioned branch failure rejected")
+    check(account_revision()==current and query("SELECT name FROM public.accounts WHERE id=%s",(revision_id,))[0]==before_name,"failed aggregate save preserves revision and name")
+finally:
+    uninject("account_branches")
+legacy_saved=rpc("crm_save_account_atomic",ORG,SELLER,"update",revision_id,Jsonb({"name":"QA legacy writer"}),None,None)
+check(legacy_saved["success"] and account_revision()!=current,"prior deployed writer remains compatible and advances revision")
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":postgres_major,"schema_shape":shape,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))

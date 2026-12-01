@@ -1,8 +1,9 @@
+import { observeApi } from '@/lib/operational-telemetry';
 import { NextResponse } from 'next/server';
 import { requireSessionContext } from '@/lib/auth-server';
 import { EditorProposalError, persistEditorDraft } from '@/lib/editor-proposal-draft';
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
     let ctx;
     try { ctx = await requireSessionContext(); }
     catch { return NextResponse.json({ error: 'Unauthorized' }, { status: 401 }); }
@@ -14,4 +15,8 @@ export async function POST(request: Request) {
         console.error('[ProposalSaveDraftRoute] proposal draft save failed');
         return NextResponse.json({ error: 'Não foi possível salvar o rascunho.' }, { status: 500 });
     }
+}
+
+export async function POST(request: Request) {
+    return observeApi('proposal.draft.save', () => handlePOST(request));
 }

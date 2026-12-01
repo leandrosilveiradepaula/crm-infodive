@@ -1,6 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { type Account } from '@/types/account';
-import { normalizeCasing, normalizeTaxId, normalizeZip } from '@/lib/string-utils';
+import { normalizeCasing, normalizeTaxId, normalizeZip } from '../lib/string-utils';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
 
 const PERSISTED_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -104,13 +104,19 @@ export class AccountService {
 
     private static async saveAccount(userId: string, organizationId: string, mode: 'create'|'update'|'import', id: string|null, input: Partial<Account>) {
         try {
-            const { data, error } = await createAdminClient().rpc('crm_save_account_atomic', {
-                p_org: organizationId, p_actor: userId, p_mode: mode, p_id: id,
+            const revision = mode === 'update' ? input.aggregate_revision : null;
+            if (mode === 'update' && (typeof revision !== 'string' || !PERSISTED_UUID.test(revision))) {
+                return { success: false as const, error: 'Versão da empresa indisponível. Feche e reabra o cadastro antes de salvar.' };
+            }
+            const { data, error } = await createAdminClient().rpc('crm_save_account_revisioned', {
+                p_org: organizationId, p_actor: userId, p_mode: mode, p_id: id, p_expected_revision: revision,
                 p_account: accountPayload(input),
                 p_contacts: children(input.contacts, contactFields, mode),
                 p_branches: mode === 'import' ? null : children(input.branches, branchFields, mode),
             });
-            if (error || data?.success !== true || !data.id || (id && data.id !== id) || data.account?.organization_id !== organizationId) {
+            if (error || data?.success !== true || !data.id || (id && data.id !== id) || data.account?.organization_id !== organizationId ||
+                data.account?.id !== data.id || typeof data.account?.aggregate_revision !== 'string' ||
+                !PERSISTED_UUID.test(data.account.aggregate_revision) || (mode === 'update' && data.account.aggregate_revision === revision)) {
                 return { success: false as const, error: commercialRpcError(error, 'Gravação da empresa não confirmada.') };
             }
             return { success: true as const, data: data.account as Account, created: data.created === true };
