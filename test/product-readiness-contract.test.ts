@@ -48,6 +48,18 @@ describe('Complementary product readiness contract', () => {
         expect(source('scripts/verify_crm_commercial_transactions_pg.py')).toContain(migration);
         expect(source(migration)).toContain('CRM_PIPELINE_DIRECT_WRITE_GRANT_REMAINS');
     });
+    it('matches the administrative audit insert to the hosted fixture and requires persisted audit receipts', () => {
+        const fixture=source('docs/ui/QA_SUPABASE_COMMERCIAL_SCHEMA.sql').split('CREATE TABLE public.audit_logs (')[1].split(');')[0];
+        for(const column of ['user_name text NOT NULL','action text NOT NULL','details text','category text','organization_id uuid']) expect(fixture).toContain(column);
+        const audit=source('src/lib/admin-audit.ts');
+        expect(audit).toContain("action: 'admin.' + event + '.authorized_attempt'");
+        expect(audit).toContain('if (error) throw');
+        const runner=source('test/e2e/run-product-journeys.mjs');
+        expect(runner).toContain('PIPELINE_AUDIT_RECEIPT');
+        expect(runner).toContain('PIPELINE_SAVE_CONFIRMATION');
+        expect(runner).toContain('journey-pipeline-failure');
+        expect(source('docs/ui/QA_SUPABASE_COMMERCIAL_SCHEMA.sql')).toContain('REVOKE ALL ON TABLE public.%I FROM PUBLIC, anon, authenticated');
+    });
     it('preserves contrast and accessible real order actions in complementary pages', () => {
         expect(source('src/app/(dashboard)/sales/tabs/OrdersTab.tsx')).toContain('aria-label="Ações do pedido"');
         const editor = source('src/components/proposals/editor/ProposalEditorClient.tsx');
