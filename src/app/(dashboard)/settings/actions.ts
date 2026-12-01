@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { UserService } from '@/services/UserService';
-import { SettingsService, type PipelineStage } from '@/services/SettingsService';
+import { SettingsService } from '@/services/SettingsService';
 import { requireSessionContext } from '@/lib/auth-server';
 import { requirePermission } from '@/lib/server-authorization';
 import { requireAuditedAdminAction } from '@/lib/admin-audit';
@@ -76,14 +76,14 @@ export async function saveOrgSettings(settings: any) {
 
 // ─── PIPELINE STAGES ─────────────────────────────────────────────────────────
 
-export async function getPipelineStages(): Promise<PipelineStage[]> {
-    const { organizationId } = await requireSessionContext();
-    return await SettingsService.getPipelineStages(organizationId);
+export async function getPipelineStages() {
+    const { organizationId, userId } = await requireSessionContext();
+    return await SettingsService.getPipelineStages(userId, organizationId);
 }
 
-export async function savePipelineStages(stages: PipelineStage[]) {
-    const { organizationId } = await requireAuditedAdminAction('pipeline.save');
-    const result = await SettingsService.savePipelineStages(organizationId, stages);
+export async function savePipelineStages(order: unknown, revision: unknown = null) {
+    const { organizationId, userId } = await requireAuditedAdminAction('pipeline.save');
+    const result = await SettingsService.savePipelineStages(userId, organizationId, order, revision);
     if (result.success) {
         revalidatePath('/settings');
         revalidatePath('/pipeline');
