@@ -69,7 +69,11 @@ describe('authenticated E2E smoke contract', () => {
         expect(source).toContain("state: 'deal-detail'");
         expect(source).toContain('pipeline-deal-detail-${viewport.name}-${theme}.png');
         expect(source).toContain("if (capture && local && profileIndex === 0 && route === '/pipeline')");
-        expect(source).toContain('Opportunity detail extends outside the device viewport.');
+        expect(source).toContain('const failure = opportunityPlacementFailure(bounds);');
+        expect(source).toContain('if (failure) throw new Error(failure);');
+        expect(source.match(/await assertOpportunityPlacement\(page, dialog\);/g)).toHaveLength(2);
+        expect(source.indexOf('await assertOpportunityPlacement(page, dialog);', source.indexOf("phase = 'pipeline-list-proposals'"))).toBeLessThan(source.indexOf("getByRole('tab', { name: 'Propostas', exact: true }).click()", source.indexOf("phase = 'pipeline-list-proposals'")));
+        expect(source).toContain('await assertShortDesktopNavigation(page);');
         expect(source).toContain('assertOpportunitySections(page, dialog, capture, artifactDir,');
         expect(source).toContain('CRM_B4_SECTION_NAV_DIAGNOSTIC=');
         expect(source).toContain('Opportunity navigation incorrectly highlights a primary tab in a secondary section.');
