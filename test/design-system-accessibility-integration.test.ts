@@ -227,8 +227,11 @@ describe('Global visual contract in real Pipeline and reporting states', () => {
   it('keeps stakeholder empty-state text at full opacity in both themes', () => {
     const component = read('src/components/pipeline/tabs/StakeholdersTab.tsx');
     const state = component.split('{allStakeholders.length === 0 && (')[1]?.split('{/* Stakeholders List */}')[0] || '';
-    expect(state).toContain('bg-card');
-    expect(state).toContain('ds-type-body text-muted-foreground');
+    expect(state).toContain('<PremiumEmptyState');
+    expect(state).toContain('variant="compact"');
+    const shared = read('src/components/ui/PremiumEmptyState.tsx');
+    expect(shared).toContain('bg-card');
+    expect(shared).toContain('text-foreground max-w-xs');
     expect(state).not.toContain('opacity-70 hover:opacity-100');
     expect(state).not.toContain('text-center opacity-70');
   });
