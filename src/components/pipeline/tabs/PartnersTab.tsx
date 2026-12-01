@@ -133,7 +133,7 @@ export const PartnersTab = ({
         contacts.length > 0 ? (
             <div className="relative">
                 <select
-                    aria-label="Selecionar contato do parceiro" className={`w-full bg-muted/50 border border-border rounded-[var(--radius-panel)] px-4 py-3 ds-type-body text-foreground outline-none appearance-none cursor-pointer hover:bg-muted disabled:opacity-50 pr-8 focus:ring-2 ${ringColor}`}
+                    aria-label="Selecionar contato do parceiro" className={`w-full bg-muted/50 border border-border rounded-[var(--radius-panel)] px-4 py-3 text-foreground outline-none cursor-pointer hover:bg-muted disabled:opacity-50 pr-8 focus:ring-2 ds-type-control ds-select-external-indicator ${ringColor}`}
                     value={value}
                     onChange={e => onChange(e.target.value)}
                     disabled={disabled}
@@ -180,7 +180,7 @@ export const PartnersTab = ({
                             <label className="ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal">Distribuidor Selecionado</label>
                             <div className="relative">
                                 <select
-                                    aria-label="Selecionar distribuidor" className="w-full bg-muted/50 border border-border rounded-[var(--radius-panel)] px-4 py-3 ds-type-body text-foreground outline-none appearance-none cursor-pointer hover:bg-muted disabled:opacity-60 disabled:cursor-default pr-8 focus:ring-2 focus:ring-success/20"
+                                    aria-label="Selecionar distribuidor" className="w-full bg-muted/50 border border-border rounded-[var(--radius-panel)] px-4 py-3 text-foreground outline-none cursor-pointer hover:bg-muted disabled:opacity-60 disabled:cursor-default pr-8 focus:ring-2 focus:ring-success/20 ds-type-control ds-select-external-indicator"
                                     value={selectedDistributor}
                                     onChange={e => handleDistributorChange(e.target.value)}
                                     disabled={!isEditing}

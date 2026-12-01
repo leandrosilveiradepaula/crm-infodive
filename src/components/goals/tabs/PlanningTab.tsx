@@ -350,7 +350,7 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
                                                 <input
                                                     type="number"
                                                     aria-label="Margem de lucro alvo em porcentagem"
-                                                    className="w-full bg-muted/30 border border-border rounded-[var(--radius-panel)] text-body-ui font-semibold text-foreground focus:ring-1 focus:ring-primary outline-none px-4 h-11 transition-all text-center"
+                                                    className="w-full bg-muted/30 border border-border rounded-[var(--radius-panel)] text-foreground focus:ring-1 focus:ring-primary outline-none px-4 h-11 transition-all text-center ds-type-control"
                                                     value={goalValue}
                                                     onChange={(e) => setGoalValue(e.target.value)}
                                                 />
@@ -374,7 +374,7 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
                                         <input
                                             type="number"
                                             aria-label="Conversão de oportunidades em porcentagem"
-                                            className="w-full bg-muted/30 border border-border rounded-[var(--radius-panel)] px-4 h-11 text-body-ui font-semibold text-foreground focus:ring-1 focus:ring-primary outline-none transition-all text-center"
+                                            className="w-full bg-muted/30 border border-border rounded-[var(--radius-panel)] px-4 h-11 text-foreground focus:ring-1 focus:ring-primary outline-none transition-all text-center ds-type-control"
                                             value={conversionRate}
                                             onChange={(e) => setConversionRate(e.target.value)}
                                         />
@@ -400,7 +400,7 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
                                                     <input
                                                         type="number"
                                                         aria-label={`Meta sazonal do trimestre Q${q} em porcentagem`}
-                                                        className="w-full bg-background border border-border rounded-[var(--radius-panel)] text-center text-body-ui font-bold focus:ring-1 focus:ring-primary outline-none py-1.5"
+                                                        className="w-full bg-background border border-border rounded-[var(--radius-panel)] text-center focus:ring-1 focus:ring-primary outline-none py-1.5 ds-type-control"
                                                         value={qPct[key]}
                                                         onChange={(e) => setQPct({ ...qPct, [key]: Number(e.target.value) })}
                                                         onFocus={(e) => e.target.select()}
@@ -445,7 +445,7 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
                                         <input
                                             type="number"
                                             aria-label="Encargos da folha em porcentagem"
-                                            className="w-full bg-transparent text-right text-metadata-ui font-bold text-accent-foreground outline-none p-0 focus:ring-0 border-none"
+                                            className="w-full bg-transparent text-right text-accent-foreground outline-none p-0 focus:ring-0 border-none ds-type-control"
                                             value={payrollTax}
                                             onChange={(e) => setPayrollTax(Number(e.target.value))}
                                         />
@@ -463,7 +463,7 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
                                         <div className="col-span-4 translate-y-[2px]">
                                             <input
                                                 aria-label={`Cargo de ${item.role}`}
-                                                className="w-full bg-transparent border-none text-body-ui font-semibold text-foreground focus:ring-0 outline-none pb-1"
+                                                className="w-full bg-transparent border-none text-foreground focus:ring-0 outline-none pb-1 ds-type-control"
                                                 value={item.role}
                                                 onChange={(e) => handleUpdateStaff(item.id, 'role', e.target.value)}
                                                 placeholder="Cargo"
@@ -483,7 +483,7 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
                                             <input
                                                 type="number"
                                                 aria-label={`Quantidade de profissionais no cargo ${item.role}`}
-                                                className="w-full bg-muted/40 border border-border rounded-[var(--radius-panel)] h-9 text-center text-metadata-ui font-semibold text-foreground focus:ring-1 focus:ring-primary outline-none transition-all"
+                                                className="w-full bg-muted/40 border border-border rounded-[var(--radius-panel)] h-9 text-center text-foreground focus:ring-1 focus:ring-primary outline-none transition-all ds-type-control"
                                                 value={item.count}
                                                 onChange={(e) => handleUpdateStaff(item.id, 'count', Number(e.target.value))}
                                             />
@@ -492,7 +492,7 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
                                             <input
                                                 type="number"
                                                 aria-label={`Meses de ramp-up de ${item.role}`}
-                                                className="w-full bg-warning-subtle border border-warning/20 rounded-[var(--radius-panel)] h-9 text-center text-metadata-ui font-semibold text-warning-readable focus:ring-1 focus:ring-warning outline-none transition-all pr-4"
+                                                className="w-full bg-warning-subtle border border-warning/20 rounded-[var(--radius-panel)] h-9 text-center text-warning-readable focus:ring-1 focus:ring-warning outline-none transition-all pr-4 ds-type-control"
                                                 value={item.rampUp || 0}
                                                 onChange={(e) => handleUpdateStaff(item.id, 'rampUp', Number(e.target.value))}
                                                 title="Meses de Ramp-up"
@@ -558,7 +558,7 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
                                         <div key={item.id} className="flex gap-2 text-metadata-ui group items-center">
                                             <input
                                                 aria-label={`Descrição do custo fixo ${item.name}`}
-                                                className="flex-1 bg-transparent border-b border-border/50 text-muted-foreground focus:text-foreground focus:border-primary outline-none py-1"
+                                                className="flex-1 bg-transparent border-b border-border/50 text-muted-foreground focus:text-foreground focus:border-primary outline-none py-1 ds-type-control"
                                                 value={item.name}
                                                 onChange={(e) => {
                                                     const arr = [...fixedCostItems];
@@ -613,7 +613,7 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
                                         <div key={item.id} className="flex gap-2 text-metadata-ui group items-center">
                                             <input
                                                 aria-label={`Descrição do custo variável ${item.name}`}
-                                                className="flex-1 bg-transparent border-b border-border/50 text-muted-foreground focus:text-foreground focus:border-primary outline-none py-1"
+                                                className="flex-1 bg-transparent border-b border-border/50 text-muted-foreground focus:text-foreground focus:border-primary outline-none py-1 ds-type-control"
                                                 value={item.name}
                                                 onChange={(e) => {
                                                     const arr = [...variableCostItems];
@@ -625,7 +625,7 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
                                                 <input
                                                     type="number"
                                                     aria-label={`Percentual do custo variável ${item.name}`}
-                                                    className="w-full bg-transparent border-b border-border/50 text-right font-medium focus:border-primary outline-none py-1 pr-4"
+                                                    className="w-full bg-transparent border-b border-border/50 text-right focus:border-primary outline-none py-1 pr-4 ds-type-control"
                                                     value={item.value}
                                                     onChange={(e) => {
                                                         const arr = [...variableCostItems];
@@ -765,7 +765,7 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
                                             type="text"
                                             aria-label="Nome do cenário financeiro"
                                             placeholder="Nome Ex: 'Cenário Otimista'"
-                                            className="bg-background border border-border rounded-[var(--radius-panel)] px-4 py-2 text-body-ui font-bold text-foreground focus:ring-1 focus:ring-primary outline-none flex-1 md:w-64"
+                                            className="bg-background border border-border rounded-[var(--radius-panel)] px-4 py-2 text-foreground focus:ring-1 focus:ring-primary outline-none flex-1 md:w-64 ds-type-control"
                                             value={scenarioName}
                                             onChange={e => setScenarioName(e.target.value)}
                                             onKeyDown={(e) => { if (e.key === 'Enter' && scenarioName.trim()) { handleSave(); setIsScenarioModalOpen(false); } }}

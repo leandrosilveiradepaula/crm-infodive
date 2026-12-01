@@ -140,7 +140,7 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
                                 aria-label="Selecionar ano do Dashboard"
                                 value={selectedYear}
                                 onChange={(e) => setSelectedYear(Number(e.target.value))}
-                                className="min-h-8 cursor-pointer appearance-none bg-transparent py-1 pl-1 pr-4 ds-type-control text-foreground outline-none"
+                                className="min-h-8 cursor-pointer bg-transparent py-1 pl-1 pr-4 text-foreground outline-none ds-type-control ds-select-external-indicator"
                             >
                                 {[selectedYear - 1, selectedYear, selectedYear + 1].map(year => (
                                     <option key={year} value={year}>{year}</option>

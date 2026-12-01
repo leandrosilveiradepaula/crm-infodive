@@ -72,7 +72,7 @@ const SubItemEditor = ({
                                         type="text"
                                         value={item.sku}
                                         onChange={(e) => handleUpdateItem(idx, 'sku', e.target.value)}
-                                        className="w-full bg-background border border-input rounded-[var(--radius-control)] px-3 py-2 text-metadata-ui text-foreground outline-none focus:ring-1 focus:ring-primary font-mono"
+                                        className="w-full bg-background border border-input rounded-[var(--radius-control)] px-3 py-2 text-foreground outline-none focus:ring-1 focus:ring-primary ds-type-control ds-control-code"
                                         placeholder="SKU"
                                     />
                                 </div>
@@ -82,7 +82,7 @@ const SubItemEditor = ({
                                         type="text"
                                         value={item.description}
                                         onChange={(e) => handleUpdateItem(idx, 'description', e.target.value)}
-                                        className="w-full bg-background border border-input rounded-[var(--radius-control)] px-3 py-2 text-metadata-ui text-foreground outline-none focus:ring-1 focus:ring-primary"
+                                        className="w-full bg-background border border-input rounded-[var(--radius-control)] px-3 py-2 text-foreground outline-none focus:ring-1 focus:ring-primary ds-type-control"
                                         placeholder="Nome do componente"
                                     />
                                 </div>
@@ -92,7 +92,7 @@ const SubItemEditor = ({
                                         type="number"
                                         value={item.quantity}
                                         onChange={(e) => handleUpdateItem(idx, 'quantity', Number(e.target.value))}
-                                        className="w-full bg-background border border-input rounded-[var(--radius-control)] px-3 py-2 text-metadata-ui text-foreground outline-none focus:ring-1 focus:ring-primary text-center"
+                                        className="w-full bg-background border border-input rounded-[var(--radius-control)] px-3 py-2 text-foreground outline-none focus:ring-1 focus:ring-primary text-center ds-type-control"
                                     />
                                 </div>
                                 <div className="col-span-6 md:col-span-2">
@@ -383,7 +383,7 @@ export const ProductDetailsTable = ({ details, isDealEditing, onUpdate, isBidMod
                                         {isRowEditing ? (
                                             <input
                                                 type="text"
-                                                className="w-full bg-background border border-input rounded-[var(--radius-control)] px-3 py-1.5 text-body-ui text-foreground focus:ring-1 focus:ring-primary outline-none"
+                                                className="w-full bg-background border border-input rounded-[var(--radius-control)] px-3 py-1.5 text-foreground focus:ring-1 focus:ring-primary outline-none ds-type-control"
                                                 placeholder="SKU"
                                                 value={detail.sku || ''}
                                                 onChange={e => {
@@ -404,7 +404,7 @@ export const ProductDetailsTable = ({ details, isDealEditing, onUpdate, isBidMod
                                                     <label className="text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal block mb-1">Nome Técnico (IBM)</label>
                                                     <input
                                                         type="text"
-                                                        className="w-full bg-muted/30 border border-input rounded-[var(--radius-control)] px-3 py-1.5 text-metadata-ui text-muted-foreground outline-none font-mono cursor-not-allowed"
+                                                        className="w-full bg-muted/30 border border-input rounded-[var(--radius-control)] px-3 py-1.5 text-muted-foreground outline-none cursor-not-allowed ds-type-control ds-control-code"
                                                         value={detail.name || ''}
                                                         readOnly
                                                         title="Nome original do catálogo — não editável aqui"
@@ -415,7 +415,7 @@ export const ProductDetailsTable = ({ details, isDealEditing, onUpdate, isBidMod
                                                     <label className="text-metadata-ui font-bold text-primary ds-case-default tracking-normal block mb-1">📄 Nome na Proposta</label>
                                                     <input
                                                         type="text"
-                                                        className="w-full bg-background border border-primary/30 rounded-[var(--radius-control)] px-3 py-1.5 text-body-ui text-foreground focus:ring-1 focus:ring-primary outline-none placeholder:text-muted-foreground/50"
+                                                        className="w-full bg-background border border-primary/30 rounded-[var(--radius-control)] px-3 py-1.5 text-foreground focus:ring-1 focus:ring-primary outline-none placeholder:text-muted-foreground/50 ds-type-control"
                                                         placeholder={`${detail.name || 'Nome para o cliente...'}`}
                                                         value={detail.display_name || ''}
                                                         onChange={e => {
@@ -430,7 +430,7 @@ export const ProductDetailsTable = ({ details, isDealEditing, onUpdate, isBidMod
                                                     <label className="text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal block mb-1">Descrição Interna</label>
                                                     <input
                                                         type="text"
-                                                        className="w-full bg-background border border-input rounded-[var(--radius-control)] px-3 py-1.5 text-body-ui text-foreground focus:ring-1 focus:ring-primary outline-none"
+                                                        className="w-full bg-background border border-input rounded-[var(--radius-control)] px-3 py-1.5 text-foreground focus:ring-1 focus:ring-primary outline-none ds-type-control"
                                                         placeholder="Descrição"
                                                         value={detail.description || ''}
                                                         onChange={e => {
@@ -482,7 +482,7 @@ export const ProductDetailsTable = ({ details, isDealEditing, onUpdate, isBidMod
                                         {isRowEditing ? (
                                             <input
                                                 type="number"
-                                                className="w-full bg-background border border-input rounded-[var(--radius-control)] px-2 py-1.5 text-body-ui text-foreground focus:ring-1 focus:ring-primary outline-none text-center"
+                                                className="w-full bg-background border border-input rounded-[var(--radius-control)] px-2 py-1.5 text-foreground focus:ring-1 focus:ring-primary outline-none text-center ds-type-control"
                                                 value={detail.quantity ?? ''}
                                                 onFocus={(e) => e.target.select()}
                                                 onChange={e => {

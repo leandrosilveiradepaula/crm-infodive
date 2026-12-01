@@ -77,7 +77,7 @@ function CampaignRow({ campaign }: { campaign: Campaign }) {
                 <input
                     type="text"
                     aria-label={`Nome da campanha ${campaign.name}`}
-                    className={`bg-muted/30 border rounded-[var(--radius-panel)] px-4 h-11 ds-type-record text-foreground outline-none w-full transition-all ${hasChanges ? 'border-primary ring-1 ring-primary' : 'border-border focus:ring-1 focus:ring-primary'
+                    className={`bg-muted/30 border rounded-[var(--radius-panel)] px-4 h-11 text-foreground outline-none w-full transition-all ds-type-control ${hasChanges ? 'border-primary ring-1 ring-primary' : 'border-border focus:ring-1 focus:ring-primary'
                         }`}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -87,7 +87,7 @@ function CampaignRow({ campaign }: { campaign: Campaign }) {
                 <input
                     type="number"
                     aria-label={`Percentual de comissão de ${campaign.name}`}
-                    className={`bg-muted/30 border rounded-[var(--radius-panel)] px-3 h-11 text-center ds-type-emphasis text-primary outline-none w-full transition-all ${hasChanges ? 'border-primary ring-1 ring-primary' : 'border-border focus:ring-1 focus:ring-primary'
+                    className={`bg-muted/30 border rounded-[var(--radius-panel)] px-3 h-11 text-center text-primary outline-none w-full transition-all ds-type-control ${hasChanges ? 'border-primary ring-1 ring-primary' : 'border-border focus:ring-1 focus:ring-primary'
                         }`}
                     value={percent}
                     onChange={(e) => setPercent(e.target.value === '' ? '' : Number(e.target.value))}
@@ -194,7 +194,7 @@ export function CampaignsTab({ campaigns }: CampaignsTabProps) {
                             type="text"
                             aria-label="Nome da nova campanha"
                             placeholder="Nome da campanha (ex: Black Friday)"
-                            className="w-full pl-9 h-11 bg-muted/30 border border-border rounded-[var(--radius-panel)] focus:ring-1 focus:ring-primary outline-none transition-all text-foreground placeholder-muted-foreground ds-type-record"
+                            className="w-full pl-9 h-11 bg-muted/30 border border-border rounded-[var(--radius-panel)] focus:ring-1 focus:ring-primary outline-none transition-all text-foreground placeholder-muted-foreground ds-type-control"
                             value={newCampaignName}
                             onChange={(e) => setNewCampaignName(e.target.value)}
                             onKeyDown={(e) => {
@@ -212,7 +212,7 @@ export function CampaignsTab({ campaigns }: CampaignsTabProps) {
                             min="0"
                             max="100"
                             step="0.1"
-                            className="w-full px-4 h-11 bg-muted/30 border border-border rounded-[var(--radius-panel)] focus:ring-1 focus:ring-primary outline-none transition-all text-foreground ds-type-emphasis text-center"
+                            className="w-full px-4 h-11 bg-muted/30 border border-border rounded-[var(--radius-panel)] focus:ring-1 focus:ring-primary outline-none transition-all text-foreground text-center ds-type-control"
                             value={newCampaignPercent}
                             onChange={(e) => setNewCampaignPercent(e.target.value === '' ? '' : Number(e.target.value))}
                             onFocus={(e) => e.target.select()}

@@ -102,7 +102,7 @@ export const SecurityTab = () => {
                             <div className="relative group">
                                 <input
                                     type={showPassword ? "text" : "password"}
-                                    className="w-full pl-12 pr-10 py-3.5 bg-background border border-border rounded-[var(--radius-panel)] text-foreground font-bold focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all placeholder-muted-foreground group-hover:bg-muted"
+                                    className="w-full pl-12 pr-10 py-3.5 bg-background border border-border rounded-[var(--radius-panel)] text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all placeholder-muted-foreground group-hover:bg-muted ds-type-control"
                                     placeholder="••••••••"
                                     required
                                     value={passwords.confirm}

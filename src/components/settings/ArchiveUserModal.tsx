@@ -76,7 +76,7 @@ export const ArchiveUserModal = ({ isOpen, onClose, user, otherUsers, onSuccess 
                             <select 
                                 value={newOwnerId}
                                 onChange={(e) => setNewOwnerId(e.target.value)}
-                                className="w-full pl-4 pr-10 py-2.5 bg-background border border-border rounded-[var(--radius-panel)] text-body-ui appearance-none focus:ring-2 focus:ring-primary/50 outline-none transition-all cursor-pointer font-medium"
+                                className="w-full pl-4 pr-10 py-2.5 bg-background border border-border rounded-[var(--radius-panel)] focus:ring-2 focus:ring-primary/50 outline-none transition-all cursor-pointer ds-type-control ds-select-external-indicator"
                             >
                                 <option value="none">Não transferir (deixar órfãs)</option>
                                 {otherUsers

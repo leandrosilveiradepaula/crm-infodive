@@ -205,7 +205,7 @@ export const PurchaseOrderManager: React.FC = () => {
                         placeholder="Buscar por distribuidor, deal, SKU ou ID..."
                         value={searchTerm}
                         onChange={e => setSearchTerm(e.target.value)}
-                        className="w-full bg-card border border-border rounded-[var(--radius-panel)] pl-10 pr-4 py-3 text-foreground focus:ring-2 focus:ring-info/50 focus:border-info/50 transition-all font-medium placeholder:text-muted-foreground shadow-control-ui"
+                        className="w-full bg-card border border-border rounded-[var(--radius-panel)] pl-10 pr-4 py-3 text-foreground focus:ring-2 focus:ring-info/50 focus:border-info/50 transition-all placeholder:text-muted-foreground shadow-control-ui ds-type-control"
                     />
                 </div>
                 <div className="relative min-w-[200px]">
@@ -213,7 +213,7 @@ export const PurchaseOrderManager: React.FC = () => {
                     <select
                         value={statusFilter}
                         onChange={e => setStatusFilter(e.target.value)}
-                        className="w-full bg-card border border-border rounded-[var(--radius-panel)] pl-10 pr-4 py-3 text-foreground focus:ring-2 focus:ring-info/50 focus:border-info/50 transition-all appearance-none font-medium text-muted-foreground"
+                        className="w-full bg-card border border-border rounded-[var(--radius-panel)] pl-10 pr-4 py-3 text-foreground focus:ring-2 focus:ring-info/50 focus:border-info/50 transition-all text-muted-foreground ds-type-control"
                     >
                         <option value="all">Todos os Status</option>
                         <option value="draft">Rascunho</option>

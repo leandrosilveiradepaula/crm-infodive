@@ -187,7 +187,7 @@ export function ActivityModal({ isOpen, onClose, onSave, onDelete, activity }: A
                                 <Label className="text-metadata-ui font-bold text-muted-foreground ds-case-default px-1">Cliente</Label>
                                 <div className="relative">
                                     <select
-                                        className="w-full px-4 py-3 bg-card border border-border rounded-[var(--radius-panel)] focus:ring-2 focus:ring-primary transition-all text-body-ui text-foreground hover:bg-muted/50 appearance-none"
+                                        className="w-full px-4 py-3 bg-card border border-border rounded-[var(--radius-panel)] focus:ring-2 focus:ring-primary transition-all text-foreground hover:bg-muted/50 ds-type-control ds-select-external-indicator"
                                         value={formData.customerId || ''}
                                         onChange={e => setFormData({ ...formData, customerId: e.target.value })}
                                     >
@@ -205,7 +205,7 @@ export function ActivityModal({ isOpen, onClose, onSave, onDelete, activity }: A
                                 <Label className="text-metadata-ui font-bold text-muted-foreground ds-case-default px-1">Oportunidade (Deal)</Label>
                                 <div className="relative">
                                     <select
-                                        className="w-full px-4 py-3 bg-card border border-border rounded-[var(--radius-panel)] focus:ring-2 focus:ring-primary transition-all text-body-ui text-foreground hover:bg-muted/50 appearance-none"
+                                        className="w-full px-4 py-3 bg-card border border-border rounded-[var(--radius-panel)] focus:ring-2 focus:ring-primary transition-all text-foreground hover:bg-muted/50 ds-type-control ds-select-external-indicator"
                                         value={formData.dealId || ''}
                                         onChange={e => setFormData({ ...formData, dealId: e.target.value })}
                                     >

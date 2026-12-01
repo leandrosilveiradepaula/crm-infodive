@@ -74,7 +74,7 @@ export const DealProductMapper: React.FC<DealProductMapperProps> = ({
                         <select
                             value={mapping[field as keyof ColumnMapping] || ''}
                             onChange={(e) => handleMappingChange(field as keyof ColumnMapping, e.target.value)}
-                            className="w-full bg-background border border-border rounded-[var(--radius-panel)] px-3 py-2 text-body-ui text-foreground focus:ring-1 focus:ring-primary outline-none"
+                            className="w-full bg-background border border-border rounded-[var(--radius-panel)] px-3 py-2 text-foreground focus:ring-1 focus:ring-primary outline-none ds-type-control"
                         >
                             <option value="">-- Selecione uma coluna --</option>
                             {headers.map((header, index) => (

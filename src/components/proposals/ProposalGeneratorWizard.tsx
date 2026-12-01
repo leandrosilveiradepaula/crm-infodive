@@ -199,7 +199,7 @@ export function ProposalGeneratorWizard({ deal, open, onOpenChange, onSuccess, d
                                         type="text"
                                         value={config.customTitle}
                                         onChange={(e) => updateConfig({ customTitle: e.target.value })}
-                                        className="w-full bg-muted border border-border rounded-[var(--radius-panel)] px-4 py-3 text-body-ui focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"
+                                        className="w-full bg-muted border border-border rounded-[var(--radius-panel)] px-4 py-3 focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all ds-type-control"
                                         placeholder="Ex: Proposta de Infraestrutura e Licenciamento"
                                     />
                                     <p className="text-metadata-ui text-muted-foreground ds-case-default tracking-normal font-medium">Este título aparecerá em destaque na capa do PDF.</p>
@@ -312,7 +312,7 @@ export function ProposalGeneratorWizard({ deal, open, onOpenChange, onSuccess, d
                                         value={aiSummary}
                                         onChange={(e) => setAiSummary(e.target.value)}
                                         rows={6}
-                                        className="w-full bg-muted/50 border border-border rounded-[var(--radius-panel)] px-4 py-3 text-body-ui focus:outline-none focus:ring-2 focus:ring-info/50 transition-all resize-none"
+                                        className="w-full bg-muted/50 border border-border rounded-[var(--radius-panel)] px-4 py-3 focus:outline-none focus:ring-2 focus:ring-info/50 transition-all resize-none ds-type-control"
                                         placeholder="O resumo aparecerá aqui..."
                                     />
                                 </div>
@@ -338,7 +338,7 @@ export function ProposalGeneratorWizard({ deal, open, onOpenChange, onSuccess, d
                                                                 newObjs[i].title = e.target.value;
                                                                 setObjectives(newObjs);
                                                             }}
-                                                            className="flex-1 bg-transparent border-none p-0 text-metadata-ui font-bold focus:ring-0"
+                                                            className="flex-1 bg-transparent border-none p-0 focus:ring-0 ds-type-control"
                                                         />
                                                     </div>
                                                     <textarea
@@ -349,7 +349,7 @@ export function ProposalGeneratorWizard({ deal, open, onOpenChange, onSuccess, d
                                                             setObjectives(newObjs);
                                                         }}
                                                         rows={2}
-                                                        className="w-full bg-muted/30 border-none rounded-[var(--radius-panel)] p-2 text-metadata-ui focus:ring-0 resize-none"
+                                                        className="w-full bg-muted/30 border-none rounded-[var(--radius-panel)] p-2 focus:ring-0 resize-none ds-type-control"
                                                     />
                                                 </div>
                                             ))}

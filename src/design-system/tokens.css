@@ -981,7 +981,7 @@
 
 /* Keep the native select element and its keyboard/AT behavior, but replace the
  * UA arrow: Chromium ignores authored line-height with appearance:auto. */
-select.ds-type-control:not([multiple]):is(:not([size]), [size="1"]) {
+select.ds-type-control:not(.ds-select-external-indicator):not([multiple]):is(:not([size]), [size="1"]) {
   appearance: none;
   padding-inline-end: var(--ds-select-padding-end);
   background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
@@ -992,8 +992,12 @@ select.ds-type-control:not([multiple]):is(:not([size]), [size="1"]) {
   background-repeat: no-repeat;
 }
 @media (forced-colors: active) {
-  select.ds-type-control:not([multiple]):is(:not([size]), [size="1"]) {
+  select.ds-type-control:not(.ds-select-external-indicator):not([multiple]):is(:not([size]), [size="1"]) {
     appearance: auto;
     background-image: none;
   }
 }
+
+/* Preserve intentional external indicators and technical identifier controls. */
+select.ds-type-control.ds-select-external-indicator { appearance: none; }
+.ds-type-control.ds-control-code { font-family: var(--ds-font-family-mono); }

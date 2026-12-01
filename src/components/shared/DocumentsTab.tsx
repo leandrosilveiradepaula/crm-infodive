@@ -194,7 +194,7 @@ export const DocumentsTab = ({
                     <select
                         value={selectedCategory}
                         onChange={(e) => setSelectedCategory(e.target.value as DocumentCategory)}
-                        className="h-9 rounded-[var(--radius-panel)] border border-border bg-card text-metadata-ui font-bold px-2 text-foreground focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                        className="h-9 rounded-[var(--radius-panel)] border border-border bg-card px-2 text-foreground focus:ring-2 focus:ring-primary/20 focus:border-primary ds-type-control"
                     >
                         {categories.map((cat) => (
                             <option key={cat.value} value={cat.value}>

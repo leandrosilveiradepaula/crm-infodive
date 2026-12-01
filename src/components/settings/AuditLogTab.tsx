@@ -45,7 +45,7 @@ export const AuditLogTab = () => {
                     <input
                         type="text"
                         placeholder="Buscar logs por usuário ou ação..."
-                        className="w-full pl-12 pr-4 h-[38px] bg-muted/30 border border-border rounded-[var(--radius-panel)] text-foreground focus:outline-none focus:ring-1 focus:ring-primary transition-all font-bold text-metadata-ui placeholder-muted-foreground/60"
+                        className="w-full pl-12 pr-4 h-[38px] bg-muted/30 border border-border rounded-[var(--radius-panel)] text-foreground focus:outline-none focus:ring-1 focus:ring-primary transition-all placeholder-muted-foreground/60 ds-type-control"
                         value={searchTerm}
                         onChange={e => setSearchTerm(e.target.value)}
                     />

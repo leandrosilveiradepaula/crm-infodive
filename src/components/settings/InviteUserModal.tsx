@@ -79,7 +79,7 @@ export const InviteUserModal = ({ isOpen, onClose }: InviteUserModalProps) => {
                                         setInviteLink(''); // reset link if email changes
                                     }}
                                     placeholder="colaborador@empresa.com"
-                                    className="w-full pl-10 pr-4 h-11 bg-background border border-border rounded-[var(--radius-panel)] text-foreground placeholder-muted-foreground/60 focus:ring-2 focus:ring-primary/40 focus:border-primary outline-none transition-all"
+                                    className="w-full pl-10 pr-4 h-11 bg-background border border-border rounded-[var(--radius-panel)] text-foreground placeholder-muted-foreground/60 focus:ring-2 focus:ring-primary/40 focus:border-primary outline-none transition-all ds-type-control"
                                 />
                             </div>
                         </div>

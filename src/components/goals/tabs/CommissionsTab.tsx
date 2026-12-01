@@ -169,7 +169,7 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
                                                                 min="0"
                                                                 max="100"
                                                                 step="0.5"
-                                                                className="w-full h-11 px-4 pr-8 bg-muted/30 border border-border rounded-[var(--radius-panel)] text-center focus:ring-1 focus:ring-primary outline-none transition-all ds-type-record text-foreground"
+                                                                className="w-full h-11 px-4 pr-8 bg-muted/30 border border-border rounded-[var(--radius-panel)] text-center focus:ring-1 focus:ring-primary outline-none transition-all text-foreground ds-type-control"
                                                                 defaultValue={(selectedUser.commission_rules as any)?.[product.key]?.base ?? 0}
                                                                 onBlur={(e) => {
                                                                     const val = Number(e.target.value);
@@ -198,7 +198,7 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
                                                                 min="0"
                                                                 max="100"
                                                                 step="0.5"
-                                                                className="w-full h-11 px-4 pr-8 bg-success-subtle border border-success/20 rounded-[var(--radius-panel)] text-center focus:ring-1 focus:ring-success outline-none transition-all ds-type-record text-success-readable"
+                                                                className="w-full h-11 px-4 pr-8 bg-success-subtle border border-success/20 rounded-[var(--radius-panel)] text-center focus:ring-1 focus:ring-success outline-none transition-all text-success-readable ds-type-control"
                                                                 defaultValue={(selectedUser.commission_rules as any)?.[product.key]?.new ?? 0}
                                                                 onBlur={(e) => {
                                                                     const val = Number(e.target.value);

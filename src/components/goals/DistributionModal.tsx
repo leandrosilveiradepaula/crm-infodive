@@ -186,7 +186,7 @@ export function DistributionModal({
                                                         min="0"
                                                         max="100"
                                                         step="0.5"
-                                                        className="w-16 bg-background border border-border rounded-[var(--radius-panel)] px-2 py-1.5 ds-type-record text-right focus:ring-1 focus:ring-primary outline-none"
+                                                        className="w-16 bg-background border border-border rounded-[var(--radius-panel)] px-2 py-1.5 text-right focus:ring-1 focus:ring-primary outline-none ds-type-control"
                                                         value={seller.weight}
                                                         onChange={(e) => handleWeightChange(seller.user_id, e.target.value)}
                                                     />

@@ -119,7 +119,7 @@ export const AIEmailDrafter = ({ deal, onClose }: AIEmailDrafterProps) => {
                                 <textarea
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
-                                    className="w-full h-[350px] p-8 bg-card border border-border rounded-[var(--radius-panel)] focus:ring-2 focus:ring-primary/30 focus:border-primary outline-none resize-none font-sans text-body-ui text-foreground leading-relaxed shadow-card-ui relative z-10"
+                                    className="w-full h-[350px] p-8 bg-card border border-border rounded-[var(--radius-panel)] focus:ring-2 focus:ring-primary/30 focus:border-primary outline-none resize-none text-foreground shadow-card-ui relative z-10 ds-type-control"
                                     placeholder="O email gerado aparecerá aqui..."
                                 />
                             </div>

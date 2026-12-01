@@ -150,7 +150,7 @@ export const CommissionSimulator = ({ user, defaultMargin = 50, onClose }: Commi
                             <div className="relative">
                                 <input
                                     type="number"
-                                    className="w-full pl-4 pr-10 py-3 bg-muted/30 border border-border rounded-[var(--radius-panel)] ds-type-section-title text-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all"
+                                    className="w-full pl-4 pr-10 py-3 bg-muted/30 border border-border rounded-[var(--radius-panel)] text-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all ds-type-control"
                                     value={marginPercent}
                                     onChange={(e) => setMarginPercent(e.target.value)}
                                     onFocus={(e) => e.target.select()}
