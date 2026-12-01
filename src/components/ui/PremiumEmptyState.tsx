@@ -10,7 +10,7 @@ interface PremiumEmptyStateProps {
     description: string;
     actionLabel?: string;
     onAction?: () => void;
-    variant?: 'default' | 'compact';
+    variant?: 'default' | 'compact' | 'inline';
 }
 
 export function PremiumEmptyState({
@@ -21,6 +21,25 @@ export function PremiumEmptyState({
     onAction,
     variant = 'default'
 }: PremiumEmptyStateProps) {
+    if (variant === 'inline') {
+        return (
+            <div className="flex min-w-0 items-start gap-3 rounded-[var(--radius-panel)] border border-border bg-card p-[var(--ds-card-padding-inline)] text-left">
+                <div className="grid size-10 shrink-0 place-items-center rounded-[var(--radius-control)] bg-surface-subtle">
+                    <Icon className="size-5 text-muted-foreground" aria-hidden="true" />
+                </div>
+                <div className="min-w-0 flex-1 space-y-1">
+                    <h3 className="ds-type-emphasis text-foreground">{title}</h3>
+                    <p className="ds-type-body text-foreground [overflow-wrap:anywhere]">{description}</p>
+                    {actionLabel && onAction && (
+                        <Button onClick={onAction} variant="outline" className="mt-2">
+                            <Plus className="size-4" /> {actionLabel}
+                        </Button>
+                    )}
+                </div>
+            </div>
+        );
+    }
+
     const isCompact = variant === 'compact';
 
     return (

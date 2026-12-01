@@ -163,6 +163,7 @@ function App() {
                 </section>
                 <section aria-label="Estados vazios dos módulos" className="min-w-0 lg:col-span-2">
                     <PremiumEmptyState icon={Users} title="Nenhum lead encontrado" description="Cadastre o primeiro lead para começar a qualificação." />
+                    <PremiumEmptyState icon={Users} variant="inline" title="Nenhum contato vinculado" description="Use Editar para vincular os contatos desta oportunidade." />
                 </section>
                 <section aria-label="Abas de metas e comissões mobile" className="min-w-0 lg:col-span-2">
                     <Tabs defaultValue="goals">

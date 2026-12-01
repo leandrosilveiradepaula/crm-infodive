@@ -228,10 +228,15 @@ describe('Global visual contract in real Pipeline and reporting states', () => {
     const component = read('src/components/pipeline/tabs/StakeholdersTab.tsx');
     const state = component.split('{allStakeholders.length === 0 && (')[1]?.split('{/* Stakeholders List */}')[0] || '';
     expect(state).toContain('<PremiumEmptyState');
-    expect(state).toContain('variant="compact"');
+    expect(state).toContain('variant="inline"');
     const shared = read('src/components/ui/PremiumEmptyState.tsx');
     expect(shared).toContain('bg-card');
-    expect(shared).toContain('text-foreground max-w-xs');
+    const inline = shared.split("if (variant === 'inline')")[1].split('const isCompact')[0];
+    expect(inline).toContain('bg-card');
+    expect(inline).toContain('text-left');
+    expect(inline).toContain('ds-type-body text-foreground');
+    expect(inline).not.toContain('max-w-xs');
+    expect(inline).not.toContain('text-center');
     expect(state).not.toContain('opacity-70 hover:opacity-100');
     expect(state).not.toContain('text-center opacity-70');
   });
