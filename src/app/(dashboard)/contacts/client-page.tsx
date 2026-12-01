@@ -68,7 +68,7 @@ export function ContactsClientPage({ initialContacts }: ContactsClientPageProps)
     const hasFilters = searchTerm !== '' || filterAccount !== 'all' || filterRole !== 'all';
 
     return (
-        <div className="flex-1 space-y-6 pb-10">
+        <div className="flex-1 ds-workspace-stack">
             <PageHeader
                 title="Contatos"
                 description="Gerencie todos os contatos da sua base."

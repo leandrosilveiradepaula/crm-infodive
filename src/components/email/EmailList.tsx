@@ -34,9 +34,9 @@ export function EmailList({ emails, selectedEmailId, onSelectEmail }: EmailListP
     const [search,setSearch]=useState('');
     const filtered=emails.filter(email=>(email.subject+' '+email.sender.name+' '+email.sender.email+' '+email.preview).toLowerCase().includes(search.trim().toLowerCase()));
     return (
-        <div className="flex-1 flex flex-col min-w-0 border-r border-border bg-background/50">
+        <div className="flex-1 flex flex-col min-w-0 border-r border-border bg-card">
             {/* Header / Search */}
-            <div className="p-4 border-b border-border flex items-center justify-between gap-4 sticky top-0 bg-background/95 backdrop-blur z-10">
+            <div className="p-2 border-b border-border flex items-center justify-between gap-2 sticky top-0 bg-card z-10">
                 <div className="relative flex-1">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <Input
@@ -51,16 +51,16 @@ export function EmailList({ emails, selectedEmailId, onSelectEmail }: EmailListP
 
             {/* Email List */}
             <ScrollArea className="flex-1">
-                <div className="flex flex-col gap-1 p-2">
+                <div className="flex flex-col gap-0.5 p-2">
                     {filtered.length===0&&<p className="p-4 text-body-ui text-muted-foreground">Nenhuma mensagem nesta consulta.</p>}
                     {filtered.map((email) => (
                         <button
                             key={email.id}
                             onClick={() => onSelectEmail(email.id)}
                             className={cn(
-                                "flex flex-col gap-2 p-3 rounded-[var(--radius-control)] border text-left transition-all hover:bg-accent/50",
+                                "flex flex-col gap-1 p-2.5 rounded-[var(--radius-control)] border text-left transition-colors focus-ring hover:bg-surface-subtle",
                                 selectedEmailId === email.id
-                                    ? "bg-accent border-primary/20 shadow-control-ui"
+                                    ? "bg-sidebar-primary border-border text-sidebar-primary-foreground"
                                     : "bg-card border-transparent hover:border-border"
                             )}
                         >

@@ -38,49 +38,31 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, index, hasProposal, on
                     style={provided.draggableProps.style}
                 >
                     <motion.div
-                        layout
-                        layoutId={deal.id}
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{
-                            opacity: 1,
-                            y: 0,
-                            scale: snapshot.isDragging ? 1.05 : 1,
-                            rotate: snapshot.isDragging ? 2 : 0
-                        }}
-                        exit={{ opacity: 0, scale: 0.95 }}
-                        transition={{
-                            type: "spring",
-                            stiffness: 300,
-                            damping: 30,
-                            mass: 0.8
-                        }}
-                        whileHover={{ y: -6, scale: 1.02 }}
-                        whileTap={{ scale: 0.98 }}
+                        initial={false}
                         className={`
-                            relative group cursor-pointer rounded-[var(--radius-panel)] border border-border bg-card p-3 shadow-[var(--shadow-card)] transition-[border-color,box-shadow,transform]
+                            ds-kanban-card relative group cursor-pointer rounded-[var(--radius-panel)] border border-border bg-card shadow-[var(--shadow-card)] transition-[border-color,box-shadow]
                             ${snapshot.isDragging
-                                ? 'z-50 scale-[1.02] border-primary/50 bg-card/95 shadow-overlay-ui ring-2 ring-primary/40 backdrop-blur-md'
-                                : 'hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-card-ui'
+                                ? 'z-50 border-primary/50 bg-card shadow-overlay-ui ring-2 ring-primary/40'
+                                : 'hover:border-primary/30 hover:shadow-card-ui'
                             }
                         `}
                     >
                         {/* Health Indicator - Slimmer */}
                         <div className={`absolute left-0 top-3 bottom-3 w-1 transition-all duration-500 z-10 rounded-r-full
-                            ${healthStatus === 'danger' ? 'bg-destructive shadow-[0_0_8px_var(--color-destructive)]' :
+                            ${healthStatus === 'danger' ? 'bg-destructive' :
                                 healthStatus === 'warning' ? 'bg-warning' :
-                                    'bg-success/50'}
+                                    'bg-muted'}
                         `} />
 
-                        {/* Stagnation Alert - Floating badge */}
                         {isStagnant && (
-                            <div className="absolute -top-2 -right-2 flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-destructive-subtle border border-destructive/40 shadow-card-ui z-20 animate-pulse">
-                                <div className="h-1 w-1 rounded-full bg-card shadow-control-ui" />
-                                <span className="ds-type-metadata-emphasis text-foreground">Estagnado</span>
+                            <div className="mb-1 flex items-center gap-1.5 px-2 py-0.5 rounded-[var(--radius-control)] bg-destructive-subtle">
+                                <span className="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
+                                <span className="ds-type-metadata-emphasis text-destructive-readable">Estagnado</span>
                             </div>
                         )}
 
                         {/* Content Layer */}
-                        <div className="relative z-10 pl-2">
+                        <div className="relative z-10 pl-1.5">
                             {/* Dedicated drag handle prevents nested interactive descendants:
                                 Space lifts/drops the card via dnd keyboard sensor, while
                                 Enter on the independent action opens the details. */}
@@ -90,7 +72,7 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, index, hasProposal, on
                                     type="button"
                                     aria-label={`Arrastar oportunidade ${deal.title}`}
                                     onClick={(event) => event.stopPropagation()}
-                                    className="focus-ring rounded-[var(--radius-control)] border border-border bg-surface-subtle p-1.5 text-muted-foreground"
+                                    className="focus-ring rounded-[var(--radius-control)] p-1.5 text-muted-foreground hover:bg-surface-subtle"
                                 >
                                     <GripHorizontal className="h-3.5 w-3.5" />
                                 </button>
@@ -106,7 +88,7 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, index, hasProposal, on
                             </div>
 
                             {/* Tags & Header */}
-                            <div className="space-y-2">
+                            <div className="space-y-1.5">
                                 <div className="flex flex-wrap gap-1">
                                     {(deal.tags || []).slice(0, 3).map((tag: string) => (
                                         <span key={tag} className="rounded-[var(--radius-control)] border border-border/50 bg-muted px-1.5 py-0.5 ds-type-metadata-emphasis text-muted-foreground">
@@ -140,16 +122,15 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, index, hasProposal, on
                             </div>
 
                             {/* Value & Metadata Footer */}
-                            <div className="mt-3 pt-2 border-t border-border/50 flex flex-col gap-2">
+                            <div className="mt-2 pt-2 border-t border-border flex flex-col gap-1.5">
                                 <div className="flex items-center justify-between">
-                                    <span className="ds-type-emphasis text-foreground tracking-normal group-hover:scale-105 transition-transform origin-left">
+                                    <span className="ds-type-emphasis text-foreground tabular-nums">
                                         {formatCompact(deal.value)}
                                     </span>
 
                                     {/* Owner Bubble - Overlapping or singular */}
                                     <div className={`
-                                        h-6 w-6 rounded-full flex items-center justify-center ds-type-metadata-emphasis text-white shadow-card-ui ring-2 ring-card
-                                        ${deal.owner === 'Leandro Silveira' ? 'bg-primary' : 'bg-info'}
+                                        h-6 w-6 rounded-full flex items-center justify-center ds-type-metadata-emphasis bg-surface-subtle text-foreground
                                     `} title={`Responsável: ${deal.owner || 'N/A'}`}>
                                         {(deal.owner || 'LS').substring(0, 2).toUpperCase()}
                                     </div>
@@ -191,7 +172,7 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, index, hasProposal, on
                         </div>
 
                         {/* Quick Action Overlay (Glass) - MUST be pointer-events-auto */}
-                        <div className="absolute top-2 right-2 flex gap-1.5 opacity-0 group-hover:opacity-100 translate-x-2 group-hover:translate-x-0 transition-all z-20 pointer-events-auto">
+                        <div className="flex flex-wrap items-center gap-1 mt-1.5 pl-1.5 empty:hidden">
                             <AnimatePresence>
                                 {onDuplicate && (
                                     <motion.button
@@ -268,8 +249,8 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, index, hasProposal, on
 
                         {/* Status Icons (Proposal, etc) */}
                         {hasProposal && (
-                            <div className="absolute -top-3 -left-3 h-8 w-8 bg-primary text-primary-foreground rounded-[var(--radius-panel)] flex items-center justify-center shadow-overlay-ui transform -rotate-12 border-2 border-background z-30 transition-transform group-hover:rotate-0">
-                                <FileText className="h-4 w-4 shadow-control-ui" />
+                            <div className="mt-1.5 flex items-center gap-1.5 pl-1.5 ds-type-metadata text-muted-foreground">
+                                <FileText className="size-3.5" aria-hidden="true" /> Proposta vinculada
                             </div>
                         )}
                     </motion.div>

@@ -159,7 +159,7 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
                     <Typography as="h2" variant="sectionTitle" data-slot={compact ? 'dashboard-widget-title' : 'typography'}>Recomendações comerciais</Typography>
                 </div>
                 <div className="space-y-3">
-                    {[1, 2, 3].map(i => (
+                    {(compact ? [1] : [1, 2, 3]).map(i => (
                         <div key={i} className="h-20 bg-muted/50 rounded-[var(--radius-panel)]" />
                     ))}
                 </div>
@@ -171,11 +171,11 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
         <div className={`${compact ? 'ds-dashboard-widget' : 'bg-card border border-border shadow-control-ui rounded-[var(--radius-panel)] p-4'} min-w-0 overflow-hidden`}>
             {/* Header */}
             <div
-                className="flex flex-wrap items-start justify-between gap-3 mb-4"
+                className="flex flex-wrap items-start justify-between gap-3 mb-3"
             >
                 <div className="flex min-w-0 flex-1 basis-48 items-center gap-2">
-                    <div className={`shrink-0 ${compact ? 'p-1.5' : 'p-2'} bg-primary rounded-[var(--radius-control)] shadow-card-ui shadow-primary/20`}>
-                        <Sparkles className={`${compact ? 'h-3.5 w-3.5' : 'h-4 w-4'} text-primary-foreground`} />
+                    <div className={`shrink-0 ${compact ? 'p-1.5' : 'p-2'} bg-surface-subtle rounded-[var(--radius-control)]`}>
+                        <Sparkles className={`${compact ? 'h-3.5 w-3.5' : 'h-4 w-4'} text-muted-foreground`} />
                     </div>
                     <div className="min-w-0">
                         <Typography as="h2" variant="sectionTitle" data-slot={compact ? 'dashboard-widget-title' : 'typography'} className="break-words">
@@ -225,14 +225,16 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
             {!collapsed && (
                 <div className="min-w-0 flex-1">
                     {lookupError?<p role="alert" className="text-body-ui text-destructive-readable">Consulta indisponível. Tente gerar ou atualizar as recomendações.</p>:displaySuggestions.length === 0 ? (
-                        <div className="text-center py-8">
-                            <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-muted/50 mb-3">
-                                <Zap className="h-7 w-7 text-muted-foreground" />
+                        <div className={compact ? "ds-dashboard-empty flex items-start gap-3" : "text-center py-8"}>
+                            <div className={compact ? "shrink-0" : "inline-flex items-center justify-center w-14 h-14 rounded-full bg-muted/50 mb-3"}>
+                                <Zap className={compact ? "h-5 w-5 text-muted-foreground" : "h-7 w-7 text-muted-foreground"} aria-hidden="true" />
                             </div>
-                            <Typography variant="record" className="mb-1">Nenhuma sugestão ativa</Typography>
-                            <p className="text-metadata-ui text-muted-foreground">
-                                Clique em “Gerar” para avaliar os dados comerciais atuais. Nenhum modelo externo é utilizado.
-                            </p>
+                            <div className="min-w-0">
+                                <Typography variant="record" className="mb-1">Nenhuma sugestão ativa</Typography>
+                                <p className="text-metadata-ui text-muted-foreground">
+                                    Clique em “Gerar” para avaliar os dados comerciais atuais. Nenhum modelo externo é utilizado.
+                                </p>
+                            </div>
                         </div>
                     ) : (
                         <div className="space-y-2">
@@ -323,7 +325,7 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
                     )}
                 </div>
             )}
-            {footer && <div className="mt-auto pt-4 shrink-0">{footer}</div>}
+            {footer && <div className="pt-2 shrink-0">{footer}</div>}
         </div>
     );
 }

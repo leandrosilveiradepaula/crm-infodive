@@ -35,7 +35,7 @@ export const TasksWidget = () => {
 
     return (
         <div className="ds-dashboard-widget">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-4 shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3 shrink-0">
                 <div className="flex flex-wrap items-center gap-2">
                     <DashboardWidgetTitle>Minhas Tarefas</DashboardWidgetTitle>
                     {overdueCount > 0 && (
@@ -49,13 +49,11 @@ export const TasksWidget = () => {
                 </Button>
             </div>
 
-            <div className="flex-1 space-y-2 overflow-y-auto max-h-[300px] pr-2 custom-scrollbar">
+            <div className="space-y-1 overflow-y-auto max-h-[300px] pr-1 custom-scrollbar">
                 {relevantTasks.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center h-full text-center py-6">
-                        <div className="w-10 h-10 rounded-full bg-success-subtle flex items-center justify-center mb-2.5">
-                            <CheckCircle2 className="h-5 w-5 text-success" />
-                        </div>
-                        <p className="text-muted-foreground ds-type-metadata">Tudo em dia!</p>
+                    <div className="ds-dashboard-empty flex items-center gap-2 text-left">
+                        <CheckCircle2 className="h-5 w-5 shrink-0 text-success-readable" aria-hidden="true" />
+                        <p className="text-muted-foreground ds-type-body">Tudo em dia! Nenhuma tarefa vencida ou prevista para hoje.</p>
                     </div>
                 ) : (
                     relevantTasks.slice(0, 5).map((task) => {
@@ -65,7 +63,7 @@ export const TasksWidget = () => {
                             <button
                                 type="button"
                                 key={task.id}
-                                className={`focus-ring w-full min-w-0 text-left group p-2.5 rounded-[var(--radius-panel)] transition-colors border border-transparent hover:bg-muted/50 ${isOverdue ? 'border-l-2 border-l-destructive bg-destructive-subtle' : ''}`}
+                                className={`focus-ring w-full min-w-0 text-left group p-2 rounded-[var(--radius-control)] transition-colors border border-transparent hover:bg-surface-subtle ${isOverdue ? 'border-l-2 border-l-destructive' : ''}`}
                                 onClick={() => router.push('/activities')}
                             >
                                 <div className="flex items-start gap-2.5">
@@ -73,7 +71,7 @@ export const TasksWidget = () => {
                                         {isOverdue ? <AlertCircle className="h-3.5 w-3.5" /> : <Circle className="h-3.5 w-3.5" />}
                                     </div>
                                     <div className="flex-1 min-w-0">
-                                        <p className={`ds-type-record truncate mb-1.5 ${isOverdue ? 'text-destructive-readable' : 'text-foreground hover:text-primary'}`}>
+                                        <p className={`ds-type-record truncate mb-1.5 text-foreground hover:text-primary`}>
                                             {task.title}
                                         </p>
                                         <div className="flex items-center gap-2 mt-1">
@@ -98,7 +96,7 @@ export const TasksWidget = () => {
                 )}
             </div>
 
-            <Button type="button" variant="outline" className="w-full mt-4 shrink-0" onClick={() => router.push('/activities')}>
+            <Button type="button" variant="ghost" className="w-full mt-2 shrink-0" onClick={() => router.push('/activities')}>
                 <ArrowUpRight className="h-3 w-3 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                 Gerenciar Atividades
             </Button>

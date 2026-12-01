@@ -195,7 +195,7 @@ export function ActivitiesClientPage() {
     }
 
     return (
-        <div className="space-y-6 pb-10">
+        <div className="ds-workspace-stack">
             {error && (
                 <div className="bg-destructive/10 border border-destructive/20 p-4 rounded-[var(--radius-panel)] flex items-center gap-3 text-destructive-readable animate-slide-up">
                     <AlertCircle className="h-5 w-5" />

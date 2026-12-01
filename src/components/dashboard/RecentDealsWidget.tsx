@@ -16,11 +16,11 @@ export const RecentDealsWidget = ({ deals }: RecentDealsWidgetProps) => {
     const router = useRouter();
     return (
         <section className="ds-dashboard-widget">
-            <div className="flex flex-wrap items-center justify-between gap-2 shrink-0 mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 shrink-0 mb-3">
                 <DashboardWidgetTitle>Oportunidades recentes</DashboardWidgetTitle>
                 <Button type="button" variant="link" size="sm" onClick={() => router.push('/pipeline')}>Ver todas</Button>
             </div>
-            <div className="flex-1 space-y-2 min-w-0">
+            <div className="space-y-1 min-w-0">
                 {deals.length === 0 && <Typography variant="supporting">Nenhuma oportunidade recente.</Typography>}
                 {deals.slice(0, 4).map(deal => {
                     const company = deal.account_name?.trim() || 'Empresa não informada';
@@ -29,7 +29,7 @@ export const RecentDealsWidget = ({ deals }: RecentDealsWidgetProps) => {
                         deal.stage === 'lost' ? 'bg-destructive-subtle text-foreground' : 'bg-surface-subtle text-foreground';
                     return (
                         <button key={deal.id} type="button" data-slot="dashboard-recent-deal"
-                            className="focus-ring flex w-full min-w-0 items-start justify-between gap-3 rounded-[var(--radius-control)] border border-border p-3 text-left hover:bg-surface-subtle"
+                            className="focus-ring flex w-full min-w-0 items-start justify-between gap-3 rounded-[var(--radius-control)] border border-transparent p-2 text-left hover:bg-surface-subtle"
                             onClick={() => router.push('/pipeline?view=deal&id=' + encodeURIComponent(deal.id))}>
                             <span className="flex min-w-0 flex-1 items-start gap-2">
                                 <span aria-hidden="true" className="ds-type-badge flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-surface-subtle text-foreground">{company.charAt(0)}</span>
@@ -46,7 +46,7 @@ export const RecentDealsWidget = ({ deals }: RecentDealsWidgetProps) => {
                     );
                 })}
             </div>
-            <Button type="button" variant="outline" className="w-full mt-4" onClick={() => router.push('/pipeline')}>
+            <Button type="button" variant="ghost" className="w-full mt-2" onClick={() => router.push('/pipeline')}>
                 <ArrowUpRight aria-hidden="true" /> Ver pipeline completo
             </Button>
         </section>

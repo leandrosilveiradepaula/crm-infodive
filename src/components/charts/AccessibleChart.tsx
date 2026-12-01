@@ -21,7 +21,7 @@ export function AccessibleChart({ label, entries, children, onSelect }: Accessib
     return (
         <div data-slot="accessible-chart" className="flex h-full min-h-0 w-full flex-col gap-2">
             <div data-slot="accessible-chart-plot" className="min-h-0 min-w-0 flex-1">{children}</div>
-            <details className="relative z-10 max-h-[var(--ds-chart-disclosure-max-height)] shrink-0 overflow-auto rounded-[var(--radius-control)] border border-border bg-card px-2 py-1 ds-type-metadata text-foreground">
+            <details className="relative z-10 max-h-[var(--ds-chart-disclosure-max-height)] shrink-0 overflow-auto rounded-[var(--radius-control)] bg-surface-subtle px-2 py-1 ds-type-metadata text-foreground">
                 <summary className="focus-ring cursor-pointer ds-type-label">
                     Ver dados: {label}
                 </summary>

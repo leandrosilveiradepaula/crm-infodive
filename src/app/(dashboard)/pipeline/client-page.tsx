@@ -33,11 +33,11 @@ interface PipelineClientPageProps {
 }
 
 const DEFAULT_STAGES = [
-    { id: 'qualification', title: 'Qualificação', accent: 'bg-stage-qualification', surface: 'bg-stage-qualification/5 border-stage-qualification/20', probability: 30 },
-    { id: 'proposal', title: 'Proposta', accent: 'bg-stage-proposal', surface: 'bg-stage-proposal/5 border-stage-proposal/20', probability: 50 },
-    { id: 'negotiation', title: 'Negociação', accent: 'bg-stage-negotiation', surface: 'bg-stage-negotiation/5 border-stage-negotiation/20', probability: 75 },
-    { id: 'won', title: 'Ganho', accent: 'bg-stage-won', surface: 'bg-stage-won/5 border-stage-won/20', probability: 100 },
-    { id: 'lost', title: 'Perdido', accent: 'bg-stage-lost', surface: 'bg-stage-lost/5 border-stage-lost/20', probability: 0 }
+    { id: 'qualification', title: 'Qualificação', accent: 'bg-stage-qualification', surface: 'bg-surface-subtle border-stage-qualification/20', probability: 30 },
+    { id: 'proposal', title: 'Proposta', accent: 'bg-stage-proposal', surface: 'bg-surface-subtle border-stage-proposal/20', probability: 50 },
+    { id: 'negotiation', title: 'Negociação', accent: 'bg-stage-negotiation', surface: 'bg-surface-subtle border-stage-negotiation/20', probability: 75 },
+    { id: 'won', title: 'Ganho', accent: 'bg-stage-won', surface: 'bg-surface-subtle border-stage-won/20', probability: 100 },
+    { id: 'lost', title: 'Perdido', accent: 'bg-stage-lost', surface: 'bg-surface-subtle border-stage-lost/20', probability: 0 }
 ];
 
 export const PipelineClientPage = ({ initialDeals, userProfile, distributors, allAccounts }: PipelineClientPageProps) => {
@@ -254,7 +254,7 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
     ] as const;
 
     return (
-        <div className="min-h-full flex flex-col relative space-y-6 pb-20">
+        <div className="min-h-full flex flex-col relative space-y-4 pb-6">
             {/* Header */}
             <PageHeader
                 title="Funil de Vendas" 
@@ -276,7 +276,7 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
                     return (
                         <div
                             key={stat.label}
-                            className={`flex min-w-0 items-center gap-3 px-4 py-3 ${index > 0 ? 'border-l border-border' : ''} ${index === 2 ? 'border-t lg:border-t-0' : ''} ${index === 3 ? 'border-l-0 border-t lg:border-l lg:border-t-0' : ''}`}
+                            className={`flex min-w-0 items-center gap-2 px-3 py-2 ${index > 0 ? 'border-l border-border' : ''} ${index === 2 ? 'border-t lg:border-t-0' : ''} ${index === 3 ? 'border-l-0 border-t lg:border-l lg:border-t-0' : ''}`}
                         >
                             <div className={`hidden sm:grid size-8 shrink-0 place-items-center rounded-[var(--radius-control)] ${statToneClasses[stat.tone]}`}>
                                 <Icon className="size-4" />
@@ -377,15 +377,15 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
                 <section aria-label="Lista de oportunidades" tabIndex={0} data-qa-region="pipeline-table" className="min-w-0 max-w-full overflow-x-auto focus-ring rounded-[var(--radius-panel)] border border-border bg-card shadow-[var(--shadow-card)]">
                     <table aria-label="Oportunidades" className="min-w-[var(--ds-directory-table-min-width)] w-full text-left ds-type-table">
                         <thead className="border-b border-border bg-muted/40 ds-type-label text-muted-foreground">
-                            <tr><th scope="col" className="px-4 py-3">Oportunidade</th><th scope="col" className="px-4 py-3">Empresa</th><th scope="col" className="px-4 py-3">Etapa</th><th scope="col" className="px-4 py-3">Probabilidade</th><th scope="col" className="px-4 py-3 text-right">Valor</th></tr>
+                            <tr><th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]">Oportunidade</th><th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]">Empresa</th><th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]">Etapa</th><th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]">Probabilidade</th><th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-right">Valor</th></tr>
                         </thead>
                         <tbody className="divide-y divide-border">
                             {filteredDeals.map((deal) => {
                                 const stage = DEFAULT_STAGES.find((item) => item.id === deal.stage);
                                 return <tr key={deal.id} className="ds-type-body hover:bg-muted/40">
-                                    <td className="px-4 py-3 font-medium text-foreground">
+                                    <td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] font-medium text-foreground">
                                         <button type="button" aria-label={`Abrir oportunidade ${deal.title}`} onClick={() => setViewingDeal(deal)} className="focus-ring rounded-[var(--radius-control)] text-left font-medium underline underline-offset-4">{deal.title}</button>
-                                    </td><td className="px-4 py-3 text-muted-foreground">{deal.company || '—'}</td><td className="px-4 py-3"><span className="inline-flex items-center gap-2 text-muted-foreground"><span className={`size-2 rounded-full ${stage?.accent || 'bg-muted-foreground'}`} />{stage?.title || 'Qualificação'}</span></td><td className="px-4 py-3 text-muted-foreground">{deal.probability || 0}%</td><td className="px-4 py-3 text-right font-medium text-foreground">{formatCompact(Number(deal.value || 0))}</td>
+                                    </td><td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-muted-foreground">{deal.company || '—'}</td><td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]"><span className="inline-flex items-center gap-2 text-muted-foreground"><span className={`size-2 rounded-full ${stage?.accent || 'bg-muted-foreground'}`} />{stage?.title || 'Qualificação'}</span></td><td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-muted-foreground">{deal.probability || 0}%</td><td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-right font-medium text-foreground">{formatCompact(Number(deal.value || 0))}</td>
                                 </tr>;
                             })}
                             {filteredDeals.length === 0 && <tr><td colSpan={5} className="px-4 py-12 text-center ds-type-body text-muted-foreground">Nenhuma oportunidade corresponde aos filtros atuais.</td></tr>}
@@ -402,7 +402,7 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
 
                             return (
                                 <section key={stage.id} data-qa-stage={stage.id} aria-label={`${stage.title}: ${stageDeals.length} oportunidades`} className="flex w-full shrink-0 flex-col xl:w-auto xl:grow xl:shrink xl:basis-[var(--ds-kanban-column-width)] xl:min-w-[var(--ds-kanban-column-min-width)]">
-                                    <header className="mb-2 flex min-w-0 flex-wrap items-start justify-between gap-2 rounded-[var(--radius-panel)] border border-border bg-card p-3 shadow-[var(--shadow-card)]">
+                                    <header className="mb-2 flex min-w-0 flex-wrap items-start justify-between gap-2 rounded-[var(--radius-control)] border-b border-border bg-surface-subtle p-2">
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-2">
                                                 <span aria-hidden="true" data-qa-stage-dot="" className={`size-2 rounded-full ${stage.accent}`} />
@@ -418,7 +418,7 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
                                             <div
                                                 ref={provided.innerRef}
                                                 {...provided.droppableProps}
-                                                className={`min-h-[var(--ds-kanban-column-min-height)] flex-1 space-y-3 rounded-[var(--radius-panel)] border p-2 transition-colors ${stage.surface} ${snapshot.isDraggingOver ? 'ring-2 ring-primary/30' : ''}`}
+                                                className={`min-h-[var(--ds-kanban-column-min-height)] flex-1 space-y-2 rounded-[var(--radius-panel)] border p-1.5 transition-colors ${stage.surface} ${snapshot.isDraggingOver ? 'ring-2 ring-primary/30' : ''}`}
                                             >
                                                 {stageDeals.map((deal, index) => (
                                                     <DealCard

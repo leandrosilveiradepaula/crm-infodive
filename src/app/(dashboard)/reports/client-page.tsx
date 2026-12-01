@@ -97,7 +97,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
     }
 
     return (
-        <div className="space-y-6 pb-10">
+        <div className="space-y-4 pb-6">
             {/* Header */}
             <PageHeader 
                 title="Relatórios & Insights" 
@@ -254,10 +254,10 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
             ]} />
 
             {/* Charts Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
                 {/* Funnel */}
-                <div className="glass-card p-5 rounded-[var(--radius-panel)] bg-card border border-border shadow-control-ui hover:border-primary/20 transition-all">
-                    <h3 className="mb-6 flex items-center gap-2 ds-type-emphasis text-muted-foreground">
+                <div className="glass-card p-4 rounded-[var(--radius-panel)] bg-card border border-border ">
+                    <h3 className="mb-3 flex items-center gap-2 ds-type-section-title text-foreground">
                         <Filter className="h-4 w-4 text-primary" />
                         Distribuição atual por etapa
                     </h3>
@@ -270,8 +270,8 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                 </div>
 
                 {/* Sales Performance */}
-                <div className="glass-card p-5 rounded-[var(--radius-panel)] bg-card border border-border shadow-control-ui hover:border-success/20 transition-all">
-                    <h3 className="mb-6 flex items-center gap-2 ds-type-emphasis text-muted-foreground">
+                <div className="glass-card p-4 rounded-[var(--radius-panel)] bg-card border border-border ">
+                    <h3 className="mb-3 flex items-center gap-2 ds-type-section-title text-foreground">
                         <Users className="h-4 w-4 text-success-readable" />
                         Performance por Vendedor
                     </h3>
@@ -284,8 +284,8 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                 </div>
 
                 {/* Revenue Forecast */}
-                <div className="glass-card p-5 rounded-[var(--radius-panel)] bg-card border border-border shadow-control-ui hover:border-info/20 transition-all">
-                    <h3 className="mb-6 flex items-center gap-2 ds-type-emphasis text-muted-foreground">
+                <div className="glass-card p-4 rounded-[var(--radius-panel)] bg-card border border-border ">
+                    <h3 className="mb-3 flex items-center gap-2 ds-type-section-title text-foreground">
                         <TrendingUp className="h-4 w-4 text-foreground" />
                         Previsão ponderada (mês atual + 2)
                     </h3>
@@ -294,8 +294,8 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                 </div>
 
                 {/* Loss Reasons */}
-                <div className="glass-card p-5 rounded-[var(--radius-panel)] bg-card border border-border shadow-control-ui hover:border-destructive/20 transition-all">
-                    <h3 className="mb-6 flex items-center gap-2 ds-type-emphasis text-muted-foreground">
+                <div className="glass-card p-4 rounded-[var(--radius-panel)] bg-card border border-border ">
+                    <h3 className="mb-3 flex items-center gap-2 ds-type-section-title text-foreground">
                         <Target className="h-4 w-4 text-destructive-readable" />
                         Motivos de Perda
                     </h3>
@@ -307,12 +307,12 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
             </div>
 
             {/* Product Analysis (Full Width) */}
-            <div className="glass-card p-5 rounded-[var(--radius-panel)] bg-card border border-border shadow-control-ui">
+            <div className="glass-card p-4 rounded-[var(--radius-panel)] bg-card border border-border">
                 {stats.incompleteWonProductCount>0?<div role="status" className="space-y-2"><h3 className="text-section-title font-semibold">Produtos em oportunidades ganhas</h3><p className="text-body-ui text-muted-foreground">Ranking indisponível: {stats.incompleteWonProductCount} item(ns) ganho(s) sem preço ou quantidade válidos. Os valores das oportunidades continuam sendo os registrados no CRM.</p></div>:<ProductAnalysis data={stats.productMetrics} />}
             </div>
 
             {/* Drill-down Table: Oportunidades Relacionadas */}
-            <div className="glass-card p-5 rounded-[var(--radius-panel)] bg-card border border-border shadow-control-ui animate-in fade-in slide-in-from-bottom-5 duration-700">
+            <div className="glass-card p-4 rounded-[var(--radius-panel)] bg-card border border-border animate-in fade-in slide-in-from-bottom-5 duration-700">
                 <div className="flex justify-between items-center mb-6">
                     <div>
                         <h3 className="mb-1 flex items-center gap-2 ds-type-emphasis text-foreground">

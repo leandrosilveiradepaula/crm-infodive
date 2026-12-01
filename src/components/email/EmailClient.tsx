@@ -14,7 +14,7 @@ import type { MailFolder,MailSummary,MailMessage,MailProfile } from '@/types/mai
 import { toast } from 'sonner';
 
 export function EmailConnectionRequired(){
-    return <div className="flex flex-col items-center justify-center bg-card border border-border rounded-[var(--radius-panel)] p-6 text-center space-y-4 sm:p-10">
+    return <div className="flex flex-col items-center justify-center bg-card border border-border rounded-[var(--radius-panel)] p-4 text-center space-y-3 sm:p-6">
         <div className="grid size-12 place-items-center rounded-[var(--radius-control)] bg-info-subtle mx-auto"><AlertCircle className="size-6 text-foreground" aria-hidden="true"/></div>
         <h2 className="text-section-title font-semibold">Conecte sua conta Office 365</h2>
         <p className="text-muted-foreground max-w-md">Conecte a identidade Microsoft vinculada ao seu usuário do CRM. Conexões anteriores precisam ser renovadas.</p>
@@ -121,10 +121,10 @@ export function EmailClient(){
             </ThemeSelect>
             <Button disabled={loading||!!error} onClick={()=>setCompose(true)}>Nova Mensagem</Button>
         </div>
-        <div className="flex bg-card rounded-[var(--radius-panel)] border border-border overflow-hidden h-[calc(100vh-8rem)] shadow-control-ui">
+        <div className="ds-mail-workspace flex bg-card rounded-[var(--radius-panel)] border border-border overflow-hidden">
             <div className="hidden md:block"><EmailSidebar selectedFolder={folder} onSelectFolder={chooseFolder} onCompose={()=>{if(!loading&&!error)setCompose(true);}}/></div>
-            <div className={cn('w-full md:w-80 lg:w-96 flex flex-col border-r border-border min-w-0',selected?'hidden md:flex':'flex')}>
-                <div className="p-3 space-y-2 border-b border-border">
+            <div className={cn('w-full md:w-[var(--ds-mail-list-width)] flex flex-col shrink-0 border-r border-border min-w-0',selected?'hidden md:flex':'flex')}>
+                <div className="p-2 space-y-2 border-b border-border">
                     <Button variant="outline" size="sm" disabled={loading||disconnecting} onClick={refreshMessages}>Atualizar mensagens</Button>
                     {folder==='inbox'&&<Button variant="outline" size="sm" disabled={syncing||loading||!!error} onClick={refreshSuggestions}>{syncing?'Atualizando sugestões...':'Atualizar sugestões de contatos'}</Button>}
                     {folder==='inbox'&&!loading&&!error&&<ContactSuggestionsWidget key={suggestionRevision}/>}

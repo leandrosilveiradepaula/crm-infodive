@@ -421,7 +421,7 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
                         }
                     });
                 }}
-                className="ds-deal-dialog w-[var(--ds-deal-dialog-responsive-width)] max-w-[var(--ds-deal-dialog-responsive-width)] h-[var(--ds-deal-dialog-height)] rounded-[var(--ds-deal-dialog-radius)] p-0 gap-0 bg-background border-border text-foreground overflow-hidden flex flex-col"
+                className="ds-deal-dialog w-[var(--ds-deal-dialog-responsive-width)] max-w-[var(--ds-deal-dialog-responsive-width)] h-[var(--ds-deal-dialog-height)] rounded-[var(--ds-deal-dialog-radius)] p-0 gap-0 bg-card border-border text-foreground overflow-hidden flex flex-col"
             >
 
                 {/* Header */}

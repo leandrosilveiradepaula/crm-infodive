@@ -125,7 +125,7 @@ export default function ProductsClientPage({ initialProducts, manufacturers }: P
     ];
 
     return (
-        <div className="space-y-6 pb-10">
+        <div className="ds-workspace-stack">
             {/* Header */}
             <PageHeader 
                 title="Catálogo de Produtos" 

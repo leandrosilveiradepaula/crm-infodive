@@ -11,19 +11,20 @@ interface TopPerformersWidgetProps {
 export const TopPerformersWidget = ({ data }: TopPerformersWidgetProps) => {
     return (
         <div className="ds-dashboard-widget">
-            <DashboardWidgetTitle className="mb-4 shrink-0">
+            <DashboardWidgetTitle className="mb-3 shrink-0">
                 <Users className="h-4 w-4 text-primary" />
                 Líderes de Desempenho
             </DashboardWidgetTitle>
-            <div className="space-y-2">
+            <div className="space-y-1">
+                {data.length === 0 && <p className="ds-dashboard-empty ds-type-body text-muted-foreground">Nenhum resultado de desempenho no período.</p>}
                 {data.slice(0, 5).map((performer, i) => (
-                    <div key={i} className="flex items-center justify-between p-2.5 bg-surface-subtle rounded-[var(--radius-panel)] border border-border min-w-0">
-                        <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-[var(--radius-control)] bg-primary text-primary-foreground flex items-center justify-center text-metadata-ui font-semibold shadow-card-ui shadow-primary/20">
+                    <div key={i} className="flex items-center justify-between gap-2 p-2 rounded-[var(--radius-control)] border-b border-border min-w-0">
+                        <div className="flex min-w-0 items-center gap-2">
+                            <div className="w-8 h-8 shrink-0 rounded-[var(--radius-control)] bg-surface-subtle text-foreground flex items-center justify-center ds-type-badge">
                                 {performer.owner.split(' ').map(n => n[0]).join('').slice(0, 2)}
                             </div>
-                            <div>
-                                <p className="ds-type-record text-foreground">{performer.owner}</p>
+                            <div className="min-w-0">
+                                <p className="ds-type-record text-foreground break-words">{performer.owner}</p>
                                 <p className="ds-type-metadata text-muted-foreground">{performer.count} oportunidades</p>
                             </div>
                         </div>
