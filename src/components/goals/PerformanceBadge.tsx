@@ -23,7 +23,7 @@ export function PerformanceBadge({ percentage, showPercentage = false }: Perform
     };
 
     return (
-        <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full ds-type-metadata font-[var(--ds-type-control-weight)] border ${toneClasses[status.tone as keyof typeof toneClasses]}`}>
+        <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full ds-type-metadata-emphasis border ${toneClasses[status.tone as keyof typeof toneClasses]}`}>
             <span aria-hidden="true">{status.emoji}</span>
             <span>{status.label}</span>
             {showPercentage && <span className="opacity-70">({percentage.toFixed(0)}%)</span>}

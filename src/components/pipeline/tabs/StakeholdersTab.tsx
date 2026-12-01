@@ -204,7 +204,7 @@ export const StakeholdersTab = ({ deal, setDeal, isEditing, allContacts }: Stake
                         <Button
                             variant="outline"
                             size="sm"
-                            className="w-fit h-8 ds-type-metadata ds-case-default font-[var(--ds-type-control-weight)] border-warning/30 hover:bg-warning-subtle text-warning-readable"
+                            className="w-fit h-8 ds-type-metadata-emphasis ds-case-default border-warning/30 hover:bg-warning-subtle text-warning-readable"
                             onClick={() => setShowAllContacts(true)}
                         >
                             <Search className="w-3 h-3 mr-1.5" /> Buscar em todos os contatos
@@ -221,7 +221,7 @@ export const StakeholdersTab = ({ deal, setDeal, isEditing, allContacts }: Stake
                         <Button
                             variant="outline"
                             size="sm"
-                            className="w-fit h-8 ds-type-metadata ds-case-default font-[var(--ds-type-control-weight)] border-warning/30 hover:bg-warning-subtle text-warning-readable"
+                            className="w-fit h-8 ds-type-metadata-emphasis ds-case-default border-warning/30 hover:bg-warning-subtle text-warning-readable"
                             onClick={() => setShowAllContacts(true)}
                         >
                             <Search className="w-3 h-3 mr-1.5" /> Buscar em todos os contatos
@@ -238,11 +238,11 @@ export const StakeholdersTab = ({ deal, setDeal, isEditing, allContacts }: Stake
                     <div className="bg-card border border-primary/30 bg-primary/5 shadow-control-ui rounded-[var(--radius-panel)] p-5 flex flex-col md:flex-row gap-4 mb-6 relative">
                         <div className="flex-1 space-y-2.5">
                             <div className="flex justify-between items-center">
-                                <Label className="ds-type-metadata ds-case-default tracking-normal font-[var(--ds-type-control-weight)] text-primary">Selecionar Contato</Label>
+                                <Label className="ds-type-metadata-emphasis ds-case-default tracking-normal text-primary">Selecionar Contato</Label>
                                 {deal?.account_id && (
                                     <button
                                         onClick={() => setShowAllContacts(!showAllContacts)}
-                                        className="ds-type-metadata ds-case-default font-[var(--ds-type-metric-weight)] text-primary/60 hover:text-primary transition-colors underline decoration-dotted"
+                                        className="ds-type-metadata-emphasis ds-case-default text-primary/60 hover:text-primary transition-colors underline decoration-dotted"
                                     >
                                         {showAllContacts ? 'Filtrar por empresa' : 'Ver todos'}
                                     </button>
@@ -270,7 +270,7 @@ export const StakeholdersTab = ({ deal, setDeal, isEditing, allContacts }: Stake
                         </div>
 
                         <div className="flex-1 space-y-2.5">
-                            <Label className="ds-type-metadata ds-case-default tracking-normal font-[var(--ds-type-control-weight)] text-primary">Papel no Negócio</Label>
+                            <Label className="ds-type-metadata-emphasis ds-case-default tracking-normal text-primary">Papel no Negócio</Label>
                             <Input
                                 type="text"
                                 aria-label="Papel do contato no negócio" className="w-full h-11 bg-background border-border/60 rounded-[var(--radius-panel)] placeholder:text-muted-foreground/40"
@@ -327,9 +327,9 @@ export const StakeholdersTab = ({ deal, setDeal, isEditing, allContacts }: Stake
 
                                 <div className={`space-y-1.5 flex-1 w-full ${stakeholder.isPrimary ? 'sm:pl-2' : ''}`}>
                                     <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                                        <h4 className="font-[var(--ds-type-control-weight)] text-foreground ds-type-body truncate">{contact.name}</h4>
+                                        <h4 className="text-foreground ds-type-record truncate">{contact.name}</h4>
                                         {stakeholder.role && (
-                                            <span className={`inline-flex ds-type-metadata px-2.5 py-1 rounded-[var(--radius-control)] font-semibold tracking-normal border w-fit ${stakeholder.isPrimary ? 'bg-warning-subtle text-warning-readable border-warning/20' : 'bg-muted text-foreground border-border/50'}`}>
+                                            <span className={`inline-flex ds-type-metadata-emphasis px-2.5 py-1 rounded-[var(--radius-control)] tracking-normal border w-fit ${stakeholder.isPrimary ? 'bg-warning-subtle text-warning-readable border-warning/20' : 'bg-muted text-foreground border-border/50'}`}>
                                                 {stakeholder.role}
                                             </span>
                                         )}

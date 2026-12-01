@@ -162,7 +162,7 @@ export const PartnersTab = ({
             <div className="flex items-center gap-3 mb-2">
                 <div className="p-2 bg-info-subtle rounded-[var(--radius-panel)]"><Globe className="h-6 w-6 text-primary" /></div>
                 <div>
-                    <h3 className="ds-type-section-title font-[var(--ds-type-control-weight)] text-foreground">Ecosistema de Parceiros</h3>
+                    <h3 className="ds-type-section-title text-foreground">Ecosistema de Parceiros</h3>
                     <p className="ds-type-body text-muted-foreground">Gerencie os fabricantes e distribuidores envolvidos.</p>
                 </div>
             </div>
@@ -172,12 +172,12 @@ export const PartnersTab = ({
                 <div className="space-y-6">
                     <div className="flex items-center gap-2 pb-4 border-b border-border">
                         <Building2 className="h-5 w-5 text-success-readable" />
-                        <h4 className="font-[var(--ds-type-control-weight)] text-success-readable ds-case-default tracking-normal ds-type-metadata">Distribuição</h4>
+                        <h4 className="text-success-readable ds-case-default tracking-normal ds-type-metadata-emphasis">Distribuição</h4>
                     </div>
 
                     <div className="bg-card border border-border rounded-[var(--radius-panel)] p-6 space-y-5">
                         <div className="space-y-2">
-                            <label className="ds-type-metadata font-[var(--ds-type-control-weight)] text-muted-foreground ds-case-default tracking-normal">Distribuidor Selecionado</label>
+                            <label className="ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal">Distribuidor Selecionado</label>
                             <div className="relative">
                                 <select
                                     aria-label="Selecionar distribuidor" className="w-full bg-muted/50 border border-border rounded-[var(--radius-panel)] px-4 py-3 ds-type-body text-foreground outline-none appearance-none cursor-pointer hover:bg-muted disabled:opacity-60 disabled:cursor-default pr-8 focus:ring-2 focus:ring-success/20"
@@ -196,7 +196,7 @@ export const PartnersTab = ({
 
                         {selectedDistributor && (
                             <div className="space-y-2 animate-in fade-in slide-in-from-top-2">
-                                <label className="ds-type-metadata font-[var(--ds-type-control-weight)] text-muted-foreground ds-case-default tracking-normal">Contato Comercial</label>
+                                <label className="ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal">Contato Comercial</label>
                                 <ContactSelect
                                     value={selectedDistributorContact}
                                     onChange={handleDistributorContactChange}
@@ -233,7 +233,7 @@ export const PartnersTab = ({
                 <div className="space-y-6">
                     <div className="flex items-center gap-2 pb-4 border-b border-border">
                         <Building2 className="h-5 w-5 text-primary" />
-                        <h4 className="font-[var(--ds-type-control-weight)] text-primary ds-case-default tracking-normal ds-type-metadata">Fabricantes Identificados</h4>
+                        <h4 className="text-primary ds-case-default tracking-normal ds-type-metadata-emphasis">Fabricantes Identificados</h4>
                     </div>
 
                     <div className="space-y-4">
@@ -249,12 +249,12 @@ export const PartnersTab = ({
                                             <div className="h-12 w-12 rounded-[var(--radius-panel)] bg-muted/50 flex items-center justify-center">
                                                 {m.logo_url
                                                     ? <img src={m.logo_url} alt={m.name} className="w-full h-full object-contain p-1" />
-                                                    : <span className="font-[var(--ds-type-metric-weight)] text-muted-foreground ds-type-metadata">{m.name.substring(0, 3).toUpperCase()}</span>}
+                                                    : <span className="text-muted-foreground ds-type-metadata-emphasis">{m.name.substring(0, 3).toUpperCase()}</span>}
                                             </div>
                                             <div>
-                                                <h5 className="font-[var(--ds-type-control-weight)] text-foreground ds-type-body">{m.name}</h5>
+                                                <h5 className="text-foreground ds-type-record">{m.name}</h5>
                                                 <div className="flex items-center gap-2 mt-1">
-                                                    <span className="ds-type-metadata bg-primary/10 text-primary px-2 py-0.5 rounded font-[var(--ds-type-control-weight)] ds-case-default">Vendor</span>
+                                                    <span className="ds-type-metadata-emphasis bg-primary/10 text-primary px-2 py-0.5 rounded ds-case-default">Vendor</span>
                                                 </div>
                                             </div>
                                         </div>
@@ -263,7 +263,7 @@ export const PartnersTab = ({
 
                                     {!isVirtual && isFirst && (
                                         <div className="space-y-2 border-t border-border/50 pt-4">
-                                            <label className="ds-type-metadata font-[var(--ds-type-control-weight)] text-muted-foreground ds-case-default tracking-normal">Contato no Fabricante</label>
+                                            <label className="ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal">Contato no Fabricante</label>
                                             <ContactSelect
                                                 value={selectedManufacturerContact}
                                                 onChange={handleManufacturerContactChange}
@@ -288,13 +288,13 @@ export const PartnersTab = ({
                             );
                         }) : (
                             <div className="text-center p-8 bg-muted/30 rounded-[var(--radius-panel)] border-2 border-dashed border-border">
-                                <p className="ds-type-body text-muted-foreground font-[var(--ds-type-label-weight)]">Nenhum fabricante identificado.</p>
+                                <p className="ds-type-record text-muted-foreground">Nenhum fabricante identificado.</p>
                                 <p className="ds-type-metadata text-muted-foreground mt-2">Adicione produtos com fabricantes conhecidos (IBM, Lenovo, etc).</p>
                             </div>
                         )}
 
                         {isEditing && (
-                            <button className="w-full py-3 border border-dashed border-border rounded-[var(--radius-panel)] ds-type-metadata font-[var(--ds-type-control-weight)] text-muted-foreground hover:text-foreground transition-all">
+                            <button className="w-full py-3 border border-dashed border-border rounded-[var(--radius-panel)] ds-type-metadata-emphasis text-muted-foreground hover:text-foreground transition-all">
                                 + Adicionar Fabricante Manualmente
                             </button>
                         )}

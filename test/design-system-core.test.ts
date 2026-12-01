@@ -42,7 +42,7 @@ describe('Configurable single-source Infodive Design System', () => {
     for (const name of ['font-family-body', 'font-family-heading', 'type-page-title-size', 'type-label-size', 'type-table-size', 'type-control-weight', 'base-radius-control', 'gradient-highlight', 'gradient-financial', 'shadow-card', 'table-cell-padding', 'page-header-inline']) {
       expect(tokens).toContain('--ds-' + name);
     }
-    for (const role of ['page-title', 'section-title', 'body', 'label', 'table', 'table-heading', 'metadata', 'control']) {
+    for (const role of ['page-title', 'section-title', 'body', 'label', 'table', 'table-heading', 'metadata', 'control', 'record', 'emphasis', 'metadata-emphasis', 'badge', 'metric']) {
       expect(tokens).toContain('.ds-type-' + role);
     }
     expect(tokens).toContain('.ds-panel-financial');

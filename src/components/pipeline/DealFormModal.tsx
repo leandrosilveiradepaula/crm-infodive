@@ -128,7 +128,7 @@ export function DealFormModal({ open, onOpenChange, deal }: DealFormModalProps) 
                                                 });
                                             }}
                                         >
-                                            <SelectTrigger className="bg-card w-full border-border text-foreground h-[34px] rounded-[var(--radius-panel)] ds-type-metadata font-[var(--ds-type-control-weight)] focus:ring-1 focus:ring-info border">
+                                            <SelectTrigger className="bg-card w-full border-border text-foreground h-[34px] rounded-[var(--radius-panel)] ds-type-metadata-emphasis focus:ring-1 focus:ring-info border">
                                                 <div className="flex items-center gap-2 truncate">
                                                     <Building2 className="w-4 h-4 text-muted-foreground shrink-0" />
                                                     <SelectValue placeholder="Selecione um cliente..." />
@@ -174,7 +174,7 @@ export function DealFormModal({ open, onOpenChange, deal }: DealFormModalProps) 
                                             value={formData.stage}
                                             onValueChange={(val) => setFormData({ ...formData, stage: val })}
                                         >
-                                            <SelectTrigger className="bg-card border-border text-foreground h-[34px] rounded-[var(--radius-panel)] ds-type-metadata font-[var(--ds-type-control-weight)] focus:ring-1 focus:ring-info border w-full">
+                                            <SelectTrigger className="bg-card border-border text-foreground h-[34px] rounded-[var(--radius-panel)] ds-type-metadata-emphasis focus:ring-1 focus:ring-info border w-full">
                                                 <SelectValue placeholder="Selecione o estágio" />
                                             </SelectTrigger>
                                             <SelectContent className="bg-popover border-border text-popover-foreground rounded-[var(--radius-panel)]">
@@ -200,7 +200,7 @@ export function DealFormModal({ open, onOpenChange, deal }: DealFormModalProps) 
                                                     onChange={(e) => setFormData({ ...formData, probability: Number(e.target.value) })}
                                                     className="pr-8"
                                                 />
-                                                <span className="absolute right-3 top-1/2 -translate-y-1/2 ds-type-metadata font-[var(--ds-type-control-weight)] text-muted-foreground pointer-events-none">%</span>
+                                                <span className="absolute right-3 top-1/2 -translate-y-1/2 ds-type-metadata-emphasis text-muted-foreground pointer-events-none">%</span>
                                             </div>
                                         </div>
 
@@ -246,7 +246,7 @@ export function DealFormModal({ open, onOpenChange, deal }: DealFormModalProps) 
                                 id="description"
                                 value={formData.description || ''}
                                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                                className="flex min-h-[90px] w-full rounded-[var(--radius-panel)] border border-border bg-card pl-9 pr-3 py-2 ds-type-metadata font-[var(--ds-type-control-weight)] text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus:ring-1 focus:ring-primary transition-all resize-none shadow-control-ui"
+                                className="flex min-h-[90px] w-full rounded-[var(--radius-panel)] border border-border bg-card pl-9 pr-3 py-2 ds-type-metadata-emphasis text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus:ring-1 focus:ring-primary transition-all resize-none shadow-control-ui"
                                 placeholder="Descreva os detalhes importantes, necessidades do cliente e próximos passos..."
                             />
                         </div>

@@ -67,7 +67,7 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
             {/* User List Sidebar */}
             <div className="w-full min-w-0 border-b border-border pb-4 lg:w-72 lg:shrink-0 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-6 lg:overflow-y-auto">
                 <div className="mb-6">
-                    <h3 className="ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground ds-case-default tracking-normal mb-1">Selecione o Usuário</h3>
+                    <h3 className="ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal mb-1">Selecione o Usuário</h3>
                     <p className="ds-type-metadata text-muted-foreground">Configure as comissões individuais</p>
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:block lg:space-y-2">
@@ -82,18 +82,18 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
                                 : 'text-muted-foreground hover:bg-muted/50 border-transparent hover:border-border/50 hover:text-foreground hover:scale-102'
                                 }`}
                         >
-                            <div className={`h-12 w-12 rounded-[var(--radius-panel)] flex items-center justify-center ds-type-body font-[var(--ds-type-metric-weight)] transition-all ${selectedUserId === (user.user_id || user.id)
+                            <div className={`h-12 w-12 rounded-[var(--radius-panel)] flex items-center justify-center ds-type-emphasis transition-all ${selectedUserId === (user.user_id || user.id)
                                 ? 'bg-primary-foreground text-primary shadow-card-ui'
                                 : 'bg-muted text-muted-foreground'
                                 }`}>
                                 {user.avatar || user.name?.charAt(0)}
                             </div>
                             <div className="flex-1 min-w-0">
-                                <p className={`ds-type-body font-[var(--ds-type-control-weight)] truncate ${selectedUserId === (user.user_id || user.id) ? 'text-primary-foreground' : 'text-foreground'
+                                <p className={`ds-type-record truncate ${selectedUserId === (user.user_id || user.id) ? 'text-primary-foreground' : 'text-foreground'
                                     }`}>
                                     {user.name}
                                 </p>
-                                <p className={`ds-type-metadata truncate ds-case-default tracking-normal font-[var(--ds-type-label-weight)] ${selectedUserId === (user.user_id || user.id) ? 'text-primary-foreground' : 'text-muted-foreground'
+                                <p className={`ds-type-metadata-emphasis truncate ds-case-default tracking-normal ${selectedUserId === (user.user_id || user.id) ? 'text-primary-foreground' : 'text-muted-foreground'
                                     }`}>
                                     {user.role}
                                 </p>
@@ -111,7 +111,7 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
                             <div className="absolute inset-0 bg-primary/20 blur-3xl rounded-full"></div>
                             <DollarSign className="h-24 w-24 opacity-20 relative" />
                         </div>
-                        <p className="ds-type-section-title font-[var(--ds-type-label-weight)]">Selecione um usuário</p>
+                        <p className="ds-type-section-title">Selecione um usuário</p>
                         <p className="ds-type-body text-muted-foreground mt-1">Configure as regras de comissão</p>
                     </div>
                 ) : (
@@ -119,7 +119,7 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
                         {/* Header */}
                         <div className="flex flex-wrap items-start justify-between gap-3 pb-6 border-b border-border">
                             <div>
-                                <h3 className="ds-type-metric font-[var(--ds-type-metric-weight)] text-foreground tracking-normal">Regras de Comissão</h3>
+                                <h3 className="ds-type-metric text-foreground tracking-normal">Regras de Comissão</h3>
                                 <p className="ds-type-body text-muted-foreground mt-1">
                                     Configurando para <span className="font-[var(--ds-type-control-weight)] text-primary">{(selectedUser as any).name}</span>
                                 </p>
@@ -127,7 +127,7 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
                             <button
                                 type="button"
                                 onClick={() => setIsSimulatorOpen(true)}
-                                className="flex items-center gap-2 h-11 px-6 bg-success-subtle hover:bg-muted text-foreground rounded-[var(--radius-panel)] transition-all font-[var(--ds-type-metric-weight)] ds-type-metadata ds-case-default tracking-normal border border-success/20 hover:border-success/40 shadow-card-ui"
+                                className="flex items-center gap-2 h-11 px-6 bg-success-subtle hover:bg-muted text-foreground rounded-[var(--radius-panel)] transition-all ds-type-metadata-emphasis ds-case-default tracking-normal border border-success/20 hover:border-success/40 shadow-card-ui"
                             >
                                 <Calculator className="h-4 w-4" />
                                 Simular Ganhos
@@ -159,7 +159,7 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
                                                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                                     {/* Base Client */}
                                                     <div className="space-y-2">
-                                                        <label className="ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground ds-case-default tracking-normal block">
+                                                        <label className="ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal block">
                                                             Cliente Base
                                                         </label>
                                                         <div className="relative">
@@ -169,7 +169,7 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
                                                                 min="0"
                                                                 max="100"
                                                                 step="0.5"
-                                                                className="w-full h-11 px-4 pr-8 bg-muted/30 border border-border rounded-[var(--radius-panel)] text-center focus:ring-1 focus:ring-primary outline-none transition-all ds-type-body font-[var(--ds-type-control-weight)] text-foreground"
+                                                                className="w-full h-11 px-4 pr-8 bg-muted/30 border border-border rounded-[var(--radius-panel)] text-center focus:ring-1 focus:ring-primary outline-none transition-all ds-type-record text-foreground"
                                                                 defaultValue={(selectedUser.commission_rules as any)?.[product.key]?.base ?? 0}
                                                                 onBlur={(e) => {
                                                                     const val = Number(e.target.value);
@@ -181,15 +181,15 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
                                                                     handleUpdateRules(newRules);
                                                                 }}
                                                             />
-                                                            <span className="absolute right-3 top-1/2 -translate-y-1/2 ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground ds-case-default opacity-50">%</span>
+                                                            <span className="absolute right-3 top-1/2 -translate-y-1/2 ds-type-metadata-emphasis text-muted-foreground ds-case-default opacity-50">%</span>
                                                         </div>
                                                     </div>
 
                                                     {/* New Client */}
                                                     <div className="space-y-1.5 flex-1">
-                                                        <label className="ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground ds-case-default tracking-normal block">
+                                                        <label className="ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal block">
                                                             Cliente Novo
-                                                            <span className="ml-2 px-2 py-0.5 bg-success-subtle text-success-readable rounded-[var(--radius-panel)] ds-type-metadata font-[var(--ds-type-metric-weight)]">BÔNUS</span>
+                                                            <span className="ml-2 px-2 py-0.5 bg-success-subtle text-success-readable rounded-[var(--radius-panel)] ds-type-metadata-emphasis">BÔNUS</span>
                                                         </label>
                                                         <div className="relative">
                                                             <input
@@ -198,7 +198,7 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
                                                                 min="0"
                                                                 max="100"
                                                                 step="0.5"
-                                                                className="w-full h-11 px-4 pr-8 bg-success-subtle border border-success/20 rounded-[var(--radius-panel)] text-center focus:ring-1 focus:ring-success outline-none transition-all ds-type-body font-[var(--ds-type-control-weight)] text-success-readable"
+                                                                className="w-full h-11 px-4 pr-8 bg-success-subtle border border-success/20 rounded-[var(--radius-panel)] text-center focus:ring-1 focus:ring-success outline-none transition-all ds-type-record text-success-readable"
                                                                 defaultValue={(selectedUser.commission_rules as any)?.[product.key]?.new ?? 0}
                                                                 onBlur={(e) => {
                                                                     const val = Number(e.target.value);
@@ -210,7 +210,7 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
                                                                     handleUpdateRules(newRules);
                                                                 }}
                                                             />
-                                                            <span className="absolute right-3 top-1/2 -translate-y-1/2 ds-type-metadata font-[var(--ds-type-metric-weight)] text-success-readable ds-case-default opacity-50">%</span>
+                                                            <span className="absolute right-3 top-1/2 -translate-y-1/2 ds-type-metadata-emphasis text-success-readable ds-case-default opacity-50">%</span>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -227,8 +227,8 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
                                 <TrendingUp className="h-5 w-5 text-primary" />
                             </div>
                             <div className="flex-1">
-                                <h5 className="ds-type-body font-[var(--ds-type-control-weight)] text-foreground mb-1">Dica de Configuração</h5>
-                                <p className="ds-type-metadata text-muted-foreground leading-relaxed">
+                                <h5 className="ds-type-record text-foreground mb-1">Dica de Configuração</h5>
+                                <p className="ds-type-metadata text-muted-foreground">
                                     Defina percentuais maiores para <span className="font-[var(--ds-type-control-weight)] text-success-readable">clientes novos</span> para incentivar a prospecção.
                                     As comissões são calculadas sobre o valor total da venda.
                                 </p>

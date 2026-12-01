@@ -105,15 +105,15 @@ export function KanbanBoard({ initialDeals, onDealClick }: KanbanBoardProps) {
                                     <div className="flex flex-col">
                                         <div className="flex items-center gap-2">
                                             <div data-qa-stage-dot="" className={`h-2 w-2 rounded-full ${stageStyle.dot}`} />
-                                            <h3 className="font-[var(--ds-type-metric-weight)] ds-type-body text-foreground ds-case-default tracking-normal">{column.title}</h3>
+                                            <h3 className="ds-type-emphasis text-foreground ds-case-default tracking-normal">{column.title}</h3>
                                         </div>
-                                        <span className="ds-type-metadata font-[var(--ds-type-control-weight)] text-muted-foreground mt-1 ml-4 ds-case-default tracking-normal">{columnDeals.length} Oportunidades</span>
+                                        <span className="ds-type-metadata-emphasis text-muted-foreground mt-1 ml-4 ds-case-default tracking-normal">{columnDeals.length} Oportunidades</span>
                                     </div>
 
                                     <div className={`
                                         rounded-[var(--radius-control)] border border-border bg-surface-subtle px-3 py-1.5 shadow-control-ui
                                     `}>
-                                        <span className="ds-type-metadata font-[var(--ds-type-metric-weight)] text-foreground">
+                                        <span className="ds-type-metadata-emphasis text-foreground">
                                             {formatCurrency(totalValue, { compact: true })}
                                         </span>
                                     </div>

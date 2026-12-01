@@ -81,7 +81,7 @@ export function LeadFormModal({ isOpen, onClose, lead }: LeadFormModalProps) {
                         </div>
                         {lead ? 'Editar Lead' : 'Novo Lead'}
                     </DialogTitle>
-                    <DialogDescription className="ds-type-body text-muted-foreground mt-2 leading-relaxed">
+                    <DialogDescription className="ds-type-body text-muted-foreground mt-2">
                         Gerencie as informações do seu potencial cliente
                     </DialogDescription>
                 </DialogHeader>

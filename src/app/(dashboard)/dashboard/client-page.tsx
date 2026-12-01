@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import type { DashboardRecentDeal } from '@/types/deal';
+import { reorderVisibleDashboardWidgets } from '@/lib/dashboard-layout';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import { X, Settings, RotateCcw, GripHorizontal, Layout, CalendarDays, Layout as LayoutIcon } from 'lucide-react';
 
@@ -82,10 +83,8 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
     // Handle Drag End
     const onDragEnd = (result: DropResult) => {
         if (!result.destination) return;
-        const newWidgets = Array.from(widgets);
-        const [reorderedItem] = newWidgets.splice(result.source.index, 1);
-        newWidgets.splice(result.destination.index, 0, reorderedItem);
-        setWidgets(newWidgets);
+        const destination = result.destination;
+        setWidgets(current => reorderVisibleDashboardWidgets(current, result.source.index, destination.index, result.draggableId));
     };
 
     const toggleWidget = (id: string) => {
@@ -96,7 +95,7 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
 
     const renderWidget = (id: string) => {
         switch (id) {
-            case 'ai_suggestions': return <ContactSuggestionsWidget />;
+            case 'ai_suggestions': return <ContactSuggestionsWidget showEmptyState />;
             case 'ai_actions': return <AiActionsWidget />;
             case 'stats': return <StatsWidget metrics={filteredMetrics} />;
             case 'chart': return <SalesChartWidget data={filteredMetrics.monthlyRevenue || []} />;
@@ -261,8 +260,7 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
                             ref={provided.innerRef}
                             className="grid grid-cols-1 lg:grid-cols-3 gap-4"
                         >
-                            {widgets.map((widget, index) => (
-                                widget.isVisible && (
+                            {widgets.filter(widget => widget.isVisible).map((widget, index) => (
                                     <Draggable key={widget.id} draggableId={widget.id} index={index}>
                                         {(provided, snapshot) => (
                                             <div
@@ -282,19 +280,18 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
                                                         {...provided.dragHandleProps}
                                                         aria-label={`Mover widget ${getWidgetLabel(widget.id)}`}
                                                         aria-describedby={`dashboard-drag-instructions-${widget.id}`}
-                                                        className="absolute -top-3 left-1/2 -translate-x-1/2 z-50 rounded-full border border-border bg-card p-1.5 text-foreground shadow-overlay-ui cursor-grab active:cursor-grabbing opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                                        className="absolute -top-3 left-1/2 -translate-x-1/2 z-50 rounded-full border border-border bg-card p-1.5 text-foreground shadow-overlay-ui cursor-grab active:cursor-grabbing opacity-100 transition-opacity lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                                                         title="Arrastar Widget"
                                                     >
                                                         <GripHorizontal className="h-4 w-4" aria-hidden="true" />
                                                     </div>
                                                 </>
-                                                <div className="h-full">
+                                                <div data-slot="dashboard-widget-content" className="h-full min-w-0">
                                                     {renderWidget(widget.id)}
                                                 </div>
                                             </div>
                                         )}
                                     </Draggable>
-                                )
                             ))}
                             {provided.placeholder}
                         </div>

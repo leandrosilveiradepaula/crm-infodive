@@ -434,7 +434,7 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
                         </div>
                         <div className="min-w-0">
                             <DialogTitle
-                                className={isEditing ? 'sr-only' : 'ds-type-section-title font-semibold text-foreground'}
+                                className={isEditing ? 'sr-only' : 'ds-type-section-title text-foreground'}
                             >{isEditing ? formData.title : deal.title}</DialogTitle>
                             <DialogDescription className="sr-only">
                                 Visualizar e editar detalhes da oportunidade
@@ -472,14 +472,14 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
                                 <span aria-hidden="true" className="hidden sm:inline text-muted-foreground/30 px-1">|</span>
                                 {/* Keep the stable ID available to assistive technology, but
                                     prevent it colliding with the company label on mobile. */}
-                                <span className="sr-only sm:not-sr-only ds-type-metadata ds-case-default font-bold tracking-normal text-muted-foreground">ID: #{deal.id.slice(0, 8)}</span>
+                                <span className="sr-only sm:not-sr-only ds-type-metadata-emphasis ds-case-default tracking-normal text-muted-foreground">ID: #{deal.id.slice(0, 8)}</span>
                             </div>
                         </div>
                     </div>
 
                     <div className="ds-deal-header-actions flex flex-wrap items-center gap-2">
                         <div className="flex items-center gap-2">
-                            <span className="ds-type-metadata font-semibold text-muted-foreground">Etapa</span>
+                            <span className="ds-type-metadata-emphasis text-muted-foreground">Etapa</span>
                             <Select value={deal.stage} onValueChange={handleStageChange}>
                                 <SelectTrigger aria-label="Alterar etapa da oportunidade"
                                     className="w-[var(--ds-deal-stage-select-width)] max-w-full border-border bg-surface ds-type-control">
@@ -661,17 +661,17 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
                         <div className="ds-deal-inspector-content flex-1 overflow-y-auto custom-scrollbar">
                             {/* Separate stored estimate from product-derived pricing. */}
                             <section data-qa-region="deal-financial" className="ds-panel-financial ds-deal-financial">
-                                <h3 className="ds-type-body font-semibold text-foreground">Valores e previsão</h3>
+                                <h3 className="ds-type-emphasis text-foreground">Valores e previsão</h3>
                                 <dl className="mt-3 grid gap-3">
                                     <div className="flex items-baseline justify-between gap-3">
                                         <dt className="ds-type-label text-muted-foreground">Valor estimado</dt>
-                                        <dd className="ds-type-body font-semibold text-foreground">
+                                        <dd className="ds-type-emphasis text-foreground">
                                             {estimatedValue === null ? 'Não informado' : formatCurrency(estimatedValue)}
                                         </dd>
                                     </div>
                                     <div className="flex items-baseline justify-between gap-3">
                                         <dt className="ds-type-label text-muted-foreground">Valor calculado dos itens</dt>
-                                        <dd className="ds-type-body font-semibold text-foreground">
+                                        <dd className="ds-type-emphasis text-foreground">
                                             {isProductsLoading ? 'Carregando…' :
                                                 hasPricedItems ? formatCurrency(pricedProductTotal) : 'Sem itens'}
                                         </dd>
@@ -680,7 +680,7 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
                                 {pricingMismatch && (
                                     <div data-qa-region="deal-pricing-discrepancy" role="note"
                                         className="mt-3 rounded-[var(--radius-control)] border border-warning/30 bg-warning-subtle p-3">
-                                        <p className="ds-type-label font-medium text-warning-readable">
+                                        <p className="ds-type-label text-warning-readable">
                                             O valor estimado difere do valor calculado dos itens.
                                             Confira os preços antes de preparar uma proposta.
                                         </p>
@@ -716,7 +716,7 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
                                                 value={formData.expected_close_date || ''}
                                                 onChange={event => setFormData({ ...formData, expected_close_date: event.target.value })} />
                                         ) : (
-                                            <p className="ds-type-body font-medium text-foreground">
+                                            <p className="ds-type-record text-foreground">
                                                 {deal.expected_close_date
                                                     ? deal.expected_close_date.split('T')[0].split('-').reverse().join('/')
                                                     : 'Não definida'}
@@ -735,7 +735,7 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
 
                             <section data-qa-region="deal-recent-activities" className="ds-deal-inspector-section">
                                 <div className="mb-3 flex items-center justify-between gap-2">
-                                    <h3 className="ds-type-body font-semibold text-foreground">Atividades recentes</h3>
+                                    <h3 className="ds-type-emphasis text-foreground">Atividades recentes</h3>
                                     <Button type="button" size="sm" variant="ghost" className="ds-type-label"
                                         onClick={() => setActiveTab('history')}>Ver histórico</Button>
                                 </div>
@@ -746,13 +746,13 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
                                 <section className="space-y-4">
                                     <div className="flex items-center gap-2 mb-2">
                                         <AlertCircle className="h-4 w-4 text-destructive-readable fill-destructive-subtle" />
-                                        <h4 className="ds-type-metadata font-semibold text-destructive-readable ds-case-default tracking-normal">Feedback de Perda</h4>
+                                        <h4 className="ds-type-metadata-emphasis text-destructive-readable ds-case-default tracking-normal">Feedback de Perda</h4>
                                     </div>
                                     <div className="bg-surface-subtle p-4 rounded-[var(--radius-panel)] border border-border/40 transition-all hover:bg-surface-raised hover:border-primary/20 group">
-                                        <p className="ds-type-metadata font-bold text-muted-foreground ds-case-default tracking-normal mb-1 group-hover:text-primary transition-colors">Motivo Principal</p>
+                                        <p className="ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal mb-1 group-hover:text-primary transition-colors">Motivo Principal</p>
                                         <p className="text-body-ui font-bold text-destructive-readable">{deal.loss_reason || 'Não informado'}</p>
                                         {deal.lost_at && (
-                                            <p className="ds-type-metadata text-destructive-readable/50 font-medium mt-1">
+                                            <p className="ds-type-metadata-emphasis text-destructive-readable/50 mt-1">
                                                 Registrado em: {new Date(deal.lost_at).toLocaleDateString('pt-BR')}
                                             </p>
                                         )}
@@ -797,7 +797,7 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
                                             <Globe className="h-4 w-4 text-primary" />
                                             Portal do Cliente
                                         </h3>
-                                        <p className="ds-type-metadata text-muted-foreground leading-relaxed">
+                                        <p className="ds-type-metadata text-muted-foreground">
                                             Compartilhe este link seguro para acompanhamento da proposta e status.
                                         </p>
                                     </div>
@@ -832,10 +832,10 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
 
                             {/* Tags */}
                             <section>
-                                <h4 className="ds-type-metadata font-semibold text-muted-foreground ds-case-default tracking-normal mb-4">Segmentação & Tags</h4>
+                                <h4 className="ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal mb-4">Segmentação & Tags</h4>
                                 <div className="flex flex-wrap gap-2">
                                     {(deal.tags || []).map(tag => (
-                                        <span key={tag} className="px-2.5 py-1 rounded-full bg-info-subtle ds-type-metadata font-semibold text-info border border-info/30 ds-case-default tracking-normal">
+                                        <span key={tag} className="px-2.5 py-1 rounded-full bg-info-subtle ds-type-metadata-emphasis text-info border border-info/30 ds-case-default tracking-normal">
                                             {tag}
                                         </span>
                                     ))}

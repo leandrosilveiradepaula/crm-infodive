@@ -144,7 +144,7 @@ export const DealDoctorFinal = ({ deal, onClose, onAnalysisComplete }: DealDocto
                                     }`}>
                                     {analysis.healthScore}/100
                                 </span>
-                                <span className={`ml-2 px-2 py-0.5 rounded-full ds-type-metadata font-bold border ds-case-default tracking-normal whitespace-nowrap ${statusConfig.bg} ${statusConfig.color} ${statusConfig.border}`}>
+                                <span className={`ml-2 px-2 py-0.5 rounded-full ds-type-metadata-emphasis border ds-case-default tracking-normal whitespace-nowrap ${statusConfig.bg} ${statusConfig.color} ${statusConfig.border}`}>
                                     {statusConfig.label}
                                 </span>
                             </div>
@@ -216,7 +216,7 @@ export const DealDoctorFinal = ({ deal, onClose, onAnalysisComplete }: DealDocto
                         <ul className="space-y-2">
                             {analysis.nextSteps.map((step, i) => (
                                 <li key={i} className="flex items-center gap-3 p-2 rounded-[var(--radius-control)] hover:bg-muted/50 transition-colors">
-                                    <span className="flex items-center justify-center w-5 h-5 rounded-[var(--radius-control)] bg-info-subtle dark:bg-info-subtle text-foreground dark:text-foreground ds-type-metadata font-bold">
+                                    <span className="flex items-center justify-center w-5 h-5 rounded-[var(--radius-control)] bg-info-subtle dark:bg-info-subtle text-foreground dark:text-foreground ds-type-metadata-emphasis">
                                         {i + 1}
                                     </span>
                                     <span className="text-body-ui text-foreground font-medium">{step}</span>

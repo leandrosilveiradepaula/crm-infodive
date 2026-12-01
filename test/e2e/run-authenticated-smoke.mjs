@@ -220,18 +220,26 @@ async function assertKeyboardFocus(page) {
 async function assertDashboardDragHandles(page, viewportName) {
     const state = await page.evaluate((isMobile) => {
         const handles = Array.from(document.querySelectorAll('[data-rfd-drag-handle-draggable-id]'));
-        const counts = { handles: handles.length, invalidDescription: 0, unlabeled: 0, notKeyboardReachable: 0, invisibleMobile: 0 };
+        const counts = { handles: handles.length, invalidDescription: 0, unlabeled: 0, notKeyboardReachable: 0, invisibleMobile: 0, emptyWidget: 0, overlappingMobile: 0 };
+        const handleRects = [];
         for (const handle of handles) {
             const refs = (handle.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
             if (!refs.length || refs.some((id) => !document.getElementById(id))) counts.invalidDescription++;
             if (!handle.getAttribute('aria-label') && !handle.getAttribute('aria-labelledby')) counts.unlabeled++;
             if (handle.tabIndex < 0 || handle.getAttribute('role') !== 'button') counts.notKeyboardReachable++;
             if (isMobile && Number(getComputedStyle(handle).opacity) < 0.99) counts.invisibleMobile++;
+            const content = handle.closest('[data-qa-region]')?.querySelector('[data-slot="dashboard-widget-content"]');
+            if (!content || content.getBoundingClientRect().height < 1) counts.emptyWidget++;
+            if (isMobile) {
+                const rect = handle.getBoundingClientRect();
+                if (handleRects.some(other => rect.left < other.right && rect.right > other.left && rect.top < other.bottom && rect.bottom > other.top)) counts.overlappingMobile++;
+                handleRects.push(rect);
+            }
         }
         return counts;
-    }, viewportName === 'mobile');
+    }, viewportName === 'mobile' || viewportName === 'tablet');
     if (state.handles < 1 || state.invalidDescription || state.unlabeled ||
-        state.notKeyboardReachable || state.invisibleMobile) {
+        state.notKeyboardReachable || state.invisibleMobile || state.emptyWidget || state.overlappingMobile) {
         throw new Error('CRM_B4_DASHBOARD_DRAG_ARIA_FAILED:' + JSON.stringify(state));
     }
 }
@@ -322,11 +330,32 @@ async function assertDesignTokenPropagation(page) {
  * summaries, never a fabricated page. Mutations are temporary CSS-only probes. */
 async function assertRenderedTypography(page) {
     return page.evaluate(() => {
-        const candidates = [...document.querySelectorAll('main .ds-type-record, main .ds-type-section-title, main .ds-type-metadata, main .ds-type-control, main .ds-type-label, main .ds-type-table-heading, main .ds-type-body, main .ds-type-metric, main .ds-case-default, [role="dialog"] .ds-type-body, [role="dialog"] .ds-type-label')];
+        const roles = ['page-title','section-title','record','metadata','metadata-emphasis','control','label','table','table-heading','body','metric','emphasis','badge'];
+        const selectors = roles.flatMap(role => ['main .ds-type-' + role, '[role="dialog"] .ds-type-' + role]);
+        const candidates = [...document.querySelectorAll([...selectors, 'main .ds-case-default'].join(','))];
         const visible = candidates.filter(el => el.getClientRects().length && el.textContent?.trim() && getComputedStyle(el).visibility !== 'hidden' && !el.closest('.ds-print-document, .ds-type-code'));
         const failures = [];
+        let exactProbes = 0;
         for (const el of visible) {
             const style = getComputedStyle(el);
+            const assigned = roles.filter(role => el.classList.contains('ds-type-' + role));
+            if (assigned.length > 1) failures.push({ role: 'multiple-semantic-roles', count: assigned.length });
+            if (assigned.length === 1) {
+                const role = assigned[0];
+                const token = role === 'table-heading' ? 'label' : role;
+                const prefix = '--ds-type-' + token;
+                const expectedSize = parseFloat(style.getPropertyValue(prefix + '-size'));
+                const expectedWeight = parseFloat(style.getPropertyValue(prefix + '-weight'));
+                const expectedLeading = parseFloat(style.getPropertyValue(prefix + '-leading'));
+                const size = parseFloat(style.fontSize);
+                const line = parseFloat(style.lineHeight);
+                if (![expectedSize,expectedWeight,expectedLeading,size,line].every(Number.isFinite) ||
+                    Math.abs(size-expectedSize)>0.05 || Number(style.fontWeight)!==expectedWeight ||
+                    Math.abs(line-expectedSize*expectedLeading)>0.2) {
+                    failures.push({ role, size: style.fontSize, weight: style.fontWeight, line: style.lineHeight, expectedSize, expectedWeight, expectedLeading });
+                }
+                exactProbes++;
+            }
             if (Number(style.fontWeight) > 600 || style.textTransform === 'uppercase' || Math.abs(parseFloat(style.letterSpacing) || 0) > 0.01) {
                 failures.push({ tag: el.tagName, weight: style.fontWeight, casing: style.textTransform, spacing: style.letterSpacing });
             }
@@ -337,10 +366,17 @@ async function assertRenderedTypography(page) {
             const expectedSize = getComputedStyle(document.documentElement).getPropertyValue('--ds-type-section-title-size').trim();
             if (style.fontSize !== expectedSize || Number(style.fontWeight) !== 600) failures.push({ role: 'dashboard-widget-title', size: style.fontSize, weight: style.fontWeight });
         }
-        if (location.pathname === '/dashboard' && !titles.length) throw new Error('CRM_DASHBOARD_TYPOGRAPHY_MISSING');
+        if (location.pathname === '/dashboard') {
+            for (const region of ['ai_actions','chart','tasks','recent_deals','performers','funnel','health']) {
+                const widget = document.querySelector('[data-qa-region="' + region + '"]');
+                if (widget && widget.getClientRects().length && widget.querySelectorAll('[data-slot="dashboard-widget-title"]').length !== 1) {
+                    throw new Error('CRM_DASHBOARD_TYPOGRAPHY_MISSING ' + region);
+                }
+            }
+        }
         if (!visible.length) throw new Error('CRM_OPERATIONAL_TYPOGRAPHY_PROBES_MISSING');
         if (failures.length) throw new Error('CRM_OPERATIONAL_TYPOGRAPHY: ' + JSON.stringify(failures.slice(0, 12)));
-        return { visible: visible.length, dashboardTitles: titles.length };
+        return { visible: visible.length, exactProbes, dashboardTitles: titles.length };
     });
 }
 
@@ -1293,6 +1329,10 @@ try {
                     }
                     if (route === '/dashboard') {
                         await assertDashboardDragHandles(page, viewport.name);
+                        if (local && profileIndex === 0) {
+                            const recent = page.locator('[data-slot="dashboard-recent-deal"]');
+                            await recent.filter({ hasText: 'Oportunidade Fictícia Servidores' }).filter({ hasText: 'Empresa Exemplo Aurora' }).first().waitFor({ state: 'visible', timeout: 8000 });
+                        }
                         if (local && profileIndex === 0 && await page.locator('[data-qa-region="stats"]').count() !== 1) {
                             throw new Error('CRM_DASHBOARD_DUPLICATE_STATS_REGION');
                         }
@@ -2034,6 +2074,7 @@ try {
                             throw new Error('CRM_FINAL_TABLET_AXE_FINDINGS');
                         }
                         if (route === '/dashboard') {
+                            await assertDashboardDragHandles(page, 'tablet');
                             phase = 'tablet-menu-keyboard';
                             await assertMobileMenuKeyboard(page, source, capture, artifactDir,
                                 account.label + '-navigation-tablet-' + theme + '.png');

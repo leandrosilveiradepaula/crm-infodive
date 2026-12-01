@@ -95,7 +95,7 @@ export function DistributionModal({
                             </div>
                             <h2 className="text-[var(--ds-type-legacy-base-size)] font-[var(--ds-type-metric-weight)] text-foreground ds-case-default tracking-normal">Distribuir Metas</h2>
                         </div>
-                        <p className="ds-type-metadata font-[var(--ds-type-control-weight)] text-muted-foreground ds-case-default opacity-70 tracking-normal leading-normal">
+                        <p className="ds-type-metadata-emphasis text-muted-foreground ds-case-default opacity-70 tracking-normal">
                             Cenário: <span className="text-primary">{scenarioName}</span> &mdash; Meta: {formatCurrency(revenueGoal)}
                         </p>
                     </div>
@@ -114,7 +114,7 @@ export function DistributionModal({
                                 <Users className="h-7 w-7 text-muted-foreground" />
                             </div>
                             <div>
-                                <p className="ds-type-body font-[var(--ds-type-control-weight)] text-foreground">Nenhum vendedor cadastrado</p>
+                                <p className="ds-type-record text-foreground">Nenhum vendedor cadastrado</p>
                                 <p className="ds-type-metadata text-muted-foreground mt-1">
                                     Conclua o cadastro dos vendedores em{' '}
                                     <span className="text-primary font-semibold">Configurações → Usuários</span>{' '}
@@ -123,7 +123,7 @@ export function DistributionModal({
                             </div>
                             <button
                                 onClick={onClose}
-                                className="px-4 py-2 rounded-[var(--radius-panel)] border border-border ds-type-body font-[var(--ds-type-control-weight)] text-muted-foreground hover:bg-muted transition-colors"
+                                className="px-4 py-2 rounded-[var(--radius-panel)] border border-border ds-type-record text-muted-foreground hover:bg-muted transition-colors"
                             >
                                 Fechar
                             </button>
@@ -133,7 +133,7 @@ export function DistributionModal({
                     {/* Case: Single user — direct apply */}
                     {users.length === 1 && weights.length === 1 && (
                         <div className="flex flex-col items-center gap-4 py-4 text-center">
-                            <div className="h-16 w-16 rounded-[var(--radius-panel)] bg-primary text-primary-foreground flex items-center justify-center ds-type-metric font-[var(--ds-type-metric-weight)] shadow-card-ui">
+                            <div className="h-16 w-16 rounded-[var(--radius-panel)] bg-primary text-primary-foreground flex items-center justify-center ds-type-metric shadow-card-ui">
                                 {weights[0].avatar || weights[0].name.charAt(0).toUpperCase()}
                             </div>
                             <div>
@@ -141,8 +141,8 @@ export function DistributionModal({
                                 <p className="ds-type-metadata text-muted-foreground mt-1">Receberá 100% da meta</p>
                             </div>
                             <div className="bg-success-subtle border border-success/30 rounded-[var(--radius-panel)] px-6 py-3 w-full">
-                                <p className="ds-type-metadata font-[var(--ds-type-control-weight)] text-muted-foreground ds-case-default tracking-normal">Meta Mensal</p>
-                                <p className="ds-type-metric font-[var(--ds-type-metric-weight)] text-success-readable mt-0.5">{formatCurrency(revenueGoal)}</p>
+                                <p className="ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal">Meta Mensal</p>
+                                <p className="ds-type-metric text-success-readable mt-0.5">{formatCurrency(revenueGoal)}</p>
                                 <p className="ds-type-metadata text-muted-foreground">Anual: <span className="font-[var(--ds-type-control-weight)] text-foreground">{formatCurrency(revenueGoal * 12)}</span></p>
                             </div>
                         </div>
@@ -152,12 +152,12 @@ export function DistributionModal({
                     {users.length > 1 && (
                         <>
                             <div className="flex items-center justify-between mb-4 px-1">
-                                <p className="ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground ds-case-default tracking-normal flex items-center gap-2">
+                                <p className="ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal flex items-center gap-2">
                                     <Users className="h-3.5 w-3.5 text-primary opacity-70" /> Vendedores do Time
                                 </p>
                                 <button
                                     onClick={handleEqualDistribution}
-                                    className="ds-type-metadata font-[var(--ds-type-metric-weight)] text-primary ds-case-default tracking-normal hover:underline flex items-center gap-1.5 bg-primary/10 px-3 py-1.5 rounded-[var(--radius-panel)] border border-primary/20 transition-all active:scale-95"
+                                    className="ds-type-metadata-emphasis text-primary ds-case-default tracking-normal hover:underline flex items-center gap-1.5 bg-primary/10 px-3 py-1.5 rounded-[var(--radius-panel)] border border-primary/20 transition-all active:scale-95"
                                 >
                                     <Zap className="h-3 w-3" /> Distribuição Igual
                                 </button>
@@ -169,11 +169,11 @@ export function DistributionModal({
                                     return (
                                         <div key={seller.user_id} className="bg-muted/40 rounded-[var(--radius-panel)] p-4">
                                             <div className="flex items-center gap-3 mb-3">
-                                                <div className="h-9 w-9 rounded-[var(--radius-panel)] bg-primary text-primary-foreground flex items-center justify-center ds-type-metadata font-[var(--ds-type-metric-weight)] shadow-control-ui flex-shrink-0">
+                                                <div className="h-9 w-9 rounded-[var(--radius-panel)] bg-primary text-primary-foreground flex items-center justify-center ds-type-metadata-emphasis shadow-control-ui flex-shrink-0">
                                                     {seller.avatar || seller.name.charAt(0).toUpperCase()}
                                                 </div>
                                                 <div className="flex-1 min-w-0">
-                                                    <p className="font-[var(--ds-type-control-weight)] text-foreground ds-type-body truncate">{seller.name}</p>
+                                                    <p className="text-foreground ds-type-record truncate">{seller.name}</p>
                                                     <p className="ds-type-metadata text-muted-foreground">
                                                         Mensal: <span className="font-[var(--ds-type-control-weight)] text-success-readable">{formatCurrency(sellerMonthly)}</span>
                                                         {' · '}
@@ -186,11 +186,11 @@ export function DistributionModal({
                                                         min="0"
                                                         max="100"
                                                         step="0.5"
-                                                        className="w-16 bg-background border border-border rounded-[var(--radius-panel)] px-2 py-1.5 ds-type-body font-[var(--ds-type-control-weight)] text-right focus:ring-1 focus:ring-primary outline-none"
+                                                        className="w-16 bg-background border border-border rounded-[var(--radius-panel)] px-2 py-1.5 ds-type-record text-right focus:ring-1 focus:ring-primary outline-none"
                                                         value={seller.weight}
                                                         onChange={(e) => handleWeightChange(seller.user_id, e.target.value)}
                                                     />
-                                                    <span className="ds-type-body text-muted-foreground font-[var(--ds-type-control-weight)]">%</span>
+                                                    <span className="ds-type-record text-muted-foreground">%</span>
                                                 </div>
                                             </div>
                                             <div className="h-1.5 bg-muted rounded-full overflow-hidden">
@@ -205,7 +205,7 @@ export function DistributionModal({
                             </div>
 
                             {/* Total indicator */}
-                            <div className={`flex items-center justify-between rounded-[var(--radius-panel)] p-4 ds-type-metadata font-[var(--ds-type-metric-weight)] ds-case-default tracking-normal border-2 transition-all shadow-control-ui ${isValid
+                            <div className={`flex items-center justify-between rounded-[var(--radius-panel)] p-4 ds-type-metadata-emphasis ds-case-default tracking-normal border-2 transition-all shadow-control-ui ${isValid
                                 ? 'bg-success-subtle border-success/20 text-success-readable'
                                 : 'bg-destructive-subtle border-destructive/20 text-destructive-readable'
                                 }`}>
@@ -213,7 +213,7 @@ export function DistributionModal({
                                     {isValid ? <CheckCircle2 className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
                                     <span>{isValid ? 'Total da Distribuição Correto' : `Soma: ${totalWeight}% — Ajuste para 100%`}</span>
                                 </div>
-                                <span className="ds-type-body font-[var(--ds-type-metric-weight)]">{totalWeight}%</span>
+                                <span className="ds-type-emphasis">{totalWeight}%</span>
                             </div>
                         </>
                     )}
@@ -224,14 +224,14 @@ export function DistributionModal({
                     <div className="flex gap-4 p-8 pt-0">
                         <button
                             onClick={onClose}
-                            className="flex-1 h-12 rounded-[var(--radius-panel)] border border-border ds-type-metadata font-[var(--ds-type-metric-weight)] ds-case-default tracking-normal text-muted-foreground hover:bg-muted hover:text-foreground transition-all active:scale-95 shadow-control-ui"
+                            className="flex-1 h-12 rounded-[var(--radius-panel)] border border-border ds-type-metadata-emphasis ds-case-default tracking-normal text-muted-foreground hover:bg-muted hover:text-foreground transition-all active:scale-95 shadow-control-ui"
                         >
                             Cancelar
                         </button>
                         <button
                             onClick={handleConfirm}
                             disabled={users.length > 1 && !isValid}
-                            className="flex-1 h-12 rounded-[var(--radius-panel)] bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:scale-100 text-primary-foreground ds-type-metadata font-[var(--ds-type-metric-weight)] ds-case-default tracking-normal transition-all active:scale-95 shadow-card-ui flex items-center justify-center gap-2"
+                            className="flex-1 h-12 rounded-[var(--radius-panel)] bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:scale-100 text-primary-foreground ds-type-metadata-emphasis ds-case-default tracking-normal transition-all active:scale-95 shadow-card-ui flex items-center justify-center gap-2"
                         >
                             {users.length === 1 ? 'Aplicar Meta' : <><Zap className="h-3.5 w-3.5" /> Confirmar Distribuição</>}
                         </button>

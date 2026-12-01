@@ -143,7 +143,7 @@ export function ContactFormModal({ isOpen, onClose, contact, onSuccess }: Contac
                             </div>
                             {contact ? 'Editar Contato' : 'Novo Contato'}
                         </DialogTitle>
-                        <DialogDescription className="ds-type-body text-muted-foreground mt-2 leading-relaxed">
+                        <DialogDescription className="ds-type-body text-muted-foreground mt-2">
                             Gerencie as informações do seu contato
                         </DialogDescription>
                     </div>

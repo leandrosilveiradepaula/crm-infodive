@@ -1,6 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type ReactNode } from 'react';
+import { Typography } from '@/components/ui/typography';
+import { Button } from '@/components/ui/button';
 import {
     Sparkles, Phone, Mail, Users, CheckSquare, Check, X, Loader2,
     ChevronDown, ChevronUp, Zap, ArrowRight, RefreshCw
@@ -14,9 +16,10 @@ interface AiSuggestionsPanelProps {
     compact?: boolean;
     dealId?: string;
     maxItems?: number;
+    footer?: ReactNode;
 }
 
-export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxItems }: AiSuggestionsPanelProps) {
+export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxItems, footer }: AiSuggestionsPanelProps) {
     const [suggestions, setSuggestions] = useState<AiActivitySuggestion[]>([]);
     const [loading, setLoading] = useState(true);
     const [lookupError,setLookupError]=useState(false);
@@ -139,7 +142,7 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
 
     const getPriorityLabel = (priority: string) => {
         switch (priority) {
-            case 'urgent': return '🔥 Urgente';
+            case 'urgent': return 'Urgente';
             case 'high': return 'Alta';
             case 'medium': return 'Média';
             default: return 'Baixa';
@@ -150,10 +153,10 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
 
     if (loading) {
         return (
-            <div className={`bg-card border border-border ${compact ? 'rounded-[var(--radius-panel)] p-3' : 'rounded-[var(--radius-panel)] p-4'} animate-pulse`}>
+            <div className={`${compact ? 'ds-dashboard-widget' : 'bg-card border border-border rounded-[var(--radius-panel)] p-4'} animate-pulse`}>
                 <div className="flex items-center gap-3 mb-4">
                     <div className="w-10 h-10 rounded-[var(--radius-panel)] bg-primary/10" />
-                    <div className="h-5 w-48 bg-muted rounded-[var(--radius-control)]" />
+                    <Typography as="h2" variant="sectionTitle" data-slot={compact ? 'dashboard-widget-title' : 'typography'}>Recomendações comerciais</Typography>
                 </div>
                 <div className="space-y-3">
                     {[1, 2, 3].map(i => (
@@ -165,39 +168,39 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
     }
 
     return (
-        <div className={`bg-card border border-border shadow-control-ui ${compact ? 'rounded-[var(--radius-panel)]' : 'rounded-[var(--radius-panel)]'} overflow-hidden`}>
+        <div className={`${compact ? 'ds-dashboard-widget' : 'bg-card border border-border shadow-control-ui rounded-[var(--radius-panel)] p-4'} min-w-0 overflow-hidden`}>
             {/* Header */}
             <div
-                className={`flex items-center justify-between ${compact ? 'px-3 py-2.5' : 'px-4 py-3'} cursor-pointer hover:bg-primary/5 transition-colors`}
+                className="flex flex-wrap items-start justify-between gap-3 mb-4"
             >
-                <div className="flex items-center gap-3">
-                    <div className={`${compact ? 'p-1.5' : 'p-2'} bg-primary rounded-[var(--radius-control)] shadow-card-ui shadow-primary/20`}>
+                <div className="flex min-w-0 flex-1 basis-48 items-center gap-2">
+                    <div className={`shrink-0 ${compact ? 'p-1.5' : 'p-2'} bg-primary rounded-[var(--radius-control)] shadow-card-ui shadow-primary/20`}>
                         <Sparkles className={`${compact ? 'h-3.5 w-3.5' : 'h-4 w-4'} text-primary-foreground`} />
                     </div>
-                    <div>
-                        <h3 className={`font-semibold text-foreground tracking-normal ${compact ? 'text-metadata-ui' : 'text-body-ui'}`}>
+                    <div className="min-w-0">
+                        <Typography as="h2" variant="sectionTitle" data-slot={compact ? 'dashboard-widget-title' : 'typography'} className="break-words">
                             Recomendações comerciais
-                        </h3>
+                        </Typography>
                         {!compact && (
-                            <p className="text-metadata-ui text-muted-foreground font-medium">
+                            <p className="ds-type-metadata text-muted-foreground">
                                 Regras de data prevista vencida ou etapa parada há 14 dias
                             </p>
                         )}
                     </div>
                     {suggestions.length > 0 && (
-                        <span className="px-2.5 py-0.5 text-metadata-ui font-semibold bg-primary text-primary-foreground rounded-full ds-case-default tracking-normal">
+                        <span className="ds-type-badge shrink-0 px-2.5 py-0.5 bg-primary text-primary-foreground rounded-full">
                             {suggestions.length}
                         </span>
                     )}
                 </div>
-                <div className="flex items-center gap-2">
-                    <button
+                <div className="flex shrink-0 items-center gap-2">
+                    <Button type="button" variant="secondary" size="sm"
                         onClick={(e) => {
                             e.stopPropagation();
                             handleGenerate();
                         }}
                         disabled={generating||!canManage}
-                        className="px-3 py-1.5 text-metadata-ui font-semibold ds-case-default tracking-normal bg-surface-subtle text-foreground rounded-[var(--radius-panel)] hover:bg-muted transition-all flex items-center gap-1.5 disabled:cursor-progress"
+                        className="disabled:cursor-progress"
                         title="Gerar novas sugestões"
                     >
                         {generating ? (
@@ -206,27 +209,27 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
                             <RefreshCw className="h-3 w-3" />
                         )}
                         {generating ? 'Analisando...' : 'Gerar'}
-                    </button>
-                    <button type="button"
+                    </Button>
+                    <Button type="button" variant="ghost" size="icon-sm"
                         aria-label={collapsed ? 'Expandir recomendações comerciais' : 'Recolher recomendações comerciais'}
                         aria-expanded={!collapsed}
                         onClick={() => setCollapsed(!collapsed)}
-                        className="rounded-[var(--radius-control)] p-1 text-muted-foreground hover:bg-muted focus-ring"
+                        className="text-muted-foreground"
                     >
                         {collapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
-                    </button>
+                    </Button>
                 </div>
             </div>
 
             {/* Suggestions List */}
             {!collapsed && (
-                <div className={`${compact ? 'px-3 pb-3' : 'px-4 pb-4'}`}>
+                <div className="min-w-0 flex-1">
                     {lookupError?<p role="alert" className="text-body-ui text-destructive-readable">Consulta indisponível. Tente gerar ou atualizar as recomendações.</p>:displaySuggestions.length === 0 ? (
                         <div className="text-center py-8">
                             <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-muted/50 mb-3">
                                 <Zap className="h-7 w-7 text-muted-foreground" />
                             </div>
-                            <p className="text-body-ui font-bold text-foreground mb-1">Nenhuma sugestão ativa</p>
+                            <Typography variant="record" className="mb-1">Nenhuma sugestão ativa</Typography>
                             <p className="text-metadata-ui text-muted-foreground">
                                 Clique em “Gerar” para avaliar os dados comerciais atuais. Nenhum modelo externo é utilizado.
                             </p>
@@ -253,11 +256,11 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
                                             <div className="flex-1 min-w-0">
                                                 <div className="flex items-start justify-between gap-2">
                                                     <div className="flex-1">
-                                                        <h4 className={`font-bold text-foreground ${compact ? 'text-metadata-ui' : 'text-body-ui'} leading-tight`}>
+                                                        <h3 className="ds-type-record text-foreground break-words">
                                                             {suggestion.title}
-                                                        </h4>
+                                                        </h3>
                                                         {suggestion.dealTitle && (
-                                                            <p className="text-metadata-ui font-bold text-primary mt-0.5 flex items-center gap-1">
+                                                            <p className="ds-type-metadata text-primary mt-0.5 flex flex-wrap items-center gap-1">
                                                                 <ArrowRight className="h-2.5 w-2.5" />
                                                                 {suggestion.dealTitle}
                                                                 {suggestion.companyName && (
@@ -320,6 +323,7 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
                     )}
                 </div>
             )}
+            {footer && <div className="mt-auto pt-4 shrink-0">{footer}</div>}
         </div>
     );
 }

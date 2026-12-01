@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { countViolations, compareCounts, countOperationalTypographyViolations } from '../scripts/check-design-token-policy.mjs';
+import { countViolations, compareCounts, countOperationalTypographyViolations, countSemanticTypographyOverrides } from '../scripts/check-design-token-policy.mjs';
 
 test('detects local palette, gradients, typography, radius and shadows', () => {
   const counts = countViolations('bg-gradient-to-r from-blue-50 to-white text-emerald-600 text-[9px] rounded-xl shadow-lg');
@@ -25,7 +25,17 @@ test('operational typography rejects decorative local decisions and keeps docume
   const file = 'src/components/dashboard/TasksWidget.tsx';
   const counts = countOperationalTypographyViolations(file, 'font-black uppercase tracking-widest leading-none');
   assert.equal(Object.values(counts).reduce((sum, n) => sum+n, 0), 4);
-  assert.ok(Object.values(countOperationalTypographyViolations(file, 'ds-type-record ds-type-metadata ds-case-default tracking-normal')).every(n => n === 0));
+  assert.ok(Object.values(countOperationalTypographyViolations(file, 'ds-type-record ds-case-default tracking-normal')).every(n => n === 0));
   assert.deepEqual(countOperationalTypographyViolations('src/components/proposals/ProposalContentPage.tsx', 'uppercase font-black'), {});
   assert.ok(countOperationalTypographyViolations(file, 'text-transform: uppercase;')['type-inline-case']);
+});
+
+test('one semantic role owns the entire typography tuple', () => {
+  assert.equal(countSemanticTypographyOverrides('className="ds-type-body font-bold"'), 1);
+  assert.equal(countSemanticTypographyOverrides('className={`ds-type-metadata leading-relaxed ${active}`}'), 1);
+  assert.equal(countSemanticTypographyOverrides('ds-type-record ds-type-body'), 1);
+  assert.equal(countSemanticTypographyOverrides('ds-type-label font-[var(--ds-type-metric-weight)]'), 1);
+  assert.equal(countSemanticTypographyOverrides('ds-type-body sm:text-body-ui'), 1);
+  assert.equal(countSemanticTypographyOverrides('className="ds-type-emphasis text-foreground"'), 0);
+  assert.equal(countSemanticTypographyOverrides('className="ds-type-metadata-emphasis text-muted-foreground"'), 0);
 });
