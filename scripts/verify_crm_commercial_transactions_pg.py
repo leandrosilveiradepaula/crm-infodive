@@ -1360,12 +1360,12 @@ check(denied("crm_sd_register_attachment_v1",ADMIN,ORG,timely_ticket,attachment_
 check(denied("crm_sd_register_attachment_v1",ADMIN,ORG,timely_ticket,attachment_path,"qa.pdf","application/pdf",16),"mismatched MIME extension rejected")
 check(denied("crm_sd_register_attachment_v1",FOREIGN,OTHER,timely_ticket,attachment_path,"qa.txt","text/plain",16,code="42501"),"foreign registration rejected")
 check(denied("crm_sd_attachment_path_v1",FOREIGN,OTHER,uuid.UUID(first_attachment["id"]),code="42501"),"foreign download rejected")
-# Pipeline configuration candidate: real rollback, authorization and races.
+# Canonical pipeline migration: real rollback, authorization and races.
 mutate("GRANT SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON public.app_settings,public.pipeline_stages TO authenticated")
 legacy_stage=uid()
 mutate("INSERT INTO public.pipeline_stages(id,organization_id,name,order_index) VALUES(%s,%s,'Legacy fixture',0)",(legacy_stage,ORG))
 with connect() as c:
-    c.execute((ROOT / "supabase/preflight/pipeline_configuration_candidate.sql").read_text(encoding="utf-8"))
+    c.execute((ROOT / "supabase/migrations/20261201170512_crm_pipeline_configuration.sql").read_text(encoding="utf-8"))
 order0=["qualification","proposal","negotiation","won","lost"]
 order1=["proposal","qualification","negotiation","won","lost"]
 order2=["negotiation","qualification","proposal","won","lost"]
