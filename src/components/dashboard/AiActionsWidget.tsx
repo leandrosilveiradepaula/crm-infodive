@@ -10,7 +10,7 @@ export const AiActionsWidget = () => {
 
     return (
         <AiSuggestionsPanel compact maxItems={5} footer={
-            <Button type="button" variant="outline" className="w-full" onClick={() => router.push('/activities')}>
+            <Button type="button" variant="ghost" className="w-full" onClick={() => router.push('/activities')}>
                 <ArrowUpRight aria-hidden="true" />
                 Ver todas as sugestões
             </Button>

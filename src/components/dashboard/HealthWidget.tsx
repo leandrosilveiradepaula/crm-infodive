@@ -14,12 +14,12 @@ export const HealthWidget = ({ metrics }: HealthWidgetProps) => {
 
     return (
         <div className="ds-dashboard-widget">
-            <DashboardWidgetTitle className="mb-4 shrink-0">
+            <DashboardWidgetTitle className="mb-3 shrink-0">
                 <ShieldCheck className="h-4 w-4 text-success" />
                 Saúde do Pipeline
             </DashboardWidgetTitle>
 
-            <div className="space-y-6 flex-1">
+            <div className="space-y-3">
                 {/* Health Gauge */}
                 <div className="relative pt-1">
                     <div className="flex items-end gap-3 mb-2">
@@ -36,7 +36,7 @@ export const HealthWidget = ({ metrics }: HealthWidgetProps) => {
                     </div>
                 </div>
 
-                <div className="space-y-4">
+                <div className="space-y-3">
                     <div className="flex justify-between items-center text-metadata-ui font-medium">
                         <span className="text-muted-foreground">Taxa de Conversão</span>
                         <span className="text-foreground">{metrics.winRate.toFixed(1)}%</span>

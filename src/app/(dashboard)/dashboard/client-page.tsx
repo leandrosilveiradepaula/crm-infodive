@@ -25,16 +25,17 @@ interface DashboardWidget {
     colSpan: string;
 }
 
+// Keep the same widgets and explicit order for keyboard and drag navigation.
 const DEFAULT_LAYOUT: DashboardWidget[] = [
-    { id: 'ai_suggestions', isVisible: true, colSpan: 'lg:col-span-3' },
-    { id: 'stats', isVisible: true, colSpan: 'lg:col-span-3' },
-    { id: 'ai_actions', isVisible: true, colSpan: 'lg:col-span-2' },
-    { id: 'chart', isVisible: true, colSpan: 'lg:col-span-1' },
-    { id: 'tasks', isVisible: true, colSpan: 'lg:col-span-1' },
-    { id: 'recent_deals', isVisible: true, colSpan: 'lg:col-span-1' },
-    { id: 'performers', isVisible: true, colSpan: 'lg:col-span-1' },
-    { id: 'funnel', isVisible: true, colSpan: 'lg:col-span-1' },
-    { id: 'health', isVisible: true, colSpan: 'lg:col-span-1' }
+    { id: 'stats', isVisible: true, colSpan: 'md:col-span-2 xl:col-span-3' },
+    { id: 'tasks', isVisible: true, colSpan: 'xl:col-span-1' },
+    { id: 'recent_deals', isVisible: true, colSpan: 'xl:col-span-1' },
+    { id: 'performers', isVisible: true, colSpan: 'md:col-span-2 xl:col-span-1' },
+    { id: 'chart', isVisible: true, colSpan: 'md:col-span-2 xl:col-span-2' },
+    { id: 'funnel', isVisible: true, colSpan: 'xl:col-span-1' },
+    { id: 'health', isVisible: true, colSpan: 'xl:col-span-1' },
+    { id: 'ai_actions', isVisible: true, colSpan: 'md:col-span-2 xl:col-span-2' },
+    { id: 'ai_suggestions', isVisible: true, colSpan: 'md:col-span-2 xl:col-span-3' }
 ];
 
 interface DashboardClientPageProps {
@@ -124,7 +125,7 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
     };
 
     return (
-        <div className="space-y-6 pb-10">
+        <div className="space-y-4 pb-6">
             {/* Header Section */}
             <PageHeader
                 title="Visão Geral"
@@ -258,7 +259,7 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
                         <div
                             {...provided.droppableProps}
                             ref={provided.innerRef}
-                            className="grid grid-cols-1 lg:grid-cols-3 gap-4"
+                            className="ds-dashboard-grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3"
                         >
                             {widgets.filter(widget => widget.isVisible).map((widget, index) => (
                                     <Draggable key={widget.id} draggableId={widget.id} index={index}>
@@ -267,7 +268,7 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
                                                 ref={provided.innerRef}
                                                 {...provided.draggableProps}
                                                 data-qa-region={widget.id === 'stats' ? 'dashboard-stats-widget' : widget.id}
-                                                className={`${widget.colSpan} relative group transition-transform ${snapshot.isDragging ? 'z-50 scale-[1.02] shadow-overlay-ui' : ''}`}
+                                                className={`${widget.colSpan} relative group transition-transform ${snapshot.isDragging ? 'z-50 shadow-overlay-ui' : ''}`}
                                             >
                                                 <>
                                                     <span
@@ -286,7 +287,7 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
                                                         <GripHorizontal className="h-4 w-4" aria-hidden="true" />
                                                     </div>
                                                 </>
-                                                <div data-slot="dashboard-widget-content" className="h-full min-w-0">
+                                                <div data-slot="dashboard-widget-content" className="min-w-0">
                                                     {renderWidget(widget.id)}
                                                 </div>
                                             </div>

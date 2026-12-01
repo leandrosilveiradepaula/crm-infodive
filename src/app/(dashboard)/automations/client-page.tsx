@@ -218,7 +218,7 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
         <p role="alert" className="text-body-ui text-destructive-readable">{initialError}</p>
         <Button variant="outline" onClick={()=>router.refresh()}>Tentar novamente</Button></div>;
     return (
-        <div className="space-y-6 pb-10">
+        <div className="ds-workspace-stack">
             {/* Top Bar / Header */}
             <PageHeader
                 title="Automações"

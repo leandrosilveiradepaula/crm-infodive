@@ -144,7 +144,7 @@ export function LeadsClientPage({ initialLeads }: LeadsClientPageProps) {
     const hasFilters = searchTerm !== '' || filterStatus !== 'all' || filterInterest !== 'all';
 
     return (
-        <div className="flex-1 space-y-6 pb-10">
+        <div className="flex-1 ds-workspace-stack">
             <PageHeader
                 title="Gestão de Leads"
                 description="Capture, qualifique e converta interessados em clientes."

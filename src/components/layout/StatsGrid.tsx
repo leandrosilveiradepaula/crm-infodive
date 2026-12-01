@@ -33,13 +33,13 @@ export function StatsGrid({ items, density = 'standard' }: StatsGridProps) {
                 const Icon = stat.icon;
                 const isClickable = !!stat.onClick;
                 const tone = stat.tone ?? 'neutral';
-                const tileClasses = `group relative min-w-0 p-[var(--ds-stat-compact-padding)] sm:min-h-[var(--ds-stat-min-height)] sm:p-[var(--ds-stat-padding)] ${items.length > 1 && items.length % 2 === 1 && index === items.length - 1 ? 'col-span-2 sm:col-span-1' : ''} overflow-hidden rounded-[var(--radius-panel)] border border-border bg-card text-left shadow-card-ui transition-[border-color,box-shadow,transform] ${isClickable ? 'cursor-pointer hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-card-ui focus-ring' : 'cursor-default'}`;
+                const tileClasses = `group relative min-w-0 p-[var(--ds-stat-compact-padding)] sm:min-h-[var(--ds-stat-min-height)] sm:p-[var(--ds-stat-padding)] ${items.length > 1 && items.length % 2 === 1 && index === items.length - 1 ? 'col-span-2 sm:col-span-1' : ''} overflow-hidden rounded-[var(--radius-panel)] border border-border bg-card text-left shadow-card-ui transition-[border-color,box-shadow,transform] ${isClickable ? 'cursor-pointer hover:border-primary/30 hover:bg-surface-subtle focus-ring' : 'cursor-default'}`;
                 const tileContent = (
                     <>
                         <div className="relative flex items-start justify-between gap-3">
                             <div className="min-w-0">
                                 <p className="ds-type-label text-foreground [overflow-wrap:anywhere]">{stat.label}</p>
-                                <p className="ds-type-metric mt-1 [overflow-wrap:anywhere] tabular-nums text-foreground sm:mt-2">
+                                <p className="ds-type-metric mt-1 [overflow-wrap:anywhere] tabular-nums text-foreground sm:mt-1">
                                     {stat.value}
                                 </p>
                             </div>
@@ -47,7 +47,7 @@ export function StatsGrid({ items, density = 'standard' }: StatsGridProps) {
                                 <Icon className="size-4" aria-hidden="true" />
                             </div>
                         </div>
-                        <p className="relative mt-1 ds-type-metadata text-muted-foreground [overflow-wrap:anywhere] sm:mt-2">{stat.description}</p>
+                        <p className="relative mt-1 ds-type-metadata text-muted-foreground [overflow-wrap:anywhere] sm:mt-1">{stat.description}</p>
                     </>
                 );
 

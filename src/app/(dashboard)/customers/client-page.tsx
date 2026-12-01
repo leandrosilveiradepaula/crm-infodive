@@ -111,7 +111,7 @@ export default function CustomersClientPage({ initialAccounts }: CustomersClient
     const hasFilters = searchTerm !== '' || statusFilter !== 'Todos' || segmentFilter !== 'Todos' || relationshipFilter !== 'Todos';
 
     return (
-        <div className="space-y-6 pb-10">
+        <div className="ds-workspace-stack">
             {/* Header */}
             <PageHeader
                 title="Minhas Empresas"

@@ -27,7 +27,7 @@ export default function IntegrationsClientPage({initialIntegrations,initialKeys,
         }catch(err){setFeedback(err instanceof Error?err.message:'Alteração não confirmada.');}
         finally{setPending(null);}
     }
-    return <div className="space-y-6 pb-10">
+    return <div className="ds-workspace-stack">
         <PageHeader title="Integrações & API" description="Gerencie configurações e acompanhe a disponibilidade real das integrações."/>
         <Tabs defaultValue="apps" className="w-full">
             <TabsList layout="workspace" aria-label="Seções de integrações"><TabsTrigger value="apps">Integrações</TabsTrigger><TabsTrigger value="dev">API e Webhooks</TabsTrigger></TabsList>

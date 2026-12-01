@@ -312,7 +312,7 @@ export function SettingsClientPage({ initialOrgSettings, initialStages }: { init
     const { can } = usePermissions();
 
     return (
-        <div className="space-y-6 pb-10 animate-in fade-in duration-500">
+        <div className="ds-workspace-stack">
             <PageHeader 
                 title="Configurações" 
                 description="Gestão organizacional, segurança e personalização." 
@@ -343,7 +343,7 @@ export function SettingsClientPage({ initialOrgSettings, initialStages }: { init
                     </TabsTrigger>
                 </TabsList>
 
-                <div className="min-h-[600px] rounded-[var(--radius-panel)] border border-border bg-card p-4 shadow-[var(--shadow-card)]">
+                <div className="min-w-0 rounded-[var(--radius-panel)] border border-border bg-card p-[var(--ds-card-padding-inline)]">
                     <TabsContent value="general" className="mt-0 outline-none"><GeneralSettings initial={initialOrgSettings} /></TabsContent>
                     <TabsContent value="branding" className="mt-0 outline-none"><BrandingSettings initial={initialOrgSettings} /></TabsContent>
                     <TabsContent value="profile" className="mt-0 outline-none"><ProfileSettings /></TabsContent>

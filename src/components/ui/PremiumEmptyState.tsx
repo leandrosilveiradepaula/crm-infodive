@@ -24,10 +24,10 @@ export function PremiumEmptyState({
     const isCompact = variant === 'compact';
 
     return (
-        <div className={`flex flex-col items-center justify-center rounded-[var(--radius-panel)] border border-border bg-card ${isCompact ? 'p-4 sm:p-6' : 'p-6 sm:p-10'} text-center`}>
-            <div className={`relative ${isCompact ? 'mb-3' : 'mb-4'}`}>
-                <div className={`grid place-items-center bg-primary/10 ${isCompact ? 'size-10 rounded-[var(--radius-control)]' : 'size-12 rounded-[var(--radius-panel)]'}`}>
-                    <Icon className={`${isCompact ? 'size-5' : 'size-6'} text-primary`} aria-hidden="true" />
+        <div className={`flex flex-col items-center justify-center rounded-[var(--radius-panel)] border border-border bg-card ${isCompact ? 'p-3 sm:p-4' : 'p-4 sm:p-6'} text-center`}>
+            <div className={`relative ${isCompact ? 'mb-2' : 'mb-3'}`}>
+                <div className={`grid place-items-center bg-surface-subtle ${isCompact ? 'size-10 rounded-[var(--radius-control)]' : 'size-12 rounded-[var(--radius-panel)]'}`}>
+                    <Icon className={`${isCompact ? 'size-5' : 'size-6'} text-muted-foreground`} aria-hidden="true" />
                 </div>
             </div>
 
