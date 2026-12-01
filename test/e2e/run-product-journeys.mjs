@@ -218,6 +218,25 @@ try {
         return { tenants:2,publicFixtures:4,realRpcDefinitions:3,fixturePrice:price };
     });
     await scenario('authenticate-administrator',async()=>{ page=await newPage(); await login(page,adminAccount); });
+    await scenario('operational-readiness-and-authorization',async()=>{
+        check(page,'DEPENDENCY');
+        const response=await page.request.get(base+'/api/health');
+        check(response.status()===200,'HEALTH_HTTP');
+        const body=await response.json();
+        check(body.status==='ready'&&body.checks?.database==='ok'&&body.checks?.pipeline==='ok','HEALTH_PROBES');
+        check(Object.keys(body).sort().join(',')==='checks,status'&&Object.keys(body.checks).sort().join(',')==='database,pipeline','HEALTH_PROJECTION');
+        const id=response.headers()['x-crm-request-id'];
+        check(/^[0-9a-f-]{36}$/.test(id||'')&&response.headers()['cache-control']?.includes('no-store'),'HEALTH_METADATA');
+        const seller=await newPage(), account=findAccount('qa-sales@example.invalid');
+        check(account,'HEALTH_SELLER_FIXTURE');
+        await login(seller,account);
+        const denied=await seller.request.get(base+'/api/health');
+        check(denied.status()===403&&(await denied.json()).error==='Acesso negado.','HEALTH_ROLE_DENIED');
+        check(denied.headers()['x-crm-request-id']!==id,'HEALTH_REQUEST_ID');
+        const anonymous=await newPage();
+        const unauthenticated=await anonymous.request.get(base+'/api/health');
+        check(unauthenticated.status()===401,'HEALTH_ANONYMOUS_DENIED');
+    });
     await scenario('configure-pipeline-order-and-apply-to-board',async()=>{
         check(page&&org&&seedDeal,'DEPENDENCY');
         const baseline=['qualification','proposal','negotiation','won','lost'];

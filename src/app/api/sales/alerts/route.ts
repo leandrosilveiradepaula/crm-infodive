@@ -1,10 +1,11 @@
+import { observeApi } from '@/lib/operational-telemetry';
 import { externalAiDenied, readAiInput, generateExternalJson } from '../../../../lib/external-ai-policy';
 import { requirePermission } from '@/lib/server-authorization';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireSessionContext } from '@/lib/auth-server';
 
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
     try {
         const { organizationId } = await requireSessionContext();
         const supabase = createAdminClient();
@@ -100,7 +101,7 @@ export async function GET(req: NextRequest) {
     }
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
     try {
         const { organizationId } = await requirePermission('goals:manage');
         const denied = externalAiDenied('sales-analysis');
@@ -118,4 +119,12 @@ export async function POST(req: NextRequest) {
     } catch {
         return NextResponse.json({success:false,error:'Análise externa indisponível ou não autorizada.'},{status:503});
     }
+}
+
+export async function GET(req: NextRequest) {
+    return observeApi('sales.alerts.read', () => handleGET(req));
+}
+
+export async function POST(req: NextRequest) {
+    return observeApi('sales.alerts.refresh', () => handlePOST(req));
 }

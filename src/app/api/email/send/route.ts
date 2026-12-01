@@ -1,6 +1,7 @@
+import { observeApi } from '@/lib/operational-telemetry';
 import { NextRequest } from 'next/server';
 import { requireMailbox,graphRequest,mailboxResponse,mailboxFailure,MailError,requireSameOriginMailRequest,type MailConnection } from '@/lib/mail-graph';
-export async function POST(request:NextRequest){
+async function handlePOST(request:NextRequest){
     let mail:MailConnection|undefined;
     try{
         requireSameOriginMailRequest(request);
@@ -20,4 +21,8 @@ export async function POST(request:NextRequest){
         if(response.status!==202)throw new MailError(502,'A Microsoft não confirmou a aceitação do envio. Confira a pasta Enviados antes de tentar novamente.');
         return mailboxResponse(mail,{success:true,accepted:true,deliveryConfirmed:false},202);
     }catch(error){return mailboxFailure(mail,error,'Não foi possível confirmar o envio. Confira a pasta Enviados antes de tentar novamente.');}
+}
+
+export async function POST(request:NextRequest) {
+    return observeApi('mail.send', () => handlePOST(request));
 }

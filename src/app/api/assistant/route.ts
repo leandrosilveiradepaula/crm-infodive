@@ -1,3 +1,4 @@
+import { observeApi } from '@/lib/operational-telemetry';
 import {NextResponse} from 'next/server';
 import {requireSessionContext} from '@/lib/auth-server';
 import {DashboardService} from '@/services/DashboardService';
@@ -5,7 +6,7 @@ import {assistantSummary} from '@/lib/assistant-summary';
 import {externalAiEnabled,generateExternalJson,readAiInput} from '@/lib/external-ai-policy';
 const headers={'Cache-Control':'private, no-store'};
 function result(data:unknown,status=200){return NextResponse.json(data,{status,headers});}
-export async function GET(){
+async function handleGET(){
     let ctx;
     try{ctx=await requireSessionContext();}catch{return result({error:'Sessão indisponível.'},401);}
     try{
@@ -13,7 +14,7 @@ export async function GET(){
         return result({success:true,summary,externalEnabled:externalAiEnabled('assistant')});
     }catch{return result({error:'Indicadores indisponíveis.'},502);}
 }
-export async function POST(request:Request){
+async function handlePOST(request:Request){
     let ctx;
     try{ctx=await requireSessionContext();}catch{return result({error:'Sessão indisponível.'},401);}
     if(!externalAiEnabled('assistant'))return result({error:'Perguntas por IA externa não habilitadas.'},503);
@@ -29,4 +30,12 @@ export async function POST(request:Request){
         if(typeof answer!=='string'||!answer.trim()||answer.length>3000)throw Error('Invalid answer');
         return result({success:true,source:'external_ai',answer,summary});
     }catch{return result({error:'Resposta de IA não confirmada. O resumo local continua disponível.'},502);}
+}
+
+export async function GET() {
+    return observeApi('assistant.summary', () => handleGET());
+}
+
+export async function POST(request:Request) {
+    return observeApi('assistant.ask', () => handlePOST(request));
 }
