@@ -194,7 +194,7 @@ export const TechnicalDetailsEditor: React.FC<TechnicalDetailsEditorProps> = ({ 
                                                     setEditingId(item.id);
                                                     e.target.select();
                                                 }}
-                                                className={`bg-transparent border-0 p-1 -ml-1 text-body-ui font-semibold focus:ring-1 focus:ring-primary rounded w-full ${item.is_visible_on_proposal !== true ? 'text-muted-foreground' : 'text-foreground'}`}
+                                                className={`bg-transparent border-0 p-1 -ml-1 focus:ring-1 focus:ring-primary rounded w-full ds-type-control ${item.is_visible_on_proposal !== true ? 'text-muted-foreground' : 'text-foreground'}`}
                                                 placeholder="Descrição do item..."
                                             />
                                         </div>
@@ -209,7 +209,7 @@ export const TechnicalDetailsEditor: React.FC<TechnicalDetailsEditorProps> = ({ 
                                                 e.target.select();
                                             }}
                                             onChange={(e) => handleUpdate(item.id, 'quantity', parseInt(e.target.value) || 1)}
-                                            className="bg-transparent hover:bg-muted border border-transparent focus:border-primary focus:bg-background px-1.5 py-1 text-metadata-ui text-right font-medium outline-none focus:ring-0 rounded-[var(--radius-control)] w-full transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                            className="bg-transparent hover:bg-muted border border-transparent focus:border-primary focus:bg-background px-1.5 py-1 text-right outline-none focus:ring-0 rounded-[var(--radius-control)] w-full transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ds-type-control"
                                             min="1"
                                         />
                                     </td>
@@ -226,7 +226,7 @@ export const TechnicalDetailsEditor: React.FC<TechnicalDetailsEditorProps> = ({ 
                                                     e.target.select();
                                                 }}
                                                 onChange={(e) => handleUpdate(item.id, 'unit_cost', parseFloat(e.target.value) || 0)}
-                                                className="bg-transparent border-0 px-2 py-1 text-metadata-ui text-right font-bold outline-none focus:ring-0 w-full text-success-readable [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                                className="bg-transparent border-0 px-2 py-1 text-right outline-none focus:ring-0 w-full text-success-readable [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ds-type-control"
                                                 placeholder="0,00"
                                             />
                                         </div>
@@ -244,7 +244,7 @@ export const TechnicalDetailsEditor: React.FC<TechnicalDetailsEditorProps> = ({ 
                                                     e.target.select();
                                                 }}
                                                 onChange={(e) => handleUpdate(item.id, 'unit_price', parseFloat(e.target.value) || 0)}
-                                                className="bg-transparent border-0 px-2 py-1 text-metadata-ui text-right font-bold outline-none focus:ring-0 w-full text-primary [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                                className="bg-transparent border-0 px-2 py-1 text-right outline-none focus:ring-0 w-full text-primary [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ds-type-control"
                                                 placeholder="0,00"
                                             />
                                         </div>
@@ -275,7 +275,7 @@ export const TechnicalDetailsEditor: React.FC<TechnicalDetailsEditorProps> = ({ 
                                                     type="text"
                                                     value={item.grid_label || ''}
                                                     onChange={(e) => handleUpdate(item.id, 'grid_label', e.target.value)}
-                                                    className="text-metadata-ui px-2 py-1 border border-border rounded bg-background focus:border-primary focus:ring-0 w-24 h-7"
+                                                    className="px-2 py-1 border border-border rounded bg-background focus:border-primary focus:ring-0 w-24 h-7 ds-type-control"
                                                     placeholder="Rótulo..."
                                                 />
                                             )}

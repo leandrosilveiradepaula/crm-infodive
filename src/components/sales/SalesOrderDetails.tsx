@@ -188,7 +188,7 @@ export const SalesOrderDetails: React.FC<SalesOrderDetailsProps> = ({ order, onC
                                             value={invoiceUrl}
                                             onChange={e => setInvoiceUrl(e.target.value)}
                                             placeholder="https://..."
-                                            className="flex-1 bg-background border border-border rounded-[var(--radius-control)] px-4 py-2 text-foreground focus:ring-2 focus:ring-primary/50 outline-none"
+                                            className="flex-1 bg-background border border-border rounded-[var(--radius-control)] px-4 py-2 text-foreground focus:ring-2 focus:ring-primary/50 outline-none ds-type-control"
                                         />
                                         {invoiceUrl !== order.invoice_url && (
                                             <button

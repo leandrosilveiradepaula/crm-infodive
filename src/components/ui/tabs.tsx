@@ -70,7 +70,7 @@ function TabsTrigger({
       className={cn(
         // Base
         "relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap",
-        "text-control-ui font-medium transition-colors",
+        "ds-type-control transition-colors",
         "px-4 py-2 rounded-[var(--radius-control)]",
         "group-data-[layout=workspace]/tabs-list:min-w-0 group-data-[layout=workspace]/tabs-list:whitespace-normal group-data-[layout=workspace]/tabs-list:px-2 sm:group-data-[layout=workspace]/tabs-list:px-4",
         "disabled:pointer-events-none disabled:opacity-50",

@@ -246,7 +246,7 @@ export function DealFormModal({ open, onOpenChange, deal }: DealFormModalProps) 
                                 id="description"
                                 value={formData.description || ''}
                                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                                className="flex min-h-[90px] w-full rounded-[var(--radius-panel)] border border-border bg-card pl-9 pr-3 py-2 ds-type-metadata-emphasis text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus:ring-1 focus:ring-primary transition-all resize-none shadow-control-ui"
+                                className="flex min-h-[90px] w-full rounded-[var(--radius-panel)] border border-border bg-card pl-9 pr-3 py-2 text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus:ring-1 focus:ring-primary transition-all resize-none shadow-control-ui ds-type-control"
                                 placeholder="Descreva os detalhes importantes, necessidades do cliente e próximos passos..."
                             />
                         </div>

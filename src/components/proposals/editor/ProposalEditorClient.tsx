@@ -724,7 +724,7 @@ function InspectorPanel({
                         value={state.editableTexts.confidentialityText}
                         onChange={e => updateText('confidentialityText', e.target.value)}
                         rows={8}
-                        className="w-full text-metadata-ui p-3 rounded-[var(--radius-control)] bg-muted/30 border border-border text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/20"
+                        className="w-full p-3 rounded-[var(--radius-control)] bg-muted/30 border border-border text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/20 ds-type-control"
                     />
                 </FieldGroup>
             );
@@ -777,7 +777,7 @@ function InspectorPanel({
                                 value={diff.description}
                                 onChange={e => updateDifferential(i, 'description', e.target.value)}
                                 rows={2}
-                                className="w-full text-metadata-ui p-2 rounded-[var(--radius-control)] bg-background border border-border text-foreground resize-none focus:outline-none focus:ring-1 focus:ring-primary/20"
+                                className="w-full p-2 rounded-[var(--radius-control)] bg-background border border-border text-foreground resize-none focus:outline-none focus:ring-1 focus:ring-primary/20 ds-type-control"
                                 placeholder="Descrição"
                             />
                         </div>
@@ -801,7 +801,7 @@ function InspectorPanel({
                             value={state.editableTexts.customNotesContent}
                             onChange={e => updateText('customNotesContent', e.target.value)}
                             rows={15}
-                            className="w-full text-metadata-ui p-3 rounded-[var(--radius-control)] bg-muted/30 border border-border text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/20 leading-relaxed"
+                            className="w-full p-3 rounded-[var(--radius-control)] bg-muted/30 border border-border text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/20 ds-type-control"
                             placeholder="Use este espaço para incluir detalhes do escopo, termos adicionais, ou referências não convencionais..."
                         />
                     </FieldGroup>
@@ -824,7 +824,7 @@ function InspectorPanel({
                             value={state.editableTexts.generalNotes}
                             onChange={e => updateText('generalNotes', e.target.value)}
                             rows={3}
-                            className="w-full text-metadata-ui p-2.5 rounded-[var(--radius-control)] bg-muted/30 border border-border text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/20"
+                            className="w-full p-2.5 rounded-[var(--radius-control)] bg-muted/30 border border-border text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/20 ds-type-control"
                             placeholder="Notas adicionais..."
                         />
                     </FieldGroup>
@@ -865,7 +865,7 @@ function InspectorPanel({
                                                 paymentTerms: override.paymentTerms || defaultTerms,
                                             });
                                         }}
-                                        className="w-full text-metadata-ui p-2 rounded-[var(--radius-control)] bg-background border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                                        className="w-full p-2 rounded-[var(--radius-control)] bg-background border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 ds-type-control"
                                     >
                                         {cnpjOptions.map((opt, i) => (
                                             <option key={i} value={opt.cnpj}>{opt.label} — {opt.cnpj}</option>
@@ -875,7 +875,7 @@ function InspectorPanel({
                                         rows={3}
                                         value={override.paymentTerms}
                                         onChange={e => updateBillingOverride(dist.id, { paymentTerms: e.target.value })}
-                                        className="w-full text-metadata-ui p-2 rounded-[var(--radius-control)] bg-background border border-border text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/20"
+                                        className="w-full p-2 rounded-[var(--radius-control)] bg-background border border-border text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/20 ds-type-control"
                                         placeholder="Condições de pagamento (separe com ; para bullets)"
                                     />
                                 </div>

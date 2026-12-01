@@ -74,7 +74,7 @@ export const UsersTab = () => {
                     <input
                         type="text"
                         placeholder="Buscar usuários..."
-                        className="w-full pl-10 pr-4 py-2 bg-background border border-border rounded-[var(--radius-panel)] text-body-ui text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all font-medium"
+                        className="w-full pl-10 pr-4 py-2 bg-background border border-border rounded-[var(--radius-panel)] text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all ds-type-control"
                         value={searchTerm}
                         onChange={e => setSearchTerm(e.target.value)}
                     />

@@ -176,7 +176,7 @@ export function ServiceContractModal({ open, onOpenChange, contract, accountId, 
                             Escopo / Observações do SLA
                         </label>
                         <textarea
-                            className="w-full h-24 p-3 bg-muted/30 border border-border rounded-[var(--radius-panel)] text-body-ui"
+                            className="w-full h-24 p-3 bg-muted/30 border border-border rounded-[var(--radius-panel)] ds-type-control"
                             placeholder="Descreva o tempo de atendimento, restrições e o que está coberto..."
                             value={coverageDetails}
                             onChange={(e) => setCoverageDetails(e.target.value)}

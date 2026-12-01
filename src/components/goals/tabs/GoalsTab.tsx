@@ -143,7 +143,7 @@ export function GoalsTab({ users: initialUsers, deals = [] }: GoalsTabProps) {
                             value={selectedYear}
                             onChange={(e) => setSelectedYear(Number(e.target.value))}
                             aria-label="Selecionar ano"
-                            className="bg-transparent ds-type-metadata-emphasis ds-case-default tracking-normal text-foreground outline-none cursor-pointer appearance-none py-1 pl-1 pr-4 min-h-[36px]"
+                            className="bg-transparent text-foreground outline-none cursor-pointer py-1 pl-1 pr-4 min-h-[36px] ds-type-control ds-select-external-indicator"
                         >
                             {[selectedYear - 1, selectedYear, selectedYear + 1].map(year => (
                                 <option key={year} value={year}>{year}</option>

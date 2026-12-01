@@ -74,7 +74,7 @@ export const LostDealModal: React.FC<LostDealModalProps> = ({ deal, isOpen, onCl
                         <label className="ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal block ml-1">Observações Adicionais</label>
                         <textarea
                             aria-label="Observações adicionais da perda"
-                            className="w-full p-4 bg-muted/30 border border-border rounded-[var(--radius-panel)] focus:border-destructive outline-none ds-type-record text-foreground placeholder:text-muted-foreground min-h-[100px] transition-all"
+                            className="w-full p-4 bg-muted/30 border border-border rounded-[var(--radius-panel)] focus:border-destructive outline-none text-foreground placeholder:text-muted-foreground min-h-[100px] transition-all ds-type-control"
                             placeholder="Descreva detalhes sobre a perda..."
                             value={notes}
                             onChange={e => setNotes(e.target.value)}

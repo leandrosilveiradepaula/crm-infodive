@@ -125,7 +125,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                                 aria-label="Selecionar ano do relatório"
                         value={selectedYear}
                                 onChange={(e) => setSelectedYear(Number(e.target.value))}
-                            className="min-h-8 cursor-pointer appearance-none bg-transparent py-1 pl-1 pr-4 ds-type-label text-foreground outline-none"
+                            className="min-h-8 cursor-pointer bg-transparent py-1 pl-1 pr-4 text-foreground outline-none ds-type-control ds-select-external-indicator"
                             >
                                 {[selectedYear - 1, selectedYear, selectedYear + 1].map(year => (
                                     <option key={year} value={year}>{year}</option>
@@ -168,7 +168,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                             aria-label="Filtrar relatórios por status"
                         value={statusFilter}
                             onChange={(e) => setStatusFilter(e.target.value)}
-                            className="min-w-[80px] cursor-pointer appearance-none bg-transparent ds-type-label text-foreground outline-none"
+                            className="min-w-[80px] cursor-pointer bg-transparent text-foreground outline-none ds-type-control"
                         >
                             <option value="all">Todos</option>
                             {allStages.map(stage=><option key={stage} value={stage}>{stageLabel(stage)}</option>)}
@@ -182,7 +182,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                             aria-label="Filtrar relatórios por faturamento"
                         value={billingFilter}
                             onChange={(e) => setBillingFilter(e.target.value)}
-                            className="min-w-[80px] cursor-pointer appearance-none bg-transparent ds-type-label text-foreground outline-none"
+                            className="min-w-[80px] cursor-pointer bg-transparent text-foreground outline-none ds-type-control"
                         >
                             <option value="all">Todos</option>
                             {allBillingTypes.map(type => (

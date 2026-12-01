@@ -179,7 +179,7 @@ export const SmartTimeline: React.FC<{ dealId: string }> = ({ dealId }) => {
                         onChange={(e) => setNewMessage(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), handleSend())}
                         placeholder="Digite sua mensagem..."
-                        className="w-full bg-muted border border-border rounded-[var(--radius-panel)] pl-4 pr-12 py-3 text-body-ui text-foreground placeholder:text-muted-foreground focus:ring-2 focus:ring-primary focus:border-transparent outline-none resize-none"
+                        className="w-full bg-muted border border-border rounded-[var(--radius-panel)] pl-4 pr-12 py-3 text-foreground placeholder:text-muted-foreground focus:ring-2 focus:ring-primary focus:border-transparent outline-none resize-none ds-type-control"
                         rows={2}
                     />
                     <div className="absolute right-2 bottom-2 flex gap-1">

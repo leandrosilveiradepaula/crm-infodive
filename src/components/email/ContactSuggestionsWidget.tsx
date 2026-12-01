@@ -279,7 +279,7 @@ export function ContactSuggestionsWidget({ initialAccounts = [], showEmptyState 
                                 <div className="space-y-3">
                                     <input
                                         type="text"
-                                        className="w-full px-3 py-2 border rounded-[var(--radius-control)] text-body-ui bg-transparent"
+                                        className="w-full px-3 py-2 border rounded-[var(--radius-control)] bg-transparent ds-type-control"
                                         placeholder="Nome da Empresa (ex: ACME Corp)"
                                         value={newAccountName}
                                         onChange={(e) => setNewAccountName(e.target.value)}
@@ -288,14 +288,14 @@ export function ContactSuggestionsWidget({ initialAccounts = [], showEmptyState 
                                     <div className="grid grid-cols-2 gap-3">
                                         <input
                                             type="text"
-                                            className="w-full px-3 py-2 border rounded-[var(--radius-control)] text-body-ui bg-transparent"
+                                            className="w-full px-3 py-2 border rounded-[var(--radius-control)] bg-transparent ds-type-control"
                                             placeholder="CNPJ"
                                             value={newAccountCnpj}
                                             onChange={(e) => setNewAccountCnpj(e.target.value)}
                                         />
                                         <input
                                             type="text"
-                                            className="w-full px-3 py-2 border rounded-[var(--radius-control)] text-body-ui bg-transparent"
+                                            className="w-full px-3 py-2 border rounded-[var(--radius-control)] bg-transparent ds-type-control"
                                             placeholder="Inscr. Estadual"
                                             value={newAccountIe}
                                             onChange={(e) => setNewAccountIe(e.target.value)}

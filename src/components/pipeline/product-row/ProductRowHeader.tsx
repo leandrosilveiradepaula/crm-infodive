@@ -181,7 +181,7 @@ export function ProductRowHeader({
                                         <select
                                             aria-label={`Modelo de cobrança de ${product.name}`}
                                             title="Modelo de cobrança"
-                                            className="h-7 w-[136px] rounded-[var(--radius-control)] border border-primary/20 bg-primary/5 px-2 text-metadata-ui font-bold text-primary outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20"
+                                            className="h-7 w-[136px] rounded-[var(--radius-control)] border border-primary/20 bg-primary/5 px-2 text-primary outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20 ds-type-control"
                                             value={pricingModel}
                                             onChange={(e) => {
                                                 const update = createPricingModelUpdate(product.id, e.target.value);

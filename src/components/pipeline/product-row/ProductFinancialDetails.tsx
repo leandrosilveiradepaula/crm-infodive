@@ -234,7 +234,7 @@ export function ProductFinancialDetails({
                                     <p className="text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal mb-1.5">Categoria</p>
                                     {isEditing ? (
                                         <select
-                                            className="w-full bg-background border border-input rounded-[var(--radius-panel)] px-2 py-1.5 text-metadata-ui font-bold text-foreground focus:ring-1 focus:ring-primary outline-none h-8"
+                                            className="w-full bg-background border border-input rounded-[var(--radius-panel)] px-2 py-1.5 text-foreground focus:ring-1 focus:ring-primary outline-none h-8 ds-type-control"
                                             value={product.category || ''}
                                             onChange={e => handleUpdateProduct(product.id, 'category', e.target.value)}
                                         >
@@ -279,7 +279,7 @@ export function ProductFinancialDetails({
                                     <p className="text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal mb-1.5">Distribuidor</p>
                                     {isEditing ? (
                                         <select
-                                            className="w-full bg-background border border-input rounded-[var(--radius-panel)] px-2 py-1.5 text-metadata-ui font-bold text-foreground focus:ring-1 focus:ring-primary outline-none truncate h-8"
+                                            className="w-full bg-background border border-input rounded-[var(--radius-panel)] px-2 py-1.5 text-foreground focus:ring-1 focus:ring-primary outline-none truncate h-8 ds-type-control"
                                             value={product.distributor_id || ''}
                                             onChange={e => handleUpdateProduct(product.id, 'distributor_id', e.target.value)}
                                         >
@@ -301,7 +301,7 @@ export function ProductFinancialDetails({
                                         <p className="text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal mb-1.5">CNPJ de Faturamento</p>
                                         {isEditing ? (
                                             <select
-                                                className="w-full bg-background border border-input rounded-[var(--radius-panel)] px-2 py-1.5 text-metadata-ui font-bold text-foreground focus:ring-1 focus:ring-primary outline-none truncate h-8"
+                                                className="w-full bg-background border border-input rounded-[var(--radius-panel)] px-2 py-1.5 text-foreground focus:ring-1 focus:ring-primary outline-none truncate h-8 ds-type-control"
                                                 value={product.distributor_cnpj || ''}
                                                 onChange={e => handleUpdateProduct(product.id, 'distributor_cnpj', e.target.value)}
                                             >
@@ -335,7 +335,7 @@ export function ProductFinancialDetails({
                                     <p className="text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal mb-1.5">Tipo de Faturamento</p>
                                     {isEditing ? (
                                         <select
-                                            className="w-full bg-background border border-input rounded-[var(--radius-panel)] px-3 py-2 text-metadata-ui font-bold text-foreground focus:ring-1 focus:ring-primary outline-none h-[34px]"
+                                            className="w-full bg-background border border-input rounded-[var(--radius-panel)] px-3 py-2 text-foreground focus:ring-1 focus:ring-primary outline-none h-[34px] ds-type-control"
                                             value={product.billing_type || 'indirect'}
                                             onChange={e => handleUpdateProduct(product.id, 'billing_type', e.target.value)}
                                         >
@@ -527,7 +527,7 @@ export function ProductFinancialDetails({
                                             <label className="text-metadata-ui font-bold text-warning-readable ds-case-default block mb-1">Período</label>
                                             {isEditing ? (
                                                 <select
-                                                    className="w-full bg-background border-warning/20 rounded-[var(--radius-panel)] px-2 py-0 text-metadata-ui font-bold text-foreground focus:ring-1 focus:ring-warning outline-none h-8"
+                                                    className="w-full bg-background border-warning/20 rounded-[var(--radius-panel)] px-2 py-0 text-foreground focus:ring-1 focus:ring-warning outline-none h-8 ds-type-control"
                                                     value={product.duration_unit || ''}
                                                     onChange={(e: any) => handleUpdateProduct(product.id, 'duration_unit', e.target.value || null)}
                                                 >

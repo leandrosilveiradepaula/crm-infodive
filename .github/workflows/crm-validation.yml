@@ -85,7 +85,7 @@ jobs:
           retention-days: 7
       - name: Install pinned browser QA tools with runtime integrity verification
         run: node scripts/install-isolated-browser-qa.mjs
-      - name: Synthetic browser WCAG A/AA preflight (desktop/mobile, light/dark)
+      - name: Synthetic browser typography and WCAG A/AA preflight (desktop/tablet/mobile, light/dark)
         run: node test/e2e/run-component-a11y.mjs
       - name: Diff check
         shell: bash

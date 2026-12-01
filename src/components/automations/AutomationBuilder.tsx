@@ -164,7 +164,7 @@ export const AutomationBuilder = ({ onClose, onSave }: AutomationBuilderProps) =
                         type="text"
                         value={config.name}
                         onChange={e => setConfig({ ...config, name: e.target.value })}
-                        className="w-full px-4 py-2 border border-border rounded-[var(--radius-control)] focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                        className="w-full px-4 py-2 border border-border rounded-[var(--radius-control)] focus:ring-2 focus:ring-primary/20 focus:border-primary ds-type-control"
                         placeholder="Ex: Follow-up de novos leads"
                     />
                 </div>
@@ -173,7 +173,7 @@ export const AutomationBuilder = ({ onClose, onSave }: AutomationBuilderProps) =
                     <textarea
                         value={config.description}
                         onChange={e => setConfig({ ...config, description: e.target.value })}
-                        className="w-full px-4 py-2 border border-border rounded-[var(--radius-control)] focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                        className="w-full px-4 py-2 border border-border rounded-[var(--radius-control)] focus:ring-2 focus:ring-primary/20 focus:border-primary ds-type-control"
                         placeholder="O que esta automação faz?"
                         rows={3}
                     />
@@ -183,7 +183,7 @@ export const AutomationBuilder = ({ onClose, onSave }: AutomationBuilderProps) =
                     <select
                         value={config.category}
                         onChange={e => setConfig({ ...config, category: e.target.value as any })}
-                        className="w-full px-4 py-2 border border-border rounded-[var(--radius-control)] focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                        className="w-full px-4 py-2 border border-border rounded-[var(--radius-control)] focus:ring-2 focus:ring-primary/20 focus:border-primary ds-type-control"
                     >
                         <option value="custom">Personalizado</option>
                         <option value="followup">Follow-up</option>

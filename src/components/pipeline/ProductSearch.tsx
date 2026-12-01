@@ -177,7 +177,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                 </div>
                 <input
                     type="text"
-                    className="w-full pl-11 pr-32 py-3 text-body-ui bg-muted/50 border border-border rounded-[var(--radius-panel)] text-foreground placeholder-muted-foreground focus:border-primary/50 focus:ring-4 focus:ring-primary/10 outline-none transition-all shadow-card-ui"
+                    className="w-full pl-11 pr-32 py-3 bg-muted/50 border border-border rounded-[var(--radius-panel)] text-foreground placeholder-muted-foreground focus:border-primary/50 focus:ring-4 focus:ring-primary/10 outline-none transition-all shadow-card-ui ds-type-control"
                     placeholder="Pesquisar catálogo..."
                     value={searchTerm}
                     onChange={(e) => {
@@ -225,7 +225,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                                 <select
                                     value={categoryFilter}
                                     onChange={(e) => setCategoryFilter(e.target.value)}
-                                    className="w-full text-metadata-ui bg-muted border border-border rounded-[var(--radius-panel)] px-3 py-2.5 text-foreground focus:border-primary outline-none appearance-none cursor-pointer hover:border-border/80 transition-colors"
+                                    className="w-full bg-muted border border-border rounded-[var(--radius-panel)] px-3 py-2.5 text-foreground focus:border-primary outline-none cursor-pointer hover:border-border/80 transition-colors ds-type-control"
                                 >
                                     {categories.map(cat => (
                                         <option key={cat} value={cat}>{cat === 'all' ? 'Todas as Categorias' : cat}</option>
@@ -237,7 +237,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                                 <select
                                     value={brandFilter}
                                     onChange={(e) => setBrandFilter(e.target.value)}
-                                    className="w-full text-metadata-ui bg-muted border border-border rounded-[var(--radius-panel)] px-3 py-2.5 text-foreground focus:border-primary outline-none appearance-none cursor-pointer hover:border-border/80 transition-colors"
+                                    className="w-full bg-muted border border-border rounded-[var(--radius-panel)] px-3 py-2.5 text-foreground focus:border-primary outline-none cursor-pointer hover:border-border/80 transition-colors ds-type-control"
                                 >
                                     {brands.map(brand => (
                                         <option key={brand} value={brand}>{brand === 'all' ? 'Todos os Fabricantes' : brand}</option>
