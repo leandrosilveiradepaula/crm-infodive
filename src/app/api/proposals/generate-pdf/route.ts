@@ -1,3 +1,4 @@
+import { observeApi } from '@/lib/operational-telemetry';
 import { NextResponse } from 'next/server';
 import { requireSessionContext } from '@/lib/auth-server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -6,7 +7,7 @@ import { renderToBuffer } from '@react-pdf/renderer';
 import React from 'react';
 import { ProposalPdfDocument } from '@/components/proposals/pdf/ProposalPdfDocument';
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
     let ctx;
     try { ctx = await requireSessionContext(); }
     catch { return NextResponse.json({ error: 'Unauthorized' }, { status: 401 }); }
@@ -48,4 +49,8 @@ export async function POST(request: Request) {
             ? { error: 'O rascunho foi salvo, mas não foi possível gerar o PDF. Abra a proposta salva para tentar novamente.', proposalId: saved.id }
             : { error: 'Não foi possível gerar o PDF.' }, { status: 500 });
     }
+}
+
+export async function POST(request: Request) {
+    return observeApi('proposal.pdf.generate', () => handlePOST(request));
 }

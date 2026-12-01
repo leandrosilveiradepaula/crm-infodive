@@ -1,3 +1,4 @@
+import { observeApi } from '@/lib/operational-telemetry';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requirePermission } from '@/lib/server-authorization';
@@ -12,7 +13,7 @@ type InstallmentSalesOrder = {
     };
 };
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
     try {
         const { organizationId } = await requirePermission('goals:manage');
         if (process.env.CRM_ALLOW_EXTERNAL_BANK_RECONCILIATION !== 'true') return NextResponse.json({ success:false,error:'Conciliação externa ainda não autorizada. Utilize a revisão manual das parcelas.' },{status:503});
@@ -126,4 +127,8 @@ export async function POST(req: NextRequest) {
             error: 'Erro ao reconciliar vendas'
         }, { status: 500 });
     }
+}
+
+export async function POST(req: NextRequest) {
+    return observeApi('sales.reconcile', () => handlePOST(req));
 }

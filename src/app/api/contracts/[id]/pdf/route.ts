@@ -1,3 +1,4 @@
+import { observeApi } from '@/lib/operational-telemetry';
 import React from 'react';
 import { NextResponse } from 'next/server';
 import { renderToBuffer } from '@react-pdf/renderer';
@@ -6,7 +7,7 @@ import { ContractService } from '@/services/ContractService';
 import { ContractPdfDocument } from '@/components/contracts/ContractPdfDocument';
 
 export const dynamic='force-dynamic';
-export async function GET(_request:Request,{params}:{params:Promise<{id:string}>}) {
+async function handleGET(_request:Request,{params}:{params:Promise<{id:string}>}) {
     let ctx;
     try{ctx=await requireSessionContext();}
     catch{return NextResponse.json({error:'Unauthorized'},{status:401});}
@@ -30,4 +31,8 @@ export async function GET(_request:Request,{params}:{params:Promise<{id:string}>
         console.error('[ContractPDF] render failed');
         return NextResponse.json({error:'Não foi possível gerar o PDF.'},{status:500});
     }
+}
+
+export async function GET(_request:Request,{params}:{params:Promise<{id:string}>}) {
+    return observeApi('contract.pdf.read', () => handleGET(_request,{params}));
 }
