@@ -67,7 +67,7 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
             {/* User List Sidebar */}
             <div className="w-full min-w-0 border-b border-border pb-4 lg:w-72 lg:shrink-0 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-6 lg:overflow-y-auto">
                 <div className="mb-6">
-                    <h3 className="ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground uppercase tracking-[0.2em] mb-1">Selecione o Usuário</h3>
+                    <h3 className="ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground ds-case-default tracking-normal mb-1">Selecione o Usuário</h3>
                     <p className="ds-type-metadata text-muted-foreground">Configure as comissões individuais</p>
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:block lg:space-y-2">
@@ -93,7 +93,7 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
                                     }`}>
                                     {user.name}
                                 </p>
-                                <p className={`ds-type-metadata truncate uppercase tracking-wider font-[var(--ds-type-label-weight)] ${selectedUserId === (user.user_id || user.id) ? 'text-primary-foreground' : 'text-muted-foreground'
+                                <p className={`ds-type-metadata truncate ds-case-default tracking-normal font-[var(--ds-type-label-weight)] ${selectedUserId === (user.user_id || user.id) ? 'text-primary-foreground' : 'text-muted-foreground'
                                     }`}>
                                     {user.role}
                                 </p>
@@ -119,7 +119,7 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
                         {/* Header */}
                         <div className="flex flex-wrap items-start justify-between gap-3 pb-6 border-b border-border">
                             <div>
-                                <h3 className="ds-type-metric font-[var(--ds-type-metric-weight)] text-foreground tracking-tight">Regras de Comissão</h3>
+                                <h3 className="ds-type-metric font-[var(--ds-type-metric-weight)] text-foreground tracking-normal">Regras de Comissão</h3>
                                 <p className="ds-type-body text-muted-foreground mt-1">
                                     Configurando para <span className="font-[var(--ds-type-control-weight)] text-primary">{(selectedUser as any).name}</span>
                                 </p>
@@ -127,7 +127,7 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
                             <button
                                 type="button"
                                 onClick={() => setIsSimulatorOpen(true)}
-                                className="flex items-center gap-2 h-11 px-6 bg-success-subtle hover:bg-muted text-foreground rounded-[var(--radius-panel)] transition-all font-[var(--ds-type-metric-weight)] ds-type-metadata uppercase tracking-widest border border-success/20 hover:border-success/40 shadow-card-ui"
+                                className="flex items-center gap-2 h-11 px-6 bg-success-subtle hover:bg-muted text-foreground rounded-[var(--radius-panel)] transition-all font-[var(--ds-type-metric-weight)] ds-type-metadata ds-case-default tracking-normal border border-success/20 hover:border-success/40 shadow-card-ui"
                             >
                                 <Calculator className="h-4 w-4" />
                                 Simular Ganhos
@@ -159,7 +159,7 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
                                                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                                     {/* Base Client */}
                                                     <div className="space-y-2">
-                                                        <label className="ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground uppercase tracking-wider block">
+                                                        <label className="ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground ds-case-default tracking-normal block">
                                                             Cliente Base
                                                         </label>
                                                         <div className="relative">
@@ -181,13 +181,13 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
                                                                     handleUpdateRules(newRules);
                                                                 }}
                                                             />
-                                                            <span className="absolute right-3 top-1/2 -translate-y-1/2 ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground uppercase opacity-50">%</span>
+                                                            <span className="absolute right-3 top-1/2 -translate-y-1/2 ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground ds-case-default opacity-50">%</span>
                                                         </div>
                                                     </div>
 
                                                     {/* New Client */}
                                                     <div className="space-y-1.5 flex-1">
-                                                        <label className="ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground uppercase tracking-widest block">
+                                                        <label className="ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground ds-case-default tracking-normal block">
                                                             Cliente Novo
                                                             <span className="ml-2 px-2 py-0.5 bg-success-subtle text-success-readable rounded-[var(--radius-panel)] ds-type-metadata font-[var(--ds-type-metric-weight)]">BÔNUS</span>
                                                         </label>
@@ -210,7 +210,7 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
                                                                     handleUpdateRules(newRules);
                                                                 }}
                                                             />
-                                                            <span className="absolute right-3 top-1/2 -translate-y-1/2 ds-type-metadata font-[var(--ds-type-metric-weight)] text-success-readable uppercase opacity-50">%</span>
+                                                            <span className="absolute right-3 top-1/2 -translate-y-1/2 ds-type-metadata font-[var(--ds-type-metric-weight)] text-success-readable ds-case-default opacity-50">%</span>
                                                         </div>
                                                     </div>
                                                 </div>

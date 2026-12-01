@@ -52,13 +52,13 @@ export function ProductCard({ product, onEdit, onDelete, onDuplicate }: ProductC
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="bg-popover border-border text-popover-foreground">
-                        <DropdownMenuItem onClick={() => onEdit(product)} className="hover:bg-muted cursor-pointer text-metadata-ui font-bold uppercase tracking-wide py-1.5 transition-colors focus:bg-muted outline-none">
+                        <DropdownMenuItem onClick={() => onEdit(product)} className="hover:bg-muted cursor-pointer text-metadata-ui font-bold ds-case-default tracking-normal py-1.5 transition-colors focus:bg-muted outline-none">
                             <Edit className="mr-2 h-3 w-3" /> Editar
                         </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => onDuplicate(product)} className="hover:bg-muted cursor-pointer text-metadata-ui font-bold uppercase tracking-wide py-1.5">
+                        <DropdownMenuItem onClick={() => onDuplicate(product)} className="hover:bg-muted cursor-pointer text-metadata-ui font-bold ds-case-default tracking-normal py-1.5">
                             <Copy className="mr-2 h-3 w-3" /> Duplicar
                         </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => onDelete(product.id)} className="text-destructive hover:bg-destructive/10 cursor-pointer text-metadata-ui font-bold uppercase tracking-wide py-1.5">
+                        <DropdownMenuItem onClick={() => onDelete(product.id)} className="text-destructive hover:bg-destructive/10 cursor-pointer text-metadata-ui font-bold ds-case-default tracking-normal py-1.5">
                             <Trash2 className="mr-2 h-3 w-3" /> Excluir
                         </DropdownMenuItem>
                     </DropdownMenuContent>
@@ -67,22 +67,22 @@ export function ProductCard({ product, onEdit, onDelete, onDuplicate }: ProductC
 
             <div className="flex-1 relative z-10">
                 <div className="flex items-center gap-2 mb-1">
-                    <Badge variant="outline" className="bg-surface-subtle text-foreground border-border text-metadata-ui font-bold uppercase tracking-wider px-1.5 py-0">
+                    <Badge variant="outline" className="bg-surface-subtle text-foreground border-border text-metadata-ui font-bold ds-case-default tracking-normal px-1.5 py-0">
                         {product.brand}
                     </Badge>
                 </div>
-                <h3 className="font-bold text-foreground text-body-ui mb-0.5 truncate tracking-tight group-hover:text-primary transition-colors">{product.name}</h3>
-                <p className="text-metadata-ui text-foreground font-mono mb-2 font-bold tracking-wider">{product.sku}</p>
+                <h3 className="font-bold text-foreground text-body-ui mb-0.5 truncate tracking-normal group-hover:text-primary transition-colors">{product.name}</h3>
+                <p className="text-metadata-ui text-foreground font-mono mb-2 font-bold tracking-normal">{product.sku}</p>
 
                 <p className="text-metadata-ui text-foreground line-clamp-2 min-h-[32px] leading-relaxed font-medium">{product.description}</p>
             </div>
 
             <div className="mt-4 flex flex-wrap gap-1.5 relative z-10">
-                <Badge variant="outline" className="bg-surface-subtle text-foreground border-border text-metadata-ui font-bold uppercase tracking-wider px-1.5 py-0">
+                <Badge variant="outline" className="bg-surface-subtle text-foreground border-border text-metadata-ui font-bold ds-case-default tracking-normal px-1.5 py-0">
                     {product.category}
                 </Badge>
                 {product.subcategory && (
-                    <Badge variant="outline" className="bg-surface-subtle text-foreground border-border text-metadata-ui font-bold uppercase tracking-wider px-1.5 py-0">
+                    <Badge variant="outline" className="bg-surface-subtle text-foreground border-border text-metadata-ui font-bold ds-case-default tracking-normal px-1.5 py-0">
                         {product.subcategory}
                     </Badge>
                 )}

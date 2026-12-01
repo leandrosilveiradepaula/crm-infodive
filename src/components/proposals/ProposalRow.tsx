@@ -34,14 +34,14 @@ export function ProposalRow({ proposal, onView }: ProposalRowProps) {
                     </div>
                     <div className="flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
-                            <span className="text-metadata-ui font-medium text-muted-foreground bg-muted px-1.5 py-0.5 rounded leading-none">
+                            <span className="text-metadata-ui font-medium text-muted-foreground bg-muted px-1.5 py-0.5 rounded leading-normal">
                                 #{proposal.number}
                             </span>
-                            <span className={`text-metadata-ui font-medium px-2 py-0.5 rounded-[var(--radius-control)] border flex items-center gap-1 leading-none ${status.color}`}>
+                            <span className={`text-metadata-ui font-medium px-2 py-0.5 rounded-[var(--radius-control)] border flex items-center gap-1 leading-normal ${status.color}`}>
                                 <StatusIcon className="h-2.5 w-2.5" /> {status.label}
                             </span>
                         </div>
-                        <h4 className="text-body-ui font-bold text-foreground mb-1 break-words tracking-tight">
+                        <h4 className="text-body-ui font-bold text-foreground mb-1 break-words tracking-normal">
                             {proposal.title}
                         </h4>
                         <div className="flex flex-wrap items-center gap-3 text-metadata-ui text-muted-foreground font-medium">

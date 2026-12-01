@@ -11,7 +11,7 @@ describe('Legacy Tailwind typography inherits configurable Design System weight 
     for (const [utility, token] of [
       ['--font-weight-normal:', '--ds-type-body-weight'],
       ['--font-weight-medium:', '--ds-type-label-weight'],
-      ['--font-weight-semibold:', '--ds-type-control-weight'],
+      ['--font-weight-semibold:', '--ds-type-emphasis-weight'],
       ['--font-weight-bold:', '--ds-type-metric-weight'],
       ['--font-weight-extrabold:', '--ds-type-strong-weight'],
       ['--font-weight-black:', '--ds-type-heavy-weight'],
@@ -75,4 +75,13 @@ describe('Configurable single-source Infodive Design System', () => {
     expect(detail).not.toMatch(/\bbg-gradient-to-|\bfrom-blue-\d+|\bto-teal-\d+/);
     expect(detail).not.toMatch(/\b(?:text|bg|border)-(?:blue|emerald|rose|red|teal)-\d{2,3}/);
   });
+});
+
+it('keeps the operational type scale independent of responsive geometry', () => {
+  for (const [role, value] of [['body',14],['table',14],['metadata',12],['control',14],['section-title',18],['metric',24]]) {
+    expect(tokens).toContain('--ds-type-' + role + '-size: ' + value + 'px;');
+  }
+  expect(tokens).toContain('--ds-type-control-weight: 500;');
+  expect(tokens).toContain('--ds-type-metadata-weight: 400;');
+  expect(tokens).toContain('--ds-type-letter-spacing: 0em;');
 });

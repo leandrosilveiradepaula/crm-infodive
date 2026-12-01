@@ -101,7 +101,7 @@ export function StatementTab({ deals, users }: StatementTabProps) {
                 <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Tabela de comissões, rolável horizontalmente">
                     <table className="w-full text-left border-collapse">
                         <thead>
-                            <tr className="ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground uppercase tracking-widest border-b border-border bg-muted/10">
+                            <tr className="ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground ds-case-default tracking-normal border-b border-border bg-muted/10">
                                 <th className="px-5 py-3">Oportunidade</th>
                                 <th className="px-5 py-3">Vendedor</th>
                                 <th className="px-5 py-3">Data Fechamento</th>
@@ -138,8 +138,8 @@ export function StatementTab({ deals, users }: StatementTabProps) {
                                 return (
                                     <tr key={deal.id} className="hover:bg-muted/30 transition-colors group">
                                         <td className="px-5 py-3">
-                                            <p className="font-[var(--ds-type-metric-weight)] text-foreground ds-type-body tracking-tight">{deal.title}</p>
-                                            <p className="ds-type-metadata font-[var(--ds-type-control-weight)] text-muted-foreground uppercase opacity-70 mt-0.5">{(deal as any).customer?.name || deal.company || 'Empresa não informada'}</p>
+                                            <p className="font-[var(--ds-type-metric-weight)] text-foreground ds-type-body tracking-normal">{deal.title}</p>
+                                            <p className="ds-type-metadata font-[var(--ds-type-control-weight)] text-muted-foreground ds-case-default opacity-70 mt-0.5">{(deal as any).customer?.name || deal.company || 'Empresa não informada'}</p>
                                         </td>
                                         <td className="px-5 py-3">
                                             <div className="flex items-center gap-2">
@@ -152,16 +152,16 @@ export function StatementTab({ deals, users }: StatementTabProps) {
                                         <td className="px-5 py-3 ds-type-metadata font-[var(--ds-type-control-weight)] text-muted-foreground">
                                             {deal.won_at ? new Date(deal.won_at).toLocaleDateString() : '-'}
                                         </td>
-                                        <td className="px-5 py-3 text-right font-[var(--ds-type-control-weight)] text-muted-foreground ds-type-body tabular-nums tracking-tighter">
+                                        <td className="px-5 py-3 text-right font-[var(--ds-type-control-weight)] text-muted-foreground ds-type-body tabular-nums tracking-normal">
                                             {displayNetMargin.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                                         </td>
                                         <td className="px-5 py-3 text-right">
-                                            <span className="font-[var(--ds-type-metric-weight)] text-success-readable ds-type-body tabular-nums tracking-tighter">
+                                            <span className="font-[var(--ds-type-metric-weight)] text-success-readable ds-type-body tabular-nums tracking-normal">
                                                 {displayCommission === null ? 'A revisar' : displayCommission.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                                             </span>
                                         </td>
                                         <td className="px-5 py-3 text-center">
-                                            <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full ds-type-metadata font-[var(--ds-type-metric-weight)] uppercase tracking-widest border shadow-control-ui ${commissionStatus === 'paid'
+                                            <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full ds-type-metadata font-[var(--ds-type-metric-weight)] ds-case-default tracking-normal border shadow-control-ui ${commissionStatus === 'paid'
                                                 ? 'bg-info-subtle text-primary border-info/20'
                                                 : 'bg-warning-subtle text-warning-readable border-warning/20'
                                                 }`}>

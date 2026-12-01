@@ -94,10 +94,10 @@
   --shadow-2xl: var(--ds-shadow-overlay);
 
   /* Legacy Tailwind font weights and tracking are centrally configurable too.
-     Their starting values preserve Tailwind's existing visual behavior. */
+     Legacy names remain supported, but visual weights follow the semantic scale. */
   --font-weight-normal: var(--ds-type-body-weight);
   --font-weight-medium: var(--ds-type-label-weight);
-  --font-weight-semibold: var(--ds-type-control-weight);
+  --font-weight-semibold: var(--ds-type-emphasis-weight);
   --font-weight-bold: var(--ds-type-metric-weight);
   --font-weight-extrabold: var(--ds-type-strong-weight);
   --font-weight-black: var(--ds-type-heavy-weight);
@@ -107,6 +107,7 @@
   --tracking-wide: var(--ds-tracking-wide);
   --tracking-wider: var(--ds-tracking-wider);
   --tracking-widest: var(--ds-tracking-widest);
+  --leading-normal: var(--ds-type-body-leading);
 
   /* Dynamic semantic typography and component variants (Tailwind v4). */
   --font-ui: var(--ds-font-family-body);
@@ -372,44 +373,57 @@
   --ds-page-header-gap: 0.75rem;
   --ds-page-header-bottom: 0.5rem;
 
-  --ds-type-legacy-base-size: 1rem;
-  --ds-type-legacy-prominent-size: 1.25rem;
-  --ds-type-legacy-display-size: 1.875rem;
-  --ds-type-legacy-hero-size: 2.25rem;
-  --ds-type-page-title-size: 1.5rem;
+  --ds-type-legacy-base-size: 16px;
+  --ds-type-legacy-prominent-size: 20px;
+  --ds-type-legacy-display-size: 30px;
+  --ds-type-legacy-hero-size: 36px;
+  --ds-type-page-title-size: 24px;
   --ds-type-page-title-leading: 1.25;
   --ds-type-page-title-weight: 600;
-  --ds-type-section-title-size: 1.125rem;
+  --ds-type-section-title-size: 18px;
   --ds-type-section-title-leading: 1.4;
   --ds-type-section-title-weight: 600;
-  --ds-type-body-size: 0.875rem;
+  --ds-type-body-size: 14px;
   --ds-type-body-leading: 1.5;
   --ds-type-body-weight: 400;
-  --ds-type-label-size: 0.8125rem;
+  --ds-type-label-size: 13px;
   --ds-type-label-leading: 1.4;
   --ds-type-label-weight: 500;
-  --ds-type-table-size: 0.875rem;
+  --ds-type-table-size: 14px;
   --ds-type-table-leading: 1.45;
   --ds-type-table-weight: 400;
-  --ds-type-metadata-size: 0.75rem;
+  --ds-type-metadata-size: 12px;
   --ds-type-metadata-leading: 1.4;
-  --ds-type-metadata-weight: 500;
-  --ds-type-control-size: 0.875rem;
+  --ds-type-metadata-weight: 400;
+  --ds-type-control-size: 14px;
   --ds-type-control-leading: 1.25;
-  --ds-type-control-weight: 600;
-  --ds-type-metric-size: 1.5rem;
-  --ds-type-metric-weight: 700;
-  --ds-type-strong-weight: 800;
-  --ds-type-heavy-weight: 900;
-  --ds-tracking-tighter: -0.05em;
-  --ds-tracking-tight: -0.025em;
-  --ds-tracking-normal: 0em;
-  --ds-tracking-wide: 0.025em;
-  --ds-tracking-wider: 0.05em;
-  --ds-tracking-widest: 0.1em;
+  --ds-type-control-weight: 500;
+  --ds-type-metric-size: 24px;
+  --ds-type-metric-weight: 600;
+  --ds-type-emphasis-weight: 600;
+  --ds-type-strong-weight: var(--ds-type-emphasis-weight);
+  --ds-type-heavy-weight: var(--ds-type-emphasis-weight);
+  --ds-type-letter-spacing: 0em;
+  --ds-type-transform: none;
+  --ds-type-code-transform: uppercase;
+  --ds-dashboard-chart-height: 20rem;
+  --ds-chart-disclosure-max-height: 8rem;
+  --ds-dashboard-widget-padding: var(--ds-stat-padding);
+  --ds-type-record-size: var(--ds-type-body-size);
+  --ds-type-record-weight: var(--ds-type-label-weight);
+  --ds-type-record-leading: var(--ds-type-body-leading);
+  --ds-type-badge-size: var(--ds-type-metadata-size);
+  --ds-type-badge-weight: var(--ds-type-label-weight);
+  --ds-type-badge-leading: var(--ds-type-metadata-leading);
+  --ds-tracking-tighter: var(--ds-type-letter-spacing);
+  --ds-tracking-tight: var(--ds-type-letter-spacing);
+  --ds-tracking-normal: var(--ds-type-letter-spacing);
+  --ds-tracking-wide: var(--ds-type-letter-spacing);
+  --ds-tracking-wider: var(--ds-type-letter-spacing);
+  --ds-tracking-widest: var(--ds-type-letter-spacing);
   --ds-type-metric-leading: 1.25;
-  --ds-type-table-heading-transform: uppercase;
-  --ds-type-table-heading-letter-spacing: 0.04em;
+  --ds-type-table-heading-transform: var(--ds-type-transform);
+  --ds-type-table-heading-letter-spacing: var(--ds-type-letter-spacing);
 
   /* Configurable global geometry and elevation; aliases preserve legacy components. */
   --ds-shadow-control: 0 1px 2px oklch(0.145 0.02 260 / 6%);
@@ -547,7 +561,7 @@
   :root { --ds-root-font-size: 13.5px; }
 }
 @media (min-width: 640px) {
-  :root { --ds-type-page-title-size: 1.75rem; --ds-page-header-inline: 1rem; }
+  :root { --ds-type-page-title-size: 28px; --ds-page-header-inline: 1rem; }
 }
 
 @media (min-width: 1024px) {
@@ -561,48 +575,115 @@
     margin-bottom: var(--ds-page-header-bottom);
   }
 
+  .ds-case-default {
+    text-transform: var(--ds-type-transform);
+  }
+  .ds-type-code {
+    text-transform: var(--ds-type-code-transform);
+  }
+  .ds-dashboard-widget {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: 0;
+    padding: var(--ds-dashboard-widget-padding);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+    background: var(--card);
+    color: var(--card-foreground);
+  }
+  /* The existing A4 renderer retains its own typography instead of inheriting
+     operational CRM weight/spacing changes. */
+  .ds-print-document {
+    --ds-type-legacy-base-size: 1rem;
+    --ds-type-legacy-prominent-size: 1.25rem;
+    --ds-type-legacy-display-size: 1.875rem;
+    --ds-type-legacy-hero-size: 2.25rem;
+    --ds-type-section-title-size: 1.125rem;
+    --ds-type-body-size: 0.875rem;
+    --ds-type-label-size: 0.8125rem;
+    --ds-type-table-size: 0.875rem;
+    --ds-type-metadata-size: 0.75rem;
+    --ds-type-control-size: 0.875rem;
+    --ds-type-metric-size: 1.5rem;
+    --ds-type-page-title-size: 1.75rem;
+    --ds-type-metric-weight: 700;
+    --ds-type-metadata-weight: 500;
+    --ds-type-control-weight: 600;
+    --ds-type-emphasis-weight: 600;
+    --ds-tracking-wider: 0.05em;
+  }
   .ds-type-page-title {
     font-family: var(--ds-font-family-heading);
     font-size: var(--ds-type-page-title-size);
     font-weight: var(--ds-type-page-title-weight);
     line-height: var(--ds-type-page-title-leading);
-    letter-spacing: -0.02em;
+    letter-spacing: var(--ds-type-letter-spacing);
+    text-transform: var(--ds-type-transform);
   }
   .ds-type-section-title {
     font-family: var(--ds-font-family-heading);
     font-size: var(--ds-type-section-title-size);
     font-weight: var(--ds-type-section-title-weight);
     line-height: var(--ds-type-section-title-leading);
+    letter-spacing: var(--ds-type-letter-spacing);
+    text-transform: var(--ds-type-transform);
   }
   .ds-type-body {
     font-family: var(--ds-font-family-body);
     font-size: var(--ds-type-body-size);
     font-weight: var(--ds-type-body-weight);
     line-height: var(--ds-type-body-leading);
+    letter-spacing: var(--ds-type-letter-spacing);
+    text-transform: var(--ds-type-transform);
   }
   .ds-type-label {
     font-family: var(--ds-font-family-body);
     font-size: var(--ds-type-label-size);
     font-weight: var(--ds-type-label-weight);
     line-height: var(--ds-type-label-leading);
+    letter-spacing: var(--ds-type-letter-spacing);
+    text-transform: var(--ds-type-transform);
   }
   .ds-type-table {
     font-family: var(--ds-font-family-body);
     font-size: var(--ds-type-table-size);
     font-weight: var(--ds-type-table-weight);
     line-height: var(--ds-type-table-leading);
+    letter-spacing: var(--ds-type-letter-spacing);
+    text-transform: var(--ds-type-transform);
   }
   .ds-type-metadata {
     font-family: var(--ds-font-family-body);
     font-size: var(--ds-type-metadata-size);
     font-weight: var(--ds-type-metadata-weight);
     line-height: var(--ds-type-metadata-leading);
+    letter-spacing: var(--ds-type-letter-spacing);
+    text-transform: var(--ds-type-transform);
   }
   .ds-type-control {
     font-family: var(--ds-font-family-body);
     font-size: var(--ds-type-control-size);
     font-weight: var(--ds-type-control-weight);
     line-height: var(--ds-type-control-leading);
+    letter-spacing: var(--ds-type-letter-spacing);
+    text-transform: var(--ds-type-transform);
+  }
+  .ds-type-record {
+    font-family: var(--ds-font-family-body);
+    font-size: var(--ds-type-record-size);
+    font-weight: var(--ds-type-record-weight);
+    line-height: var(--ds-type-record-leading);
+    letter-spacing: var(--ds-type-letter-spacing);
+    text-transform: var(--ds-type-transform);
+  }
+  .ds-type-badge {
+    font-family: var(--ds-font-family-body);
+    font-size: var(--ds-type-badge-size);
+    font-weight: var(--ds-type-badge-weight);
+    line-height: var(--ds-type-badge-leading);
+    letter-spacing: var(--ds-type-letter-spacing);
+    text-transform: var(--ds-type-transform);
   }
   .ds-type-table-heading {
     font-family: var(--ds-font-family-body);
@@ -617,6 +698,8 @@
     font-size: var(--ds-type-metric-size);
     font-weight: var(--ds-type-metric-weight);
     line-height: var(--ds-type-metric-leading);
+    letter-spacing: var(--ds-type-letter-spacing);
+    text-transform: var(--ds-type-transform);
   }
   .ds-overlay-backdrop {
     background-color: var(--ds-overlay-backdrop);

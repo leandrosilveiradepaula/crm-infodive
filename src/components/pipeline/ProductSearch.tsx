@@ -159,7 +159,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
         const parts = text.split(new RegExp(`(${search})`, 'gi'));
         return parts.map((part, i) =>
             part.toLowerCase() === search.toLowerCase() ?
-                <span key={i} className="bg-primary/30 text-primary font-black px-0.5 rounded-[var(--radius-control)]">{part}</span> : part
+                <span key={i} className="bg-primary/30 text-primary font-semibold px-0.5 rounded-[var(--radius-control)]">{part}</span> : part
         );
     };
 
@@ -198,7 +198,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                     <button
                         onClick={() => setShowFilters(!showFilters)}
                         className={`
-                            flex items-center gap-2 h-8 px-2.5 rounded-[var(--radius-panel)] transition-all border text-metadata-ui font-black uppercase tracking-wider
+                            flex items-center gap-2 h-8 px-2.5 rounded-[var(--radius-panel)] transition-all border text-metadata-ui font-semibold ds-case-default tracking-normal
                             ${showFilters
                                 ? 'bg-primary border-primary/50 text-white shadow-card-ui shadow-blue-500/20'
                                 : 'bg-muted/50 border-border text-muted-foreground hover:text-foreground hover:bg-muted'
@@ -221,7 +221,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                     >
                         <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-1.5">
-                                <label className="text-metadata-ui font-black text-muted-foreground uppercase tracking-widest px-1">Categoria</label>
+                                <label className="text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal px-1">Categoria</label>
                                 <select
                                     value={categoryFilter}
                                     onChange={(e) => setCategoryFilter(e.target.value)}
@@ -233,7 +233,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                                 </select>
                             </div>
                             <div className="space-y-1.5">
-                                <label className="text-metadata-ui font-black text-muted-foreground uppercase tracking-widest px-1">Fabricante</label>
+                                <label className="text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal px-1">Fabricante</label>
                                 <select
                                     value={brandFilter}
                                     onChange={(e) => setBrandFilter(e.target.value)}
@@ -256,21 +256,21 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                             <div className="h-16 w-16 bg-destructive/10 rounded-[var(--radius-panel)] flex items-center justify-center mx-auto mb-4 border border-destructive/20">
                                 <AlertCircle className="h-8 w-8 text-destructive-readable" />
                             </div>
-                            <h4 className="text-section-title font-black text-foreground mb-1">Erro ao carregar catálogo</h4>
+                            <h4 className="text-section-title font-semibold text-foreground mb-1">Erro ao carregar catálogo</h4>
                             <p className="text-metadata-ui text-destructive-readable font-bold mb-2">{error}</p>
-                            <p className="text-metadata-ui text-muted-foreground uppercase tracking-widest">Contate o suporte técnico.</p>
+                            <p className="text-metadata-ui text-muted-foreground ds-case-default tracking-normal">Contate o suporte técnico.</p>
                         </div>
                     ) : loading ? (
                         // Show loading skeleton while products are being fetched from Supabase
                         <div className="px-8 py-10 text-center">
                             <Loader2 className="h-8 w-8 text-primary animate-spin mx-auto mb-4" />
-                            <p className="text-body-ui font-black text-foreground mb-1">Carregando catálogo...</p>
+                            <p className="text-body-ui font-semibold text-foreground mb-1">Carregando catálogo...</p>
                             <p className="text-metadata-ui text-muted-foreground font-bold">Aguarde um instante</p>
                         </div>
                     ) : filteredProducts.length > 0 ? (
                         <div className="flex flex-col max-h-[450px]">
                             <div className="px-5 py-3 border-b border-border bg-muted/30 flex items-center justify-between">
-                                <p className="text-metadata-ui font-black text-muted-foreground uppercase tracking-widest">
+                                <p className="text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">
                                     {filteredProducts.length} {filteredProducts.length === 1 ? 'Produto' : 'Produtos'} encontrados
                                 </p>
                                 <div className="flex items-center gap-1.5 text-metadata-ui text-muted-foreground font-bold">
@@ -300,13 +300,13 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                                                 <div className="flex-1 min-w-0">
                                                     <div className="flex justify-between items-start mb-1">
                                                         <div>
-                                                            <p className="text-body-ui font-black text-foreground leading-none mb-1.5 truncate">
+                                                            <p className="text-body-ui font-semibold text-foreground leading-normal mb-1.5 truncate">
                                                                 {highlightMatch(product.name, debouncedSearch)}
                                                             </p>
                                                             <div className="flex items-center gap-2">
-                                                                <span className="text-metadata-ui text-muted-foreground font-mono tracking-tight">{product.sku}</span>
+                                                                <span className="text-metadata-ui text-muted-foreground font-mono tracking-normal">{product.sku}</span>
                                                                 <span className="w-1 h-1 rounded-full bg-border" />
-                                                                <span className="text-metadata-ui text-primary font-black uppercase tracking-widest">{product.brand}</span>
+                                                                <span className="text-metadata-ui text-primary font-semibold ds-case-default tracking-normal">{product.brand}</span>
                                                             </div>
                                                         </div>
 
@@ -318,7 +318,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                                                             {checkingStock[product.sku] ? (
                                                                 <div className="flex items-center gap-2 px-3 py-1.5 bg-muted/50 border border-border rounded-[var(--radius-control)]">
                                                                     <Loader2 className="h-3 w-3 text-primary animate-spin" />
-                                                                    <span className="text-metadata-ui font-black text-muted-foreground uppercase tracking-tighter">Consultando...</span>
+                                                                    <span className="text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">Consultando...</span>
                                                                 </div>
                                                             ) : stock ? (
                                                                 <div className={`
@@ -330,11 +330,11 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                                                                     {stock.status === 'in_stock' ? <CheckCircle2 className="h-3 w-3" /> :
                                                                         stock.status === 'low_stock' ? <AlertCircle className="h-3 w-3" /> :
                                                                             <Inbox className="h-3 w-3" />}
-                                                                    <span className="text-metadata-ui font-black">{stock.quantity} UN</span>
+                                                                    <span className="text-metadata-ui font-semibold">{stock.quantity} UN</span>
                                                                 </div>
                                                             ) : (
                                                                 <div className="px-3 py-1.5 bg-muted/50 hover:bg-primary/20 hover:text-primary border border-border rounded-[var(--radius-control)] transition-all">
-                                                                    <span className="text-metadata-ui font-black text-muted-foreground group-hover/stock:text-primary uppercase tracking-tighter">Ver Estoque</span>
+                                                                    <span className="text-metadata-ui font-semibold text-muted-foreground group-hover/stock:text-primary ds-case-default tracking-normal">Ver Estoque</span>
                                                                 </div>
                                                             )}
                                                         </div>
@@ -351,12 +351,12 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                             <div className="h-16 w-16 bg-muted/50 rounded-[var(--radius-panel)] flex items-center justify-center mx-auto mb-4 border border-border">
                                 <Search className="h-8 w-8 text-muted-foreground" />
                             </div>
-                            <h4 className="text-section-title font-black text-foreground mb-1">Sem resultados</h4>
+                            <h4 className="text-section-title font-semibold text-foreground mb-1">Sem resultados</h4>
                             <p className="text-metadata-ui text-muted-foreground font-bold mb-6">Tente ajustar seus termos de busca ou filtros.</p>
                             {hasActiveFilters && (
                                 <button
                                     onClick={handleClearSearch}
-                                    className="px-6 py-3 bg-primary/10 text-primary hover:bg-primary/20 rounded-[var(--radius-panel)] text-metadata-ui font-black uppercase tracking-widest transition-all"
+                                    className="px-6 py-3 bg-primary/10 text-primary hover:bg-primary/20 rounded-[var(--radius-panel)] text-metadata-ui font-semibold ds-case-default tracking-normal transition-all"
                                 >
                                     Limpar todos os filtros
                                 </button>

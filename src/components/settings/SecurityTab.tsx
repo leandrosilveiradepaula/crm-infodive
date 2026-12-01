@@ -22,7 +22,7 @@ export const SecurityTab = () => {
                             <Shield className="h-6 w-6 text-primary" />
                         </div>
                         <div>
-                            <h3 className="text-section-title font-black text-foreground tracking-tight">Autenticação de Dois Fatores (2FA)</h3>
+                            <h3 className="text-section-title font-semibold text-foreground tracking-normal">Autenticação de Dois Fatores (2FA)</h3>
                             <p className="text-muted-foreground text-body-ui mt-2 max-w-lg font-medium leading-relaxed">
                                 Adicione uma camada extra de segurança à sua conta exigindo um código do seu aplicativo autenticador ao fazer login.
                             </p>
@@ -55,7 +55,7 @@ export const SecurityTab = () => {
                         <Key className="h-6 w-6 text-warning-readable" />
                     </div>
                     <div>
-                        <h3 className="text-section-title font-black text-foreground tracking-tight">Alterar Senha</h3>
+                        <h3 className="text-section-title font-semibold text-foreground tracking-normal">Alterar Senha</h3>
                         <p className="text-muted-foreground text-body-ui mt-2 font-medium">
                             Escolha uma senha forte com no mínimo 8 caracteres.
                         </p>
@@ -64,7 +64,7 @@ export const SecurityTab = () => {
 
                 <form onSubmit={handleSavePassword} className="max-w-xl space-y-6 relative z-10">
                     <div>
-                        <label className="block text-metadata-ui font-black text-muted-foreground uppercase tracking-[0.2em] mb-2">Senha Atual</label>
+                        <label className="block text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal mb-2">Senha Atual</label>
                         <div className="relative group">
                             <ThemeInput
                                 type={showPassword ? "text" : "password"}
@@ -85,7 +85,7 @@ export const SecurityTab = () => {
                     </div>
                     <div className="grid grid-cols-2 gap-6">
                         <div>
-                            <label className="block text-metadata-ui font-black text-muted-foreground uppercase tracking-[0.2em] mb-2">Nova Senha</label>
+                            <label className="block text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal mb-2">Nova Senha</label>
                             <div className="relative group">
                                 <ThemeInput
                                     type={showPassword ? "text" : "password"}
@@ -98,7 +98,7 @@ export const SecurityTab = () => {
                             </div>
                         </div>
                         <div>
-                            <label className="block text-metadata-ui font-black text-muted-foreground uppercase tracking-[0.2em] mb-2">Confirmar Nova Senha</label>
+                            <label className="block text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal mb-2">Confirmar Nova Senha</label>
                             <div className="relative group">
                                 <input
                                     type={showPassword ? "text" : "password"}
@@ -117,12 +117,12 @@ export const SecurityTab = () => {
                         <button
                             type="button"
                             onClick={() => setShowPassword(!showPassword)}
-                            className="text-metadata-ui font-bold text-muted-foreground hover:text-foreground flex items-center gap-2 px-3 py-2 rounded-[var(--radius-control)] hover:bg-muted transition-all uppercase tracking-wider"
+                            className="text-metadata-ui font-bold text-muted-foreground hover:text-foreground flex items-center gap-2 px-3 py-2 rounded-[var(--radius-control)] hover:bg-muted transition-all ds-case-default tracking-normal"
                         >
                             {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                             {showPassword ? 'Ocultar Senhas' : 'Mostrar Senhas'}
                         </button>
-                        <button type="submit" className="bg-primary text-white px-8 py-3 rounded-[var(--radius-panel)] font-black text-metadata-ui uppercase tracking-widest hover:bg-primary transition-all shadow-card-ui shadow-primary/20 hover:scale-[1.02] active:scale-[0.98]">
+                        <button type="submit" className="bg-primary text-white px-8 py-3 rounded-[var(--radius-panel)] font-semibold text-metadata-ui ds-case-default tracking-normal hover:bg-primary transition-all shadow-card-ui shadow-primary/20 hover:scale-[1.02] active:scale-[0.98]">
                             Atualizar Senha
                         </button>
                     </div>
@@ -136,7 +136,7 @@ export const SecurityTab = () => {
                         <Smartphone className="h-6 w-6 text-info" />
                     </div>
                     <div>
-                        <h3 className="text-section-title font-black text-foreground tracking-tight uppercase">Sessões Ativas</h3>
+                        <h3 className="text-section-title font-semibold text-foreground tracking-normal ds-case-default">Sessões Ativas</h3>
                         <p className="text-muted-foreground text-body-ui mt-2 font-medium">
                             Gerencie os dispositivos conectados à sua conta ultimamente.
                         </p>
@@ -150,8 +150,8 @@ export const SecurityTab = () => {
                                 <span className="text-page-title">💻</span>
                             </div>
                             <div>
-                                <p className="font-black text-foreground text-body-ui tracking-tight">Windows PC - Chrome</p>
-                                <p className="text-metadata-ui text-success-readable font-black flex items-center gap-2 mt-1 uppercase tracking-widest bg-success/10 px-2 py-0.5 rounded-[var(--radius-control)] w-fit">
+                                <p className="font-semibold text-foreground text-body-ui tracking-normal">Windows PC - Chrome</p>
+                                <p className="text-metadata-ui text-success-readable font-semibold flex items-center gap-2 mt-1 ds-case-default tracking-normal bg-success/10 px-2 py-0.5 rounded-[var(--radius-control)] w-fit">
                                     <span className="w-1.5 h-1.5 bg-success rounded-full animate-pulse shadow-control-ui"></span> Ativo agora
                                 </p>
                             </div>
@@ -168,8 +168,8 @@ export const SecurityTab = () => {
                                 <span className="text-page-title">📱</span>
                             </div>
                             <div>
-                                <p className="font-bold text-foreground text-body-ui tracking-tight">iPhone 14 - App</p>
-                                <p className="text-metadata-ui text-muted-foreground font-black mt-1 uppercase tracking-widest">Último acesso: 2h atrás</p>
+                                <p className="font-bold text-foreground text-body-ui tracking-normal">iPhone 14 - App</p>
+                                <p className="text-metadata-ui text-muted-foreground font-semibold mt-1 ds-case-default tracking-normal">Último acesso: 2h atrás</p>
                             </div>
                         </div>
                         <button className="text-destructive-readable hover:text-white p-2.5 hover:bg-destructive rounded-[var(--radius-panel)] transition-all border border-border hover:border-destructive" title="Encerrar Sessão">

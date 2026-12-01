@@ -97,7 +97,7 @@ export function Sidebar({ isMobileMenuOpen, setIsMobileMenuOpen, isCollapsed }: 
 
             <div className={cn('flex min-w-0 flex-1 flex-col overflow-hidden', isCollapsed && 'lg:hidden')}>
                 <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
-                    <div className="min-w-0"><p className="ds-type-label font-medium text-muted-foreground">Infodive CRM</p><h2 className="truncate ds-type-body font-semibold tracking-tight">{activeArea.label}</h2></div>
+                    <div className="min-w-0"><p className="ds-type-label font-medium text-muted-foreground">Infodive CRM</p><h2 className="truncate ds-type-body font-semibold tracking-normal">{activeArea.label}</h2></div>
                     <button type="button" data-slot="crm-mobile-menu-close" aria-label="Fechar menu" onClick={() => setIsMobileMenuOpen(false)} className="focus-ring rounded-[var(--radius-control)] p-2 text-sidebar-foreground/70 hover:bg-sidebar-accent lg:hidden"><X className="size-5" /></button>
                 </div>
                 <nav aria-label={`Navegação de ${activeArea.label}`} className="flex-1 space-y-1 overflow-y-auto px-3 py-4">

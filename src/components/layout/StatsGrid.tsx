@@ -39,7 +39,7 @@ export function StatsGrid({ items, density = 'standard' }: StatsGridProps) {
                         <div className="relative flex items-start justify-between gap-3">
                             <div className="min-w-0">
                                 <p className="ds-type-label font-medium text-foreground [overflow-wrap:anywhere]">{stat.label}</p>
-                                <p className="ds-type-metric mt-1 [overflow-wrap:anywhere] font-semibold tracking-tight text-foreground sm:mt-2">
+                                <p className="ds-type-metric mt-1 [overflow-wrap:anywhere] tabular-nums text-foreground sm:mt-2">
                                     {stat.value}
                                 </p>
                             </div>

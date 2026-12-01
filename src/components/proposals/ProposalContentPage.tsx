@@ -9,7 +9,7 @@ interface ProposalContentPageProps {
 
 export function ProposalContentPage({ deal, aiSummary }: ProposalContentPageProps) {
     return (
-        <div className="w-[210mm] h-[297mm] p-16 flex flex-col relative overflow-hidden" style={{ backgroundColor: paper.paperWhite, color: paper.slate900 }}>
+        <div className="ds-print-document w-[210mm] h-[297mm] p-16 flex flex-col relative overflow-hidden" style={{ backgroundColor: paper.paperWhite, color: paper.slate900 }}>
             {/* Header */}
             <div className="flex justify-between items-center border-b pb-4 mb-8" style={{ borderColor: paper.slate200 }}>
                 <div className="text-body-ui" style={{ color: paper.slate600 }}>Ref: {deal.id.substring(0, 8).toUpperCase()}</div>

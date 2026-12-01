@@ -372,7 +372,7 @@ export const ImportDealProductsModal: React.FC<ImportDealProductsModalProps> = (
                 <div className="h-20 w-20 bg-primary/20 rounded-full flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition-transform">
                     <Upload className="h-10 w-10 text-primary" />
                 </div>
-                <p className="text-section-title font-black text-foreground mb-2">Arraste seus arquivos aqui</p>
+                <p className="text-section-title font-semibold text-foreground mb-2">Arraste seus arquivos aqui</p>
                 <p className="text-body-ui text-muted-foreground font-bold mb-4">ou clique para selecionar</p>
                 <div className="flex items-center justify-center gap-4 text-metadata-ui text-muted-foreground font-mono">
                     <span className="flex items-center gap-1"><FileSpreadsheet className="h-3 w-3" /> XLS/CSV</span>
@@ -402,13 +402,13 @@ export const ImportDealProductsModal: React.FC<ImportDealProductsModalProps> = (
             {/* Bundle Configuration */}
             {targetProduct ? (
                 <div className="bg-primary/10 border border-primary/20 rounded-[var(--radius-panel)] p-4">
-                    <p className="text-metadata-ui text-primary font-bold uppercase tracking-widest mb-2">Importando dados para:</p>
+                    <p className="text-metadata-ui text-primary font-bold ds-case-default tracking-normal mb-2">Importando dados para:</p>
                     <div className="flex items-center gap-3">
-                        <div className="h-10 w-10 bg-primary/20 rounded-[var(--radius-control)] flex items-center justify-center text-primary font-black">
+                        <div className="h-10 w-10 bg-primary/20 rounded-[var(--radius-control)] flex items-center justify-center text-primary font-semibold">
                             {targetProduct.name.charAt(0)}
                         </div>
                         <div>
-                            <h4 className="text-body-ui font-bold text-foreground leading-none">{targetProduct.name}</h4>
+                            <h4 className="text-body-ui font-bold text-foreground leading-normal">{targetProduct.name}</h4>
                             <p className="text-metadata-ui text-muted-foreground font-mono mt-1">{targetProduct.sku}</p>
                         </div>
                     </div>
@@ -482,8 +482,8 @@ export const ImportDealProductsModal: React.FC<ImportDealProductsModalProps> = (
 
             {/* Actions */}
             <div className="flex gap-3">
-                <button onClick={() => setStep('upload')} className="flex-1 bg-muted text-foreground border border-border hover:bg-muted/80 px-6 py-4 rounded-[var(--radius-panel)] font-black text-body-ui uppercase tracking-widest transition-colors">Voltar</button>
-                <button onClick={handlePreview} disabled={!mapping.name || !mapping.cost || (isBundle && !selectedBundleProduct)} className="flex-1 bg-primary text-white px-6 py-4 rounded-[var(--radius-panel)] font-black text-body-ui uppercase tracking-widest shadow-card-ui shadow-blue-500/30 hover:bg-primary disabled:opacity-50 transition-colors">Continuar</button>
+                <button onClick={() => setStep('upload')} className="flex-1 bg-muted text-foreground border border-border hover:bg-muted/80 px-6 py-4 rounded-[var(--radius-panel)] font-semibold text-body-ui ds-case-default tracking-normal transition-colors">Voltar</button>
+                <button onClick={handlePreview} disabled={!mapping.name || !mapping.cost || (isBundle && !selectedBundleProduct)} className="flex-1 bg-primary text-white px-6 py-4 rounded-[var(--radius-panel)] font-semibold text-body-ui ds-case-default tracking-normal shadow-card-ui shadow-blue-500/30 hover:bg-primary disabled:opacity-50 transition-colors">Continuar</button>
             </div>
         </div>
     );
@@ -494,9 +494,9 @@ export const ImportDealProductsModal: React.FC<ImportDealProductsModalProps> = (
                 <table className="w-full text-left">
                     <thead className="bg-muted sticky top-0">
                         <tr>
-                            <th className="px-4 py-3 text-metadata-ui font-black text-muted-foreground uppercase">Produto</th>
-                            <th className="px-4 py-3 text-metadata-ui font-black text-muted-foreground uppercase text-right">Qtd</th>
-                            <th className="px-4 py-3 text-metadata-ui font-black text-muted-foreground uppercase text-right">Total</th>
+                            <th className="px-4 py-3 text-metadata-ui font-semibold text-muted-foreground ds-case-default">Produto</th>
+                            <th className="px-4 py-3 text-metadata-ui font-semibold text-muted-foreground ds-case-default text-right">Qtd</th>
+                            <th className="px-4 py-3 text-metadata-ui font-semibold text-muted-foreground ds-case-default text-right">Total</th>
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
@@ -514,8 +514,8 @@ export const ImportDealProductsModal: React.FC<ImportDealProductsModalProps> = (
             </div>
 
             <div className="flex gap-3">
-                <button onClick={() => setStep('mapping')} className="flex-1 bg-muted text-foreground border border-border hover:bg-muted/80 px-6 py-4 rounded-[var(--radius-panel)] font-black text-body-ui uppercase tracking-widest transition-colors">Voltar</button>
-                <button onClick={handleConfirmImport} className="flex-1 bg-primary text-white px-6 py-4 rounded-[var(--radius-panel)] font-black text-body-ui uppercase tracking-widest shadow-card-ui hover:bg-primary transition-colors">Importar</button>
+                <button onClick={() => setStep('mapping')} className="flex-1 bg-muted text-foreground border border-border hover:bg-muted/80 px-6 py-4 rounded-[var(--radius-panel)] font-semibold text-body-ui ds-case-default tracking-normal transition-colors">Voltar</button>
+                <button onClick={handleConfirmImport} className="flex-1 bg-primary text-white px-6 py-4 rounded-[var(--radius-panel)] font-semibold text-body-ui ds-case-default tracking-normal shadow-card-ui hover:bg-primary transition-colors">Importar</button>
             </div>
         </div>
     );
@@ -523,7 +523,7 @@ export const ImportDealProductsModal: React.FC<ImportDealProductsModalProps> = (
     const renderProcessingStep = () => (
         <div className="p-12 text-center">
             <Loader className="h-10 w-10 text-primary animate-spin mx-auto mb-4" />
-            <p className="text-section-title font-black text-foreground">Processando...</p>
+            <p className="text-section-title font-semibold text-foreground">Processando...</p>
         </div>
     );
 
@@ -532,8 +532,8 @@ export const ImportDealProductsModal: React.FC<ImportDealProductsModalProps> = (
             <div className="bg-card rounded-[32px] border border-border shadow-card-ui max-w-2xl w-full max-h-[90vh] overflow-y-auto text-foreground">
                 <div className="p-8 border-b border-border flex justify-between items-center">
                     <div>
-                        <h2 className="text-page-title font-black text-foreground">Importar Itens</h2>
-                        <p className="text-metadata-ui text-muted-foreground font-bold uppercase tracking-widest">Processamento multimodal (XLS, XML, Print, PDF)</p>
+                        <h2 className="text-page-title font-semibold text-foreground">Importar Itens</h2>
+                        <p className="text-metadata-ui text-muted-foreground font-bold ds-case-default tracking-normal">Processamento multimodal (XLS, XML, Print, PDF)</p>
                     </div>
                     <button onClick={onClose} className="p-2 hover:bg-muted rounded-[var(--radius-panel)] transition-colors"><X className="text-muted-foreground" /></button>
                 </div>

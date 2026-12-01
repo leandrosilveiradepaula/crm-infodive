@@ -283,7 +283,7 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
                     <h2 className="text-section-title font-semibold flex flex-wrap items-center gap-3 text-foreground">
                         Fluxos de trabalho
                         {filterType && (
-                            <span className="text-metadata-ui font-black bg-primary/20 text-primary px-3 py-1 rounded-full flex items-center gap-2">
+                            <span className="text-metadata-ui font-semibold bg-primary/20 text-primary px-3 py-1 rounded-full flex items-center gap-2">
                                 <AlertCircle className="h-3 w-3" /> Filtrado: {filterType === 'active' ? 'Ativos' : filterType === 'inactive' ? 'Pausados' : 'Com falhas'}
                                 <button type="button" aria-label="Limpar filtro de tipo" onClick={() => setFilterType(null)} className="focus-ring rounded-full px-1 hover:text-foreground">×</button>
                             </span>
@@ -451,12 +451,12 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
                                 <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-border">
                                     <div className="flex items-center gap-6">
                                         <div className="flex flex-col">
-                                            <span className="text-metadata-ui font-bold text-foreground uppercase tracking-tighter">Execuções</span>
-                                            <span className="text-body-ui font-black text-foreground">{automation.executionCount || 0}</span>
+                                            <span className="text-metadata-ui font-bold text-foreground ds-case-default tracking-normal">Execuções</span>
+                                            <span className="text-body-ui font-semibold text-foreground">{automation.executionCount || 0}</span>
                                         </div>
                                         <div className="flex flex-col">
-                                            <span className="text-metadata-ui font-bold text-foreground uppercase tracking-tighter">Taxa de sucesso</span>
-                                            <span className={`text-body-ui font-black ${automation.executionCount>(automation.skippedCount??0) ? 'text-success-readable' : 'text-muted-foreground'}`}>
+                                            <span className="text-metadata-ui font-bold text-foreground ds-case-default tracking-normal">Taxa de sucesso</span>
+                                            <span className={`text-body-ui font-semibold ${automation.executionCount>(automation.skippedCount??0) ? 'text-success-readable' : 'text-muted-foreground'}`}>
                                                 {automation.executionCount>(automation.skippedCount??0)
                                                     ? `${((automation.successCount / (automation.executionCount-(automation.skippedCount??0))) * 100).toFixed(0)}%`
                                                     : '—'}
@@ -468,7 +468,7 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
                                             setSelectedAutomation(automation);
                                             setShowHistory(true);
                                         }}
-                                        className="flex items-center gap-2 text-foreground font-black text-metadata-ui underline underline-offset-4 hover:text-primary transition-colors group/btn"
+                                        className="flex items-center gap-2 text-foreground font-semibold text-metadata-ui underline underline-offset-4 hover:text-primary transition-colors group/btn"
                                     >
                                         <History className="h-4 w-4" />
                                         Ver execuções

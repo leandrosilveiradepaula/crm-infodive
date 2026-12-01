@@ -130,8 +130,8 @@ export function GoalsTab({ users: initialUsers, deals = [] }: GoalsTabProps) {
             {/* Header / Standardized Navigation Filter */}
             <div className="flex justify-between items-center flex-wrap gap-4">
                 <div>
-                    <h2 className="ds-type-section-title font-[var(--ds-type-metric-weight)] text-foreground uppercase tracking-tight">Visão Geral de Metas</h2>
-                    <p className="ds-type-metadata font-[var(--ds-type-control-weight)] text-muted-foreground uppercase tracking-widest leading-none mt-1">Acompanhe o desempenho do time ({getPeriodLabel()})</p>
+                    <h2 className="ds-type-section-title font-[var(--ds-type-metric-weight)] text-foreground ds-case-default tracking-normal">Visão Geral de Metas</h2>
+                    <p className="ds-type-metadata font-[var(--ds-type-control-weight)] text-muted-foreground ds-case-default tracking-normal leading-normal mt-1">Acompanhe o desempenho do time ({getPeriodLabel()})</p>
                 </div>
                 
                 {/* Advanced Multi-Year Pill Selector */}
@@ -143,7 +143,7 @@ export function GoalsTab({ users: initialUsers, deals = [] }: GoalsTabProps) {
                             value={selectedYear}
                             onChange={(e) => setSelectedYear(Number(e.target.value))}
                             aria-label="Selecionar ano"
-                            className="bg-transparent ds-type-metadata font-[var(--ds-type-metric-weight)] uppercase tracking-widest text-foreground outline-none cursor-pointer appearance-none py-1 pl-1 pr-4 min-h-[36px]"
+                            className="bg-transparent ds-type-metadata font-[var(--ds-type-metric-weight)] ds-case-default tracking-normal text-foreground outline-none cursor-pointer appearance-none py-1 pl-1 pr-4 min-h-[36px]"
                         >
                             {[selectedYear - 1, selectedYear, selectedYear + 1].map(year => (
                                 <option key={year} value={year}>{year}</option>
@@ -156,7 +156,7 @@ export function GoalsTab({ users: initialUsers, deals = [] }: GoalsTabProps) {
                         <button
                             aria-pressed={selectedPeriod === 'all'}
                             onClick={() => setSelectedPeriod('all')}
-                            className={`px-4 py-1 rounded-[var(--radius-panel)] ds-type-metadata font-[var(--ds-type-metric-weight)] uppercase tracking-widest transition-all whitespace-nowrap h-full ${selectedPeriod === 'all' ? 'bg-primary text-primary-foreground shadow-card-ui' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'}`}
+                            className={`px-4 py-1 rounded-[var(--radius-panel)] ds-type-metadata font-[var(--ds-type-metric-weight)] ds-case-default tracking-normal transition-all whitespace-nowrap h-full ${selectedPeriod === 'all' ? 'bg-primary text-primary-foreground shadow-card-ui' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'}`}
                         >
                             Tempo Todo
                         </button>
@@ -173,7 +173,7 @@ export function GoalsTab({ users: initialUsers, deals = [] }: GoalsTabProps) {
                                     aria-label={`Filtrar por ${tab.label}`}
                                     aria-pressed={isSelected}
                                     onClick={() => setSelectedPeriod(tab.id as any)}
-                                    className={`relative px-4 py-1 rounded-[var(--radius-panel)] ds-type-metadata font-[var(--ds-type-metric-weight)] uppercase tracking-widest transition-all whitespace-nowrap h-full ${isSelected
+                                    className={`relative px-4 py-1 rounded-[var(--radius-panel)] ds-type-metadata font-[var(--ds-type-metric-weight)] ds-case-default tracking-normal transition-all whitespace-nowrap h-full ${isSelected
                                         ? 'bg-primary text-primary-foreground shadow-card-ui'
                                         : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
                                         }`}
@@ -225,14 +225,14 @@ export function GoalsTab({ users: initialUsers, deals = [] }: GoalsTabProps) {
                         <table className="w-full">
                             <thead className="bg-surface-raised border-b border-border">
                                 <tr>
-                                    <th className="text-left py-3 px-4 ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground uppercase tracking-widest">Usuário</th>
-                                    <th className="text-center py-3 px-3 ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground uppercase tracking-widest min-w-[140px]">
+                                    <th className="text-left py-3 px-4 ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground ds-case-default tracking-normal">Usuário</th>
+                                    <th className="text-center py-3 px-3 ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground ds-case-default tracking-normal min-w-[140px]">
                                         {selectedPeriod === 'all' ? 'Meta Anual' : `Meta ${selectedPeriod.toUpperCase()}`}
                                     </th>
-                                    <th className="text-center py-3 px-3 ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground uppercase tracking-widest text-success-readable min-w-[140px]">
+                                    <th className="text-center py-3 px-3 ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground ds-case-default tracking-normal text-success-readable min-w-[140px]">
                                         Realizado
                                     </th>
-                                    <th className="text-right py-3 px-4 ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground uppercase tracking-widest min-w-[160px]">Progresso</th>
+                                    <th className="text-right py-3 px-4 ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground ds-case-default tracking-normal min-w-[160px]">Progresso</th>
                                     {selectedPeriod === 'all' && (
                                         <>
                                             <th className="text-center py-3 px-2 ds-type-metadata font-[var(--ds-type-control-weight)] text-muted-foreground">Q1</th>
@@ -257,7 +257,7 @@ export function GoalsTab({ users: initialUsers, deals = [] }: GoalsTabProps) {
                                                 </div>
                                                 <div>
                                                     <p className="font-[var(--ds-type-control-weight)] text-foreground ds-type-body">{(user as any).name || 'Usuário'}</p>
-                                                    <p className="ds-type-metadata text-muted-foreground font-[var(--ds-type-label-weight)] uppercase">{user.dealCount} Vendas</p>
+                                                    <p className="ds-type-metadata text-muted-foreground font-[var(--ds-type-label-weight)] ds-case-default">{user.dealCount} Vendas</p>
                                                 </div>
                                             </div>
                                         </td>
@@ -328,7 +328,7 @@ export function GoalsTab({ users: initialUsers, deals = [] }: GoalsTabProps) {
 
                 {/* Main Comparison Chart */}
                 <div className="lg:col-span-1 bg-card border border-border rounded-[var(--radius-panel)] p-4 shadow-control-ui flex flex-col">
-                    <h3 className="ds-type-body font-[var(--ds-type-metric-weight)] text-muted-foreground uppercase tracking-widest mb-4">Performance {getPeriodLabel()}</h3>
+                    <h3 className="ds-type-body font-[var(--ds-type-metric-weight)] text-muted-foreground ds-case-default tracking-normal mb-4">Performance {getPeriodLabel()}</h3>
                     <div className="flex-1 min-h-[300px]">
                         <AccessibleChart label="Desempenho por vendedor" entries={chartData.map((point) => `${point.name}: meta ${formatCurrency(point.Meta)}, realizado ${formatCurrency(point.Realizado)}`)}>
                         <ResponsiveContainer width="100%" height="100%">

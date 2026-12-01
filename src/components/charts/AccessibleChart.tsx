@@ -19,10 +19,10 @@ interface AccessibleChartProps {
  */
 export function AccessibleChart({ label, entries, children, onSelect }: AccessibleChartProps) {
     return (
-        <div className="h-full w-full">
-            <div className="h-full w-full">{children}</div>
-            <details className="relative z-10 mt-2 rounded-[var(--radius-control)] border border-border bg-card px-2 py-1 text-metadata-ui text-foreground">
-                <summary className="focus-ring cursor-pointer font-semibold">
+        <div data-slot="accessible-chart" className="flex h-full min-h-0 w-full flex-col gap-2">
+            <div data-slot="accessible-chart-plot" className="min-h-0 min-w-0 flex-1">{children}</div>
+            <details className="relative z-10 max-h-[var(--ds-chart-disclosure-max-height)] shrink-0 overflow-auto rounded-[var(--radius-control)] border border-border bg-card px-2 py-1 ds-type-metadata text-foreground">
+                <summary className="focus-ring cursor-pointer ds-type-label">
                     Ver dados: {label}
                 </summary>
                 <ul className="mt-2 max-h-48 space-y-1 overflow-auto">

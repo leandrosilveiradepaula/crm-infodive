@@ -283,7 +283,7 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
                             </div>
                             <div className="min-w-0">
                                 <p className="[overflow-wrap:anywhere] ds-type-label font-medium text-muted-foreground">{stat.label}</p>
-                                <p className="mt-0.5 [overflow-wrap:anywhere] ds-type-section-title font-semibold tracking-tight text-foreground">{stat.value}</p>
+                                <p className="mt-0.5 [overflow-wrap:anywhere] ds-type-section-title font-semibold tracking-normal text-foreground">{stat.value}</p>
                                 <p className="[overflow-wrap:anywhere] ds-type-label text-muted-foreground">{stat.description}</p>
                             </div>
                         </div>

@@ -137,7 +137,7 @@ export function ContactFormModal({ isOpen, onClose, contact, onSuccess }: Contac
             <DialogContent className="sm:max-w-2xl bg-card border-border text-foreground p-0 max-h-[var(--ds-form-dialog-max-height)] overflow-y-auto rounded-[var(--radius-panel)] shadow-card-ui">
                 <DialogHeader className="bg-surface-subtle p-[var(--ds-form-dialog-gutter)] border-b border-border flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between relative">
                     <div className="relative z-10">
-                        <DialogTitle className="text-page-title font-black tracking-tight text-foreground flex items-center gap-3">
+                        <DialogTitle className="text-page-title font-semibold tracking-normal text-foreground flex items-center gap-3">
                             <div className="p-2.5 bg-primary/20 rounded-[var(--radius-panel)]">
                                 <User className="w-5 h-5 text-primary" />
                             </div>
@@ -262,7 +262,7 @@ export function ContactFormModal({ isOpen, onClose, contact, onSuccess }: Contac
                         />
                         <label
                             htmlFor="is_primary"
-                            className="text-metadata-ui font-bold uppercase tracking-widest leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 text-muted-foreground"
+                            className="text-metadata-ui font-bold ds-case-default tracking-normal leading-normal peer-disabled:cursor-not-allowed peer-disabled:opacity-70 text-muted-foreground"
                         >
                             Contato Principal
                         </label>

@@ -359,7 +359,7 @@ export function ActivitiesClientPage() {
 
                         return (
                             <div key={group} className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-                                <h3 className={`text-metadata-ui font-black uppercase tracking-widest mb-4 flex items-center gap-2 ${groupColors[group]}`}>
+                                <h3 className={`text-metadata-ui font-semibold ds-case-default tracking-normal mb-4 flex items-center gap-2 ${groupColors[group]}`}>
                                     <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
                                     {groupTitles[group]}
                                     <span className="ml-1 text-foreground">({items.length})</span>
@@ -430,7 +430,7 @@ export function ActivitiesClientPage() {
 
                                                                 <div className="flex flex-wrap items-center gap-3">
                                                                     {/* Type Badge */}
-                                                                    <span className={`px-2.5 py-1 rounded-[var(--radius-control)] border text-metadata-ui font-black uppercase tracking-wider flex items-center gap-1.5 ${typeColors[activity.type]}`}>
+                                                                    <span className={`px-2.5 py-1 rounded-[var(--radius-control)] border text-metadata-ui font-semibold ds-case-default tracking-normal flex items-center gap-1.5 ${typeColors[activity.type]}`}>
                                                                         <TypeIcon className="h-3 w-3" />
                                                                         {activity.type === 'meeting' && 'Reunião'}
                                                                         {activity.type === 'call' && 'Ligação'}
@@ -440,7 +440,7 @@ export function ActivitiesClientPage() {
                                                                     </span>
 
                                                                     {/* Priority */}
-                                                                    <span className={`px-2.5 py-1 rounded-[var(--radius-control)] text-metadata-ui font-black uppercase tracking-wider ${priorityColors[activity.priority]}`}>
+                                                                    <span className={`px-2.5 py-1 rounded-[var(--radius-control)] text-metadata-ui font-semibold ds-case-default tracking-normal ${priorityColors[activity.priority]}`}>
                                                                         {activity.priority === 'urgent' && '🔥 Urgente'}
                                                                         {activity.priority === 'high' && 'Alta'}
                                                                         {activity.priority === 'medium' && 'Média'}
@@ -462,14 +462,14 @@ export function ActivitiesClientPage() {
                                                                     )}
 
                                                                     {/* Assignee */}
-                                                                    <span className="bg-card/5 px-2.5 py-1 rounded-[var(--radius-control)] border border-white/5 text-metadata-ui font-black text-muted-foreground uppercase tracking-widest flex items-center gap-1">
+                                                                    <span className="bg-card/5 px-2.5 py-1 rounded-[var(--radius-control)] border border-white/5 text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal flex items-center gap-1">
                                                                         <Users className="h-3 w-3" />
                                                                         {activity.assignedTo || 'Unassigned'}
                                                                     </span>
 
                                                                     {/* Linked Deal */}
                                                                     {activity.dealTitle && (
-                                                                        <span className="bg-surface-subtle px-2.5 py-1 rounded-[var(--radius-control)] border border-border text-metadata-ui font-black text-foreground uppercase tracking-widest flex items-center gap-1">
+                                                                        <span className="bg-surface-subtle px-2.5 py-1 rounded-[var(--radius-control)] border border-border text-metadata-ui font-semibold text-foreground ds-case-default tracking-normal flex items-center gap-1">
                                                                             <List className="h-3 w-3" />
                                                                             {activity.dealTitle}
                                                                         </span>
@@ -477,7 +477,7 @@ export function ActivitiesClientPage() {
 
                                                                     {/* Linked Account */}
                                                                     {activity.customerName && (
-                                                                        <span className="bg-success-subtle px-2.5 py-1 rounded-[var(--radius-control)] border border-border text-metadata-ui font-black text-foreground uppercase tracking-widest flex items-center gap-1">
+                                                                        <span className="bg-success-subtle px-2.5 py-1 rounded-[var(--radius-control)] border border-border text-metadata-ui font-semibold text-foreground ds-case-default tracking-normal flex items-center gap-1">
                                                                             <Users className="h-3 w-3" />
                                                                             {activity.customerName}
                                                                         </span>
@@ -527,7 +527,7 @@ export function ActivitiesClientPage() {
                             <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-muted mb-6 border border-border animate-pulse">
                                 <List className="h-10 w-10 text-muted-foreground" />
                             </div>
-                            <h3 className="text-section-title font-black text-foreground mb-2 tracking-tight">Nenhuma atividade encontrada</h3>
+                            <h3 className="text-section-title font-semibold text-foreground mb-2 tracking-normal">Nenhuma atividade encontrada</h3>
                             <p className="text-muted-foreground font-medium">Tente ajustar os filtros ou criar uma nova atividade para começar.</p>
                         </div>
                     )}
