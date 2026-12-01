@@ -1,8 +1,9 @@
+import { observeApi } from '@/lib/operational-telemetry';
 import { NextRequest } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMailbox,loadMailboxFolder,loadMailboxProfile,isMailFolder,mailboxResponse,mailboxFailure,MailError,requireSameOriginMailRequest,type MailConnection } from '@/lib/mail-graph';
 
-export async function GET(request:NextRequest){
+async function handleGET(request:NextRequest){
     let mail:MailConnection|undefined;
     try{
         mail=await requireMailbox(request);
@@ -16,7 +17,7 @@ export async function GET(request:NextRequest){
 
 // Explicit refresh of contact suggestions. Only the provider sender metadata
 // crosses into the CRM, not the message body or an external language model.
-export async function POST(request:NextRequest){
+async function handlePOST(request:NextRequest){
     let mail:MailConnection|undefined;
     try{
         requireSameOriginMailRequest(request);
@@ -30,4 +31,12 @@ export async function POST(request:NextRequest){
             throw new MailError(502,'Gravação das sugestões não confirmada.');
         return mailboxResponse(mail,{success:true,created:data.created,skipped:data.skipped,processed:data.processed});
     }catch(error){return mailboxFailure(mail,error,'Não foi possível atualizar as sugestões de contatos.');}
+}
+
+export async function GET(request:NextRequest) {
+    return observeApi('mail.sync.read', () => handleGET(request));
+}
+
+export async function POST(request:NextRequest) {
+    return observeApi('mail.sync.contacts', () => handlePOST(request));
 }

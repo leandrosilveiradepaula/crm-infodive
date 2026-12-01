@@ -28,6 +28,7 @@ export interface AccountBranch {
 export interface Account {
     id: string;
     organization_id: string;
+    aggregate_revision?: string; // Server-issued aggregate snapshot; required for edits.
     name: string;
     cnpj: string;
     ie: string;

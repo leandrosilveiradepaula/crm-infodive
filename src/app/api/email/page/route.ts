@@ -1,7 +1,8 @@
+import { observeApi } from '@/lib/operational-telemetry';
 import {NextRequest} from 'next/server';
 import {requireMailbox,loadMailboxFolder,isMailFolder,mailboxResponse,mailboxFailure,requireSameOriginMailRequest,MailError,type MailConnection} from '../../../../lib/mail-graph';
 
-export async function POST(request:NextRequest){
+async function handlePOST(request:NextRequest){
     let mail:MailConnection|undefined;
     try{
         requireSameOriginMailRequest(request);
@@ -15,4 +16,8 @@ export async function POST(request:NextRequest){
             throw new MailError(400,'Página inválida.');
         return mailboxResponse(mail,await loadMailboxFolder(mail,body.folder,body.cursor));
     }catch(error){return mailboxFailure(mail,error,'Não foi possível carregar esta página. Atualize as mensagens.');}
+}
+
+export async function POST(request:NextRequest) {
+    return observeApi('mail.page', () => handlePOST(request));
 }

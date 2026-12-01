@@ -218,6 +218,25 @@ try {
         return { tenants:2,publicFixtures:4,realRpcDefinitions:3,fixturePrice:price };
     });
     await scenario('authenticate-administrator',async()=>{ page=await newPage(); await login(page,adminAccount); });
+    await scenario('operational-readiness-and-authorization',async()=>{
+        check(page,'DEPENDENCY');
+        const response=await page.request.get(base+'/api/health');
+        check(response.status()===200,'HEALTH_HTTP');
+        const body=await response.json();
+        check(body.status==='ready'&&body.checks?.database==='ok'&&body.checks?.pipeline==='ok','HEALTH_PROBES');
+        check(Object.keys(body).sort().join(',')==='checks,status'&&Object.keys(body.checks).sort().join(',')==='database,pipeline','HEALTH_PROJECTION');
+        const id=response.headers()['x-crm-request-id'];
+        check(/^[0-9a-f-]{36}$/.test(id||'')&&response.headers()['cache-control']?.includes('no-store'),'HEALTH_METADATA');
+        const seller=await newPage(), account=findAccount('qa-sales@example.invalid');
+        check(account,'HEALTH_SELLER_FIXTURE');
+        await login(seller,account);
+        const denied=await seller.request.get(base+'/api/health');
+        check(denied.status()===403&&(await denied.json()).error==='Acesso negado.','HEALTH_ROLE_DENIED');
+        check(denied.headers()['x-crm-request-id']!==id,'HEALTH_REQUEST_ID');
+        const anonymous=await newPage();
+        const unauthenticated=await anonymous.request.get(base+'/api/health');
+        check(unauthenticated.status()===401,'HEALTH_ANONYMOUS_DENIED');
+    });
     await scenario('configure-pipeline-order-and-apply-to-board',async()=>{
         check(page&&org&&seedDeal,'DEPENDENCY');
         const baseline=['qualification','proposal','negotiation','won','lost'];
@@ -305,6 +324,39 @@ try {
         check(contact.account_id===company.id,'CONTACT_WRONG_COMPANY');
         await go(page,'/contacts'); await page.getByText(contact.name,{exact:true}).first().waitFor({state:'visible'});
         await capture(page,'journey-contact');
+    });
+    await scenario('reject-stale-company-edit-and-preserve-newer-save',async()=>{
+        check(page&&company&&contact,'DEPENDENCY');
+        const readAccount=()=>one(db.from('accounts').select('id,ie,aggregate_revision').eq('organization_id',org).eq('id',company.id),'ACCOUNT_REVISION');
+        const openEditor=async(p)=>{
+            await go(p,'/customers');
+            await p.getByRole('button',{name:'Editar empresa '+company.name,exact:true}).click();
+            const modal=p.getByRole('dialog',{name:'Editar Empresa'});
+            await modal.waitFor(); return modal;
+        };
+        const original=await readAccount();
+        check(typeof original.aggregate_revision==='string','ACCOUNT_INITIAL_REVISION');
+        const stale=await openEditor(page);
+        await stale.getByRole('textbox',{name:'Inscrição Estadual'}).fill('987654321');
+        const newerPage=await newPage(); await login(newerPage,adminAccount);
+        const newer=await openEditor(newerPage);
+        await newer.getByRole('textbox',{name:'Inscrição Estadual'}).fill('123456789');
+        await newer.getByRole('button',{name:'Salvar Alterações',exact:true}).click();
+        await newer.waitFor({state:'hidden'});
+        const saved=await readAccount();
+        check(saved.ie==='123456789'&&saved.aggregate_revision!==original.aggregate_revision,'ACCOUNT_NEWER_SAVE');
+        await stale.getByRole('button',{name:'Salvar Alterações',exact:true}).click();
+        const alert=stale.getByRole('alert');
+        await alert.waitFor();
+        check((await alert.innerText()).includes('Empresa alterada por outra operação'),'ACCOUNT_CONFLICT_MESSAGE');
+        check(await stale.getByRole('textbox',{name:'Inscrição Estadual'}).inputValue()==='987654321','ACCOUNT_STALE_DRAFT_PRESERVED');
+        check((await readAccount()).aggregate_revision===saved.aggregate_revision&&(await readAccount()).ie===saved.ie,'ACCOUNT_NEWER_WRITE_PRESERVED');
+        await capture(page,'journey-company-stale-conflict');
+        await stale.getByRole('button',{name:'Cancelar',exact:true}).click();
+        const reopened=await openEditor(page);
+        check(await reopened.getByRole('textbox',{name:'Inscrição Estadual'}).inputValue()==='123456789','ACCOUNT_REOPEN_LATEST');
+        await reopened.getByRole('button',{name:'Cancelar',exact:true}).click();
+        await newerPage.context().close();
     });
     await scenario('create-lead-through-form',async()=>{
         check(page&&org,'DEPENDENCY');
