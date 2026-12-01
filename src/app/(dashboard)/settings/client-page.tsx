@@ -25,7 +25,7 @@ import { useTheme } from 'next-themes';
 import { saveOrgSettings } from '@/app/(dashboard)/settings/actions';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useAuth } from '@/hooks/useAuth';
-import type { PipelineStage, OrgSettings } from '@/services/SettingsService';
+import type { OrgSettings } from '@/services/SettingsService';
 import { PageHeader } from '@/components/layout/PageHeader';
 
 function BrandingSettings({ initial }: { initial: OrgSettings }) {
@@ -306,7 +306,7 @@ function GeneralSettings({ initial }: { initial: OrgSettings }) {
     );
 }
 
-export function SettingsClientPage({ initialOrgSettings, initialStages }: { initialOrgSettings: OrgSettings; initialStages: PipelineStage[] }) {
+export function SettingsClientPage({ initialOrgSettings }: { initialOrgSettings: OrgSettings }) {
     const { can } = usePermissions();
 
     return (

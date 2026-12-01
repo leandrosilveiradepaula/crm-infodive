@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'supabase/migrations/**'
+      - 'src/services/SettingsService.ts'
       - 'scripts/verify_crm_commercial_transactions_pg.py'
       - 'test/e2e/local-qa/commercial-transaction-fixture.sql'
       - 'test/e2e/local-qa/commercial-observed-shape.sql'

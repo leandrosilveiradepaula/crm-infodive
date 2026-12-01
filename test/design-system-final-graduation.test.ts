@@ -83,6 +83,7 @@ describe('DS12 final source graduation gate', () => {
     expect(source('src/components/proposals/ProposalCoverPage.tsx')).toContain('proposalDocumentBand(accentColor, primaryColor)');
     expect(source('src/components/proposals/pdf/PdfCustomNotesPage.tsx')).toContain('proposalDocumentPrimitives.slate700');
     expect(source('src/components/contracts/SignaturePad.tsx')).toContain('proposalDocumentPrimitives.paperWhite : proposalDocumentPrimitives.trueBlack');
-    expect(source('src/components/settings/PipelineSettings.tsx')).toContain('color: pipelineStageDefaultColor');
+    expect(source('src/components/settings/PipelineSettings.tsx')).toContain('PIPELINE_STAGE_LABELS[id]');
+    expect(source('src/components/settings/PipelineSettings.tsx')).toContain('savePipelineStages(order, snapshot.revision)');
   });
 });

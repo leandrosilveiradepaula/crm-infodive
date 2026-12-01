@@ -1,19 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 
-export interface PipelineStage {
-    id: string;
-    name: string;
-    color: string;
-    order_index: number;
-}
-
-const DEFAULT_STAGES: PipelineStage[] = [
-    { id: '1', name: 'Lead', color: '#3b82f6', order_index: 0 },
-    { id: '2', name: 'Qualificação', color: '#eab308', order_index: 1 },
-    { id: '3', name: 'Proposta', color: '#8b5cf6', order_index: 2 },
-    { id: '4', name: 'Negociação', color: '#f97316', order_index: 3 },
-    { id: '5', name: 'Fechado Ganho', color: '#10b981', order_index: 4 },
-];
+import { isPipelineOrder, isPipelineRevision, parsePipelineOrderReceipt, samePipelineOrder, type PipelineOrderSnapshot } from '../lib/pipeline-order';
 
 export interface OrgSettings {
     name: string;
@@ -61,72 +48,29 @@ export class SettingsService {
         return { success: true };
     }
 
-    static async getPipelineStages(organizationId: string): Promise<PipelineStage[]> {
-        const supabase = createAdminClient();
-        const { data, error } = await supabase
-            .from('pipeline_stages')
-            .select('*')
-            .eq('organization_id', organizationId)
-            .order('order_index');
-
-        if (error || !data || data.length === 0) return DEFAULT_STAGES;
-        return data as PipelineStage[];
+    static async getPipelineStages(userId: string, organizationId: string): Promise<PipelineOrderSnapshot> {
+        const { data, error } = await createAdminClient().rpc('crm_read_pipeline_order', { p_org: organizationId, p_actor: userId });
+        if (error) throw new Error('Não foi possível consultar a configuração do funil.');
+        return parsePipelineOrderReceipt(data);
     }
 
-    static async savePipelineStages(organizationId: string, stages: PipelineStage[]) {
-        const supabase = createAdminClient();
-
-        // 1. Encontrar estágios atuais para saber quais deletar
-        const { data: existingData } = await supabase
-            .from('pipeline_stages')
-            .select('id')
-            .eq('organization_id', organizationId);
-
-        const existingIds = (existingData || []).map(r => r.id);
-        const currentIds = stages.map(s => s.id);
-        if (new Set(currentIds).size !== currentIds.length) {
-            return { success: false, error: 'Duplicated pipeline stage ID' };
+    static async savePipelineStages(userId: string, organizationId: string, order: unknown, revision: unknown) {
+        if (!isPipelineOrder(order) || !isPipelineRevision(revision)) {
+            return { success: false as const, error: 'Ordem ou versão do funil inválida.' };
         }
-        // service_role bypasses RLS, so an incoming ID must NOT reference
-        // an existing stage from another tenant (upsert would overwrite it).
-        if (currentIds.length > 0) {
-            const { data: collisions, error: collisionError } = await supabase
-                .from('pipeline_stages').select('id,organization_id').in('id', currentIds);
-            if (collisionError || (collisions || []).some(stage =>
-                stage.organization_id !== organizationId)) {
-                return { success: false, error: 'Invalid pipeline stage ownership' };
+        try {
+            const { data, error } = await createAdminClient().rpc('crm_save_pipeline_order', {
+                p_org: organizationId, p_actor: userId, p_expected_revision: revision, p_order: order,
+            });
+            if (error) throw new Error(error.message === 'CRM_PIPELINE_CONFLICT'
+                ? 'A configuração foi alterada. Recarregue antes de salvar.' : 'Não foi possível confirmar a gravação. Recarregue antes de tentar novamente.');
+            const snapshot = parsePipelineOrderReceipt(data);
+            if (!snapshot.revision || snapshot.revision === revision || !snapshot.canManage || !samePipelineOrder(snapshot.order, order)) {
+                throw new Error('Gravação não confirmada. Recarregue antes de tentar novamente.');
             }
+            return { success: true as const, data: snapshot };
+        } catch (error) {
+            return { success: false as const, error: error instanceof Error ? error.message : 'Gravação não confirmada.' };
         }
-        const toDeleteIds = existingIds.filter(id => !currentIds.includes(id));
-
-        // 2. Tentar deletar os que foram removidos
-        if (toDeleteIds.length > 0) {
-            const { error: deleteError } = await supabase
-                .from('pipeline_stages')
-                .delete()
-                .in('id', toDeleteIds)
-                .eq('organization_id', organizationId);
-            
-            if (deleteError) {
-                return { 
-                    success: false, 
-                    error: 'Não foi possível remover algumas etapas pois elas já possuem negócios vinculados.'
-                };
-            }
-        }
-
-        // 3. Fazer o UPSERT dos estágios que ficaram
-        const toUpsert = stages.map((s, idx) => ({
-            id: s.id, // O ID deve ser mantido se já existir ou criado se for UUID novo
-            name: s.name,
-            color: s.color,
-            order_index: idx,
-            organization_id: organizationId
-        }));
-
-        const { error: upsertError } = await supabase.from('pipeline_stages').upsert(toUpsert);
-        
-        if (upsertError) return { success: false, error: 'Não foi possível salvar as etapas do pipeline.' };
-        return { success: true };
     }
 }

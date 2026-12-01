@@ -278,10 +278,12 @@ CREATE TABLE public.webhooks (
  secret text, created_at timestamptz NOT NULL DEFAULT now(), last_triggered timestamptz
 );
 
+-- Match the hosted audit table used by requireAuditedAdminAction and AuditLogTab.
+-- The fixture lockdown below still denies direct anon/authenticated access.
 CREATE TABLE public.audit_logs (
- id uuid PRIMARY KEY DEFAULT gen_random_uuid(), organization_id uuid NOT NULL,
- actor_id uuid REFERENCES auth.users(id), action text, entity_type text, entity_id uuid,
- metadata jsonb DEFAULT '{}'::jsonb, created_at timestamptz NOT NULL DEFAULT now()
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_name text NOT NULL,
+ action text NOT NULL, details text, category text DEFAULT 'system', ip_address text,
+ created_at timestamptz DEFAULT now(), organization_id uuid
 );
 
 CREATE TABLE public.deal_quotes (
