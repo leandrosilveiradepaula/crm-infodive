@@ -24,23 +24,26 @@ import { DollarSign, Sparkles } from 'lucide-react';
 import { Deal } from '@/types/deal';
 import { Profile } from '@/types/profile';
 import { Account } from '@/types/account';
+import { DEFAULT_PIPELINE_ORDER, PIPELINE_STAGE_LABELS, type PipelineOrderSnapshot } from '@/lib/pipeline-order';
 
 interface PipelineClientPageProps {
     initialDeals: Deal[];
+    pipelineOrder: PipelineOrderSnapshot | null;
     userProfile: Profile | null;
     distributors: Account[];
     allAccounts: Account[];
 }
 
 const DEFAULT_STAGES = [
-    { id: 'qualification', title: 'Qualificação', accent: 'bg-stage-qualification', surface: 'bg-surface-subtle border-stage-qualification/20', probability: 30 },
-    { id: 'proposal', title: 'Proposta', accent: 'bg-stage-proposal', surface: 'bg-surface-subtle border-stage-proposal/20', probability: 50 },
-    { id: 'negotiation', title: 'Negociação', accent: 'bg-stage-negotiation', surface: 'bg-surface-subtle border-stage-negotiation/20', probability: 75 },
-    { id: 'won', title: 'Ganho', accent: 'bg-stage-won', surface: 'bg-surface-subtle border-stage-won/20', probability: 100 },
-    { id: 'lost', title: 'Perdido', accent: 'bg-stage-lost', surface: 'bg-surface-subtle border-stage-lost/20', probability: 0 }
+    { id: 'qualification', title: PIPELINE_STAGE_LABELS.qualification, accent: 'bg-stage-qualification', surface: 'bg-surface-subtle border-stage-qualification/20', probability: 30 },
+    { id: 'proposal', title: PIPELINE_STAGE_LABELS.proposal, accent: 'bg-stage-proposal', surface: 'bg-surface-subtle border-stage-proposal/20', probability: 50 },
+    { id: 'negotiation', title: PIPELINE_STAGE_LABELS.negotiation, accent: 'bg-stage-negotiation', surface: 'bg-surface-subtle border-stage-negotiation/20', probability: 75 },
+    { id: 'won', title: PIPELINE_STAGE_LABELS.won, accent: 'bg-stage-won', surface: 'bg-surface-subtle border-stage-won/20', probability: 100 },
+    { id: 'lost', title: PIPELINE_STAGE_LABELS.lost, accent: 'bg-stage-lost', surface: 'bg-surface-subtle border-stage-lost/20', probability: 0 }
 ];
 
-export const PipelineClientPage = ({ initialDeals, userProfile, distributors, allAccounts }: PipelineClientPageProps) => {
+export const PipelineClientPage = ({ initialDeals, userProfile, distributors, allAccounts, pipelineOrder }: PipelineClientPageProps) => {
+    const stages = useMemo(() => (pipelineOrder?.order ?? DEFAULT_PIPELINE_ORDER).map(id => DEFAULT_STAGES.find(stage => stage.id === id)!), [pipelineOrder]);
     const [deals, setDeals] = useState<Deal[]>(initialDeals);
     const [isBrowser, setIsBrowser] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
@@ -119,7 +122,7 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
     // Group by Stage
     const columns = useMemo(() => {
         const cols: Record<string, Deal[]> = {};
-        DEFAULT_STAGES.forEach(s => cols[s.id] = []);
+        stages.forEach(s => cols[s.id] = []);
 
         filteredDeals.forEach(deal => {
             const stage = deal.stage || 'qualification';
@@ -132,7 +135,7 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
             }
         });
         return cols;
-    }, [filteredDeals]);
+    }, [filteredDeals, stages]);
 
     // Metrics Logic (Now computes based ONLY on filtered deals so the Top Cards match the Quarter)
     const metrics = useMemo(() => {
@@ -264,6 +267,7 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
                     <Plus aria-hidden="true" /> Nova Oportunidade
                 </Button>
             </PageHeader>
+            {!pipelineOrder && <p role="status" className="ds-type-body rounded-[var(--radius-panel)] border border-border bg-card p-[var(--ds-card-padding-inline)] text-foreground">Não foi possível consultar a ordem personalizada. O quadro exibe a ordem padrão, sem alterar as oportunidades.</p>}
 
             <section
                 aria-label="Resumo do pipeline"
@@ -396,7 +400,7 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
             <DragDropContext onDragEnd={onDragEnd}>
                 <div role="region" aria-label="Quadro de oportunidades" tabIndex={0} className="min-w-0 flex-1 overflow-visible pb-4 focus-ring xl:overflow-x-auto">
                     <div className="flex min-h-[var(--ds-kanban-board-min-height)] flex-col gap-[var(--ds-stat-gap)] xl:flex-row">
-                        {DEFAULT_STAGES.map(stage => {
+                        {stages.map(stage => {
                             const stageDeals = columns[stage.id] || [];
                             const totalStageValue = stageDeals.reduce((sum, d) => sum + Number(d.value || 0), 0);
 
