@@ -7,18 +7,18 @@ import { validateGoalMutation, validateCampaignMutation } from '@/lib/goal-mutat
 import { revalidatePath } from 'next/cache';
 import { Campaign, Scenario, UserGoalData } from '@/types/goal';
 import { commercialRpcError } from '@/lib/commercial-rpc-errors';
+import { readCommercialScope, requireCompleteCommercialRows } from '@/lib/commercial-read-scope';
 
 export async function getUsersWithGoals() {
-    const { organizationId } = await requireSessionContext();
-    const supabase = createAdminClient();
-
-    const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('organization_id', organizationId)
-        .order('full_name');
-
-    if (error) { console.error('[GoalsActions] users fetch failed'); return []; }
+    const ctx=await requireSessionContext();
+    const db=createAdminClient();
+    const scope=await readCommercialScope(db,ctx);
+    let query=db.from('profiles').select('id,organization_id,full_name,email,role,avatar_url,monthly_goal,yearly_goal,quarterly_goals,commission_rules,status',{count:'exact'})
+        .eq('organization_id',ctx.organizationId);
+    if(!scope.viewAll)query=query.eq('id',ctx.userId);
+    const response=await query.order('full_name').order('id').limit(1000);
+    const data=requireCompleteCommercialRows(response.data,response.count,response.error);
+    if(data.some(user=>user.organization_id!==ctx.organizationId||(!scope.viewAll&&user.id!==ctx.userId)))throw Error('Metas indisponíveis.');
 
     return data.map((user: any) => ({
         id: user.id,

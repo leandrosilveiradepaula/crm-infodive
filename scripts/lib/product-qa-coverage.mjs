@@ -13,6 +13,7 @@ const baseJourneys=[
     'create-activity-linked-to-opportunity',
     'save-and-reopen-proposal-draft',
     'real-orders-list-and-status-write',
+    'sales-owner-read-scope-and-debug-retirement',
     'independent-tenant-and-api-boundary',
     'foreign-editor-denied',
     'anonymous-root-protection',
