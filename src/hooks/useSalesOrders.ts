@@ -61,17 +61,18 @@ export interface SalesOrderInstallment {
 export const useSalesOrders = () => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [readError,setReadError]=useState<string|null>(null);
 
     const fetchSalesOrders = useCallback(async (dealId?: string) => {
         setLoading(true);
+        setReadError(null);
         try {
             const result = await getSalesOrders(dealId);
             if (!result.success) throw new Error(result.error);
             return result.data as SalesOrder[];
         } catch (err: any) {
-            console.error('Error fetching sales orders:', err);
-            setError(err.message);
-            return [];
+            setReadError('Não foi possível confirmar a lista de vendas.');
+            return null;
         } finally {
             setLoading(false);
         }
@@ -129,6 +130,7 @@ export const useSalesOrders = () => {
         updateSalesOrder,
         updateInstallment,
         loading,
+        readError,
         error
     };
 };

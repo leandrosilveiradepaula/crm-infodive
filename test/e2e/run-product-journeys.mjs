@@ -433,6 +433,36 @@ try {
         await go(page,'/sales-orders'); await page.getByRole('row').filter({hasText:seedDeal.title}).first().getByText('Entregue',{exact:true}).waitFor({state:'visible'});
         await capture(page,'journey-order-reopened');
     });
+    await scenario('sales-owner-read-scope-and-debug-retirement',async()=>{
+        check(page&&org&&seedDeal&&order,'DEPENDENCY');
+        const sellerAccount=findAccount('qa-sales@example.invalid');
+        check(sellerAccount,'SALES_SCOPE_SELLER');
+        const sellerProfile=await one(db.from('profiles').select('id').eq('email',sellerAccount.email).eq('organization_id',org),'SALES_SCOPE_ACTOR');
+        const ownTitle='Venda própria QA '+suffix;
+        const ownDeal=read(await db.from('deals').insert({organization_id:org,owner_id:sellerProfile.id,
+            account_id:seedDeal.account_id,title:ownTitle,company:'Empresa sintética',stage:'qualification',value:2500})
+            .select('id').single(),'SALES_SCOPE_OWN_DEAL');
+        const ownOrder=read(await db.from('sales_orders').insert({organization_id:org,deal_id:ownDeal.id,
+            created_by:sellerProfile.id,status:'pedido_gerado',billing_entity:'infodive',total_value:2500,
+            created_at:'2026-01-01T12:00:00Z',updated_at:'2026-01-01T12:00:00Z'}).select('id').single(),'SALES_SCOPE_OWN_ORDER');
+        await go(page,'/sales-orders');
+        await page.getByRole('row').filter({hasText:ownTitle}).first().waitFor({state:'visible'});
+        await page.getByRole('row').filter({hasText:seedDeal.title}).first().waitFor({state:'visible'});
+        const seller=await newPage(); await login(seller,sellerAccount);
+        await go(seller,'/sales-orders');
+        await seller.getByRole('row').filter({hasText:ownTitle}).first().waitFor({state:'visible'});
+        check(await seller.getByRole('row').filter({hasText:seedDeal.title}).count()===0,'SALES_SCOPE_FOREIGN_OWNER');
+        const alerts=await seller.request.get(base+'/api/sales/alerts');
+        check(alerts.ok(),'SALES_SCOPE_ALERTS_HTTP');
+        const payload=await alerts.json();
+        check(payload.success===true&&Array.isArray(payload.alerts)&&payload.alerts.some(a=>a.orderId===ownOrder.id)&&
+            !payload.alerts.some(a=>a.orderId===order.id),'SALES_SCOPE_ALERTS_OWNERSHIP');
+        const debug=await seller.request.get(base+'/debug');
+        check(debug.status()===403&&(await debug.json()).error==='Acesso negado.','DEBUG_ROLE_DENIED');
+        const adminDebug=await page.request.get(base+'/debug');
+        check(adminDebug.status()===200&&Object.keys(await adminDebug.json()).sort().join(',')==='checks,status','DEBUG_NO_RECORDS');
+        await capture(seller,'journey-sales-owner-scope');
+    });
     await scenario('independent-tenant-and-api-boundary',async()=>{
         check(seedDeal&&foreignDeal&&org&&otherOrg,'DEPENDENCY');
         other=await newPage(); await login(other,isolatedAccount);
