@@ -328,12 +328,20 @@ async function assertDesignTokenPropagation(page) {
 
 /** Final cross-route audit: use the actual rendered shell, headers, controls and
  * summaries, never a fabricated page. Mutations are temporary CSS-only probes. */
+// Playwright prefixes exceptions thrown by page.evaluate. Keep known assertion
+// identifiers without recording exception messages or user/fixture text.
+function safeRouteAssertionCode(error) {
+    const message = error instanceof Error ? error.message : '';
+    return message.match(/^(?:page\.evaluate: (?:Error: )?)?(CRM_[A-Z0-9_]+|AUTOMATION_[A-Z0-9_]+|COMMERCIAL_[A-Z0-9_]+|LOCAL_QA_FIXTURE_NOT_RENDERED)\b/)?.[1] ??
+        (error instanceof Error && error.name === 'TimeoutError' ? 'TIMEOUT' : 'ASSERTION_OR_RUNTIME_ERROR');
+}
+
 async function assertRenderedTypography(page) {
-    return page.evaluate(() => {
+    const result = await page.evaluate(() => {
         const roles = ['page-title','section-title','record','metadata','metadata-emphasis','control','label','table','table-heading','body','metric','emphasis','badge'];
         const selectors = roles.flatMap(role => ['main .ds-type-' + role, '[role="dialog"] .ds-type-' + role]);
         const candidates = [...document.querySelectorAll([...selectors, 'main .ds-case-default'].join(','))];
-        const visible = candidates.filter(el => el.getClientRects().length && el.textContent?.trim() && getComputedStyle(el).visibility !== 'hidden' && !el.closest('.ds-print-document, .ds-type-code'));
+        const visible = candidates.filter(el => el.getClientRects().length && (el.textContent?.trim() || el.matches('input:not([type=hidden]), textarea, select')) && getComputedStyle(el).visibility !== 'hidden' && !el.closest('.ds-print-document, .ds-type-code'));
         const failures = [];
         let exactProbes = 0;
         for (const el of visible) {
@@ -375,9 +383,17 @@ async function assertRenderedTypography(page) {
             }
         }
         if (!visible.length) throw new Error('CRM_OPERATIONAL_TYPOGRAPHY_PROBES_MISSING');
-        if (failures.length) throw new Error('CRM_OPERATIONAL_TYPOGRAPHY: ' + JSON.stringify(failures.slice(0, 12)));
-        return { visible: visible.length, exactProbes, dashboardTitles: titles.length };
+        return { visible: visible.length, exactProbes, dashboardTitles: titles.length, failures: failures.slice(0, 12) };
     });
+    const { failures, ...receipt } = result;
+    if (failures.length) {
+        // The in-page probe supplies only role names, tag names and computed CSS
+        // tuples. Do not capture content, HTML, form values or selectors.
+        const error = new Error('CRM_OPERATIONAL_TYPOGRAPHY');
+        error.typographyDiagnostics = failures;
+        throw error;
+    }
+    return receipt;
 }
 
 async function assertWorkspaceTokenCoverage(page) {
@@ -1267,7 +1283,9 @@ try {
                         });
                     }
                     if (local && profileIndex === 0) {
+                        phase = 'rendered-typography';
                         const typography = await assertRenderedTypography(page);
+                        phase = 'workspace-token-propagation';
                         const tokens = await assertWorkspaceTokenCoverage(page);
                         profileResult.checks.push({ route, viewport: viewport.name, theme,
                             state: 'final-workspace-token-coverage', tokens, typography, status: 'passed' });
@@ -1994,11 +2012,10 @@ try {
                         routeCaseFailureCount += 1;
                         // Record only allowlisted assertion codes or the exception
                         // category. Never include raw selector text, URLs, or data.
-                        const message = error instanceof Error ? error.message : '';
-                        const code = message.match(/^(CRM_[A-Z0-9_]+|AUTOMATION_[A-Z0-9_]+|COMMERCIAL_[A-Z0-9_]+|LOCAL_QA_FIXTURE_NOT_RENDERED)\b/)?.[0] ??
-                            (error instanceof Error && error.name === 'TimeoutError' ? 'TIMEOUT' : 'ASSERTION_OR_RUNTIME_ERROR');
+                        const code = safeRouteAssertionCode(error);
                         const finding = { profileIndex, route, viewport: viewport.name, theme,
-                            state: 'route-case-failure', phase, code, status: 'failed' };
+                            state: 'route-case-failure', phase, code, status: 'failed',
+                            ...(code === 'CRM_OPERATIONAL_TYPOGRAPHY' && Array.isArray(error.typographyDiagnostics) ? { typography: error.typographyDiagnostics } : {}) };
                         if (results.failures.length < MAX_A11Y_DIAGNOSTICS) results.failures.push(finding);
                         profileResult.checks.push(finding);
                         process.stderr.write('CRM_ROUTE_CASE_DIAGNOSTIC=' + JSON.stringify(finding) + '\n');
@@ -2027,8 +2044,9 @@ try {
                         await setTheme(page, theme, false);
                         phase = 'tablet-layout';
                         await assertLayout(page);
-                        phase = 'tablet-token-coverage';
+                        phase = 'tablet-rendered-typography';
                         const typography = await assertRenderedTypography(page);
+                        phase = 'tablet-token-coverage';
                         const tokens = await assertWorkspaceTokenCoverage(page);
                         profileResult.checks.push({ route, viewport: 'tablet', theme, state: 'rendered-typography', typography, status: 'passed' });
                         phase = 'tablet-keyboard-focus';
@@ -2083,9 +2101,10 @@ try {
                             state: 'final-tablet-route', axeStatus: 'passed', status: 'passed' });
                     } catch (error) {
                         routeCaseFailureCount += 1;
-                        const code = error instanceof Error ? error.message.match(/^CRM_[A-Z0-9_]+/)?.[0] : null;
+                        const code = safeRouteAssertionCode(error);
                         const finding = { profileIndex, route, viewport: 'tablet', theme,
-                            state: 'final-tablet-route', phase, code: code ?? 'ASSERTION_OR_RUNTIME_ERROR', status: 'failed' };
+                            state: 'final-tablet-route', phase, code, status: 'failed',
+                            ...(code === 'CRM_OPERATIONAL_TYPOGRAPHY' && Array.isArray(error.typographyDiagnostics) ? { typography: error.typographyDiagnostics } : {}) };
                         if (results.failures.length < MAX_A11Y_DIAGNOSTICS) results.failures.push(finding);
                         profileResult.checks.push(finding);
                         process.stderr.write('CRM_FINAL_TABLET_DIAGNOSTIC=' + JSON.stringify(finding) + '\n');

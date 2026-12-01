@@ -398,6 +398,9 @@
   --ds-type-control-size: 14px;
   --ds-type-control-leading: 1.25;
   --ds-type-control-weight: 500;
+  --ds-select-indicator-size: 0.35rem;
+  --ds-select-indicator-inset: 0.8rem;
+  --ds-select-padding-end: 2.25rem;
   --ds-type-metric-size: 24px;
   --ds-type-metric-weight: 600;
   --ds-type-emphasis-weight: 600;
@@ -617,110 +620,6 @@
     --ds-type-control-weight: 600;
     --ds-type-emphasis-weight: 600;
     --ds-tracking-wider: 0.05em;
-  }
-  .ds-type-page-title {
-    font-family: var(--ds-font-family-heading);
-    font-size: var(--ds-type-page-title-size);
-    font-weight: var(--ds-type-page-title-weight);
-    line-height: var(--ds-type-page-title-leading);
-    letter-spacing: var(--ds-type-letter-spacing);
-    text-transform: var(--ds-type-transform);
-  }
-  .ds-type-section-title {
-    font-family: var(--ds-font-family-heading);
-    font-size: var(--ds-type-section-title-size);
-    font-weight: var(--ds-type-section-title-weight);
-    line-height: var(--ds-type-section-title-leading);
-    letter-spacing: var(--ds-type-letter-spacing);
-    text-transform: var(--ds-type-transform);
-  }
-  .ds-type-body {
-    font-family: var(--ds-font-family-body);
-    font-size: var(--ds-type-body-size);
-    font-weight: var(--ds-type-body-weight);
-    line-height: var(--ds-type-body-leading);
-    letter-spacing: var(--ds-type-letter-spacing);
-    text-transform: var(--ds-type-transform);
-  }
-  .ds-type-label {
-    font-family: var(--ds-font-family-body);
-    font-size: var(--ds-type-label-size);
-    font-weight: var(--ds-type-label-weight);
-    line-height: var(--ds-type-label-leading);
-    letter-spacing: var(--ds-type-letter-spacing);
-    text-transform: var(--ds-type-transform);
-  }
-  .ds-type-table {
-    font-family: var(--ds-font-family-body);
-    font-size: var(--ds-type-table-size);
-    font-weight: var(--ds-type-table-weight);
-    line-height: var(--ds-type-table-leading);
-    letter-spacing: var(--ds-type-letter-spacing);
-    text-transform: var(--ds-type-transform);
-  }
-  .ds-type-metadata {
-    font-family: var(--ds-font-family-body);
-    font-size: var(--ds-type-metadata-size);
-    font-weight: var(--ds-type-metadata-weight);
-    line-height: var(--ds-type-metadata-leading);
-    letter-spacing: var(--ds-type-letter-spacing);
-    text-transform: var(--ds-type-transform);
-  }
-  .ds-type-control {
-    font-family: var(--ds-font-family-body);
-    font-size: var(--ds-type-control-size);
-    font-weight: var(--ds-type-control-weight);
-    line-height: var(--ds-type-control-leading);
-    letter-spacing: var(--ds-type-letter-spacing);
-    text-transform: var(--ds-type-transform);
-  }
-  .ds-type-emphasis {
-    font-family: var(--ds-font-family-body);
-    font-size: var(--ds-type-emphasis-size);
-    font-weight: var(--ds-type-emphasis-weight);
-    line-height: var(--ds-type-emphasis-leading);
-    letter-spacing: var(--ds-type-letter-spacing);
-    text-transform: var(--ds-type-transform);
-  }
-  .ds-type-metadata-emphasis {
-    font-family: var(--ds-font-family-body);
-    font-size: var(--ds-type-metadata-emphasis-size);
-    font-weight: var(--ds-type-metadata-emphasis-weight);
-    line-height: var(--ds-type-metadata-emphasis-leading);
-    letter-spacing: var(--ds-type-letter-spacing);
-    text-transform: var(--ds-type-transform);
-  }
-  .ds-type-record {
-    font-family: var(--ds-font-family-body);
-    font-size: var(--ds-type-record-size);
-    font-weight: var(--ds-type-record-weight);
-    line-height: var(--ds-type-record-leading);
-    letter-spacing: var(--ds-type-letter-spacing);
-    text-transform: var(--ds-type-transform);
-  }
-  .ds-type-badge {
-    font-family: var(--ds-font-family-body);
-    font-size: var(--ds-type-badge-size);
-    font-weight: var(--ds-type-badge-weight);
-    line-height: var(--ds-type-badge-leading);
-    letter-spacing: var(--ds-type-letter-spacing);
-    text-transform: var(--ds-type-transform);
-  }
-  .ds-type-table-heading {
-    font-family: var(--ds-font-family-body);
-    font-size: var(--ds-type-label-size);
-    font-weight: var(--ds-type-label-weight);
-    line-height: var(--ds-type-label-leading);
-    text-transform: var(--ds-type-table-heading-transform);
-    letter-spacing: var(--ds-type-table-heading-letter-spacing);
-  }
-  .ds-type-metric {
-    font-family: var(--ds-font-family-heading);
-    font-size: var(--ds-type-metric-size);
-    font-weight: var(--ds-type-metric-weight);
-    line-height: var(--ds-type-metric-leading);
-    letter-spacing: var(--ds-type-letter-spacing);
-    text-transform: var(--ds-type-transform);
   }
   .ds-overlay-backdrop {
     background-color: var(--ds-overlay-backdrop);
@@ -970,5 +869,131 @@
   .ds-deal-main {
     height: min(66dvh, 38rem);
     min-height: 24rem;
+  }
+}
+
+/* Explicit operational semantic roles outrank legacy Tailwind utilities.
+ * A role owns its complete typography tuple, including classes composed at runtime. */
+.ds-type-page-title {
+  font-family: var(--ds-font-family-heading);
+  font-size: var(--ds-type-page-title-size);
+  font-weight: var(--ds-type-page-title-weight);
+  line-height: var(--ds-type-page-title-leading);
+  letter-spacing: var(--ds-type-letter-spacing);
+  text-transform: var(--ds-type-transform);
+}
+.ds-type-section-title {
+  font-family: var(--ds-font-family-heading);
+  font-size: var(--ds-type-section-title-size);
+  font-weight: var(--ds-type-section-title-weight);
+  line-height: var(--ds-type-section-title-leading);
+  letter-spacing: var(--ds-type-letter-spacing);
+  text-transform: var(--ds-type-transform);
+}
+.ds-type-body {
+  font-family: var(--ds-font-family-body);
+  font-size: var(--ds-type-body-size);
+  font-weight: var(--ds-type-body-weight);
+  line-height: var(--ds-type-body-leading);
+  letter-spacing: var(--ds-type-letter-spacing);
+  text-transform: var(--ds-type-transform);
+}
+.ds-type-label {
+  font-family: var(--ds-font-family-body);
+  font-size: var(--ds-type-label-size);
+  font-weight: var(--ds-type-label-weight);
+  line-height: var(--ds-type-label-leading);
+  letter-spacing: var(--ds-type-letter-spacing);
+  text-transform: var(--ds-type-transform);
+}
+.ds-type-table {
+  font-family: var(--ds-font-family-body);
+  font-size: var(--ds-type-table-size);
+  font-weight: var(--ds-type-table-weight);
+  line-height: var(--ds-type-table-leading);
+  letter-spacing: var(--ds-type-letter-spacing);
+  text-transform: var(--ds-type-transform);
+}
+.ds-type-metadata {
+  font-family: var(--ds-font-family-body);
+  font-size: var(--ds-type-metadata-size);
+  font-weight: var(--ds-type-metadata-weight);
+  line-height: var(--ds-type-metadata-leading);
+  letter-spacing: var(--ds-type-letter-spacing);
+  text-transform: var(--ds-type-transform);
+}
+.ds-type-control {
+  font-family: var(--ds-font-family-body);
+  font-size: var(--ds-type-control-size);
+  font-weight: var(--ds-type-control-weight);
+  line-height: var(--ds-type-control-leading);
+  letter-spacing: var(--ds-type-letter-spacing);
+  text-transform: var(--ds-type-transform);
+}
+.ds-type-emphasis {
+  font-family: var(--ds-font-family-body);
+  font-size: var(--ds-type-emphasis-size);
+  font-weight: var(--ds-type-emphasis-weight);
+  line-height: var(--ds-type-emphasis-leading);
+  letter-spacing: var(--ds-type-letter-spacing);
+  text-transform: var(--ds-type-transform);
+}
+.ds-type-metadata-emphasis {
+  font-family: var(--ds-font-family-body);
+  font-size: var(--ds-type-metadata-emphasis-size);
+  font-weight: var(--ds-type-metadata-emphasis-weight);
+  line-height: var(--ds-type-metadata-emphasis-leading);
+  letter-spacing: var(--ds-type-letter-spacing);
+  text-transform: var(--ds-type-transform);
+}
+.ds-type-record {
+  font-family: var(--ds-font-family-body);
+  font-size: var(--ds-type-record-size);
+  font-weight: var(--ds-type-record-weight);
+  line-height: var(--ds-type-record-leading);
+  letter-spacing: var(--ds-type-letter-spacing);
+  text-transform: var(--ds-type-transform);
+}
+.ds-type-badge {
+  font-family: var(--ds-font-family-body);
+  font-size: var(--ds-type-badge-size);
+  font-weight: var(--ds-type-badge-weight);
+  line-height: var(--ds-type-badge-leading);
+  letter-spacing: var(--ds-type-letter-spacing);
+  text-transform: var(--ds-type-transform);
+}
+.ds-type-table-heading {
+  font-family: var(--ds-font-family-body);
+  font-size: var(--ds-type-label-size);
+  font-weight: var(--ds-type-label-weight);
+  line-height: var(--ds-type-label-leading);
+  text-transform: var(--ds-type-table-heading-transform);
+  letter-spacing: var(--ds-type-table-heading-letter-spacing);
+}
+.ds-type-metric {
+  font-family: var(--ds-font-family-heading);
+  font-size: var(--ds-type-metric-size);
+  font-weight: var(--ds-type-metric-weight);
+  line-height: var(--ds-type-metric-leading);
+  letter-spacing: var(--ds-type-letter-spacing);
+  text-transform: var(--ds-type-transform);
+}
+
+/* Keep the native select element and its keyboard/AT behavior, but replace the
+ * UA arrow: Chromium ignores authored line-height with appearance:auto. */
+select.ds-type-control:not([multiple]):is(:not([size]), [size="1"]) {
+  appearance: none;
+  padding-inline-end: var(--ds-select-padding-end);
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+                    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right calc(var(--ds-select-indicator-inset) + var(--ds-select-indicator-size)) center,
+                       right var(--ds-select-indicator-inset) center;
+  background-size: var(--ds-select-indicator-size) var(--ds-select-indicator-size);
+  background-repeat: no-repeat;
+}
+@media (forced-colors: active) {
+  select.ds-type-control:not([multiple]):is(:not([size]), [size="1"]) {
+    appearance: auto;
+    background-image: none;
   }
 }
