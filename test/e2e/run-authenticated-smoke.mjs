@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { verifyVercelPreview } from './verify-vercel-preview.mjs';
+import { opportunityPlacementFailure } from './opportunity-placement.mjs';
 
 const require = createRequire(import.meta.url);
 const REQUIRED_ENV = ['CRM_E2E_BASE_URL', 'CRM_E2E_TEST_TARGET'];
@@ -733,17 +734,8 @@ async function assertOpportunityPlacement(page, dialog) {
         return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
             width: innerWidth, height: innerHeight, translate: getComputedStyle(el).translate };
     });
-    if (bounds.left < -1 || bounds.top < -1 || bounds.right > bounds.width + 1 ||
-        bounds.bottom > bounds.height + 1 || bounds.translate !== 'none') {
-        throw new Error('CRM_DEAL_INSPECTOR_OUTSIDE_VIEWPORT');
-    }
-    if (bounds.width >= 1024) {
-        if (Math.abs(bounds.right - bounds.width) > 2 || Math.abs(bounds.top) > 2 ||
-            Math.abs(bounds.bottom - bounds.height) > 2) throw new Error('CRM_DEAL_INSPECTOR_NOT_DOCKED');
-    } else if (Math.abs(bounds.left - (bounds.width - bounds.right)) > 2 ||
-        Math.abs(bounds.top - (bounds.height - bounds.bottom)) > 2) {
-        throw new Error('CRM_DEAL_INSPECTOR_NOT_CENTERED');
-    }
+    const failure = opportunityPlacementFailure(bounds);
+    if (failure) throw new Error(failure);
 }
 
 async function assertShortDesktopNavigation(page) {
