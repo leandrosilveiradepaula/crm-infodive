@@ -72,7 +72,8 @@ describe('Authenticated CRM create dialogs have real accessible semantics', () =
     const leadSource = read(lead);
     const contactSource = read(contact);
     for (const source of [leadSource, contactSource]) {
-      expect(source).toContain('className="ds-type-body text-muted-foreground mt-2 leading-relaxed"');
+      expect(source).toContain('className="ds-type-body text-muted-foreground mt-2"');
+      expect(read('src/design-system/tokens.css')).toContain('--ds-type-body-leading: 1.5;');
       expect(source).not.toContain('text-metadata-ui font-black uppercase tracking-[0.2em] mt-2');
     }
     expect(contactSource).toContain('flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between');

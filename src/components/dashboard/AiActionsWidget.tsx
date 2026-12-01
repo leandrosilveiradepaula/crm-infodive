@@ -9,13 +9,11 @@ export const AiActionsWidget = () => {
     const router = useRouter();
 
     return (
-        <div className="flex flex-col h-full">
-            <AiSuggestionsPanel compact maxItems={5} />
-
-            <Button type="button" variant="outline" className="w-full mt-4 shrink-0" onClick={() => router.push('/activities')}>
-                <ArrowUpRight className="h-4 w-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-                Ver Todas as Sugestões
+        <AiSuggestionsPanel compact maxItems={5} footer={
+            <Button type="button" variant="outline" className="w-full" onClick={() => router.push('/activities')}>
+                <ArrowUpRight aria-hidden="true" />
+                Ver todas as sugestões
             </Button>
-        </div>
+        } />
     );
 };

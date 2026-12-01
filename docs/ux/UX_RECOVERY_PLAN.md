@@ -1,3 +1,13 @@
+## 2026-12-01 — PR #228 authenticated findings and semantic-role enforcement
+
+Baseline candidate `a4c86dcb3f3c0d230a33b631683383680dc46b98`: validation 46573832783 passed TypeScript and 658/659 unit tests; the failing source assertion still expected a local color class in HealthWidget after migration to shared Button. Its later CI steps did not run. Authenticated local QA 46573832814 passed 508 route/interface entries, 3,492 typography observations, and 41/41 commercial journeys on the isolated fixture. Inspected the 19 private reference images and representative real rendered QA captures, including desktop-light states and mobile Dashboard; private references remain outside GitHub. This is not a production visual acceptance.
+
+Remaining visual findings: recommendation heading inconsistent with other Dashboard sections, detached recommendation action, empty contact suggestion widget leaving a floating drag handle. Resolve via shared heading/button/card, integrated footer and explicit Dashboard-only empty/loading state; preserve Inbox behavior. Visible-widget reorder preserves hidden configuration slots; drag handles remain accessible at tablet widths. Restore semantic task row keyboard interaction. Add focused tests and strengthen rendered coverage of widget headers, recent-deal identity, drag content and overlap.
+
+Source audit identified 246 static conflicting/redundant typography fragments across 35 files. Normalize roles without changing commercial logic; resolve an additional double-role description in LostDealModal. Add centrally defined body emphasis and metadata emphasis, and enforce one explicit semantic role with no local size/weight/leading override. Preserve independent fixed-layout document boundary and original visual hardcode checks. Browser audit now verifies exact computed size, weight and line-height for rendered semantic roles, not just upper/lower bounds.
+
+The local AST normalization was syntax-checked, but the integrated successor still requires exact-SHA TypeScript, tests, build, document regression, authenticated journeys, responsive screenshots and visual review. Keep PR #228 draft until evidence passes. P1 visual acceptance remains open. No production, database, migration or credential changes.
+
 ## 2026-12-01 — System-wide operational typography recovery
 
 Owner request: re-audit and standardize the entire CRM after the Dashboard screenshot showed inconsistent typographic emphasis, missing recent-deal names and a detached chart disclosure. Baseline main: `af91f8472ee333310b4d5f8ef3e3570643e97f9f`. Branch: `design-system/central-semantic-core-typography-20261201`.

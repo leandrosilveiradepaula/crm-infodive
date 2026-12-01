@@ -18,7 +18,7 @@ export const RiskRadar: React.FC<RiskRadarProps> = ({ deal }) => {
             <section data-qa-region="deal-risk-unassessed" className="rounded-[var(--radius-panel)] border border-border bg-card p-5 shadow-card-ui">
                 <div className="flex items-center gap-2">
                     <Activity className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                    <h3 className="ds-type-body font-semibold text-foreground">Risk Radar</h3>
+                    <h3 className="ds-type-emphasis text-foreground">Risk Radar</h3>
                 </div>
                 <p className="ds-type-label mt-2 text-muted-foreground">
                     Sem avaliação de risco registrada para esta oportunidade.
@@ -42,7 +42,7 @@ export const RiskRadar: React.FC<RiskRadarProps> = ({ deal }) => {
                 <div className="flex items-center gap-2">
                     <Activity className="h-5 w-5 text-primary" aria-hidden="true" />
                     <div>
-                        <h3 className="ds-type-body font-semibold text-foreground">Risk Radar</h3>
+                        <h3 className="ds-type-emphasis text-foreground">Risk Radar</h3>
                         <p className="ds-type-metadata text-muted-foreground">Pontuação registrada</p>
                     </div>
                 </div>
@@ -58,13 +58,13 @@ export const RiskRadar: React.FC<RiskRadarProps> = ({ deal }) => {
 
             <div className="flex items-start gap-4">
                 <div className="min-w-20 rounded-[var(--radius-panel)] border border-border bg-surface-subtle p-3 text-center">
-                    <div className={`ds-type-metric font-semibold ${scoreColor}`}>{score}</div>
+                    <div className={`ds-type-metric ${scoreColor}`}>{score}</div>
                     <div className="ds-type-metadata text-muted-foreground">Score</div>
                 </div>
                 <div className="min-w-0 flex-1">
                     {factors.length ? (
                         <div>
-                            <p className="ds-type-metadata mb-2 flex items-center gap-1 font-semibold text-foreground">
+                            <p className="ds-type-metadata-emphasis mb-2 flex items-center gap-1 text-foreground">
                                 <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> Fatores registrados
                             </p>
                             <ul className="space-y-2">

@@ -412,9 +412,14 @@
   --ds-type-record-size: var(--ds-type-body-size);
   --ds-type-record-weight: var(--ds-type-label-weight);
   --ds-type-record-leading: var(--ds-type-body-leading);
-  --ds-type-badge-size: var(--ds-type-metadata-size);
-  --ds-type-badge-weight: var(--ds-type-label-weight);
-  --ds-type-badge-leading: var(--ds-type-metadata-leading);
+  --ds-type-emphasis-size: var(--ds-type-body-size);
+  --ds-type-emphasis-leading: var(--ds-type-body-leading);
+  --ds-type-metadata-emphasis-size: var(--ds-type-metadata-size);
+  --ds-type-metadata-emphasis-weight: var(--ds-type-label-weight);
+  --ds-type-metadata-emphasis-leading: var(--ds-type-metadata-leading);
+  --ds-type-badge-size: var(--ds-type-metadata-emphasis-size);
+  --ds-type-badge-weight: var(--ds-type-metadata-emphasis-weight);
+  --ds-type-badge-leading: var(--ds-type-metadata-emphasis-leading);
   --ds-tracking-tighter: var(--ds-type-letter-spacing);
   --ds-tracking-tight: var(--ds-type-letter-spacing);
   --ds-tracking-normal: var(--ds-type-letter-spacing);
@@ -666,6 +671,22 @@
     font-size: var(--ds-type-control-size);
     font-weight: var(--ds-type-control-weight);
     line-height: var(--ds-type-control-leading);
+    letter-spacing: var(--ds-type-letter-spacing);
+    text-transform: var(--ds-type-transform);
+  }
+  .ds-type-emphasis {
+    font-family: var(--ds-font-family-body);
+    font-size: var(--ds-type-emphasis-size);
+    font-weight: var(--ds-type-emphasis-weight);
+    line-height: var(--ds-type-emphasis-leading);
+    letter-spacing: var(--ds-type-letter-spacing);
+    text-transform: var(--ds-type-transform);
+  }
+  .ds-type-metadata-emphasis {
+    font-family: var(--ds-font-family-body);
+    font-size: var(--ds-type-metadata-emphasis-size);
+    font-weight: var(--ds-type-metadata-emphasis-weight);
+    line-height: var(--ds-type-metadata-emphasis-leading);
     letter-spacing: var(--ds-type-letter-spacing);
     text-transform: var(--ds-type-transform);
   }

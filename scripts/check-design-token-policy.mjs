@@ -228,6 +228,20 @@ export function inspectVisualSourceDebt(roots) {
 /** Operational typography is independent of the fixed-layout commercial documents.
  * The original global visual guard still applies to document renderers.
  */
+/** Count competing explicit semantic roles and local type overrides within
+ * static class fragments. Browser probes additionally check composed classes. */
+export function countSemanticTypographyOverrides(source) {
+  const role = /^ds-type-(?:page-title|section-title|body|label|table(?:-heading)?|metadata(?:-emphasis)?|control|record|badge|metric|emphasis)$/;
+  const weight = /^(?:[a-z]+:)*font-(?:normal|medium|semibold|bold|black|extrabold|\[var\(--ds-type-[a-z-]+-weight\)\])$/;
+  const leading = /^(?:[a-z]+:)*leading-(?:none|tight|snug|normal|relaxed|loose|\[[^\]]+\])$/;
+  const size = /^(?:[a-z]+:)*text-(?:page-title|section-title|body-ui|label-ui|table-ui|metadata-ui|control-ui|metric-ui)$/;
+  return source.split(/[\r\n"'\x60]+|\$\{/).reduce((count, fragment) => {
+    const tokens = fragment.trim().split(/\s+/);
+    const roles = tokens.filter(token => role.test(token));
+    return count + Number(roles.length > 1 || (roles.length === 1 && tokens.some(token => weight.test(token) || leading.test(token) || size.test(token))));
+  }, 0);
+}
+
 export function countOperationalTypographyViolations(file, source) {
   if (/^src\/components\/proposals\/(?:pdf\/|Proposal(?:Confidentiality|Content|Cover|CustomNotes|Differentials|Hardware|Investment|Overview|Software)Page\.tsx$|Proposal(?:HardwareProduct|InvestmentComponents|SoftwareComponents)\.tsx$)/.test(file)) return {};
   const rules = {
@@ -237,7 +251,10 @@ export function countOperationalTypographyViolations(file, source) {
     'type-leading-local': /(?<![\w-])leading-none(?=$|[\s"'\x60])/g,
     'type-inline-case': /text-transform\s*:\s*uppercase\b/g,
   };
-  return Object.fromEntries(Object.entries(rules).map(([rule, rx]) => [rule, [...source.matchAll(rx)].length]));
+  return {
+    ...Object.fromEntries(Object.entries(rules).map(([rule, rx]) => [rule, [...source.matchAll(rx)].length])),
+    'type-role-override': countSemanticTypographyOverrides(source),
+  };
 }
 export function inspectOperationalTypographyDebt(roots) {
   return listVisualSourceFiles(roots).flatMap(file => {

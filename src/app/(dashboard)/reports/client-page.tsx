@@ -125,7 +125,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                                 aria-label="Selecionar ano do relatório"
                         value={selectedYear}
                                 onChange={(e) => setSelectedYear(Number(e.target.value))}
-                            className="min-h-8 cursor-pointer appearance-none bg-transparent py-1 pl-1 pr-4 ds-type-label font-medium text-foreground outline-none"
+                            className="min-h-8 cursor-pointer appearance-none bg-transparent py-1 pl-1 pr-4 ds-type-label text-foreground outline-none"
                             >
                                 {[selectedYear - 1, selectedYear, selectedYear + 1].map(year => (
                                     <option key={year} value={year}>{year}</option>
@@ -137,7 +137,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                         <div className="flex gap-1 items-center px-1">
                             <button
                                 onClick={() => setSelectedQuarters([])}
-                                className={`focus-ring h-8 whitespace-nowrap rounded-[var(--radius-control)] px-3 ds-type-label font-medium transition-colors ${selectedQuarters.length === 0 ? 'bg-primary text-primary-foreground shadow-control-ui' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+                                className={`focus-ring h-8 whitespace-nowrap rounded-[var(--radius-control)] px-3 ds-type-label transition-colors ${selectedQuarters.length === 0 ? 'bg-primary text-primary-foreground shadow-control-ui' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
                             >
                                 Tempo Todo
                             </button>
@@ -152,7 +152,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                                                 prev.includes(val) ? prev.filter(v => v !== val) : [...prev, val].sort()
                                             );
                                         }}
-                                        className={`focus-ring h-8 whitespace-nowrap rounded-[var(--radius-control)] px-3 ds-type-label font-medium transition-colors ${isSelected ? 'bg-primary text-primary-foreground shadow-control-ui' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+                                        className={`focus-ring h-8 whitespace-nowrap rounded-[var(--radius-control)] px-3 ds-type-label transition-colors ${isSelected ? 'bg-primary text-primary-foreground shadow-control-ui' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
                                     >
                                         {q}
                                     </button>
@@ -163,12 +163,12 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
 
                     {/* Status Pill */}
                     <div className="flex items-center gap-2 bg-surface-subtle px-3 py-1.5 rounded-[var(--radius-control)] border border-border h-11">
-                        <span className="shrink-0 ds-type-label font-medium text-muted-foreground">Status:</span>
+                        <span className="shrink-0 ds-type-label text-muted-foreground">Status:</span>
                         <select
                             aria-label="Filtrar relatórios por status"
                         value={statusFilter}
                             onChange={(e) => setStatusFilter(e.target.value)}
-                            className="min-w-[80px] cursor-pointer appearance-none bg-transparent ds-type-label font-semibold text-foreground outline-none"
+                            className="min-w-[80px] cursor-pointer appearance-none bg-transparent ds-type-label text-foreground outline-none"
                         >
                             <option value="all">Todos</option>
                             {allStages.map(stage=><option key={stage} value={stage}>{stageLabel(stage)}</option>)}
@@ -177,12 +177,12 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
 
                     {/* Faturamento Pill */}
                     <div className="flex items-center gap-2 bg-surface-subtle px-3 py-1.5 rounded-[var(--radius-control)] border border-border h-11">
-                        <span className="shrink-0 ds-type-label font-medium text-muted-foreground">Faturamento:</span>
+                        <span className="shrink-0 ds-type-label text-muted-foreground">Faturamento:</span>
                         <select
                             aria-label="Filtrar relatórios por faturamento"
                         value={billingFilter}
                             onChange={(e) => setBillingFilter(e.target.value)}
-                            className="min-w-[80px] cursor-pointer appearance-none bg-transparent ds-type-label font-semibold text-foreground outline-none"
+                            className="min-w-[80px] cursor-pointer appearance-none bg-transparent ds-type-label text-foreground outline-none"
                         >
                             <option value="all">Todos</option>
                             {allBillingTypes.map(type => (
@@ -200,7 +200,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                             aria-label="Filtrar relatórios por vendedor"
                         value={sellerFilter}
                             onChange={(e) => setSellerFilter(e.target.value)}
-                            className="h-11 rounded-[var(--radius-control)] border-border bg-surface-subtle ds-type-label font-semibold"
+                            className="h-11 rounded-[var(--radius-control)] border-border bg-surface-subtle ds-type-label"
                         >
                             <option value="all">Vendedor: Todos</option>
                             {allSellers.map(seller => (
@@ -214,7 +214,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                         className="h-11 px-4 bg-success-subtle hover:bg-muted text-foreground border border-border rounded-[var(--radius-control)] flex items-center gap-2 transition-all group shrink-0"
                     >
                         <Download className="h-4 w-4 group-hover:scale-110 transition-transform" />
-                        <span className="ds-type-label font-semibold">CSV</span>
+                        <span className="ds-type-label">CSV</span>
                     </button>
                 </div>
             </FilterBar>
@@ -256,7 +256,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* Funnel */}
                 <div className="glass-card p-5 rounded-[var(--radius-panel)] bg-card border border-border shadow-control-ui hover:border-primary/20 transition-all">
-                    <h3 className="mb-6 flex items-center gap-2 ds-type-body font-semibold text-muted-foreground">
+                    <h3 className="mb-6 flex items-center gap-2 ds-type-emphasis text-muted-foreground">
                         <Filter className="h-4 w-4 text-primary" />
                         Distribuição atual por etapa
                     </h3>
@@ -270,7 +270,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
 
                 {/* Sales Performance */}
                 <div className="glass-card p-5 rounded-[var(--radius-panel)] bg-card border border-border shadow-control-ui hover:border-success/20 transition-all">
-                    <h3 className="mb-6 flex items-center gap-2 ds-type-body font-semibold text-muted-foreground">
+                    <h3 className="mb-6 flex items-center gap-2 ds-type-emphasis text-muted-foreground">
                         <Users className="h-4 w-4 text-success-readable" />
                         Performance por Vendedor
                     </h3>
@@ -284,7 +284,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
 
                 {/* Revenue Forecast */}
                 <div className="glass-card p-5 rounded-[var(--radius-panel)] bg-card border border-border shadow-control-ui hover:border-info/20 transition-all">
-                    <h3 className="mb-6 flex items-center gap-2 ds-type-body font-semibold text-muted-foreground">
+                    <h3 className="mb-6 flex items-center gap-2 ds-type-emphasis text-muted-foreground">
                         <TrendingUp className="h-4 w-4 text-foreground" />
                         Previsão ponderada (mês atual + 2)
                     </h3>
@@ -294,7 +294,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
 
                 {/* Loss Reasons */}
                 <div className="glass-card p-5 rounded-[var(--radius-panel)] bg-card border border-border shadow-control-ui hover:border-destructive/20 transition-all">
-                    <h3 className="mb-6 flex items-center gap-2 ds-type-body font-semibold text-muted-foreground">
+                    <h3 className="mb-6 flex items-center gap-2 ds-type-emphasis text-muted-foreground">
                         <Target className="h-4 w-4 text-destructive-readable" />
                         Motivos de Perda
                     </h3>
@@ -314,7 +314,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
             <div className="glass-card p-5 rounded-[var(--radius-panel)] bg-card border border-border shadow-control-ui animate-in fade-in slide-in-from-bottom-5 duration-700">
                 <div className="flex justify-between items-center mb-6">
                     <div>
-                        <h3 className="mb-1 flex items-center gap-2 ds-type-body font-semibold text-foreground">
+                        <h3 className="mb-1 flex items-center gap-2 ds-type-emphasis text-foreground">
                             <Target className="h-4 w-4 text-primary" />
                             Detalhamento das Oportunidades
                         </h3>
@@ -328,18 +328,18 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                     <table aria-label="Oportunidades nos relatórios" className="w-full min-w-[var(--ds-directory-table-min-width)] text-left border-collapse">
                         <thead>
                             <tr className="border-b border-border">
-                                <th scope="col" className="pb-4 ds-type-label font-semibold text-muted-foreground">Oportunidade</th>
-                                <th scope="col" className="pb-4 ds-type-label font-semibold text-muted-foreground">Empresa</th>
-                                <th scope="col" className="pb-4 ds-type-label font-semibold text-muted-foreground">Vendedor</th>
-                                <th scope="col" className="pb-4 ds-type-label font-semibold text-muted-foreground">Status</th>
-                                <th scope="col" className="pb-4 text-right ds-type-label font-semibold text-muted-foreground">Valor</th>
+                                <th scope="col" className="pb-4 ds-type-label text-muted-foreground">Oportunidade</th>
+                                <th scope="col" className="pb-4 ds-type-label text-muted-foreground">Empresa</th>
+                                <th scope="col" className="pb-4 ds-type-label text-muted-foreground">Vendedor</th>
+                                <th scope="col" className="pb-4 ds-type-label text-muted-foreground">Status</th>
+                                <th scope="col" className="pb-4 text-right ds-type-label text-muted-foreground">Valor</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border">
                             {mappedDeals.map((deal: any) => (
                                 <tr key={deal.id} className="group hover:bg-surface-subtle transition-colors">
                                     <td className="py-2.5">
-                                        <p className="font-bold ds-type-body text-foreground group-hover:text-primary transition-colors">{deal.title}</p>
+                                        <p className="ds-type-emphasis text-foreground group-hover:text-primary transition-colors">{deal.title}</p>
                                         <p className="ds-type-label text-muted-foreground">
                                             {deal.created_at?new Date(deal.created_at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}):'Data não registrada'}
                                         </p>
@@ -356,7 +356,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                                         </div>
                                     </td>
                                     <td className="py-4">
-                                        <span className={`rounded-[var(--radius-control)] border px-2 py-1 ds-type-label font-semibold ${
+                                        <span className={`rounded-[var(--radius-control)] border px-2 py-1 ds-type-label ${
                                             deal.stage === 'won' ? 'bg-success-subtle text-foreground border-border' :
                                             deal.stage === 'lost' ? 'bg-destructive-subtle text-foreground border-border' :
                                             'bg-surface-subtle text-foreground border-border'

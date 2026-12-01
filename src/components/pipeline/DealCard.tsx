@@ -75,7 +75,7 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, index, hasProposal, on
                         {isStagnant && (
                             <div className="absolute -top-2 -right-2 flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-destructive-subtle border border-destructive/40 shadow-card-ui z-20 animate-pulse">
                                 <div className="h-1 w-1 rounded-full bg-card shadow-control-ui" />
-                                <span className="ds-type-metadata font-semibold text-foreground">Estagnado</span>
+                                <span className="ds-type-metadata-emphasis text-foreground">Estagnado</span>
                             </div>
                         )}
 
@@ -98,7 +98,7 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, index, hasProposal, on
                                     <button
                                         type="button"
                                         onClick={(event) => { event.stopPropagation(); onClick(); }}
-                                        className="focus-ring rounded-[var(--radius-control)] px-2 py-1 ds-type-label font-semibold text-primary hover:bg-muted"
+                                        className="focus-ring rounded-[var(--radius-control)] px-2 py-1 ds-type-label text-primary hover:bg-muted"
                                     >
                                         Abrir detalhes <span className="sr-only">da oportunidade {deal.title}</span>
                                     </button>
@@ -109,20 +109,20 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, index, hasProposal, on
                             <div className="space-y-2">
                                 <div className="flex flex-wrap gap-1">
                                     {(deal.tags || []).slice(0, 3).map((tag: string) => (
-                                        <span key={tag} className="rounded-[var(--radius-control)] border border-border/50 bg-muted px-1.5 py-0.5 ds-type-metadata font-medium text-muted-foreground">
+                                        <span key={tag} className="rounded-[var(--radius-control)] border border-border/50 bg-muted px-1.5 py-0.5 ds-type-metadata-emphasis text-muted-foreground">
                                             {tag}
                                         </span>
                                     ))}
                                     {(deal.tags || []).length > 3 && (
-                                        <span className="self-center pl-1 ds-type-metadata font-medium text-muted-foreground">+{(deal.tags || []).length - 3}</span>
+                                        <span className="self-center pl-1 ds-type-metadata-emphasis text-muted-foreground">+{(deal.tags || []).length - 3}</span>
                                     )}
                                 </div>
 
                                 <div>
-                                    <h4 className="font-bold text-foreground ds-type-body leading-snug group-hover:text-primary transition-colors line-clamp-2">
+                                    <h4 className="text-foreground ds-type-emphasis group-hover:text-primary transition-colors line-clamp-2">
                                         {deal.title}
                                     </h4>
-                                    <div className="mt-1 flex items-center gap-1.5 truncate ds-type-label font-medium text-muted-foreground">
+                                    <div className="mt-1 flex items-center gap-1.5 truncate ds-type-label text-muted-foreground">
                                         <ShoppingBag className="h-3 w-3 shrink-0" />
                                         <span>{deal.company || 'Cliente Desconhecido'}</span>
                                     </div>
@@ -132,7 +132,7 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, index, hasProposal, on
                                 {deal.next_step && (
                                     <div className="px-2 py-1.5 bg-surface-subtle rounded-[var(--radius-control)] border border-border flex items-center gap-1.5">
                                         <div className="h-1 w-1 rounded-full bg-primary shrink-0 animate-pulse" />
-                                        <p className="flex-1 truncate ds-type-label font-medium leading-tight text-primary">
+                                        <p className="flex-1 truncate ds-type-label text-primary">
                                             {deal.next_step}
                                         </p>
                                     </div>
@@ -142,13 +142,13 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, index, hasProposal, on
                             {/* Value & Metadata Footer */}
                             <div className="mt-3 pt-2 border-t border-border/50 flex flex-col gap-2">
                                 <div className="flex items-center justify-between">
-                                    <span className="ds-type-body font-semibold text-foreground tracking-normal group-hover:scale-105 transition-transform origin-left">
+                                    <span className="ds-type-emphasis text-foreground tracking-normal group-hover:scale-105 transition-transform origin-left">
                                         {formatCompact(deal.value)}
                                     </span>
 
                                     {/* Owner Bubble - Overlapping or singular */}
                                     <div className={`
-                                        h-6 w-6 rounded-full flex items-center justify-center ds-type-metadata font-semibold text-white shadow-card-ui ring-2 ring-card
+                                        h-6 w-6 rounded-full flex items-center justify-center ds-type-metadata-emphasis text-white shadow-card-ui ring-2 ring-card
                                         ${deal.owner === 'Leandro Silveira' ? 'bg-primary' : 'bg-info'}
                                     `} title={`Responsável: ${deal.owner || 'N/A'}`}>
                                         {(deal.owner || 'LS').substring(0, 2).toUpperCase()}
@@ -158,8 +158,8 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, index, hasProposal, on
                                 {/* Probability Progress - Sleek */}
                                 <div className="space-y-1">
                                     <div className="flex justify-between items-center px-0.5">
-                                        <span className="ds-type-metadata font-medium text-muted-foreground">Probabilidade</span>
-                                        <span className={`ds-type-label font-semibold ${deal.probability > 70 ? 'text-success' : 'text-primary'}`}>
+                                        <span className="ds-type-metadata-emphasis text-muted-foreground">Probabilidade</span>
+                                        <span className={`ds-type-label ${deal.probability > 70 ? 'text-success' : 'text-primary'}`}>
                                             {deal.probability}%
                                         </span>
                                     </div>
@@ -177,11 +177,11 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, index, hasProposal, on
                                     {daysInStage > 0 && (
                                         <div className="flex items-center gap-1">
                                             <Clock className="h-2.5 w-2.5 text-muted-foreground" />
-                                            <span className="ds-type-label font-medium text-muted-foreground">{daysInStage}d na etapa</span>
+                                            <span className="ds-type-label text-muted-foreground">{daysInStage}d na etapa</span>
                                         </div>
                                     )}
                                     {deal.expected_close_date && (
-                                        <div className="flex items-center gap-1 ds-type-label font-medium text-muted-foreground">
+                                        <div className="flex items-center gap-1 ds-type-label text-muted-foreground">
                                             <Calendar className="h-2.5 w-2.5" />
                                             <span>{new Date(deal.expected_close_date).toLocaleDateString('pt-BR')}</span>
                                         </div>

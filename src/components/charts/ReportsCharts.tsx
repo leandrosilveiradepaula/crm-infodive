@@ -187,11 +187,11 @@ export const ProductAnalysis = ({ data }: ProductAnalysisProps) => {
                             <Package className="h-6 w-6 text-primary-foreground" />
                         </div>
                         <div className="flex-1">
-                            <p className="ds-type-label text-muted-foreground font-bold ds-case-default">Mais Vendido</p>
-                            <p className="ds-type-section-title font-bold text-foreground">{topProduct.productName}</p>
+                            <p className="ds-type-label text-muted-foreground ds-case-default">Mais Vendido</p>
+                            <p className="ds-type-section-title text-foreground">{topProduct.productName}</p>
                         </div>
                         <div className="text-right">
-                            <p className="ds-type-metric font-bold text-primary">{formatCurrency(topProduct.revenue, { compact: true })}</p>
+                            <p className="ds-type-metric text-primary">{formatCurrency(topProduct.revenue, { compact: true })}</p>
                             <p className="ds-type-label text-muted-foreground">{topProduct.quantitySold} unidades</p>
                         </div>
                     </div>
@@ -222,11 +222,11 @@ export const ProductAnalysis = ({ data }: ProductAnalysisProps) => {
                 {data.map((product, index) => (
                     <div key={product.productName} className="flex items-center justify-between p-3 bg-muted/30 rounded-[var(--radius-control)] hover:bg-muted/50 transition-colors">
                         <div className="flex items-center gap-3">
-                            <span className="w-6 h-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center ds-type-label font-bold">
+                            <span className="w-6 h-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center ds-type-label">
                                 {index + 1}
                             </span>
                             <div>
-                                <p className="font-bold text-foreground ds-type-body">{product.productName}</p>
+                                <p className="text-foreground ds-type-emphasis">{product.productName}</p>
                                 <p className="ds-type-label text-muted-foreground">{product.quantitySold} unidades vendidas</p>
                             </div>
                         </div>

@@ -52,7 +52,7 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
         expect(file).not.toContain('bg-gradient-to-br from-primary/5 via-card');
         expect(file).toContain('bg-card border border-border');
         expect(file).toContain("aria-label={collapsed ? 'Expandir recomendações comerciais' : 'Recolher recomendações comerciais'}");
-        expect(file).toMatch(/<button\s+type="button"\s+aria-label=\{collapsed \?/);
+        expect(file).toMatch(/<Button\s+type="button"\s+variant="ghost"\s+size="icon-sm"\s+aria-label=\{collapsed \?/);
         expect(file).toContain('aria-expanded={!collapsed}');
         expect(file).toContain('onClick={() => setCollapsed(!collapsed)}');
         expect(file).toContain('aria-label="Aceitar e criar atividade"');
@@ -268,7 +268,7 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
         expect(dashboard).toContain('id={`dashboard-drag-instructions-${widget.id}`}');
         expect(dashboard).toContain('aria-describedby={`dashboard-drag-instructions-${widget.id}`}');
         expect(dashboard).toContain('aria-label={`Mover widget ${getWidgetLabel(widget.id)}`}');
-        expect(dashboard).toContain('md:focus-visible:opacity-100');
+        expect(dashboard).toContain('lg:focus-visible:opacity-100');
         expect(dashboard).toContain('cursor-grab active:cursor-grabbing opacity-100');
         expect(dashboard).not.toContain('opacity-0 group-hover:opacity-100 transition-all');
         const runner = source('test/e2e/run-authenticated-smoke.mjs');

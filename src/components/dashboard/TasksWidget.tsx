@@ -62,9 +62,10 @@ export const TasksWidget = () => {
                         const isOverdue = task.dueDate && task.dueDate < new Date().toISOString().split('T')[0];
 
                         return (
-                            <div
+                            <button
+                                type="button"
                                 key={task.id}
-                                className={`group p-2.5 rounded-[var(--radius-panel)] transition-all border border-transparent hover:bg-muted/50 cursor-pointer active:scale-[0.98] ${isOverdue ? 'border-l-2 border-l-destructive bg-destructive-subtle' : ''}`}
+                                className={`focus-ring w-full min-w-0 text-left group p-2.5 rounded-[var(--radius-panel)] transition-colors border border-transparent hover:bg-muted/50 ${isOverdue ? 'border-l-2 border-l-destructive bg-destructive-subtle' : ''}`}
                                 onClick={() => router.push('/activities')}
                             >
                                 <div className="flex items-start gap-2.5">
@@ -80,7 +81,7 @@ export const TasksWidget = () => {
                                                 task.priority === 'high' ? 'bg-warning-subtle text-foreground' :
                                                     'bg-surface-subtle text-muted-foreground'
                                                 }`}>
-                                                {task.priority === 'urgent' ? 'Urgente' : task.priority === 'high' ? 'Alta' : task.priority}
+                                                {task.priority === 'urgent' ? 'Urgente' : task.priority === 'high' ? 'Alta' : task.priority === 'medium' ? 'Média' : task.priority === 'low' ? 'Baixa' : task.priority}
                                             </span>
                                             {task.dueDate && (
                                                 <span className={`ds-type-metadata flex items-center gap-1 ${isOverdue ? 'text-destructive-readable' : 'text-muted-foreground'}`}>
@@ -91,7 +92,7 @@ export const TasksWidget = () => {
                                         </div>
                                     </div>
                                 </div>
-                            </div>
+                            </button>
                         );
                     })
                 )}

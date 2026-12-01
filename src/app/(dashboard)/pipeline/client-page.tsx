@@ -282,8 +282,8 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
                                 <Icon className="size-4" />
                             </div>
                             <div className="min-w-0">
-                                <p className="[overflow-wrap:anywhere] ds-type-label font-medium text-muted-foreground">{stat.label}</p>
-                                <p className="mt-0.5 [overflow-wrap:anywhere] ds-type-section-title font-semibold tracking-normal text-foreground">{stat.value}</p>
+                                <p className="[overflow-wrap:anywhere] ds-type-label text-muted-foreground">{stat.label}</p>
+                                <p className="mt-0.5 [overflow-wrap:anywhere] ds-type-section-title tracking-normal text-foreground">{stat.value}</p>
                                 <p className="[overflow-wrap:anywhere] ds-type-label text-muted-foreground">{stat.description}</p>
                             </div>
                         </div>
@@ -312,7 +312,7 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
                             value={selectedYear}
                             onChange={(e) => setSelectedYear(Number(e.target.value))}
                             aria-label="Selecionar ano"
-                            className="min-h-9 cursor-pointer appearance-none bg-transparent py-1 pl-1 pr-4 ds-type-label font-semibold text-foreground outline-none"
+                            className="min-h-9 cursor-pointer appearance-none bg-transparent py-1 pl-1 pr-4 ds-type-label text-foreground outline-none"
                         >
                             {[selectedYear - 1, selectedYear, selectedYear + 1].map(year => (
                                 <option key={year} value={year}>{year}</option>
@@ -326,7 +326,7 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
                             type="button"
                             aria-pressed={selectedQuarters.length === 0}
                             onClick={() => setSelectedQuarters([])}
-                            className={`focus-ring min-h-9 whitespace-nowrap rounded-[var(--radius-control)] px-3 py-1 ds-type-label font-semibold transition-colors ${selectedQuarters.length === 0 ? 'bg-primary text-primary-foreground shadow-control-ui' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+                            className={`focus-ring min-h-9 whitespace-nowrap rounded-[var(--radius-control)] px-3 py-1 ds-type-label transition-colors ${selectedQuarters.length === 0 ? 'bg-primary text-primary-foreground shadow-control-ui' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
                         >
                             Tempo Todo
                         </button>
@@ -351,7 +351,7 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
                                                 : [...prev, val].sort()
                                         );
                                     }}
-                                    className={`focus-ring relative min-h-9 whitespace-nowrap rounded-[var(--radius-control)] px-3 py-1 ds-type-label font-semibold transition-colors ${isSelected
+                                    className={`focus-ring relative min-h-9 whitespace-nowrap rounded-[var(--radius-control)] px-3 py-1 ds-type-label transition-colors ${isSelected
                                         ? 'bg-primary text-primary-foreground shadow-control-ui'
                                         : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                                         }`}
@@ -376,7 +376,7 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
             {viewMode === 'list' ? (
                 <section aria-label="Lista de oportunidades" tabIndex={0} data-qa-region="pipeline-table" className="min-w-0 max-w-full overflow-x-auto focus-ring rounded-[var(--radius-panel)] border border-border bg-card shadow-[var(--shadow-card)]">
                     <table aria-label="Oportunidades" className="min-w-[var(--ds-directory-table-min-width)] w-full text-left ds-type-table">
-                        <thead className="border-b border-border bg-muted/40 ds-type-label font-semibold text-muted-foreground">
+                        <thead className="border-b border-border bg-muted/40 ds-type-label text-muted-foreground">
                             <tr><th scope="col" className="px-4 py-3">Oportunidade</th><th scope="col" className="px-4 py-3">Empresa</th><th scope="col" className="px-4 py-3">Etapa</th><th scope="col" className="px-4 py-3">Probabilidade</th><th scope="col" className="px-4 py-3 text-right">Valor</th></tr>
                         </thead>
                         <tbody className="divide-y divide-border">
@@ -406,11 +406,11 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-2">
                                                 <span aria-hidden="true" data-qa-stage-dot="" className={`size-2 rounded-full ${stage.accent}`} />
-                                                <h3 className="ds-type-body font-semibold text-foreground">{stage.title}</h3>
+                                                <h3 className="ds-type-emphasis text-foreground">{stage.title}</h3>
                                             </div>
                                             <p className="mt-1 ds-type-label text-muted-foreground [overflow-wrap:anywhere]">{stageDeals.length} oportunidades</p>
                                         </div>
-                                        <span className="ds-type-body font-semibold text-foreground">{formatCompact(totalStageValue)}</span>
+                                        <span className="ds-type-emphasis text-foreground">{formatCompact(totalStageValue)}</span>
                                     </header>
 
                                     <Droppable droppableId={stage.id}>
