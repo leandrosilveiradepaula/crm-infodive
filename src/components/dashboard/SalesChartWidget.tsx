@@ -15,7 +15,10 @@ export const SalesChartWidget = ({ data }: SalesChartWidgetProps) => {
         deals: m.deals
     }));
 
-    const hasRevenue = displayData.some(point => point.sales !== 0 || point.deals > 0);
+    const hasRevenue = displayData.some(point => point.sales !== 0);
+    const wonCount = displayData.reduce((total, point) => total + point.deals, 0);
+    const periodStart = displayData[0]?.name;
+    const periodEnd = displayData.at(-1)?.name;
     const totalRevenue = displayData.reduce((total, point) => total + point.sales, 0);
 
     return (
@@ -23,7 +26,7 @@ export const SalesChartWidget = ({ data }: SalesChartWidgetProps) => {
             <div className="flex flex-wrap items-start justify-between gap-2 mb-3 shrink-0">
                 <div>
                     <DashboardWidgetTitle>Valor de oportunidades ganhas</DashboardWidgetTitle>
-                    <p className="ds-type-metadata text-muted-foreground mt-1">Por data de fechamento</p>
+                    <p className="ds-type-metadata text-muted-foreground mt-1">Por data de fechamento{periodStart && periodEnd ? ` · ${periodStart}${periodStart !== periodEnd ? ` a ${periodEnd}` : ''}` : ''}</p>
                 </div>
                 <p className="ds-type-emphasis text-foreground tabular-nums">{formatCompact(totalRevenue)}</p>
             </div>
@@ -81,7 +84,7 @@ export const SalesChartWidget = ({ data }: SalesChartWidgetProps) => {
                             fill="var(--surface-subtle)"
                         />
                     </AreaChart>
-                </ResponsiveContainer> : <p role="status" className="ds-dashboard-empty ds-type-body text-muted-foreground">Nenhuma oportunidade ganha no período selecionado.</p>}
+                </ResponsiveContainer> : <p role="status" className="ds-dashboard-empty ds-type-body text-muted-foreground">{wonCount > 0 ? `${wonCount} ${wonCount === 1 ? 'oportunidade ganha' : 'oportunidades ganhas'}, sem valor registrado no período.` : 'Nenhuma oportunidade ganha no período selecionado.'}</p>}
                 </AccessibleChart>
             </div>
         </div>

@@ -100,7 +100,7 @@ export function Sidebar({ isMobileMenuOpen, setIsMobileMenuOpen, isCollapsed }: 
                     })}
                 </nav>
                 <div className={cn('mt-3 hidden flex-col items-center gap-2', railOnly && 'lg:flex')}>
-                    <Avatar className="size-8" title={userProfile.full_name}><AvatarImage src={userProfile.avatar_url || ''} /><AvatarFallback>{userProfile.full_name?.charAt(0) || 'U'}</AvatarFallback></Avatar>
+                    <Avatar className="size-8" title={userProfile.full_name ?? undefined}><AvatarImage src={userProfile.avatar_url || ''} /><AvatarFallback>{userProfile.full_name?.charAt(0) || 'U'}</AvatarFallback></Avatar>
                     <button type="button" onClick={handleLogout} className="focus-ring flex size-[var(--ds-nav-target-size)] items-center justify-center rounded-[var(--radius-control)] text-muted-foreground hover:bg-sidebar-accent hover:text-destructive" title="Sair do sistema" aria-label="Sair do sistema"><LogOut className="size-4" aria-hidden="true" /></button>
                 </div>
             </div>

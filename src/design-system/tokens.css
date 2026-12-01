@@ -419,6 +419,7 @@
   --ds-workspace-gap: 1rem;
   --ds-workspace-bottom: 1.5rem;
   --ds-report-chart-height: 18rem;
+  --ds-report-empty-min-height: 4.5rem;
   --ds-mail-list-width: clamp(14rem, 23vw, 22rem);
   --ds-mail-folders-width: 11.5rem;
   --ds-mail-workspace-min-height: 24rem;
@@ -1043,6 +1044,7 @@ select.ds-type-control.ds-select-external-indicator { appearance: none; }
   .ds-dashboard-grid { display: grid; align-items: start; gap: var(--ds-dashboard-grid-gap); }
   .ds-dashboard-empty { padding-block: var(--ds-dashboard-empty-padding); }
   .ds-dashboard-chart-empty { min-height: var(--ds-dashboard-chart-empty-height); }
+  .ds-report-empty-plot { min-height: var(--ds-report-empty-min-height); }
   .ds-dashboard-funnel-track { height: var(--ds-dashboard-funnel-track-height); }
   .ds-kanban-card { padding: var(--ds-kanban-card-padding); }
   .ds-workspace-stack { padding-block-end: var(--ds-workspace-bottom); }
