@@ -23,15 +23,15 @@ const statusColors: Record<string, string> = {
 export function LeadsTable({ leads, onEdit, onDelete, onConvert, onEnrich }: LeadsTableProps) {
     return (
         <div role="region" aria-label="Tabela de leads" tabIndex={0} data-qa-region="directory-table" className="min-w-0 max-w-full overflow-x-auto focus-ring bg-card border border-border rounded-[var(--radius-panel)]">
-            <table aria-label="Leads" className="w-full min-w-[var(--ds-directory-table-min-width)] text-body-ui">
+            <table aria-label="Leads" className="w-full min-w-[var(--ds-directory-table-min-width)] ds-directory-data ds-type-table">
                 <thead>
                     <tr className="border-b border-border bg-muted/30">
-                        <th scope="col" className="text-left px-4 py-3 text-label-ui font-semibold text-foreground">Contato</th>
-                        <th scope="col" className="text-left px-4 py-3 text-label-ui font-semibold text-foreground">Empresa</th>
-                        <th scope="col" className="text-left px-4 py-3 text-label-ui font-semibold text-foreground">E-mail</th>
-                        <th scope="col" className="text-left px-4 py-3 text-label-ui font-semibold text-foreground">Status</th>
-                        <th scope="col" className="text-left px-4 py-3 text-label-ui font-semibold text-foreground">Interesse</th>
-                        <th scope="col" className="px-4 py-3 text-right text-label-ui font-semibold text-foreground">Ações</th>
+                        <th scope="col" className="text-left ds-type-table-heading text-muted-foreground">Contato</th>
+                        <th scope="col" className="text-left ds-type-table-heading text-muted-foreground">Empresa</th>
+                        <th scope="col" className="text-left ds-type-table-heading text-muted-foreground">E-mail</th>
+                        <th scope="col" className="text-left ds-type-table-heading text-muted-foreground">Status</th>
+                        <th scope="col" className="text-left ds-type-table-heading text-muted-foreground">Interesse</th>
+                        <th scope="col" className="text-right ds-type-table-heading text-muted-foreground">Ações</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -43,7 +43,7 @@ export function LeadsTable({ leads, onEdit, onDelete, onConvert, onEnrich }: Lea
                                 i === leads.length - 1 && 'border-b-0'
                             )}
                         >
-                            <td className="px-4 py-3">
+                            <td>
                                 <div className="flex items-center gap-3">
                                     <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
                                         <User className="h-4 w-4 text-primary" />
@@ -54,13 +54,13 @@ export function LeadsTable({ leads, onEdit, onDelete, onConvert, onEnrich }: Lea
                                     </div>
                                 </div>
                             </td>
-                            <td className="px-4 py-3 text-metadata-ui text-muted-foreground font-medium truncate max-w-[160px]">
+                            <td className="text-metadata-ui text-muted-foreground font-medium ds-directory-field">
                                 {lead.company || '—'}
                             </td>
-                            <td className="px-4 py-3 text-metadata-ui text-muted-foreground truncate max-w-[180px]">
+                            <td className="text-metadata-ui text-muted-foreground ds-directory-field">
                                 {lead.email || '—'}
                             </td>
-                            <td className="px-4 py-3">
+                            <td>
                                 <span className={cn(
                                     'px-2 py-0.5 rounded-full text-metadata-ui font-medium',
                                     statusColors[lead.status] || 'bg-muted text-muted-foreground'
@@ -68,10 +68,10 @@ export function LeadsTable({ leads, onEdit, onDelete, onConvert, onEnrich }: Lea
                                     {lead.status}
                                 </span>
                             </td>
-                            <td className="px-4 py-3 text-metadata-ui text-muted-foreground truncate max-w-[160px]">
+                            <td className="text-metadata-ui text-muted-foreground ds-directory-field">
                                 {lead.interest || '—'}
                             </td>
-                            <td className="px-4 py-3">
+                            <td>
                                 <div className="flex items-center gap-1 justify-end">
                                     {onEnrich && <Button variant="ghost" size="icon" aria-label={`Pesquisar empresa do lead ${lead.contact_name || lead.company || ''}`} onClick={() => onEnrich(lead)}><Sparkles aria-hidden="true" /></Button>}
                                     <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-success-readable" aria-label={`Converter lead ${lead.contact_name || lead.company || ''}`} title="Converter" onClick={() => onConvert(lead)}>

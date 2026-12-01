@@ -163,7 +163,14 @@ describe('Global visual contract in real Pipeline and reporting states', () => {
     const modal = read('src/components/pipeline/ViewDealModal.tsx');
     const tabs = read('src/components/ui/tabs.tsx');
     expect(modal).toContain('text-foreground data-[state=active]:text-primary-foreground"');
-    expect(tabs).toContain('data-[state=active]:bg-primary data-[state=active]:text-primary-foreground');
+    // Default workspace tabs use a quiet semantic surface and matching foreground.
+    expect(tabs).toContain('data-[state=active]:bg-card data-[state=active]:text-foreground');
+    expect(tabs).toContain('text-muted-foreground hover:text-foreground hover:bg-surface-raised');
+    expect(tabs).toContain('focus-visible:ring-2 focus-visible:ring-ring');
+    // The opportunity inspector explicitly owns its selected section and matching colors.
+    expect(modal).toContain("backgroundColor: activeTab === tab.id ? 'var(--primary)' : 'transparent'");
+    expect(modal).toContain("color: activeTab === tab.id ? 'var(--primary-foreground)' : 'var(--foreground)'");
+    expect(modal).toContain('aria-selected={activeTab === tab.id}');
     expect(modal).toContain('data-qa-region="deal-tabs"');
   });
 
@@ -220,8 +227,16 @@ describe('Global visual contract in real Pipeline and reporting states', () => {
   it('keeps stakeholder empty-state text at full opacity in both themes', () => {
     const component = read('src/components/pipeline/tabs/StakeholdersTab.tsx');
     const state = component.split('{allStakeholders.length === 0 && (')[1]?.split('{/* Stakeholders List */}')[0] || '';
-    expect(state).toContain('bg-card');
-    expect(state).toContain('ds-type-body text-muted-foreground');
+    expect(state).toContain('<PremiumEmptyState');
+    expect(state).toContain('variant="inline"');
+    const shared = read('src/components/ui/PremiumEmptyState.tsx');
+    expect(shared).toContain('bg-card');
+    const inline = shared.split("if (variant === 'inline')")[1].split('const isCompact')[0];
+    expect(inline).toContain('bg-card');
+    expect(inline).toContain('text-left');
+    expect(inline).toContain('ds-type-body text-foreground');
+    expect(inline).not.toContain('max-w-xs');
+    expect(inline).not.toContain('text-center');
     expect(state).not.toContain('opacity-70 hover:opacity-100');
     expect(state).not.toContain('text-center opacity-70');
   });

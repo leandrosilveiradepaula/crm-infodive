@@ -18,7 +18,7 @@ export default async function InboxPage({searchParams}:{searchParams:Promise<{ma
         return <div className="space-y-6"><PageHeader title="Caixa de Entrada"/>
             <UnavailableWorkspaceState description="Não foi possível verificar a sessão e a conexão de e-mail."/></div>;
     }
-    return <div className="flex-1 space-y-6 pb-10">
+    return <div className="flex-1 ds-workspace-stack">
         <PageHeader title="Caixa de Entrada" description="Gerencie suas mensagens da conta Microsoft vinculada."/>
         {query.mail_error==='connection'&&<p role="alert" className="rounded-[var(--radius-control)] border border-border bg-card p-3 text-body-ui text-destructive-readable">Não foi possível concluir a conexão Microsoft. Confirme a identidade vinculada ao CRM e tente novamente.</p>}
         {connected?<EmailClient/>:<EmailConnectionRequired/>}

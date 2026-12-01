@@ -30,7 +30,7 @@ export default function ProductsClientPage({ initialProducts, manufacturers }: P
     const [filterCategory, setFilterCategory] = useState('all');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingProduct, setEditingProduct] = useState<Product | null>(null);
-    const [view, setView] = useState<ViewMode>('cards');
+    const [view, setView] = useState<ViewMode>('list');
 
     const filteredProducts = initialProducts.filter(p => {
         const matchesSearch = (p.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -125,7 +125,7 @@ export default function ProductsClientPage({ initialProducts, manufacturers }: P
     ];
 
     return (
-        <div className="space-y-6 pb-10">
+        <div className="ds-workspace-stack">
             {/* Header */}
             <PageHeader 
                 title="Catálogo de Produtos" 
@@ -143,10 +143,10 @@ export default function ProductsClientPage({ initialProducts, manufacturers }: P
                 </div>
             </PageHeader>
             
-            <StatsGrid items={stats} />
+            <StatsGrid items={stats} density="directory" />
             
-            <FilterBar>
-                <div className="relative flex-1 w-full group">
+            <FilterBar density="directory">
+                <div className="ds-directory-search relative group">
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
                     <ThemeInput
                         aria-label="Buscar produtos"
@@ -156,7 +156,7 @@ export default function ProductsClientPage({ initialProducts, manufacturers }: P
                         onChange={(e) => setSearchTerm(e.target.value)}
                     />
                 </div>
-                <div className="flex w-full min-w-0 flex-wrap items-center gap-2 md:w-auto">
+                <div className="ds-directory-filter-controls">
                     <ThemeSelect
                         aria-label="Filtrar produtos por marca"
                         value={filterBrand}

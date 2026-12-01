@@ -77,7 +77,7 @@ function CampaignRow({ campaign }: { campaign: Campaign }) {
                 <input
                     type="text"
                     aria-label={`Nome da campanha ${campaign.name}`}
-                    className={`bg-muted/30 border rounded-[var(--radius-panel)] px-4 h-11 ds-type-body font-[var(--ds-type-control-weight)] text-foreground outline-none w-full transition-all ${hasChanges ? 'border-primary ring-1 ring-primary' : 'border-border focus:ring-1 focus:ring-primary'
+                    className={`bg-muted/30 border rounded-[var(--radius-panel)] px-4 h-11 text-foreground outline-none w-full transition-all ds-type-control ${hasChanges ? 'border-primary ring-1 ring-primary' : 'border-border focus:ring-1 focus:ring-primary'
                         }`}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -87,7 +87,7 @@ function CampaignRow({ campaign }: { campaign: Campaign }) {
                 <input
                     type="number"
                     aria-label={`Percentual de comissão de ${campaign.name}`}
-                    className={`bg-muted/30 border rounded-[var(--radius-panel)] px-3 h-11 text-center ds-type-body font-[var(--ds-type-metric-weight)] text-primary outline-none w-full transition-all ${hasChanges ? 'border-primary ring-1 ring-primary' : 'border-border focus:ring-1 focus:ring-primary'
+                    className={`bg-muted/30 border rounded-[var(--radius-panel)] px-3 h-11 text-center text-primary outline-none w-full transition-all ds-type-control ${hasChanges ? 'border-primary ring-1 ring-primary' : 'border-border focus:ring-1 focus:ring-primary'
                         }`}
                     value={percent}
                     onChange={(e) => setPercent(e.target.value === '' ? '' : Number(e.target.value))}
@@ -97,7 +97,7 @@ function CampaignRow({ campaign }: { campaign: Campaign }) {
             <div className="col-span-1 lg:col-span-2">
                 <ThemeCurrencyInput
                     aria-label={`Valor fixo de comissão de ${campaign.name}`}
-                    className={`h-11 w-full bg-muted/30 border rounded-[var(--radius-panel)] px-4 text-left ds-type-body font-[var(--ds-type-metric-weight)] text-success-readable outline-none transition-all pl-9 ${hasChanges ? 'border-primary ring-1 ring-primary' : 'border-border focus:ring-1 focus:ring-primary'}`}
+                    className={`h-11 w-full bg-muted/30 border rounded-[var(--radius-panel)] px-4 text-left ds-type-emphasis text-success-readable outline-none transition-all pl-9 ${hasChanges ? 'border-primary ring-1 ring-primary' : 'border-border focus:ring-1 focus:ring-primary'}`}
                     value={absolute || 0}
                     onChange={(e) => setAbsolute(Number(e.target.value))}
                 />
@@ -106,7 +106,7 @@ function CampaignRow({ campaign }: { campaign: Campaign }) {
                 <button
                     onClick={handleToggleStatus}
                     aria-pressed={campaign.active}
-                    className={`px-4 py-1.5 rounded-full ds-type-metadata font-[var(--ds-type-metric-weight)] uppercase tracking-widest transition-all border shadow-control-ui ${campaign.active
+                    className={`px-4 py-1.5 rounded-full ds-type-metadata-emphasis ds-case-default tracking-normal transition-all border shadow-control-ui ${campaign.active
                         ? 'bg-success-subtle text-success-readable border-success/20 hover:bg-success-subtle'
                         : 'bg-muted text-foreground border-border hover:bg-muted/80'
                         }`}
@@ -187,14 +187,14 @@ export function CampaignsTab({ campaigns }: CampaignsTabProps) {
                 <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
                     <div className="col-span-1 lg:col-span-6 relative group">
                         <Megaphone className="absolute left-3 top-[34px] h-3.5 w-3.5 text-muted-foreground group-focus-within:text-primary transition-colors" />
-                        <label className="block ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground uppercase tracking-widest mb-2 pl-1">
+                        <label className="block ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal mb-2 pl-1">
                             Nova Campanha
                         </label>
                         <input
                             type="text"
                             aria-label="Nome da nova campanha"
                             placeholder="Nome da campanha (ex: Black Friday)"
-                            className="w-full pl-9 h-11 bg-muted/30 border border-border rounded-[var(--radius-panel)] focus:ring-1 focus:ring-primary outline-none transition-all text-foreground placeholder-muted-foreground font-[var(--ds-type-control-weight)] ds-type-body"
+                            className="w-full pl-9 h-11 bg-muted/30 border border-border rounded-[var(--radius-panel)] focus:ring-1 focus:ring-primary outline-none transition-all text-foreground placeholder-muted-foreground ds-type-control"
                             value={newCampaignName}
                             onChange={(e) => setNewCampaignName(e.target.value)}
                             onKeyDown={(e) => {
@@ -203,7 +203,7 @@ export function CampaignsTab({ campaigns }: CampaignsTabProps) {
                         />
                     </div>
                     <div className="col-span-1 lg:col-span-2">
-                        <label className="block ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground mb-2 uppercase tracking-widest pl-1">
+                        <label className="block ds-type-metadata-emphasis text-muted-foreground mb-2 ds-case-default tracking-normal pl-1">
                             Percentual (%)
                         </label>
                         <input
@@ -212,19 +212,19 @@ export function CampaignsTab({ campaigns }: CampaignsTabProps) {
                             min="0"
                             max="100"
                             step="0.1"
-                            className="w-full px-4 h-11 bg-muted/30 border border-border rounded-[var(--radius-panel)] focus:ring-1 focus:ring-primary outline-none transition-all text-foreground font-[var(--ds-type-metric-weight)] ds-type-body text-center"
+                            className="w-full px-4 h-11 bg-muted/30 border border-border rounded-[var(--radius-panel)] focus:ring-1 focus:ring-primary outline-none transition-all text-foreground text-center ds-type-control"
                             value={newCampaignPercent}
                             onChange={(e) => setNewCampaignPercent(e.target.value === '' ? '' : Number(e.target.value))}
                             onFocus={(e) => e.target.select()}
                         />
                     </div>
                     <div className="col-span-1 lg:col-span-2">
-                        <label className="block ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground mb-2 uppercase tracking-widest pl-1">
+                        <label className="block ds-type-metadata-emphasis text-muted-foreground mb-2 ds-case-default tracking-normal pl-1">
                             Valor Fixo (R$)
                         </label>
                         <ThemeCurrencyInput
                             aria-label="Valor fixo da nova campanha"
-                            className="w-full h-11 px-4 bg-muted/30 border border-border rounded-[var(--radius-panel)] pl-9 text-left focus:ring-1 focus:ring-primary outline-none transition-all text-foreground font-[var(--ds-type-metric-weight)] ds-type-body"
+                            className="w-full h-11 px-4 bg-muted/30 border border-border rounded-[var(--radius-panel)] pl-9 text-left focus:ring-1 focus:ring-primary outline-none transition-all text-foreground ds-type-emphasis"
                             value={newCampaignAbsolute || 0}
                             onChange={(e) => setNewCampaignAbsolute(Number(e.target.value))}
                         />
@@ -233,7 +233,7 @@ export function CampaignsTab({ campaigns }: CampaignsTabProps) {
                         <button
                             onClick={handleCreate}
                             disabled={!newCampaignName.trim() || isCreating}
-                            className="w-full h-11 bg-primary text-primary-foreground font-[var(--ds-type-metric-weight)] rounded-[var(--radius-panel)] hover:bg-primary/90 transition-all shadow-card-ui disabled:opacity-50 disabled:cursor-not-allowed uppercase ds-type-metadata tracking-widest flex items-center justify-center gap-2"
+                            className="w-full h-11 bg-primary text-primary-foreground rounded-[var(--radius-panel)] hover:bg-primary/90 transition-all shadow-card-ui disabled:opacity-50 disabled:cursor-not-allowed ds-case-default ds-type-metadata-emphasis tracking-normal flex items-center justify-center gap-2"
                         >
                             {isCreating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
                             {isCreating ? 'CRIANDO...' : 'CRIAR'}
@@ -243,7 +243,7 @@ export function CampaignsTab({ campaigns }: CampaignsTabProps) {
             </FilterBar>
 
             <div className="bg-card rounded-[var(--radius-panel)] border border-border overflow-x-auto shadow-control-ui">
-                <div className="grid min-w-[860px] grid-cols-12 gap-4 px-5 py-3 border-b border-border ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground uppercase tracking-widest bg-muted/10">
+                <div className="grid min-w-[860px] grid-cols-12 gap-4 px-5 py-3 border-b border-border ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal bg-muted/10">
                     <div className="col-span-6">Campanha</div>
                     <div className="col-span-1 text-center">%</div>
                     <div className="col-span-2 text-center">R$ Fixo</div>

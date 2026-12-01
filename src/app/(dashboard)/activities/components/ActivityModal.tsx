@@ -66,7 +66,7 @@ export const ActivityModal = ({ isOpen, onClose, onSave, onDelete, activity }: A
                 {/* Header */}
                 <div className="bg-primary text-primary-foreground px-8 py-6 flex items-center justify-between border-b border-border/10">
                     <div>
-                        <h2 className="text-page-title font-black text-primary-foreground tracking-tight">
+                        <h2 className="text-page-title font-semibold text-primary-foreground tracking-normal">
                             {activity ? 'Editar Atividade' : 'Nova Atividade'}
                         </h2>
                         <p className="text-primary-foreground text-body-ui mt-1 font-medium">
@@ -149,7 +149,7 @@ export const ActivityModal = ({ isOpen, onClose, onSave, onDelete, activity }: A
 
                     {/* Linking Section */}
                     <div className="bg-accent/30 p-6 rounded-[var(--radius-panel)] space-y-4 border border-border/50">
-                        <h4 className="text-metadata-ui font-bold text-primary uppercase tracking-[0.2em] flex items-center gap-2">
+                        <h4 className="text-metadata-ui font-bold text-primary ds-case-default tracking-normal flex items-center gap-2">
                             <Users className="h-4 w-4" /> Vincular Registro
                         </h4>
 
@@ -189,7 +189,7 @@ export const ActivityModal = ({ isOpen, onClose, onSave, onDelete, activity }: A
                         <ThemeLabel>Descrição / Notas</ThemeLabel>
                         <textarea
                             rows={3}
-                            className="w-full px-5 py-3.5 bg-muted/30 border border-border/50 rounded-[var(--radius-panel)] focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-foreground placeholder:text-muted-foreground resize-none text-body-ui font-bold"
+                            className="w-full px-5 py-3.5 bg-muted/30 border border-border/50 rounded-[var(--radius-panel)] focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-foreground placeholder:text-muted-foreground resize-none ds-type-control"
                             placeholder="Adicione detalhes, observações ou próximos passos..."
                             value={formData.description}
                             onChange={e => setFormData({ ...formData, description: e.target.value })}

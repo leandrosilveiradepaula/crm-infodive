@@ -20,16 +20,16 @@ const statusColors: Record<string, string> = {
 export function CustomersTable({ accounts, onEdit, onDelete, onView }: CustomersTableProps) {
     return (
         <div role="region" aria-label="Tabela de empresas" tabIndex={0} data-qa-region="directory-table" className="min-w-0 max-w-full overflow-x-auto focus-ring bg-card border border-border rounded-[var(--radius-panel)]">
-            <table aria-label="Empresas" className="w-full min-w-[var(--ds-directory-table-min-width)] text-body-ui">
+            <table aria-label="Empresas" className="w-full min-w-[var(--ds-directory-table-min-width)] ds-directory-data ds-type-table">
                 <thead>
                     <tr className="border-b border-border bg-muted/30">
-                        <th scope="col" className="text-left px-4 py-3 text-label-ui font-semibold text-foreground">Empresa</th>
-                        <th scope="col" className="text-left px-4 py-3 text-label-ui font-semibold text-foreground">CNPJ</th>
-                        <th scope="col" className="text-left px-4 py-3 text-label-ui font-semibold text-foreground">Segmento</th>
-                        <th scope="col" className="text-left px-4 py-3 text-label-ui font-semibold text-foreground">Cidade / UF</th>
-                        <th scope="col" className="text-left px-4 py-3 text-label-ui font-semibold text-foreground">Status</th>
-                        <th scope="col" className="text-left px-4 py-3 text-label-ui font-semibold text-foreground">Contatos</th>
-                        <th scope="col" className="px-4 py-3 text-right text-label-ui font-semibold text-foreground">Ações</th>
+                        <th scope="col" className="text-left ds-type-table-heading text-muted-foreground">Empresa</th>
+                        <th scope="col" className="text-left ds-type-table-heading text-muted-foreground">CNPJ</th>
+                        <th scope="col" className="text-left ds-type-table-heading text-muted-foreground">Segmento</th>
+                        <th scope="col" className="text-left ds-type-table-heading text-muted-foreground">Cidade / UF</th>
+                        <th scope="col" className="text-left ds-type-table-heading text-muted-foreground">Status</th>
+                        <th scope="col" className="text-left ds-type-table-heading text-muted-foreground">Contatos</th>
+                        <th scope="col" className="text-right ds-type-table-heading text-muted-foreground">Ações</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -41,7 +41,7 @@ export function CustomersTable({ accounts, onEdit, onDelete, onView }: Customers
                                 i === accounts.length - 1 && 'border-b-0'
                             )}
                         >
-                            <td className="px-4 py-3">
+                            <td>
                                 <div className="flex items-center gap-3">
                                     <div className="h-8 w-8 rounded-[var(--radius-control)] bg-primary/10 flex items-center justify-center shrink-0">
                                         <Building2 className="h-4 w-4 text-primary" />
@@ -56,13 +56,13 @@ export function CustomersTable({ accounts, onEdit, onDelete, onView }: Customers
                                     </div>
                                 </div>
                             </td>
-                            <td className="px-4 py-3 text-metadata-ui text-muted-foreground font-mono">
+                            <td className="text-metadata-ui text-muted-foreground font-mono">
                                 {account.cnpj || '—'}
                             </td>
-                            <td className="px-4 py-3 text-metadata-ui text-muted-foreground font-medium">
+                            <td className="text-metadata-ui text-muted-foreground font-medium">
                                 {account.segment || '—'}
                             </td>
-                            <td className="px-4 py-3">
+                            <td>
                                 {account.city ? (
                                     <div className="flex items-center gap-1 text-metadata-ui text-muted-foreground">
                                         <MapPin className="h-3 w-3 shrink-0" />
@@ -70,7 +70,7 @@ export function CustomersTable({ accounts, onEdit, onDelete, onView }: Customers
                                     </div>
                                 ) : <span className="text-metadata-ui text-muted-foreground">—</span>}
                             </td>
-                            <td className="px-4 py-3">
+                            <td>
                                 <span className={cn(
                                     'px-2 py-0.5 rounded-full text-metadata-ui font-medium',
                                     statusColors[account.status || 'Ativo'] || 'bg-muted text-muted-foreground'
@@ -78,13 +78,13 @@ export function CustomersTable({ accounts, onEdit, onDelete, onView }: Customers
                                     {account.status || 'Ativo'}
                                 </span>
                             </td>
-                            <td className="px-4 py-3">
+                            <td>
                                 <div className="flex items-center gap-1 text-metadata-ui text-muted-foreground">
                                     <Users className="h-3 w-3" />
                                     {account.contacts?.length || 0}
                                 </div>
                             </td>
-                            <td className="px-4 py-3">
+                            <td>
                                 <div className="flex items-center gap-1 justify-end">
                                     <Button aria-label={`Editar empresa ${account.name}`} variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground" onClick={() => onEdit(account)}>
                                         <Pencil className="h-3.5 w-3.5" />

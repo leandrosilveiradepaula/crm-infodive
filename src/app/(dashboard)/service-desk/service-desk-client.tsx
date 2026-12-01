@@ -5,6 +5,8 @@ import {useRouter} from 'next/navigation';
 import Link from 'next/link';
 import {createServiceDeskTicket,getServiceDeskAccountContext,getServiceDeskTicketDetail} from './actions';
 import {PageHeader} from '@/components/layout/PageHeader';
+import {StatsGrid} from '@/components/layout/StatsGrid';
+import {FilterBar} from '@/components/layout/FilterBar';
 import {Button} from '@/components/ui/button';
 import {Dialog,DialogContent,DialogDescription,DialogTitle} from '@/components/ui/dialog';
 import {useDialogBackgroundInert} from '@/components/ui/useDialogBackgroundInert';
@@ -12,7 +14,7 @@ import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
 import {ThemeSelect} from '@/components/ui/theme/ThemeComponents';
 import {PremiumEmptyState} from '@/components/ui/PremiumEmptyState';
-import {Inbox,Plus} from 'lucide-react';
+import {Inbox,Plus,Clock,AlertCircle} from 'lucide-react';
 import type {ServiceDeskAccountContext,ServiceDeskDetail,ServiceDeskWorkspace} from '@/types/serviceDesk';
 import {TicketDetails,statusLabel,priorityLabel,CustomerContext} from './ticket-details';
 
@@ -44,6 +46,9 @@ export function ServiceDeskClient({tickets,accounts}:ServiceDeskWorkspace){
  const [detailLoading,setDetailLoading]=useState(false);
  const [detailError,setDetailError]=useState(false);
  const detailSequence=useRef(0);
+ const detailRegion=useRef<HTMLElement>(null);
+ const ticketOpener=useRef<HTMLButtonElement|null>(null);
+ useEffect(()=>{if(selected&&!createOpen&&window.matchMedia('(max-width: 1279px)').matches)detailRegion.current?.focus();},[selected,createOpen]);
  useEffect(()=>()=>{accountSequence.current++;detailSequence.current++;},[]);
  const visible=tickets.filter(t=>(status==='all'||t.status===status)&&
    (slaFilter==='all'||(slaFilter==='attention'&&t.sla_review?.needs_attention===true)||(slaFilter==='unconfigured'&&t.sla_review===null)||(slaFilter==='escalated'&&t.escalations_pending>0))&&
@@ -63,7 +68,7 @@ export function ServiceDeskClient({tickets,accounts}:ServiceDeskWorkspace){
    catch{if(sequence===detailSequence.current)setDetailError(true);}
    finally{if(sequence===detailSequence.current)setDetailLoading(false);}
  }
- function closeTicket(){detailSequence.current++;setSelected(null);setDetail(null);setDetailLoading(false);setDetailError(false);}
+ function closeTicket(){detailSequence.current++;setSelected(null);setDetail(null);setDetailLoading(false);setDetailError(false);requestAnimationFrame(()=>{if(ticketOpener.current?.isConnected)ticketOpener.current.focus();else createTrigger.current?.focus();});}
  async function onCreate(e:FormEvent<HTMLFormElement>){
    e.preventDefault();
    if(createLock.current||context?.account_id!==accountId||contextLoading||contextError)return;
@@ -78,7 +83,7 @@ export function ServiceDeskClient({tickets,accounts}:ServiceDeskWorkspace){
    finally{createLock.current=false;setBusy(false);}
  }
  return <Dialog open={createOpen} onOpenChange={open=>{if(!createLock.current)setCreateOpen(open);}}>
- <div className="space-y-6 pb-10">
+ <div className="ds-workspace-stack">
    <PageHeader title="Service Desk" description="Chamados, atendimento e histórico vinculados aos clientes do CRM.">
      <Button variant="outline" asChild><Link href="/service-desk/knowledge">Base de conhecimento</Link></Button>
      <Button ref={createTrigger} type="button" aria-haspopup="dialog" onClick={()=>setCreateOpen(true)}><Plus aria-hidden="true"/>Novo chamado</Button>
@@ -119,10 +124,13 @@ export function ServiceDeskClient({tickets,accounts}:ServiceDeskWorkspace){
        </div>
      </form>
    </DialogContent>
-   <section className="space-y-3" aria-label="Lista de chamados">
-     <h2 className="text-section-title font-semibold">Chamados ({tickets.length})</h2>
-     <p className="text-body-ui">SLA: {attentionCount} chamado(s) para revisão · {escalatedCount} com escalonamento aguardando ciência.</p>
-     <div className="flex flex-wrap gap-2"><Input aria-label="Buscar chamados" placeholder="Buscar assunto, cliente ou número" value={search} onChange={e=>setSearch(e.target.value)} className="flex-1"/>
+   <StatsGrid density="directory" items={[
+     {label:'Chamados',value:tickets.length,description:'Total na fila',icon:Inbox},
+     {label:'Revisão de SLA',value:attentionCount,description:'Requerem atenção',icon:Clock,tone:'warning'},
+     {label:'Escalonamentos',value:escalatedCount,description:'Aguardando ciência',icon:AlertCircle,tone:'info'}
+   ]}/>
+   <FilterBar density="directory"><div className="ds-directory-search"><Input aria-label="Buscar chamados" placeholder="Buscar assunto, cliente ou número" value={search} onChange={e=>setSearch(e.target.value)}/></div>
+     <div className="ds-directory-filter-controls">
        <ThemeSelect aria-label="Filtrar situação dos chamados" value={status} onChange={e=>setStatus(e.target.value)} fullWidth={false}>
          <option value="all">Todas as situações</option>{['new','open','in_progress','waiting_customer','waiting_third_party','resolved','closed','reopened'].map(s=><option key={s} value={s}>{statusLabel(s)}</option>)}
        </ThemeSelect>
@@ -130,21 +138,24 @@ export function ServiceDeskClient({tickets,accounts}:ServiceDeskWorkspace){
          <option value="all">Todos os prazos</option><option value="attention">SLA requer revisão</option><option value="unconfigured">Sem SLA configurado</option><option value="escalated">Escalonamento aguardando ciência</option>
        </ThemeSelect>
        <Button variant="outline" onClick={()=>router.refresh()}>Atualizar lista</Button>
-     </div>
+     </div></FilterBar>
+   <div className="ds-ticket-workspace" data-selected={Boolean(selected)}>
+   <section className="min-w-0" aria-label="Lista de chamados">
+     <div className="flex items-center justify-between gap-2 pb-3"><h2 className="ds-type-section-title">Chamados</h2><p role="status" className="ds-type-metadata text-muted-foreground">{visible.length} de {tickets.length}</p></div>
      {!visible.length?<PremiumEmptyState icon={Inbox} title="Nenhum chamado" description="Nenhum chamado para os filtros atuais."/>:
-       <ul className="space-y-3">{visible.map(t=><li key={t.id} className="rounded-[var(--radius-panel)] border border-border bg-card p-4 shadow-[var(--shadow-card)]">
-         <h3 className="font-semibold break-words">#{t.ticket_number} — {t.subject}</h3>
-         <p className="text-body-ui text-muted-foreground">{t.account_name||'Cliente histórico indisponível'} · {t.contract_title||'Sem contrato identificado'}</p>
-         <p className="text-body-ui">{statusLabel(t.status)} · {priorityLabel(t.priority)}</p>
+       <ul className="rounded-[var(--radius-panel)] border border-border bg-card divide-y divide-border">{visible.map(t=><li key={t.id} data-selected={selected===t.id} className="ds-ticket-row min-w-0">
+         <h3 className="ds-type-record break-words"><button type="button" className="focus-ring text-left break-words hover:text-primary" onClick={event=>{ticketOpener.current=event.currentTarget;void openTicket(t.id);}} aria-label={'Abrir chamado '+t.ticket_number} aria-pressed={selected===t.id}>#{t.ticket_number} — {t.subject}</button></h3>
+         <p className="ds-type-metadata text-muted-foreground break-words">{t.account_name||'Cliente histórico indisponível'} · {t.contract_title||'Sem contrato identificado'}</p>
+         <p className="ds-type-body">{statusLabel(t.status)} · Prioridade {priorityLabel(t.priority)}</p>
          <p className="text-body-ui text-muted-foreground">{t.sla_review===undefined?'Consulta de SLA indisponível':t.sla_review===null?'Sem SLA configurado':t.sla_review.needs_attention?'SLA requer revisão':'Sem pendência de revisão identificada'}</p>
          {t.escalations_pending>0&&<p className="text-body-ui font-medium text-foreground">{t.escalations_pending} escalonamento(s) aguardando ciência</p>}
-         <Button variant="outline" size="sm" className="mt-2" onClick={()=>openTicket(t.id)} aria-label={'Abrir chamado '+t.ticket_number}>Abrir chamado</Button>
        </li>)}</ul>}
    </section>
-   {selected&&<section aria-label="Detalhes do chamado" className="space-y-3">
+   {selected&&<section ref={detailRegion} tabIndex={-1} aria-label="Detalhes do chamado" className="min-w-0 space-y-3">
      {detailLoading?<p role="status">Consultando chamado...</p>:detailError?<div role="alert" className="space-y-2"><p>Não foi possível consultar o chamado.</p><Button onClick={()=>openTicket(selected)}>Tentar novamente</Button></div>:
        detail&&<TicketDetails key={detail.id} initial={detail} onChanged={()=>router.refresh()} onClose={closeTicket}/>}
      {(detailLoading||detailError)&&<Button variant="outline" onClick={closeTicket}>Fechar detalhes</Button>}
    </section>}
+   </div>
  </div></Dialog>;
 }

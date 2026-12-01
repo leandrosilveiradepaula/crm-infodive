@@ -31,7 +31,7 @@ export default function CustomersClientPage({ initialAccounts }: CustomersClient
     const [statusFilter, setStatusFilter] = useState('Todos');
     const [segmentFilter, setSegmentFilter] = useState('Todos');
     const [relationshipFilter, setRelationshipFilter] = useState('Todos');
-    const [view, setView] = useState<ViewMode>('cards');
+    const [view, setView] = useState<ViewMode>('list');
 
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingAccount, setEditingAccount] = useState<Account | null>(null);
@@ -111,7 +111,7 @@ export default function CustomersClientPage({ initialAccounts }: CustomersClient
     const hasFilters = searchTerm !== '' || statusFilter !== 'Todos' || segmentFilter !== 'Todos' || relationshipFilter !== 'Todos';
 
     return (
-        <div className="space-y-6 pb-10">
+        <div className="ds-workspace-stack">
             {/* Header */}
             <PageHeader
                 title="Minhas Empresas"
@@ -166,8 +166,8 @@ export default function CustomersClientPage({ initialAccounts }: CustomersClient
             ]} />
 
             {/* Filters */}
-            <FilterBar>
-                <div className="relative flex-1 w-full group">
+            <FilterBar density="directory">
+                <div className="ds-directory-search relative group">
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
                     <ThemeInput
                         aria-label="Buscar empresas"
@@ -177,7 +177,7 @@ export default function CustomersClientPage({ initialAccounts }: CustomersClient
                         onChange={(e) => setSearchTerm(e.target.value)}
                     />
                 </div>
-                <div className="grid w-full grid-cols-1 gap-3 px-2 sm:grid-cols-2 lg:w-auto xl:flex xl:items-center">
+                <div className="ds-directory-filter-controls">
                     <Select value={statusFilter} onValueChange={setStatusFilter}>
                         <SelectTrigger aria-label="Filtrar empresas por status" className="w-full xl:w-[140px] text-muted-foreground hover:text-foreground font-bold h-11 rounded-[var(--radius-control)] text-body-ui bg-surface-raised border-border hover:bg-muted transition-colors">
                             <SelectValue placeholder="Status" />

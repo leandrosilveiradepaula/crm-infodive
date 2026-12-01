@@ -8,15 +8,45 @@ import { GoalsTab } from '@/components/goals/tabs/GoalsTab';
 import AutomationsClientPage from '@/app/(dashboard)/automations/client-page';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { ThemeSelect } from '@/components/ui/theme/ThemeComponents';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { EnhancedProgressBar } from '@/components/goals/EnhancedProgressBar';
 import { StatsGrid } from '@/components/layout/StatsGrid';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 import { LeadCard } from '@/components/leads/LeadCard';
 import { ContactCard } from '@/components/contacts/ContactCard';
+import { EmailList } from '@/components/email/EmailList';
+import { EmailDetail } from '@/components/email/EmailDetail';
+import type { MailMessage } from '@/types/mail';
 import { Users, Target, TrendingUp, Zap } from 'lucide-react';
 
 const theme = new URLSearchParams(window.location.search).get('theme') === 'dark' ? 'dark' : 'light';
 document.documentElement.classList.toggle('dark', theme === 'dark');
+
+function SyntheticMailbox() {
+    const messages: MailMessage[] = Array.from({length: 12}, (_, i) => ({
+        id: `synthetic-${i}`, sender: {name: 'Contato QA de nome extenso para conferir a leitura', email: 'contato-sintetico@example.invalid', avatar: ''},
+        subject: `Mensagem fictícia ${i + 1}`, preview: 'Conteúdo inteiramente sintético para verificar a lista e o painel de leitura.',
+        body: 'Mensagem sem dados reais. Nenhum serviço de e-mail foi contatado.', date: '2026-01-01T12:00:00Z',
+        read: i % 2 === 0, labels: i === 1 ? ['Etiqueta QA'] : [], hasAttachment: false, truncated: false,
+    }));
+    const [selected, setSelected] = React.useState<string | null>(null);
+    return <section aria-label="Componentes de e-mail sintéticos" className="min-w-0 lg:col-span-2">
+        <h2 className="ds-type-section-title mb-3">Lista e leitura de e-mail (fixture)</h2>
+        <div className="ds-mail-workspace flex bg-card border border-border overflow-hidden rounded-[var(--radius-panel)]">
+            <div className={`ds-mail-list-pane min-w-0 min-h-0 flex-col shrink-0 border-border ${selected ? 'hidden lg:flex' : 'flex'}`}>
+                <EmailList emails={messages} selectedEmailId={selected} onSelectEmail={setSelected}/>
+            </div>
+            <div className={`ds-mail-reading-pane flex-1 min-w-0 min-h-0 ${selected ? 'block' : 'hidden lg:block'}`}>
+                <EmailDetail email={messages.find(m=>m.id===selected)??null} onBack={()=>setSelected(null)}/>
+            </div>
+        </div>
+    </section>;
+}
 
 function App() {
     const syntheticGoals = Array.from({ length: 6 }, (_, i) => ({
@@ -65,6 +95,28 @@ function App() {
                 <section aria-label="Campos em ambos os temas" className="min-w-0 rounded-xl border border-border bg-card p-3">
                     <Input aria-label="Campo sintético" placeholder="Nome sintético" value="Entrada de teste" readOnly />
                 </section>
+                {/* Real shared primitives with intentionally conflicting caller classes.
+                    This synthetic fixture exercises runtime composition before full CRM QA. */}
+                <section aria-label="Contrato tipográfico dos controles" className="min-w-0 space-y-3 rounded-xl border border-border bg-card p-3">
+                    <Label data-qa-type="label" htmlFor="qa-type-input" className="ds-type-metadata text-metadata-ui font-bold">Campo de teste</Label>
+                    <Input data-qa-type="input" id="qa-type-input" className="sm:text-metadata-ui font-bold" defaultValue="Exemplo" />
+                    <Label htmlFor="qa-type-select">Seleção de teste</Label>
+                    <ThemeSelect data-qa-type="select" id="qa-type-select" className="ds-type-label text-metadata-ui font-bold" defaultValue="first">
+                        <option value="first">Primeira opção</option>
+                        <option value="second">Segunda opção</option>
+                    </ThemeSelect>
+                    <Label htmlFor="qa-type-radix">Seletor compartilhado</Label>
+                    <Select defaultValue="first">
+                        <SelectTrigger data-qa-type="radix" id="qa-type-radix" className="ds-type-label text-metadata-ui font-bold"><SelectValue /></SelectTrigger>
+                        <SelectContent><SelectItem value="first">Primeira opção</SelectItem><SelectItem value="second">Segunda opção</SelectItem></SelectContent>
+                    </Select>
+                    <Label htmlFor="qa-type-textarea">Observação de teste</Label>
+                    <Textarea data-qa-type="textarea" id="qa-type-textarea" className="ds-type-metadata font-bold" defaultValue="Exemplo" />
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Badge data-qa-type="badge" className="ds-type-label text-metadata-ui font-semibold">Em andamento</Badge>
+                        <Button data-qa-type="button" className="ds-type-label sm:text-metadata-ui font-bold">Confirmar</Button>
+                    </div>
+                </section>
                 <section aria-label="Indicadores de desempenho sintéticos" className="min-w-0 space-y-3 rounded-xl border border-border bg-card p-3">
                     <EnhancedProgressBar value={0} />
                     <EnhancedProgressBar value={50} />
@@ -74,7 +126,7 @@ function App() {
                 <section aria-label="Navegação de vendas responsiva" className="min-w-0 lg:col-span-2">
                     <Tabs defaultValue="dashboard">
                         <TabsList aria-label="Navegação comercial" className="grid w-full grid-cols-2 gap-1 p-1 sm:inline-flex sm:w-auto sm:flex-wrap">
-                            <TabsTrigger value="dashboard">Visão Geral</TabsTrigger>
+                            <TabsTrigger data-qa-type="tab" value="dashboard">Visão Geral</TabsTrigger>
                             <TabsTrigger value="orders">Pedidos <span className="rounded-md border border-border bg-surface-raised px-1.5 py-0.5 text-foreground">8</span></TabsTrigger>
                             <TabsTrigger value="installments">Financeiro</TabsTrigger>
                             <TabsTrigger value="commissions">Comissões</TabsTrigger>
@@ -111,6 +163,7 @@ function App() {
                 </section>
                 <section aria-label="Estados vazios dos módulos" className="min-w-0 lg:col-span-2">
                     <PremiumEmptyState icon={Users} title="Nenhum lead encontrado" description="Cadastre o primeiro lead para começar a qualificação." />
+                    <PremiumEmptyState icon={Users} variant="inline" title="Nenhum contato vinculado" description="Use Editar para vincular os contatos desta oportunidade." />
                 </section>
                 <section aria-label="Abas de metas e comissões mobile" className="min-w-0 lg:col-span-2">
                     <Tabs defaultValue="goals">
@@ -129,6 +182,7 @@ function App() {
                 <section aria-label="Metas reais com dados sintéticos" className="min-w-0 lg:col-span-2 rounded-xl border border-border bg-card p-3">
                     <GoalsTab users={syntheticGoals} deals={[]} />
                 </section>
+                <SyntheticMailbox />
                 <section aria-label="Automações reais com dados sintéticos" className="min-w-0 lg:col-span-2 rounded-xl border border-border bg-card p-3">
                     <AutomationsClientPage initialAutomations={syntheticAutomations as any} canManage={true} />
                 </section>

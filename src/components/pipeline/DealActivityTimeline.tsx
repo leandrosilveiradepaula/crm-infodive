@@ -41,7 +41,7 @@ export function DealActivityTimeline({ deal, compact = false }: Props) {
             {items.length ? items.map(item => (
                 <article key={item.id} className="rounded-[var(--radius-panel)] border border-border bg-card p-4 shadow-control-ui">
                     <div className="flex items-start justify-between gap-3">
-                        <h4 className="ds-type-body font-semibold text-foreground">{item.title}</h4>
+                        <h4 className="ds-type-emphasis text-foreground">{item.title}</h4>
                         <span className="ds-type-metadata shrink-0 text-muted-foreground">
                             {activityDate(recordedDate(item))}
                         </span>
@@ -58,7 +58,7 @@ export function DealActivityTimeline({ deal, compact = false }: Props) {
                 <div className="rounded-[var(--radius-panel)] border border-border bg-card p-5 text-muted-foreground shadow-control-ui">
                     <div className="flex items-center gap-2">
                         <History className="h-4 w-4" aria-hidden="true" />
-                        <p className="ds-type-body font-semibold text-foreground">Nenhuma atividade registrada</p>
+                        <p className="ds-type-emphasis text-foreground">Nenhuma atividade registrada</p>
                     </div>
                     <p className="ds-type-label mt-2">
                         Esta oportunidade não possui atividades disponíveis nesta visualização.

@@ -17,7 +17,7 @@ export function CustomerBranchesSection({ branches, onAddBranch, onUpdateBranch,
         <div className="space-y-4 pt-6 border-t border-border">
             <div className="flex justify-between items-center h-6 mb-2">
                 <ThemeSectionHeader title="Filiais" iconColor="bg-warning" />
-                <Button type="button" size="sm" variant="ghost" onClick={onAddBranch} className="h-6 text-metadata-ui font-bold uppercase tracking-wide text-warning-readable hover:text-warning-readable hover:bg-warning/10 px-2 rounded-[var(--radius-control)]">
+                <Button type="button" size="sm" variant="ghost" onClick={onAddBranch} className="h-6 text-metadata-ui font-bold ds-case-default tracking-normal text-warning-readable hover:text-warning-readable hover:bg-warning/10 px-2 rounded-[var(--radius-control)]">
                     <Plus className="h-3 w-3 mr-1" /> Adicionar Filial
                 </Button>
             </div>
@@ -98,7 +98,7 @@ export function CustomerBranchesSection({ branches, onAddBranch, onUpdateBranch,
                                         value={branch.payment_terms || ''}
                                         onChange={(e) => onUpdateBranch(branch.id, 'payment_terms', e.target.value)}
                                         rows={2}
-                                        className="w-full text-metadata-ui px-3 py-2 rounded-[var(--radius-control)] bg-background border border-border text-foreground placeholder:text-muted-foreground/50 hover:border-muted-foreground/30 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all resize-none"
+                                        className="w-full px-3 py-2 rounded-[var(--radius-control)] bg-background border border-border text-foreground placeholder:text-muted-foreground/50 hover:border-muted-foreground/30 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all resize-none ds-type-control"
                                     />
                                 </div>
                             </div>

@@ -71,44 +71,44 @@ export function OverviewTab({ deal, onViewStakeholders, onViewProducts, onViewCo
                 <dl className="ds-deal-primary-facts">
                     <div>
                         <dt className="ds-type-label text-muted-foreground">Valor estimado</dt>
-                        <dd className="ds-type-section-title font-semibold text-foreground">{estimatedValue}</dd>
+                        <dd className="ds-type-section-title text-foreground">{estimatedValue}</dd>
                     </div>
                     <div>
                         <dt className="ds-type-label text-muted-foreground">Probabilidade de fechamento</dt>
-                        <dd className="ds-type-body font-semibold text-foreground">{recordedProbability}</dd>
+                        <dd className="ds-type-emphasis text-foreground">{recordedProbability}</dd>
                     </div>
                     <div>
                         <dt className="ds-type-label text-muted-foreground">Previsão de fechamento</dt>
-                        <dd className="ds-type-body font-semibold text-foreground">{expectedClose}</dd>
+                        <dd className="ds-type-emphasis text-foreground">{expectedClose}</dd>
                     </div>
                 </dl>
                 <dl className="ds-deal-facts">
                     <div className="ds-deal-fact">
                         <dt className="ds-type-label text-muted-foreground">Empresa</dt>
-                        <dd className="ds-type-body font-medium text-foreground">{recorded(deal.company)}</dd>
+                        <dd className="ds-type-record text-foreground">{recorded(deal.company)}</dd>
                     </div>
                     <div className="ds-deal-fact">
                         <dt className="ds-type-label text-muted-foreground">Responsável</dt>
-                        <dd className="ds-type-body font-medium text-foreground">{recorded(ownerName)}</dd>
+                        <dd className="ds-type-record text-foreground">{recorded(ownerName)}</dd>
                     </div>
                     <div className="ds-deal-fact">
                         <dt className="ds-type-label text-muted-foreground">Etapa atual</dt>
-                        <dd className="ds-type-body font-medium text-foreground">{stageLabels[deal.stage] || recorded(deal.stage)}</dd>
+                        <dd className="ds-type-record text-foreground">{stageLabels[deal.stage] || recorded(deal.stage)}</dd>
                     </div>
                     <div className="ds-deal-fact">
                         <dt className="ds-type-label text-muted-foreground">Origem</dt>
-                        <dd className="ds-type-body font-medium text-foreground">{recorded(deal.lead_source)}</dd>
+                        <dd className="ds-type-record text-foreground">{recorded(deal.lead_source)}</dd>
                     </div>
                     <div className="ds-deal-fact">
                         <dt className="ds-type-label text-muted-foreground">Tempo na etapa</dt>
-                        <dd className="ds-type-body font-medium text-foreground">
+                        <dd className="ds-type-record text-foreground">
                             {typeof deal.days_in_stage === 'number' && Number.isFinite(deal.days_in_stage)
                                 ? `${deal.days_in_stage} dias` : 'Não informado'}
                         </dd>
                     </div>
                     <div className="ds-deal-fact">
                         <dt className="ds-type-label text-muted-foreground">Saúde registrada</dt>
-                        <dd className={`ds-type-body font-medium ${healthScore !== null && healthScore >= 80 ? 'text-success-readable' : 'text-foreground'}`}>
+                        <dd className={`ds-type-record ${healthScore !== null && healthScore >= 80 ? 'text-success-readable' : 'text-foreground'}`}>
                             {healthScore === null ? 'Sem avaliação' : `${healthScore}/100`}
                         </dd>
                     </div>
@@ -120,7 +120,7 @@ export function OverviewTab({ deal, onViewStakeholders, onViewProducts, onViewCo
                     <ClipboardList className="mt-1 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
                     <div className="min-w-0">
                         <p className="ds-type-metadata text-muted-foreground">Ação sugerida conforme os dados da oportunidade</p>
-                        <h3 id="deal-next-action-title" className="ds-type-body font-semibold text-foreground">{nextAction.title}</h3>
+                        <h3 id="deal-next-action-title" className="ds-type-emphasis text-foreground">{nextAction.title}</h3>
                         <p className="ds-type-label text-muted-foreground">{nextAction.description}</p>
                     </div>
                 </div>
@@ -141,7 +141,7 @@ export function OverviewTab({ deal, onViewStakeholders, onViewProducts, onViewCo
                         <ul className="divide-y divide-border">
                             {products.slice(0, 4).map(product => (
                                 <li key={product.id} className="ds-deal-detail-row">
-                                    <span className="ds-type-label min-w-0 break-words font-medium text-foreground">
+                                    <span className="ds-type-label min-w-0 break-words text-foreground">
                                         {product.display_name || product.name || 'Item sem nome'}
                                     </span>
                                     <span className="ds-type-label shrink-0 text-muted-foreground">
@@ -170,7 +170,7 @@ export function OverviewTab({ deal, onViewStakeholders, onViewProducts, onViewCo
                             <UserRound className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                             <div>
                                 <p className="ds-type-metadata text-muted-foreground">Nome</p>
-                                <p className="ds-type-label font-medium text-foreground">{recorded(deal.contact_name)}</p>
+                                <p className="ds-type-label text-foreground">{recorded(deal.contact_name)}</p>
                             </div>
                         </div>
                         <div className="flex items-start gap-2">
@@ -203,11 +203,11 @@ export function OverviewTab({ deal, onViewStakeholders, onViewProducts, onViewCo
                 </div>
                 <dl className="ds-deal-note-list">
                     <div>
-                        <dt className="ds-type-label font-medium text-muted-foreground">Descrição registrada</dt>
+                        <dt className="ds-type-label text-muted-foreground">Descrição registrada</dt>
                         <dd className="ds-type-label whitespace-pre-wrap break-words text-foreground">{recorded(deal.description)}</dd>
                     </div>
                     <div>
-                        <dt className="ds-type-label font-medium text-muted-foreground">Próximo passo registrado</dt>
+                        <dt className="ds-type-label text-muted-foreground">Próximo passo registrado</dt>
                         <dd className="ds-type-label whitespace-pre-wrap break-words text-foreground">{recorded(deal.next_step)}</dd>
                     </div>
                 </dl>

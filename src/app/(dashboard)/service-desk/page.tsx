@@ -10,7 +10,7 @@ export default async function ServiceDeskPage() {
     const {tickets,accounts}=await getServiceDeskWorkspace();
     return <ServiceDeskClient tickets={tickets} accounts={accounts}/>;
   } catch {
-    return <div className="space-y-6 pb-10">
+    return <div className="ds-workspace-stack">
       <PageHeader title="Service Desk" />
       <UnavailableWorkspaceState description="Módulo indisponível ou acesso não autorizado. Nenhum banco alternativo será utilizado." />
     </div>;

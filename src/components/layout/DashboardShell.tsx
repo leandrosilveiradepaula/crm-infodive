@@ -56,7 +56,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
     }, [isMobileMenuOpen]);
 
     return (
-        <div data-slot="crm-dashboard-shell" className="flex h-dvh overflow-hidden bg-surface-subtle transition-colors">
+        <div data-slot="crm-dashboard-shell" className="flex h-dvh overflow-hidden bg-background transition-colors">
             <Sidebar
                 isMobileMenuOpen={isMobileMenuOpen}
                 setIsMobileMenuOpen={setIsMobileMenuOpen}

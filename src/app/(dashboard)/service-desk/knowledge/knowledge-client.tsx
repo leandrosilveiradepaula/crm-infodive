@@ -45,10 +45,10 @@ export function KnowledgeClient({initialArticles}:{initialArticles:Article[]}) {
   }catch{setMessage('Transição recusada; atualize a página.');}
   finally{setBusy(false);}
  }
- return <div className="space-y-6 pb-10">
+ return <div className="ds-workspace-stack">
   <PageHeader title="Base de conhecimento" description="Artigos vinculados à organização e à autenticação existentes no CRM." />
   {message&&<p role="status" className="rounded-[var(--radius-control)] border border-border bg-muted px-3 py-2 text-body-ui text-muted-foreground">{message}</p>}
-  <Card><CardHeader><CardTitle role="heading" aria-level={2}>{editing?'Editar revisão':'Novo rascunho'}</CardTitle></CardHeader><CardContent><form onSubmit={create} className="grid gap-4">
+  <div className="ds-knowledge-workspace"><Card className="min-w-0"><CardHeader><CardTitle role="heading" aria-level={2}>{editing?'Editar revisão':'Novo rascunho'}</CardTitle></CardHeader><CardContent><form onSubmit={create} className="grid gap-4">
     <label className="text-body-ui font-medium">Título<Input className="mt-1" required minLength={3}
       maxLength={240} value={title} onChange={e=>setTitle(e.target.value)}/></label>
     <label className="text-body-ui font-medium">Conteúdo<Textarea className="mt-1" required
@@ -64,12 +64,12 @@ export function KnowledgeClient({initialArticles}:{initialArticles:Article[]}) {
     <div className="flex gap-2"><Button disabled={busy} type="submit">Salvar</Button>
       {editing&&<Button type="button" variant="outline" onClick={()=>{setEditing(null);setTitle('');setContent('');}}>Cancelar</Button>}</div>
   </form></CardContent></Card>
-  <section className="space-y-3" aria-label="Artigos">
+  <section className="min-w-0 space-y-3" aria-label="Artigos">
    {initialArticles.length===0?<PremiumEmptyState icon={BookOpen} title="Nenhum artigo" description="Crie um rascunho para iniciar a base de conhecimento."/>:
-   initialArticles.map(a=><article key={a.id} className="rounded-[var(--radius-panel)] border border-border bg-card p-4 shadow-[var(--shadow-card)]">
-    <h2 className="font-semibold">{a.title}</h2>
+   initialArticles.map(a=><article key={a.id} className="rounded-[var(--radius-panel)] border border-border bg-card p-[var(--ds-card-padding-inline)]">
+    <h2 className="ds-type-record break-words">{a.title}</h2>
     <p className="text-body-ui">Estado: {a.status} · Revisão: {a.revision} · {a.visibility}</p>
-    <p className="whitespace-pre-wrap">{a.content}</p>
+    <p className="ds-type-body whitespace-pre-wrap break-words">{a.content}</p>
     <div className="mt-3 flex flex-wrap gap-2">
       {['draft','in_review'].includes(a.status)&&<Button type="button" size="sm" variant="outline"
        onClick={()=>{setEditing(a);setTitle(a.title);setContent(a.content);setVisibility(a.visibility);}}>
@@ -78,6 +78,6 @@ export function KnowledgeClient({initialArticles}:{initialArticles:Article[]}) {
        onClick={()=>void move(a,next)}>Mover para {next}</Button>)}
     </div>
    </article>)}
-  </section>
+  </section></div>
  </div>;
 }

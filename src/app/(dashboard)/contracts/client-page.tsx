@@ -60,7 +60,7 @@ export function ContractsClientPage({initialContracts,canCreateStandalone,initia
     const statusColor=(status:Contract['status'])=>status==='signed'?'bg-success/10 text-success-readable border-success/20'
         :status==='declined'?'bg-destructive/10 text-destructive-readable border-destructive/20'
         :status==='sent'||status==='viewed'?'bg-info/10 text-info border-info/20':'bg-muted text-muted-foreground border-border';
-    return <div className="flex-1 space-y-6 pb-10">
+    return <div className="flex-1 ds-workspace-stack">
         <PageHeader title="Gestão de Contratos" description="Gerencie rascunhos, documentos e aceites internos registrados.">
             {canCreateStandalone&&!initialError&&<Button onClick={create} size="lg"><Plus/> Novo Contrato</Button>}
         </PageHeader>

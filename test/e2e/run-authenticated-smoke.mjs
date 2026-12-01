@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { verifyVercelPreview } from './verify-vercel-preview.mjs';
+import { opportunityPlacementFailure } from './opportunity-placement.mjs';
 
 const require = createRequire(import.meta.url);
 const REQUIRED_ENV = ['CRM_E2E_BASE_URL', 'CRM_E2E_TEST_TARGET'];
@@ -217,21 +218,54 @@ async function assertKeyboardFocus(page) {
  * than a violation when an externally generated description ID is missing.
  * Do not log element text, ARIA values, account details or selectors.
  */
+async function assertDashboardVisualHierarchy(page) {
+    const result = await page.evaluate(() => {
+        const grid = document.querySelector('.ds-dashboard-grid');
+        const order = grid ? Array.from(grid.children).map(node => node.getAttribute('data-qa-region')).filter(Boolean) : [];
+        const panels = grid ? Array.from(grid.querySelectorAll('[data-slot="dashboard-widget-content"] > .ds-dashboard-widget')) : [];
+        const rectangles = panels.map(node => node.getBoundingClientRect());
+        const alignedRows = rectangles.every((rect, index) => rectangles.slice(index + 1).every(other =>
+            Math.abs(rect.top - other.top) > 2 || Math.abs(rect.bottom - other.bottom) <= 2));
+        const sidebar = document.querySelector('#crm-sidebar');
+        const rail = sidebar?.firstElementChild;
+        const plot = document.querySelector('[data-slot="dashboard-sales-plot"][data-empty="true"]');
+        return {
+            alignedRows,
+            statsFirst: order[0] === 'dashboard-stats-widget',
+            tasksBeforeRecommendations: order.indexOf('tasks') >= 0 && order.indexOf('ai_actions') > order.indexOf('tasks'),
+            recentBeforeRecommendations: order.indexOf('recent_deals') >= 0 && order.indexOf('ai_actions') > order.indexOf('recent_deals'),
+            railOnly: innerWidth < 1024 || (!!sidebar && !!rail && sidebar.getAttribute('data-desktop-rail-only') === 'true' && Math.abs(sidebar.getBoundingClientRect().width - rail.getBoundingClientRect().width) <= 2),
+            emptyPlotCompact: !plot || (!plot.querySelector('.recharts-wrapper') && plot.getBoundingClientRect().height < 240)
+        };
+    });
+    if (Object.values(result).some(value => !value)) {
+        throw new Error('CRM_DASHBOARD_VISUAL_HIERARCHY ' + JSON.stringify(result));
+    }
+}
+
 async function assertDashboardDragHandles(page, viewportName) {
     const state = await page.evaluate((isMobile) => {
         const handles = Array.from(document.querySelectorAll('[data-rfd-drag-handle-draggable-id]'));
-        const counts = { handles: handles.length, invalidDescription: 0, unlabeled: 0, notKeyboardReachable: 0, invisibleMobile: 0 };
+        const counts = { handles: handles.length, invalidDescription: 0, unlabeled: 0, notKeyboardReachable: 0, invisibleMobile: 0, emptyWidget: 0, overlappingMobile: 0 };
+        const handleRects = [];
         for (const handle of handles) {
             const refs = (handle.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
             if (!refs.length || refs.some((id) => !document.getElementById(id))) counts.invalidDescription++;
             if (!handle.getAttribute('aria-label') && !handle.getAttribute('aria-labelledby')) counts.unlabeled++;
             if (handle.tabIndex < 0 || handle.getAttribute('role') !== 'button') counts.notKeyboardReachable++;
             if (isMobile && Number(getComputedStyle(handle).opacity) < 0.99) counts.invisibleMobile++;
+            const content = handle.closest('[data-qa-region]')?.querySelector('[data-slot="dashboard-widget-content"]');
+            if (!content || content.getBoundingClientRect().height < 1) counts.emptyWidget++;
+            if (isMobile) {
+                const rect = handle.getBoundingClientRect();
+                if (handleRects.some(other => rect.left < other.right && rect.right > other.left && rect.top < other.bottom && rect.bottom > other.top)) counts.overlappingMobile++;
+                handleRects.push(rect);
+            }
         }
         return counts;
-    }, viewportName === 'mobile');
+    }, viewportName === 'mobile' || viewportName === 'tablet');
     if (state.handles < 1 || state.invalidDescription || state.unlabeled ||
-        state.notKeyboardReachable || state.invisibleMobile) {
+        state.notKeyboardReachable || state.invisibleMobile || state.emptyWidget || state.overlappingMobile) {
         throw new Error('CRM_B4_DASHBOARD_DRAG_ARIA_FAILED:' + JSON.stringify(state));
     }
 }
@@ -258,7 +292,9 @@ async function assertDesignTokenPropagation(page) {
     return page.evaluate(async () => {
         const root = document.documentElement;
         const title = document.querySelector('[data-slot="crm-page-header"] h1');
-        const tile = document.querySelector('[data-slot="stats-tile"]');
+        const summary = document.querySelector('[data-qa-region="stats"]');
+        const tile = summary?.querySelector('[data-slot="stats-tile"]');
+        const directory = summary?.dataset.density === 'directory';
         const primary = document.querySelector('[data-slot="button"][data-variant="default"]');
         if (!title || !tile || !primary) {
             throw new Error('Design-token propagation lacks real header, stat tile or primary button.');
@@ -276,8 +312,10 @@ async function assertDesignTokenPropagation(page) {
         const specs = [
             ['primary', '--ds-base-primary', 'oklch(0.37 0.1 230)', primary, 'backgroundColor'],
             ['title-size', '--ds-type-page-title-size', '2.125rem', title, 'fontSize'],
-            ['panel-radius', '--ds-base-radius-panel', '1.625rem', tile, 'borderTopLeftRadius'],
-            ['card-shadow', '--ds-shadow-card', '0 0 0 6px rgba(13, 33, 56, 0.32)', tile, 'boxShadow'],
+            ['panel-radius', '--ds-base-radius-panel', '1.625rem', directory ? summary : tile, 'borderTopLeftRadius'],
+            // Segmented summaries intentionally have no individual card shadows.
+            // A token change must not turn the flat cells into separate cards.
+            ['card-shadow', '--ds-shadow-card', '0 0 0 6px rgba(13, 33, 56, 0.32)', tile, 'boxShadow', directory ? 'flat' : 'change'],
             ['body-font', '--ds-font-family-body', 'Georgia, serif', document.body, 'fontFamily'],
             ['highlight-gradient', '--ds-highlight-start', 'oklch(0.72 0.06 210)', gradient, 'backgroundImage'],
             ['legacy-text-size', '--ds-type-body-size', '1.125rem', legacy, 'fontSize'],
@@ -288,7 +326,7 @@ async function assertDesignTokenPropagation(page) {
         ];
         const completed = [];
         try {
-            for (const [name, token, value, node, property] of specs) {
+            for (const [name, token, value, node, property, mode = 'change'] of specs) {
                 const element = node;
                 const previous = root.style.getPropertyValue(token);
                 const priority = root.style.getPropertyPriority(token);
@@ -299,9 +337,8 @@ async function assertDesignTokenPropagation(page) {
                     root.style.setProperty(token, value);
                     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
                     const after = getComputedStyle(element)[property];
-                    if (!before || !after || before === after) {
-                        throw new Error('Central design token did not propagate: ' + name);
-                    }
+                    const valid = mode === 'flat' ? before === 'none' && after === 'none' : Boolean(before && after && before !== after);
+                    if (!valid) throw new Error('CRM_DESIGN_TOKEN_' + name.toUpperCase().replaceAll('-', '_'));
                     completed.push(name);
                 } finally {
                     if (previous) root.style.setProperty(token, previous, priority);
@@ -320,6 +357,74 @@ async function assertDesignTokenPropagation(page) {
 
 /** Final cross-route audit: use the actual rendered shell, headers, controls and
  * summaries, never a fabricated page. Mutations are temporary CSS-only probes. */
+// Playwright prefixes exceptions thrown by page.evaluate. Keep known assertion
+// identifiers without recording exception messages or user/fixture text.
+function safeRouteAssertionCode(error) {
+    const message = error instanceof Error ? error.message : '';
+    return message.match(/^(?:page\.evaluate: (?:Error: )?)?(CRM_[A-Z0-9_]+|AUTOMATION_[A-Z0-9_]+|COMMERCIAL_[A-Z0-9_]+|LOCAL_QA_FIXTURE_NOT_RENDERED)\b/)?.[1] ??
+        (error instanceof Error && error.name === 'TimeoutError' ? 'TIMEOUT' : 'ASSERTION_OR_RUNTIME_ERROR');
+}
+
+async function assertRenderedTypography(page) {
+    const result = await page.evaluate(() => {
+        const roles = ['page-title','section-title','record','metadata','metadata-emphasis','control','label','table','table-heading','body','metric','emphasis','badge'];
+        const selectors = roles.flatMap(role => ['main .ds-type-' + role, '[role="dialog"] .ds-type-' + role]);
+        const candidates = [...document.querySelectorAll([...selectors, 'main .ds-case-default'].join(','))];
+        const visible = candidates.filter(el => el.getClientRects().length && (el.textContent?.trim() || el.matches('input:not([type=hidden]), textarea, select')) && getComputedStyle(el).visibility !== 'hidden' && !el.closest('.ds-print-document, .ds-type-code'));
+        const failures = [];
+        let exactProbes = 0;
+        for (const el of visible) {
+            const style = getComputedStyle(el);
+            const assigned = roles.filter(role => el.classList.contains('ds-type-' + role));
+            if (assigned.length > 1) failures.push({ role: 'multiple-semantic-roles', count: assigned.length });
+            if (assigned.length === 1) {
+                const role = assigned[0];
+                const token = role === 'table-heading' ? 'label' : role;
+                const prefix = '--ds-type-' + token;
+                const expectedSize = parseFloat(style.getPropertyValue(prefix + '-size'));
+                const expectedWeight = parseFloat(style.getPropertyValue(prefix + '-weight'));
+                const expectedLeading = parseFloat(style.getPropertyValue(prefix + '-leading'));
+                const size = parseFloat(style.fontSize);
+                const line = parseFloat(style.lineHeight);
+                if (![expectedSize,expectedWeight,expectedLeading,size,line].every(Number.isFinite) ||
+                    Math.abs(size-expectedSize)>0.05 || Number(style.fontWeight)!==expectedWeight ||
+                    Math.abs(line-expectedSize*expectedLeading)>0.2) {
+                    failures.push({ role, size: style.fontSize, weight: style.fontWeight, line: style.lineHeight, expectedSize, expectedWeight, expectedLeading });
+                }
+                exactProbes++;
+            }
+            if (Number(style.fontWeight) > 600 || style.textTransform === 'uppercase' || Math.abs(parseFloat(style.letterSpacing) || 0) > 0.01) {
+                failures.push({ tag: el.tagName, weight: style.fontWeight, casing: style.textTransform, spacing: style.letterSpacing });
+            }
+        }
+        const titles = [...document.querySelectorAll('[data-slot="dashboard-widget-title"]')].filter(el => el.getClientRects().length);
+        for (const title of titles) {
+            const style = getComputedStyle(title);
+            const expectedSize = getComputedStyle(document.documentElement).getPropertyValue('--ds-type-section-title-size').trim();
+            if (style.fontSize !== expectedSize || Number(style.fontWeight) !== 600) failures.push({ role: 'dashboard-widget-title', size: style.fontSize, weight: style.fontWeight });
+        }
+        if (location.pathname === '/dashboard') {
+            for (const region of ['ai_actions','chart','tasks','recent_deals','performers','funnel','health']) {
+                const widget = document.querySelector('[data-qa-region="' + region + '"]');
+                if (widget && widget.getClientRects().length && widget.querySelectorAll('[data-slot="dashboard-widget-title"]').length !== 1) {
+                    throw new Error('CRM_DASHBOARD_TYPOGRAPHY_MISSING ' + region);
+                }
+            }
+        }
+        if (!visible.length) throw new Error('CRM_OPERATIONAL_TYPOGRAPHY_PROBES_MISSING');
+        return { visible: visible.length, exactProbes, dashboardTitles: titles.length, failures: failures.slice(0, 12) };
+    });
+    const { failures, ...receipt } = result;
+    if (failures.length) {
+        // The in-page probe supplies only role names, tag names and computed CSS
+        // tuples. Do not capture content, HTML, form values or selectors.
+        const error = new Error('CRM_OPERATIONAL_TYPOGRAPHY');
+        error.typographyDiagnostics = failures;
+        throw error;
+    }
+    return receipt;
+}
+
 async function assertWorkspaceTokenCoverage(page) {
     return page.evaluate(async () => {
         const root = document.documentElement;
@@ -343,7 +448,23 @@ async function assertWorkspaceTokenCoverage(page) {
         const summary = document.querySelector('[data-qa-region="stats"]');
         if (title) specs.push(['page-title', '--ds-type-page-title-size', '2.125rem', title, 'fontSize']);
         if (pageHeader) specs.push(['page-header-gap', '--ds-page-header-gap', '1.375rem', pageHeader, 'rowGap']);
-        if (summary) specs.push(['summary-gap', '--ds-stat-gap', '1.375rem', summary, 'rowGap']);
+        if (summary) {
+            const directory = summary.dataset.density === 'directory';
+            specs.push(['summary-gap', directory ? '--ds-directory-summary-gap' : '--ds-stat-gap', '1.375rem', summary, 'rowGap']);
+            if (directory) {
+                const tile = summary.querySelector('[data-slot="stats-tile"]');
+                const input = document.querySelector('[data-slot="crm-filter-bar"][data-density="directory"] input');
+                if (!tile || !input) throw new Error('CRM_FINAL_DIRECTORY_COMPONENTS_MISSING');
+                specs.push(['directory-summary-padding', '--ds-stat-compact-padding', '1.25rem', tile, 'paddingTop']);
+                specs.push(['directory-summary-radius', '--ds-base-radius-panel', '1.625rem', summary, 'borderTopLeftRadius']);
+                specs.push(['directory-filter-height', '--ds-control-height-large', '3.25rem', input, 'height']);
+                if (['/leads','/contacts','/customers','/products'].includes(location.pathname)) {
+                    const heading = document.querySelector('.ds-directory-data th');
+                    if (!heading) throw new Error('CRM_FINAL_DIRECTORY_TABLE_MISSING');
+                    specs.push(['directory-table-padding', '--ds-table-cell-inline', '1.625rem', heading, 'paddingLeft']);
+                }
+            }
+        }
         const completed = [];
         for (const [name, token, value, element, property] of specs) {
             const previous = root.style.getPropertyValue(token);
@@ -355,7 +476,7 @@ async function assertWorkspaceTokenCoverage(page) {
                 root.style.setProperty(token, value);
                 await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
                 const after = getComputedStyle(element)[property];
-                if (!before || !after || before === after) throw new Error('CRM_FINAL_TOKEN_NOT_PROPAGATED ' + name);
+                if (!before || !after || before === after) throw new Error('CRM_FINAL_TOKEN_NOT_PROPAGATED_' + name.toUpperCase().replaceAll('-', '_'));
                 completed.push(name);
             } finally {
                 if (previous) root.style.setProperty(token, previous, priority);
@@ -629,6 +750,44 @@ async function assertAutomationDialogIsolation(page, dialog) {
     }
 }
 
+async function assertOpportunityPlacement(page, dialog) {
+    // Let the actual open animation finish before measuring, not merely DOM visibility.
+    await page.waitForTimeout(350);
+    const bounds = await dialog.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
+            width: innerWidth, height: innerHeight, translate: getComputedStyle(el).translate };
+    });
+    const failure = opportunityPlacementFailure(bounds);
+    if (failure) throw new Error(failure);
+}
+
+async function assertShortDesktopNavigation(page) {
+    const original = page.viewportSize();
+    if (!original || original.width < 1024) throw new Error('CRM_SHORT_NAV_EXPECTED_DESKTOP');
+    try {
+        await page.setViewportSize({ width: original.width, height: 420 });
+        const sidebar = page.locator('#crm-sidebar');
+        const logout = sidebar.getByRole('button', { name: 'Sair do sistema', exact: true });
+        const fullyVisible = node => {
+            const r = node.getBoundingClientRect();
+            const nav = node.closest('nav')?.getBoundingClientRect();
+            return r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight + 1 &&
+                (!nav || (r.top >= nav.top - 1 && r.bottom <= nav.bottom + 1));
+        };
+        if (!(await logout.evaluate(fullyVisible))) throw new Error('CRM_SHORT_NAV_LOGOUT_CLIPPED');
+        const links = sidebar.locator('nav:visible a');
+        for (const link of await links.all()) {
+            await link.focus();
+            if (!(await link.evaluate(fullyVisible))) throw new Error('CRM_SHORT_NAV_LINK_CLIPPED');
+        }
+        await logout.focus();
+        if (!(await logout.evaluate(fullyVisible))) throw new Error('CRM_SHORT_NAV_LOGOUT_CLIPPED');
+    } finally {
+        await page.setViewportSize(original);
+    }
+}
+
 async function assertOpportunityDialogKeyboard(page, opener) {
     const dialog = page.getByRole('dialog');
     const shell = page.locator('[data-slot="crm-dashboard-shell"]');
@@ -736,6 +895,7 @@ async function assertOpportunitySections(page, dialog, capture, artifactDir, scr
                 !danglingIdRef;
         }, expectedLabel);
         if (!valid) throw new Error('Opportunity overflow section has invalid ARIA region semantics.');
+        return region;
     };
     const tabs = ['Resumo', 'Produtos', 'Propostas'];
     for (const label of tabs) {
@@ -743,6 +903,15 @@ async function assertOpportunitySections(page, dialog, capture, artifactDir, scr
         if (!(await tab.isVisible())) {
             throw new Error('A primary opportunity section is not visible on this viewport.');
         }
+        const readable = await tab.evaluate(node => {
+            const label = node.querySelector('span');
+            if (!label) return false;
+            const range = document.createRange();
+            range.selectNodeContents(label);
+            const outer = node.getBoundingClientRect();
+            return [...range.getClientRects()].every(rect => rect.left >= outer.left - 1 && rect.right <= outer.right + 1 && rect.top >= outer.top - 1 && rect.bottom <= outer.bottom + 1);
+        });
+        if (!readable) throw new Error('CRM_DEAL_PRIMARY_LABEL_CLIPPED');
         await tab.click();
         if (await tab.getAttribute('data-state') !== 'active') {
             throw new Error('A primary opportunity section did not activate when selected.');
@@ -754,6 +923,16 @@ async function assertOpportunitySections(page, dialog, capture, artifactDir, scr
     if (barOverflows) throw new Error('Opportunity section navigation overflows the viewport.');
 
     const more = dialog.getByRole('combobox', { name: 'Outras seções da oportunidade' });
+    const moreReadable = await more.evaluate(node => {
+        const label = node.querySelector('[data-slot="select-value"]');
+        const icon = node.querySelector('svg');
+        if (!label || !icon) return false;
+        const range = document.createRange(); range.selectNodeContents(label);
+        const outer = node.getBoundingClientRect();
+        const iconBounds = icon.getBoundingClientRect();
+        return [...range.getClientRects()].every(rect => rect.left >= outer.left - 1 && rect.right <= iconBounds.left + 1);
+    });
+    if (!moreReadable) throw new Error('CRM_DEAL_MORE_LABEL_CLIPPED');
     await more.click();
     for (const label of ['Parceiros', 'Clientes', 'Documentos', 'Comunicações', 'Histórico']) {
         if (!(await page.getByRole('option', { name: label, exact: true }).isVisible())) {
@@ -789,15 +968,34 @@ async function assertOpportunitySections(page, dialog, capture, artifactDir, scr
     // Navigate the actual nested partner and stakeholder panels without writes.
     for (const item of [
         { label: 'Parceiros', heading: 'Ecosistema de Parceiros', slug: 'partners' },
-        { label: 'Clientes', heading: 'Clientes & Stakeholders', slug: 'stakeholders' },
+        { label: 'Clientes', heading: 'Clientes e contatos', slug: 'stakeholders' },
     ]) {
         await more.click();
         await page.getByRole('option', { name: item.label, exact: true }).click();
-        await assertSecondaryRegion(item.slug, item.label);
-        await dialog.getByText(item.heading, { exact: false }).first()
-            .waitFor({ state: 'visible', timeout: 7_000 });
+        const region = await assertSecondaryRegion(item.slug, item.label);
         await page.waitForTimeout(500);
+        // Capture the actual isolated fixture even if its heading, layout or audit fails.
+        if (capture) await page.screenshot({ path: resolve(artifactDir, screenshotPrefix + '-' + item.slug + '.png'), fullPage: true });
+        try {
+            await region.getByRole('heading', { level: 3, name: item.heading, exact: true })
+                .waitFor({ state: 'visible', timeout: 7_000 });
+        } catch (error) {
+            if (error?.name !== 'TimeoutError') throw error;
+            throw new Error(item.slug === 'stakeholders'
+                ? 'CRM_DEAL_STAKEHOLDERS_HEADING_MISSING'
+                : 'CRM_DEAL_PARTNERS_HEADING_MISSING');
+        }
         await assertLayout(page);
+        if (item.slug === 'partners') {
+            const noteFits = await dialog.locator('[data-qa-region="deal-partner-manufacturer-note"]').evaluateAll(notes => notes.every(note => {
+                const outer = note.getBoundingClientRect();
+                return [...note.querySelectorAll('p')].every(p => {
+                    const range = document.createRange(); range.selectNodeContents(p);
+                    return [...range.getClientRects()].every(r => r.left >= outer.left - 1 && r.right <= outer.right + 1 && r.top >= outer.top - 1 && r.bottom <= outer.bottom + 1);
+                });
+            }));
+            if (!noteFits) throw new Error('CRM_DEAL_PARTNER_NOTE_CLIPPED');
+        }
         const audit = await runAxe(page, source);
         if (audit.violationsCount || audit.incompleteCount) {
             // Sanitized axe data: allowlisted rule names and computed styles only.
@@ -1207,9 +1405,12 @@ try {
                         });
                     }
                     if (local && profileIndex === 0) {
+                        phase = 'rendered-typography';
+                        const typography = await assertRenderedTypography(page);
+                        phase = 'workspace-token-propagation';
                         const tokens = await assertWorkspaceTokenCoverage(page);
                         profileResult.checks.push({ route, viewport: viewport.name, theme,
-                            state: 'final-workspace-token-coverage', tokens, status: 'passed' });
+                            state: 'final-workspace-token-coverage', tokens, typography, status: 'passed' });
                         if (route === '/dashboard' && viewport.name === 'mobile') {
                             phase = 'mobile-menu-keyboard';
                             await assertMobileMenuKeyboard(page, source, capture, artifactDir,
@@ -1268,9 +1469,19 @@ try {
                     }
                     if (route === '/dashboard') {
                         await assertDashboardDragHandles(page, viewport.name);
+                        await assertDashboardVisualHierarchy(page);
+                        if (local && profileIndex === 0) {
+                            const recent = page.locator('[data-slot="dashboard-recent-deal"]');
+                            await recent.filter({ hasText: 'Oportunidade Fictícia Servidores' }).filter({ hasText: 'Empresa Exemplo Aurora' }).first().waitFor({ state: 'visible', timeout: 8000 });
+                        }
                         if (local && profileIndex === 0 && await page.locator('[data-qa-region="stats"]').count() !== 1) {
                             throw new Error('CRM_DASHBOARD_DUPLICATE_STATS_REGION');
                         }
+                    }
+                    if (local && profileIndex === 0 && viewport.name === 'desktop' && ['/dashboard', '/pipeline'].includes(route)) {
+                        phase = 'short-desktop-navigation';
+                        await assertShortDesktopNavigation(page);
+                        profileResult.checks.push({ route, state: 'short-desktop-navigation', viewport: 'desktop', theme, status: 'passed' });
                     }
                     phase = 'keyboard-focus';
                     await assertKeyboardFocus(page);
@@ -1596,10 +1807,14 @@ try {
                             return { columns: getComputedStyle(node).gridTemplateColumns.split(' ').length,
                                 noOverflow: tiles.every(tile => tile.scrollWidth <= tile.clientWidth + 1) };
                         });
-                        if (!summaryLayout.noOverflow || (viewport.name === 'mobile' && summaryLayout.columns !== 2)) {
+                        if (await summary.getAttribute('data-density') !== 'directory' || !summaryLayout.noOverflow || (viewport.name === 'mobile' && summaryLayout.columns !== 2)) {
                             throw new Error('CRM_DIRECTORY_SUMMARY_CLIPPING: ' + route);
                         }
                         await waitCount('2 de 2 registros');
+                        const defaultList = page.getByRole('button', { name: 'Visualização em lista', exact: true });
+                        if (await defaultList.getAttribute('aria-pressed') !== 'true') throw new Error('CRM_DIRECTORY_DEFAULT_LIST');
+                        await page.getByRole('button', { name: 'Visualização em cards', exact: true }).click();
+                        if (await defaultList.getAttribute('aria-pressed') !== 'false') throw new Error('CRM_DIRECTORY_CARD_SWITCH');
                         await search.fill(spec.term);
                         await waitCount('1 de 2 registros');
                         const toggle = page.getByRole('button', { name: 'Visualização em lista', exact: true });
@@ -1781,6 +1996,7 @@ try {
                         await opener.click();
                         const dialog = page.getByRole('dialog');
                         await dialog.waitFor({ state: 'visible', timeout: 10000 });
+                        await assertOpportunityPlacement(page, dialog);
                         await dialog.getByRole('tab', { name: 'Propostas', exact: true }).click();
                         await dialog.getByRole('button', { name: 'Abrir proposta Proposta Fictícia Aurora', exact: true }).waitFor({ state: 'visible', timeout: 12000 });
                         await dialog.getByRole('button', { name: /^Rascunhos/ }).click();
@@ -1844,17 +2060,8 @@ try {
                         await openDetails.click();
                         const dialog = page.getByRole('dialog');
                         await dialog.waitFor({ state: 'visible', timeout: 12_000 });
-                        // Wait for the actual dialog opening animation to settle
-                        // before measuring text contrast and keyboard behavior.
-                        await page.waitForTimeout(350);
+                        await assertOpportunityPlacement(page, dialog);
                         await assertLayout(page);
-                        const bounds = await dialog.evaluate(el => {
-                            const rect = el.getBoundingClientRect();
-                            return { left: rect.left, right: rect.right, width: innerWidth };
-                        });
-                        if (bounds.left < -1 || bounds.right > bounds.width + 1) {
-                            throw new Error('Opportunity detail extends outside the device viewport.');
-                        }
                         // Regression for the clipped title/company/actions seen in
                         // the real 96d8253c mobile and desktop QA screenshots.
                         const headerClipped = await dialog.evaluate(node => {
@@ -1891,13 +2098,13 @@ try {
                         try {
                             await assertOpportunitySections(page, dialog, capture, artifactDir,
                                 `${account.label}-pipeline-deal-detail-${viewport.name}-${theme}`, source);
-                        } catch {
+                        } catch (error) {
                             sectionNavigationStatus = 'failed';
                             a11yFailureCount += 1;
                             a11yFailedRoutes.add('/pipeline?detail:sections');
                             const finding = {
                                 profileIndex, route: '/pipeline', state: 'deal-detail-sections',
-                                viewport: viewport.name, theme, sectionNavigation: 'failed',
+                                viewport: viewport.name, theme, sectionNavigation: 'failed', code: safeRouteAssertionCode(error),
                             };
                             if (results.failures.length < MAX_A11Y_DIAGNOSTICS) results.failures.push(finding);
                             process.stderr.write('CRM_B4_SECTION_NAV_DIAGNOSTIC=' + JSON.stringify(finding) + '\n');
@@ -1929,11 +2136,10 @@ try {
                         routeCaseFailureCount += 1;
                         // Record only allowlisted assertion codes or the exception
                         // category. Never include raw selector text, URLs, or data.
-                        const message = error instanceof Error ? error.message : '';
-                        const code = message.match(/^(CRM_[A-Z0-9_]+|AUTOMATION_[A-Z0-9_]+|COMMERCIAL_[A-Z0-9_]+|LOCAL_QA_FIXTURE_NOT_RENDERED)\b/)?.[0] ??
-                            (error instanceof Error && error.name === 'TimeoutError' ? 'TIMEOUT' : 'ASSERTION_OR_RUNTIME_ERROR');
+                        const code = safeRouteAssertionCode(error);
                         const finding = { profileIndex, route, viewport: viewport.name, theme,
-                            state: 'route-case-failure', phase, code, status: 'failed' };
+                            state: 'route-case-failure', phase, code, status: 'failed',
+                            ...(code === 'CRM_OPERATIONAL_TYPOGRAPHY' && Array.isArray(error.typographyDiagnostics) ? { typography: error.typographyDiagnostics } : {}) };
                         if (results.failures.length < MAX_A11Y_DIAGNOSTICS) results.failures.push(finding);
                         profileResult.checks.push(finding);
                         process.stderr.write('CRM_ROUTE_CASE_DIAGNOSTIC=' + JSON.stringify(finding) + '\n');
@@ -1962,8 +2168,11 @@ try {
                         await setTheme(page, theme, false);
                         phase = 'tablet-layout';
                         await assertLayout(page);
+                        phase = 'tablet-rendered-typography';
+                        const typography = await assertRenderedTypography(page);
                         phase = 'tablet-token-coverage';
                         const tokens = await assertWorkspaceTokenCoverage(page);
+                        profileResult.checks.push({ route, viewport: 'tablet', theme, state: 'rendered-typography', typography, status: 'passed' });
                         phase = 'tablet-keyboard-focus';
                         await assertKeyboardFocus(page);
                         if (route === '/pipeline') {
@@ -2007,6 +2216,8 @@ try {
                             throw new Error('CRM_FINAL_TABLET_AXE_FINDINGS');
                         }
                         if (route === '/dashboard') {
+                            await assertDashboardDragHandles(page, 'tablet');
+                            await assertDashboardVisualHierarchy(page);
                             phase = 'tablet-menu-keyboard';
                             await assertMobileMenuKeyboard(page, source, capture, artifactDir,
                                 account.label + '-navigation-tablet-' + theme + '.png');
@@ -2015,9 +2226,10 @@ try {
                             state: 'final-tablet-route', axeStatus: 'passed', status: 'passed' });
                     } catch (error) {
                         routeCaseFailureCount += 1;
-                        const code = error instanceof Error ? error.message.match(/^CRM_[A-Z0-9_]+/)?.[0] : null;
+                        const code = safeRouteAssertionCode(error);
                         const finding = { profileIndex, route, viewport: 'tablet', theme,
-                            state: 'final-tablet-route', phase, code: code ?? 'ASSERTION_OR_RUNTIME_ERROR', status: 'failed' };
+                            state: 'final-tablet-route', phase, code, status: 'failed',
+                            ...(code === 'CRM_OPERATIONAL_TYPOGRAPHY' && Array.isArray(error.typographyDiagnostics) ? { typography: error.typographyDiagnostics } : {}) };
                         if (results.failures.length < MAX_A11Y_DIAGNOSTICS) results.failures.push(finding);
                         profileResult.checks.push(finding);
                         process.stderr.write('CRM_FINAL_TABLET_DIAGNOSTIC=' + JSON.stringify(finding) + '\n');

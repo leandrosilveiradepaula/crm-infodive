@@ -14,6 +14,11 @@ const variants = {
   table: 'ds-type-table text-foreground',
   metadata: 'ds-type-metadata text-muted-foreground',
   control: 'ds-type-control',
+  record: 'ds-type-record text-foreground',
+  emphasis: 'ds-type-emphasis text-foreground',
+  metadataEmphasis: 'ds-type-metadata-emphasis text-muted-foreground',
+  badge: 'ds-type-badge text-foreground',
+  metric: 'ds-type-metric tabular-nums text-foreground',
 } as const;
 
 type TypographyVariant = keyof typeof variants;

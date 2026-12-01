@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
+import type { DashboardRecentDeal } from '@/types/deal';
+import { reorderVisibleDashboardWidgets } from '@/lib/dashboard-layout';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import { X, Settings, RotateCcw, GripHorizontal, Layout, CalendarDays, Layout as LayoutIcon } from 'lucide-react';
 
@@ -23,21 +25,22 @@ interface DashboardWidget {
     colSpan: string;
 }
 
+// Keep the same widgets and explicit order for keyboard and drag navigation.
 const DEFAULT_LAYOUT: DashboardWidget[] = [
-    { id: 'ai_suggestions', isVisible: true, colSpan: 'lg:col-span-3' },
-    { id: 'stats', isVisible: true, colSpan: 'lg:col-span-3' },
-    { id: 'ai_actions', isVisible: true, colSpan: 'lg:col-span-2' },
-    { id: 'chart', isVisible: true, colSpan: 'lg:col-span-1' },
-    { id: 'tasks', isVisible: true, colSpan: 'lg:col-span-1' },
-    { id: 'recent_deals', isVisible: true, colSpan: 'lg:col-span-1' },
-    { id: 'performers', isVisible: true, colSpan: 'lg:col-span-1' },
-    { id: 'funnel', isVisible: true, colSpan: 'lg:col-span-1' },
-    { id: 'health', isVisible: true, colSpan: 'lg:col-span-1' }
+    { id: 'stats', isVisible: true, colSpan: 'md:col-span-2 xl:col-span-3' },
+    { id: 'tasks', isVisible: true, colSpan: 'xl:col-span-1' },
+    { id: 'recent_deals', isVisible: true, colSpan: 'xl:col-span-1' },
+    { id: 'performers', isVisible: true, colSpan: 'md:col-span-2 xl:col-span-1' },
+    { id: 'chart', isVisible: true, colSpan: 'md:col-span-2 xl:col-span-2' },
+    { id: 'funnel', isVisible: true, colSpan: 'xl:col-span-1' },
+    { id: 'health', isVisible: true, colSpan: 'xl:col-span-1' },
+    { id: 'ai_actions', isVisible: true, colSpan: 'md:col-span-2 xl:col-span-2' },
+    { id: 'ai_suggestions', isVisible: true, colSpan: 'md:col-span-2 xl:col-span-3' }
 ];
 
 interface DashboardClientPageProps {
     initialMetrics: any;
-    initialRecentDeals: any[];
+    initialRecentDeals: DashboardRecentDeal[];
     initialTasks: any[];
     initialDeals: any[];
 }
@@ -81,10 +84,8 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
     // Handle Drag End
     const onDragEnd = (result: DropResult) => {
         if (!result.destination) return;
-        const newWidgets = Array.from(widgets);
-        const [reorderedItem] = newWidgets.splice(result.source.index, 1);
-        newWidgets.splice(result.destination.index, 0, reorderedItem);
-        setWidgets(newWidgets);
+        const destination = result.destination;
+        setWidgets(current => reorderVisibleDashboardWidgets(current, result.source.index, destination.index, result.draggableId));
     };
 
     const toggleWidget = (id: string) => {
@@ -95,7 +96,7 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
 
     const renderWidget = (id: string) => {
         switch (id) {
-            case 'ai_suggestions': return <ContactSuggestionsWidget />;
+            case 'ai_suggestions': return <ContactSuggestionsWidget showEmptyState />;
             case 'ai_actions': return <AiActionsWidget />;
             case 'stats': return <StatsWidget metrics={filteredMetrics} />;
             case 'chart': return <SalesChartWidget data={filteredMetrics.monthlyRevenue || []} />;
@@ -124,7 +125,7 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
     };
 
     return (
-        <div className="space-y-6 pb-10">
+        <div className="space-y-4 pb-6">
             {/* Header Section */}
             <PageHeader
                 title="Visão Geral"
@@ -132,7 +133,7 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
             >
                 <div className="relative flex flex-wrap items-center gap-2">
                     {/* Year + Quarter Pill Selector — same as Pipeline */}
-                    <div className="flex max-w-full flex-col items-center gap-2 overflow-x-auto rounded-[var(--radius-control)] border border-border bg-card p-1 sm:h-10 sm:flex-row">
+                    <div className="flex max-w-full flex-wrap items-center gap-2 rounded-[var(--radius-control)] border border-border bg-card p-1">
                         {/* Year Selector */}
                         <div className="flex items-center gap-1 px-3 border-r border-border shrink-0 h-full">
                             <CalendarDays className="h-3.5 w-3.5 text-primary opacity-50" />
@@ -140,7 +141,7 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
                                 aria-label="Selecionar ano do Dashboard"
                                 value={selectedYear}
                                 onChange={(e) => setSelectedYear(Number(e.target.value))}
-                                className="min-h-8 cursor-pointer appearance-none bg-transparent py-1 pl-1 pr-4 text-metadata-ui font-medium text-foreground outline-none"
+                                className="min-h-8 cursor-pointer bg-transparent py-1 pl-1 pr-4 text-foreground outline-none ds-type-control ds-select-external-indicator"
                             >
                                 {[selectedYear - 1, selectedYear, selectedYear + 1].map(year => (
                                     <option key={year} value={year}>{year}</option>
@@ -150,10 +151,12 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
                         </div>
 
                         {/* Tempo Todo + Q1–Q4 */}
-                        <div className="flex gap-1 items-center px-1">
+                        <div className="flex flex-wrap gap-1 items-center px-1">
                             <button
+                                type="button"
+                                aria-pressed={selectedQuarters.length === 0}
                                 onClick={() => setSelectedQuarters([])}
-                                className={`focus-ring h-8 whitespace-nowrap rounded-[var(--radius-control)] px-3 text-metadata-ui font-medium transition-colors ${selectedQuarters.length === 0 ? 'bg-primary text-primary-foreground shadow-control-ui' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+                                className={`focus-ring min-h-[var(--ds-control-height-small)] whitespace-nowrap rounded-[var(--radius-control)] px-3 ds-type-control transition-colors ${selectedQuarters.length === 0 ? 'bg-primary text-primary-foreground shadow-control-ui' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
                             >
                                 Tempo Todo
                             </button>
@@ -170,6 +173,9 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
                                 return (
                                     <button
                                         key={tab.id}
+                                        type="button"
+                                        aria-pressed={isSelected}
+                                        aria-label={`Filtrar por ${tab.label}`}
                                         onClick={() => {
                                             setSelectedQuarters(prev =>
                                                 prev.includes(val)
@@ -177,7 +183,7 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
                                                     : [...prev, val].sort()
                                             );
                                         }}
-                                        className={`focus-ring relative h-8 whitespace-nowrap rounded-[var(--radius-control)] px-3 text-metadata-ui font-medium transition-colors ${isSelected
+                                        className={`focus-ring relative min-h-[var(--ds-control-height-small)] whitespace-nowrap rounded-[var(--radius-control)] px-3 ds-type-control transition-colors ${isSelected
                                             ? 'bg-primary text-primary-foreground shadow-control-ui'
                                             : hasSelectionsInOtherYears
                                                 ? 'bg-secondary text-secondary-foreground hover:bg-accent'
@@ -221,7 +227,7 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
                             <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1 custom-scrollbar">
                                 {widgets.map((widget) => (
                                     <label key={widget.id} className="group flex cursor-pointer items-center justify-between rounded-[var(--radius-control)] border border-border p-3 transition-colors hover:bg-muted">
-                                        <span className="text-metadata-ui font-medium text-muted-foreground group-hover:text-foreground">{getWidgetLabel(widget.id)}</span>
+                                        <span className="ds-type-control text-muted-foreground group-hover:text-foreground">{getWidgetLabel(widget.id)}</span>
                                         <div className="relative inline-flex items-center cursor-pointer">
                                             <input
                                                 type="checkbox"
@@ -237,7 +243,7 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
 
                             <button
                                 onClick={resetLayout}
-                                className="focus-ring mt-4 flex w-full items-center justify-center gap-2 border-t border-border py-3 text-metadata-ui font-medium text-muted-foreground transition-colors hover:text-foreground"
+                                className="focus-ring mt-4 flex w-full items-center justify-center gap-2 border-t border-border py-3 ds-type-control text-muted-foreground transition-colors hover:text-foreground"
                             >
                                 <RotateCcw className="h-3 w-3" /> Restaurar Padrão
                             </button>
@@ -253,17 +259,16 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
                         <div
                             {...provided.droppableProps}
                             ref={provided.innerRef}
-                            className="grid grid-cols-1 lg:grid-cols-3 gap-4"
+                            className="ds-dashboard-grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3"
                         >
-                            {widgets.map((widget, index) => (
-                                widget.isVisible && (
+                            {widgets.filter(widget => widget.isVisible).map((widget, index) => (
                                     <Draggable key={widget.id} draggableId={widget.id} index={index}>
                                         {(provided, snapshot) => (
                                             <div
                                                 ref={provided.innerRef}
                                                 {...provided.draggableProps}
                                                 data-qa-region={widget.id === 'stats' ? 'dashboard-stats-widget' : widget.id}
-                                                className={`${widget.colSpan} relative group transition-transform ${snapshot.isDragging ? 'z-50 scale-[1.02] shadow-overlay-ui' : ''}`}
+                                                className={`${widget.colSpan} relative group transition-transform ${snapshot.isDragging ? 'z-50 shadow-overlay-ui' : ''}`}
                                             >
                                                 <>
                                                     <span
@@ -276,19 +281,18 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
                                                         {...provided.dragHandleProps}
                                                         aria-label={`Mover widget ${getWidgetLabel(widget.id)}`}
                                                         aria-describedby={`dashboard-drag-instructions-${widget.id}`}
-                                                        className="absolute -top-3 left-1/2 -translate-x-1/2 z-50 rounded-full border border-border bg-card p-1.5 text-foreground shadow-overlay-ui cursor-grab active:cursor-grabbing opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                                        className="absolute -top-3 left-1/2 -translate-x-1/2 z-50 rounded-full border border-border bg-card p-1.5 text-foreground shadow-overlay-ui cursor-grab active:cursor-grabbing opacity-100 transition-opacity lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                                                         title="Arrastar Widget"
                                                     >
                                                         <GripHorizontal className="h-4 w-4" aria-hidden="true" />
                                                     </div>
                                                 </>
-                                                <div className="h-full">
+                                                <div data-slot="dashboard-widget-content" className="min-w-0">
                                                     {renderWidget(widget.id)}
                                                 </div>
                                             </div>
                                         )}
                                     </Draggable>
-                                )
                             ))}
                             {provided.placeholder}
                         </div>

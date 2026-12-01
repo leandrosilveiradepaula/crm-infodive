@@ -68,10 +68,10 @@ export const SalesLeaderboard: React.FC = () => {
                         <Trophy className="h-8 w-8 text-warning-readable" />
                     </div>
                     <div>
-                        <h1 className={`${isTvMode ? 'text-metric-ui' : 'text-metric-ui'} font-black italic tracking-tighter text-foreground`}>
+                        <h1 className={`${isTvMode ? 'text-metric-ui' : 'text-metric-ui'} font-semibold italic tracking-normal text-foreground`}>
                             SALES LEADERBOARD
                         </h1>
-                        <p className="text-muted-foreground font-medium tracking-widest text-body-ui uppercase">Performance em Tempo Real</p>
+                        <p className="text-muted-foreground font-medium tracking-normal text-body-ui ds-case-default">Performance em Tempo Real</p>
                     </div>
                 </div>
                 <button
@@ -94,8 +94,8 @@ export const SalesLeaderboard: React.FC = () => {
                     </div>
                     <div className="bg-card/80 backdrop-blur-md border border-border/50 w-full p-6 rounded-t-2xl text-center h-[200px] flex flex-col justify-end shadow-card-ui">
                         <h3 className="text-section-title font-bold mb-1 text-foreground">{scores[1]?.user?.name || '---'}</h3>
-                        <p className="text-metric-ui font-black text-muted-foreground">{scores[1]?.total_score || 0} pts</p>
-                        <p className="text-metadata-ui text-muted-foreground mt-2 uppercase tracking-wide font-bold">
+                        <p className="text-metric-ui font-semibold text-muted-foreground">{scores[1]?.total_score || 0} pts</p>
+                        <p className="text-metadata-ui text-muted-foreground mt-2 ds-case-default tracking-normal font-bold">
                             {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact' }).format(scores[1]?.revenue_generated || 0)}
                         </p>
                     </div>
@@ -116,9 +116,9 @@ export const SalesLeaderboard: React.FC = () => {
                     </div>
                     <div className="bg-surface-subtle backdrop-blur-md border border-warning/30 w-full p-6 rounded-t-3xl text-center h-[260px] flex flex-col justify-end relative overflow-hidden shadow-card-ui">
                         <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')] opacity-5 mix-blend-overlay"></div>
-                        <h3 className="text-page-title font-black mb-1 text-foreground">{scores[0]?.user?.name || '---'}</h3>
-                        <p className="text-metric-ui font-black text-warning-readable mb-2">{scores[0]?.total_score || 0} pts</p>
-                        <p className="text-body-ui text-warning-readable dark:text-warning-readable uppercase tracking-wide font-bold bg-warning/10 py-1 rounded-[var(--radius-control)]">
+                        <h3 className="text-page-title font-semibold mb-1 text-foreground">{scores[0]?.user?.name || '---'}</h3>
+                        <p className="text-metric-ui font-semibold text-warning-readable mb-2">{scores[0]?.total_score || 0} pts</p>
+                        <p className="text-body-ui text-warning-readable dark:text-warning-readable ds-case-default tracking-normal font-bold bg-warning/10 py-1 rounded-[var(--radius-control)]">
                             {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact' }).format(scores[0]?.revenue_generated || 0)}
                         </p>
                     </div>
@@ -134,8 +134,8 @@ export const SalesLeaderboard: React.FC = () => {
                     </div>
                     <div className="bg-card/80 backdrop-blur-md border border-warning/30 w-full p-6 rounded-t-2xl text-center h-[180px] flex flex-col justify-end shadow-card-ui">
                         <h3 className="text-section-title font-bold mb-1 text-foreground">{scores[2]?.user?.name || '---'}</h3>
-                        <p className="text-metric-ui font-black text-warning-readable dark:text-warning-readable">{scores[2]?.total_score || 0} pts</p>
-                        <p className="text-metadata-ui text-muted-foreground mt-2 uppercase tracking-wide font-bold">
+                        <p className="text-metric-ui font-semibold text-warning-readable dark:text-warning-readable">{scores[2]?.total_score || 0} pts</p>
+                        <p className="text-metadata-ui text-muted-foreground mt-2 ds-case-default tracking-normal font-bold">
                             {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact' }).format(scores[2]?.revenue_generated || 0)}
                         </p>
                     </div>
@@ -147,12 +147,12 @@ export const SalesLeaderboard: React.FC = () => {
                 <table className="w-full">
                     <thead className="bg-muted/50">
                         <tr>
-                            <th className="px-6 py-4 text-left text-metadata-ui font-bold text-muted-foreground uppercase tracking-widest">Posição</th>
-                            <th className="px-6 py-4 text-left text-metadata-ui font-bold text-muted-foreground uppercase tracking-widest">Vendedor</th>
-                            <th className="px-6 py-4 text-center text-metadata-ui font-bold text-muted-foreground uppercase tracking-widest">Badges</th>
-                            <th className="px-6 py-4 text-center text-metadata-ui font-bold text-muted-foreground uppercase tracking-widest">Streak</th>
-                            <th className="px-6 py-4 text-right text-metadata-ui font-bold text-muted-foreground uppercase tracking-widest">Deals</th>
-                            <th className="px-6 py-4 text-right text-metadata-ui font-bold text-muted-foreground uppercase tracking-widest">Pontuação</th>
+                            <th className="px-6 py-4 text-left text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal">Posição</th>
+                            <th className="px-6 py-4 text-left text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal">Vendedor</th>
+                            <th className="px-6 py-4 text-center text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal">Badges</th>
+                            <th className="px-6 py-4 text-center text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal">Streak</th>
+                            <th className="px-6 py-4 text-right text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal">Deals</th>
+                            <th className="px-6 py-4 text-right text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal">Pontuação</th>
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
@@ -181,7 +181,7 @@ export const SalesLeaderboard: React.FC = () => {
                                     )}
                                 </td>
                                 <td className="px-6 py-4 text-right font-medium text-muted-foreground">{score.deals_won_count}</td>
-                                <td className="px-6 py-4 text-right font-black text-foreground">{score.total_score}</td>
+                                <td className="px-6 py-4 text-right font-semibold text-foreground">{score.total_score}</td>
                             </tr>
                         ))}
                         {scores.length === 0 && (

@@ -141,7 +141,7 @@ export const SalesOrderDetails: React.FC<SalesOrderDetailsProps> = ({ order, onC
                             </h3>
                             <div className="bg-muted/10 rounded-[var(--radius-panel)] border border-border overflow-hidden">
                                 <table className="w-full text-body-ui text-left">
-                                    <thead className="bg-muted text-muted-foreground uppercase text-metadata-ui">
+                                    <thead className="bg-muted text-muted-foreground ds-case-default text-metadata-ui">
                                         <tr>
                                             <th className="px-4 py-3">Produto</th>
                                             <th className="px-4 py-3 text-right">Qtd</th>
@@ -188,7 +188,7 @@ export const SalesOrderDetails: React.FC<SalesOrderDetailsProps> = ({ order, onC
                                             value={invoiceUrl}
                                             onChange={e => setInvoiceUrl(e.target.value)}
                                             placeholder="https://..."
-                                            className="flex-1 bg-background border border-border rounded-[var(--radius-control)] px-4 py-2 text-foreground focus:ring-2 focus:ring-primary/50 outline-none"
+                                            className="flex-1 bg-background border border-border rounded-[var(--radius-control)] px-4 py-2 text-foreground focus:ring-2 focus:ring-primary/50 outline-none ds-type-control"
                                         />
                                         {invoiceUrl !== order.invoice_url && (
                                             <button
@@ -260,7 +260,7 @@ export const SalesOrderDetails: React.FC<SalesOrderDetailsProps> = ({ order, onC
                                                     {step.label}
                                                 </h4>
                                                 {isCurrent && (
-                                                    <span className="text-metadata-ui uppercase font-bold text-primary bg-primary/10 px-2 py-0.5 rounded">
+                                                    <span className="text-metadata-ui ds-case-default font-bold text-primary bg-primary/10 px-2 py-0.5 rounded">
                                                         Atual
                                                     </span>
                                                 )}

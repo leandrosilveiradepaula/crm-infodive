@@ -186,7 +186,7 @@ export function SignatureModal({ isOpen, onClose, proposalToken, proposalTitle, 
                                 checked={agreedToTerms}
                                 onCheckedChange={(checked) => setAgreedToTerms(checked as boolean)}
                             />
-                            <div className="space-y-1 leading-none">
+                            <div className="space-y-1 leading-normal">
                                 <Label
                                     htmlFor="terms"
                                     className="text-body-ui font-normal cursor-pointer"

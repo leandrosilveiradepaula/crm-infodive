@@ -52,7 +52,7 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
         expect(file).not.toContain('bg-gradient-to-br from-primary/5 via-card');
         expect(file).toContain('bg-card border border-border');
         expect(file).toContain("aria-label={collapsed ? 'Expandir recomendações comerciais' : 'Recolher recomendações comerciais'}");
-        expect(file).toMatch(/<button\s+type="button"\s+aria-label=\{collapsed \?/);
+        expect(file).toMatch(/<Button\s+type="button"\s+variant="ghost"\s+size="icon-sm"\s+aria-label=\{collapsed \?/);
         expect(file).toContain('aria-expanded={!collapsed}');
         expect(file).toContain('onClick={() => setCollapsed(!collapsed)}');
         expect(file).toContain('aria-label="Aceitar e criar atividade"');
@@ -180,7 +180,11 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
         expect(pipeline).toContain('xl:basis-[var(--ds-kanban-column-width)] xl:min-w-[var(--ds-kanban-column-min-width)]');
         expect(source('src/design-system/tokens.css')).toContain('--ds-kanban-column-min-width:');
         const customers = source('src/app/(dashboard)/customers/client-page.tsx');
-        expect(customers).toContain('grid-cols-1 gap-3 px-2 sm:grid-cols-2');
+        expect(customers).toContain('<FilterBar density="directory">');
+        expect(customers).toContain('ds-directory-filter-controls');
+        const directoryTokens = source('src/design-system/tokens.css');
+        expect(directoryTokens).toContain('.ds-directory-filter-controls { display: flex; width: 100%; min-width: 0; flex-wrap: wrap;');
+        expect(directoryTokens).toContain('max-width: 100%; flex: 1 1 var(--ds-directory-filter-basis)');
         expect(customers).not.toContain('md:w-auto overflow-x-auto no-scrollbar');
         const sales = source('src/app/(dashboard)/sales/SalesList.tsx');
         expect(sales).toContain('<TabsList layout="workspace"');
@@ -245,7 +249,7 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
         // span and one history button on desktop in both themes.
         expect(src).toContain('<span className="bg-surface-raised text-metadata-ui px-3 py-1 rounded-full text-foreground">');
         expect(src).not.toContain('bg-muted text-metadata-ui px-3 py-1 rounded-full text-muted-foreground');
-        expect(src).toContain('gap-2 text-foreground font-black text-metadata-ui underline underline-offset-4');
+        expect(src).toContain('gap-2 text-foreground font-semibold text-metadata-ui underline underline-offset-4');
         expect(src).not.toContain('gap-2 text-primary font-black text-xs hover:text-foreground');
     });
 
@@ -268,7 +272,7 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
         expect(dashboard).toContain('id={`dashboard-drag-instructions-${widget.id}`}');
         expect(dashboard).toContain('aria-describedby={`dashboard-drag-instructions-${widget.id}`}');
         expect(dashboard).toContain('aria-label={`Mover widget ${getWidgetLabel(widget.id)}`}');
-        expect(dashboard).toContain('md:focus-visible:opacity-100');
+        expect(dashboard).toContain('lg:focus-visible:opacity-100');
         expect(dashboard).toContain('cursor-grab active:cursor-grabbing opacity-100');
         expect(dashboard).not.toContain('opacity-0 group-hover:opacity-100 transition-all');
         const runner = source('test/e2e/run-authenticated-smoke.mjs');

@@ -26,11 +26,11 @@ const COLUMNS = [
 // Static Tailwind classes are required for reliable compiled styles.
 // The meanings and actual colors all resolve through the shared stage tokens.
 const STAGE_TONE_CLASSES = {
-    qualification: { dot: 'bg-stage-qualification', border: 'border-stage-qualification/20', surface: 'bg-stage-qualification/5', hover: 'hover:border-stage-qualification/10', drag: 'bg-stage-qualification/10' },
-    proposal: { dot: 'bg-stage-proposal', border: 'border-stage-proposal/20', surface: 'bg-stage-proposal/5', hover: 'hover:border-stage-proposal/10', drag: 'bg-stage-proposal/10' },
-    negotiation: { dot: 'bg-stage-negotiation', border: 'border-stage-negotiation/20', surface: 'bg-stage-negotiation/5', hover: 'hover:border-stage-negotiation/10', drag: 'bg-stage-negotiation/10' },
-    won: { dot: 'bg-stage-won', border: 'border-stage-won/20', surface: 'bg-stage-won/5', hover: 'hover:border-stage-won/10', drag: 'bg-stage-won/10' },
-    lost: { dot: 'bg-stage-lost', border: 'border-stage-lost/20', surface: 'bg-stage-lost/5', hover: 'hover:border-stage-lost/10', drag: 'bg-stage-lost/10' },
+    qualification: { dot: 'bg-stage-qualification', border: 'border-stage-qualification/20', surface: 'bg-surface-subtle', hover: 'hover:border-stage-qualification/10', drag: 'bg-stage-qualification/10' },
+    proposal: { dot: 'bg-stage-proposal', border: 'border-stage-proposal/20', surface: 'bg-surface-subtle', hover: 'hover:border-stage-proposal/10', drag: 'bg-stage-proposal/10' },
+    negotiation: { dot: 'bg-stage-negotiation', border: 'border-stage-negotiation/20', surface: 'bg-surface-subtle', hover: 'hover:border-stage-negotiation/10', drag: 'bg-stage-negotiation/10' },
+    won: { dot: 'bg-stage-won', border: 'border-stage-won/20', surface: 'bg-surface-subtle', hover: 'hover:border-stage-won/10', drag: 'bg-stage-won/10' },
+    lost: { dot: 'bg-stage-lost', border: 'border-stage-lost/20', surface: 'bg-surface-subtle', hover: 'hover:border-stage-lost/10', drag: 'bg-stage-lost/10' },
 } as const;
 
 export function KanbanBoard({ initialDeals, onDealClick }: KanbanBoardProps) {
@@ -96,24 +96,24 @@ export function KanbanBoard({ initialDeals, onDealClick }: KanbanBoardProps) {
                     const stageStyle = STAGE_TONE_CLASSES[column.id];
 
                     return (
-                        <div key={column.id} data-qa-stage={column.id} className="w-80 flex flex-col shrink-0 group/column">
+                        <div key={column.id} data-qa-stage={column.id} className="w-[var(--ds-kanban-column-width)] flex flex-col shrink-0 group/column">
                             {/* Modern Column Header */}
                             <div className="mb-3 px-1">
                                 <div className={`
-                                    flex items-center justify-between gap-3 rounded-[var(--radius-panel)] border bg-card p-4 shadow-control-ui ${stageStyle.border}
+                                    flex items-center justify-between gap-3 rounded-[var(--radius-panel)] border bg-card p-2 ${stageStyle.border}
                                 `}>
                                     <div className="flex flex-col">
                                         <div className="flex items-center gap-2">
                                             <div data-qa-stage-dot="" className={`h-2 w-2 rounded-full ${stageStyle.dot}`} />
-                                            <h3 className="font-[var(--ds-type-metric-weight)] ds-type-body text-foreground uppercase tracking-wider">{column.title}</h3>
+                                            <h3 className="ds-type-emphasis text-foreground ds-case-default tracking-normal">{column.title}</h3>
                                         </div>
-                                        <span className="ds-type-metadata font-[var(--ds-type-control-weight)] text-muted-foreground mt-1 ml-4 uppercase tracking-widest">{columnDeals.length} Oportunidades</span>
+                                        <span className="ds-type-metadata-emphasis text-muted-foreground mt-1 ml-4 ds-case-default tracking-normal">{columnDeals.length} Oportunidades</span>
                                     </div>
 
                                     <div className={`
                                         rounded-[var(--radius-control)] border border-border bg-surface-subtle px-3 py-1.5 shadow-control-ui
                                     `}>
-                                        <span className="ds-type-metadata font-[var(--ds-type-metric-weight)] text-foreground">
+                                        <span className="ds-type-metadata-emphasis text-foreground">
                                             {formatCurrency(totalValue, { compact: true })}
                                         </span>
                                     </div>
@@ -128,7 +128,7 @@ export function KanbanBoard({ initialDeals, onDealClick }: KanbanBoardProps) {
                                             {...provided.droppableProps}
                                             ref={provided.innerRef}
                                             className={`
-                                                flex-1 flex flex-col gap-3 min-h-[100px] transition-all duration-300 rounded-[var(--radius-panel)] p-1
+                                                flex-1 flex flex-col gap-2 min-h-[var(--ds-kanban-column-min-height)] transition-all duration-300 rounded-[var(--radius-panel)] p-1
                                                 ${snapshot.isDraggingOver ? `${stageStyle.drag} shadow-control-ui` : ''}
                                             `}
                                         >

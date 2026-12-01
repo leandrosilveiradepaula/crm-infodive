@@ -69,7 +69,11 @@ describe('authenticated E2E smoke contract', () => {
         expect(source).toContain("state: 'deal-detail'");
         expect(source).toContain('pipeline-deal-detail-${viewport.name}-${theme}.png');
         expect(source).toContain("if (capture && local && profileIndex === 0 && route === '/pipeline')");
-        expect(source).toContain('Opportunity detail extends outside the device viewport.');
+        expect(source).toContain('const failure = opportunityPlacementFailure(bounds);');
+        expect(source).toContain('if (failure) throw new Error(failure);');
+        expect(source.match(/await assertOpportunityPlacement\(page, dialog\);/g)).toHaveLength(2);
+        expect(source.indexOf('await assertOpportunityPlacement(page, dialog);', source.indexOf("phase = 'pipeline-list-proposals'"))).toBeLessThan(source.indexOf("getByRole('tab', { name: 'Propostas', exact: true }).click()", source.indexOf("phase = 'pipeline-list-proposals'")));
+        expect(source).toContain('await assertShortDesktopNavigation(page);');
         expect(source).toContain('assertOpportunitySections(page, dialog, capture, artifactDir,');
         expect(source).toContain('CRM_B4_SECTION_NAV_DIAGNOSTIC=');
         expect(source).toContain('Opportunity navigation incorrectly highlights a primary tab in a secondary section.');
@@ -78,6 +82,27 @@ describe('authenticated E2E smoke contract', () => {
         expect(source).toContain("getByRole('tab', { name: 'Resumo', exact: true })");
         expect(source).toContain("'-history.png'");
 
+    });
+    it('keeps opportunity overflow checks aligned with the actual accessible section headings', () => {
+        const sections = [
+            ['partners', 'Parceiros', 'PartnersTab.tsx', 'Ecosistema de Parceiros'],
+            ['stakeholders', 'Clientes', 'StakeholdersTab.tsx', 'Clientes e contatos'],
+        ];
+        for (const [slug, label, file, heading] of sections) {
+            const component = readFileSync(resolve(process.cwd(), 'src/components/pipeline/tabs', file), 'utf8');
+            expect(component.match(/<h3[^>]*>([^<]+)<\/h3>/)?.[1]).toBe(heading);
+            expect(source).toContain(`{ label: '${label}', heading: '${heading}', slug: '${slug}' }`);
+        }
+        const loop = source.slice(source.indexOf('const region = await assertSecondaryRegion(item.slug, item.label);'));
+        const headingCheck = "region.getByRole('heading', { level: 3, name: item.heading, exact: true })";
+        const screenshot = "screenshotPrefix + '-' + item.slug + '.png'";
+        expect(loop).toContain(headingCheck);
+        expect(loop.indexOf(screenshot)).toBeGreaterThanOrEqual(0);
+        expect(loop.indexOf(screenshot)).toBeLessThan(loop.indexOf(headingCheck));
+        expect(loop.indexOf('await assertLayout(page);')).toBeGreaterThan(loop.indexOf(headingCheck));
+        expect(loop.indexOf('const audit = await runAxe(page, source);')).toBeGreaterThan(loop.indexOf(headingCheck));
+        expect(loop).toContain('CRM_DEAL_STAKEHOLDERS_HEADING_MISSING');
+        expect(loop).toContain('CRM_DEAL_PARTNERS_HEADING_MISSING');
     });
     it('only enumerates existing concrete dashboard routes, never an absent module', () => {
         const section = source.match(/const defaultRoutes = \[([\s\S]*?)\];/)?.[1];

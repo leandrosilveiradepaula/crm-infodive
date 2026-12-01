@@ -58,7 +58,7 @@ export function EnhancedProgressBar({
                 />
             </div>
             {showLabel && (
-                <span className={`ds-type-body font-[var(--ds-type-control-weight)] ${getTextColor()} min-w-[45px] text-right tabular-nums`}>
+                <span className={`ds-type-record ${getTextColor()} min-w-[45px] text-right tabular-nums`}>
                     {percentage.toFixed(0)}%
                 </span>
             )}

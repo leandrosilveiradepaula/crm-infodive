@@ -11,6 +11,24 @@ describe('Commercial directory usability and honest actions', () => {
         expect(page).toContain("length > 0 && (view === 'cards'");
         expect(page).toContain('ViewToggle view={view}');
     });
+    it.each(['leads', 'contacts', 'customers', 'products'])('%s defaults to list and shares compact directory layout', route => {
+        const page = source('src/app/(dashboard)/' + route + '/client-page.tsx');
+        expect(page).toContain("useState<ViewMode>('list')");
+        expect(page).toContain('density="directory"');
+        expect(page).toContain('<FilterBar density="directory">');
+        expect(page).toContain('ds-directory-filter-controls');
+        expect(page).toContain('ViewToggle view={view}');
+    });
+    it('uses one semantic table geometry for the four directories and report rows', () => {
+        for (const file of ['leads/LeadsTable', 'contacts/ContactsTable', 'customers/CustomersTable', 'products/ProductsTable']) {
+            const table = source('src/components/' + file + '.tsx');
+            expect(table).toContain('ds-directory-data ds-type-table');
+            expect(table).toContain('ds-type-table-heading');
+            expect(table).not.toContain('px-4 py-3');
+        }
+        expect(source('src/app/(dashboard)/reports/client-page.tsx')).toContain('ds-directory-data ds-type-table');
+        expect(source('src/design-system/tokens.css')).toContain('.ds-directory-data th, .ds-directory-data td');
+    });
     it('retains the existing data and mutation contracts without adding business features', () => {
         const leads = source('src/app/(dashboard)/leads/client-page.tsx');
         const contacts = source('src/app/(dashboard)/contacts/client-page.tsx');
