@@ -3,6 +3,7 @@
 const baseJourneys=[
     'synthetic-fixture-boundaries',
     'authenticate-administrator',
+    'configure-pipeline-order-and-apply-to-board',
     'create-company-through-form',
     'create-contact-linked-to-company',
     'create-lead-through-form',

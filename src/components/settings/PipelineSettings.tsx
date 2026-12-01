@@ -1,141 +1,66 @@
 'use client';
 
-'use client';
-
-import { useState, useEffect } from 'react';
-import { pipelineStageDefaultColor } from '@/design-system/domain-visual-defaults';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, RefreshCw, Save } from 'lucide-react';
 import { getPipelineStages, savePipelineStages } from '@/app/(dashboard)/settings/actions';
-import type { PipelineStage } from '@/services/SettingsService';
+import { PIPELINE_STAGE_LABELS, samePipelineOrder, type PipelineOrderSnapshot, type PipelineStageId } from '@/lib/pipeline-order';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Plus, Trash2, GripVertical, Check, Loader2, RefreshCw, Kanban } from 'lucide-react';
 import { toast } from 'sonner';
 
 export function PipelineSettings() {
-    const [stages, setStages] = useState<PipelineStage[]>([]);
-    const [loading, setLoading] = useState(false);
-    const [saving, setSaving] = useState(false);
-
-    const fetchStages = async () => {
-        setLoading(true);
+    const [snapshot, setSnapshot] = useState<PipelineOrderSnapshot | null>(null);
+    const [order, setOrder] = useState<PipelineStageId[]>([]);
+    const [busy, setBusy] = useState(true);
+    const [error, setError] = useState('');
+    const inFlight = useRef(false);
+    const load = useCallback(async () => {
+        if (inFlight.current) return;
+        inFlight.current = true; setBusy(true); setError(''); setSnapshot(null); setOrder([]);
         try {
-            const data = await getPipelineStages();
-            setStages(data);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        fetchStages();
+            const result = await getPipelineStages();
+            setSnapshot(result); setOrder(result.order);
+        } catch { setError('Configuração indisponível. Recarregue para consultar a ordem real.'); }
+        finally { inFlight.current = false; setBusy(false); }
     }, []);
-
-    const handleSave = async () => {
-        if (stages.some(s => !s.name.trim())) {
-            toast.error('Todas as etapas precisam ter um nome.');
-            return;
-        }
-        setSaving(true);
-        const result = await savePipelineStages(stages);
-        setSaving(false);
-        if (result.success) {
-            toast.success('Etapas do pipeline salvas com sucesso!');
-            fetchStages();
-        } else {
-            toast.error('Erro ao salvar: ' + result.error);
-        }
+    useEffect(() => { void load(); }, [load]);
+    const move = (index: number, delta: number) => {
+        if (busy || !snapshot?.canManage || index + delta < 0 || index + delta >= order.length) return;
+        setOrder(current => { const next = [...current]; [next[index], next[index + delta]] = [next[index + delta], next[index]]; return next; });
     };
-
-    const addStage = () => setStages([...stages, {
-        id: crypto.randomUUID(),
-        name: 'Nova Etapa',
-        color: pipelineStageDefaultColor,
-        order_index: stages.length
-    }]);
-
-    const removeStage = (id: string) => setStages(stages.filter(s => s.id !== id));
-
-    const updateStage = (id: string, field: keyof PipelineStage, value: any) =>
-        setStages(stages.map(s => s.id === id ? { ...s, [field]: value } : s));
-
+    const save = async () => {
+        if (inFlight.current || !snapshot?.canManage || samePipelineOrder(order, snapshot.order)) return;
+        inFlight.current = true; setBusy(true); setError('');
+        try {
+            const result = await savePipelineStages(order, snapshot.revision);
+            if (!result.success) { setError(result.error); setSnapshot(null); return; }
+            setSnapshot(result.data); setOrder(result.data.order); toast.success('Ordem do funil salva.');
+        } catch { setSnapshot(null); setError('Gravação não confirmada. Recarregue antes de tentar novamente.'); }
+        finally { inFlight.current = false; setBusy(false); }
+    };
     return (
-        <div className="space-y-6">
-            <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-3">
-                    <div className="p-2.5 bg-primary/10 rounded-[var(--radius-panel)]">
-                        <Kanban className="h-5 w-5 text-primary" />
-                    </div>
-                    <div>
-                        <h3 className="text-section-title font-semibold text-foreground tracking-normal">Estágios do Pipeline</h3>
-                        <p className="text-metadata-ui text-muted-foreground font-medium">Personalize as etapas do seu processo de vendas.</p>
-                    </div>
-                </div>
-                <Button variant="ghost" size="icon" onClick={fetchStages} disabled={loading} className="text-muted-foreground hover:bg-muted h-9 w-9 rounded-[var(--radius-panel)]">
-                    <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-                </Button>
+        <div className="ds-settings-form space-y-4">
+            <div className="space-y-1">
+                <h3 className="ds-type-section-title text-foreground">Ordem das etapas do funil</h3>
+                <p className="ds-type-body text-muted-foreground">Organize as cinco etapas comerciais do quadro. Os nomes, as probabilidades, o histórico e as regras de ganho e perda permanecem fixos. A configuração antiga é preservada, sem conversão automática.</p>
             </div>
-            
-            <div className="space-y-6">
-                {loading ? (
-                    <div className="flex justify-center p-12"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
-                ) : (
-                    <div className="space-y-3">
-                        {stages.map((stage, index) => (
-                            <div key={stage.id} className="flex items-center gap-4 bg-muted/20 p-4 rounded-[var(--radius-panel)] border border-border group hover:border-primary/30 transition-colors">
-                                <GripVertical className="h-5 w-5 text-muted-foreground/30 cursor-move flex-shrink-0" />
-
-                                {/* Color swatch + picker */}
-                                <div className="relative flex-shrink-0">
-                                    <div
-                                        className="h-8 w-8 rounded-[var(--radius-control)] border border-border shadow-control-ui cursor-pointer"
-                                        style={{ backgroundColor: stage.color }}
-                                        title="Clique para mudar a cor"
-                                    />
-                                    <input
-                                        type="color"
-                                        value={stage.color}
-                                        onChange={e => updateStage(stage.id, 'color', e.target.value)}
-                                        className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
-                                    />
-                                </div>
-
-                                <Input
-                                    value={stage.name}
-                                    onChange={e => updateStage(stage.id, 'name', e.target.value)}
-                                    className="flex-1 bg-transparent border-none text-foreground font-bold focus-visible:ring-0 p-0 h-auto"
-                                    placeholder="Nome da etapa"
-                                />
-
-                                <span className="text-metadata-ui font-mono text-muted-foreground bg-muted px-2 py-1 rounded hidden group-hover:inline">
-                                    #{index + 1}
-                                </span>
-
-                                <Button
-                                    size="icon"
-                                    variant="ghost"
-                                    className="text-muted-foreground hover:text-destructive-readable hover:bg-destructive/10 opacity-0 group-hover:opacity-100 transition-all rounded-[var(--radius-control)]"
-                                    onClick={() => removeStage(stage.id)}
-                                >
-                                    <Trash2 className="h-4 w-4" />
-                                </Button>
-                            </div>
-                        ))}
-                    </div>
-                )}
-
-                <div className="flex flex-col gap-4">
-                    <Button onClick={addStage} variant="outline" className="w-full border-dashed border-border hover:bg-muted text-muted-foreground hover:text-foreground h-12 rounded-[var(--radius-panel)]">
-                        <Plus className="h-4 w-4 mr-2" /> Adicionar Etapa
-                    </Button>
-
-                    <div className="flex justify-end pt-4 border-t border-border">
-                        <Button onClick={handleSave} disabled={saving || loading} className="bg-primary hover:bg-primary/90 font-bold text-white px-8 h-11 rounded-[var(--radius-panel)] shadow-card-ui shadow-primary/10">
-                            {saving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Check className="h-4 w-4 mr-2" />}
-                            Salvar Etapas
-                        </Button>
-                    </div>
-                </div>
+            {error && <p role="alert" className="ds-type-body text-foreground rounded-[var(--radius-panel)] border border-border bg-card p-[var(--ds-card-padding-inline)]">{error}</p>}
+            {busy && <p role="status" className="ds-type-body text-muted-foreground">{snapshot ? 'Salvando ordem...' : 'Consultando configuração...'}</p>}
+            {snapshot && <>
+                <p className="ds-type-body text-muted-foreground">{snapshot.revision ? 'Ordem personalizada da organização.' : 'Ordem padrão do CRM.'}{!snapshot.canManage && ' Somente leitura para seu perfil.'}</p>
+                <ol aria-label="Ordem das etapas" className="overflow-hidden rounded-[var(--radius-panel)] border border-border bg-card divide-y divide-border">
+                    {order.map((id, index) => <li key={id} data-pipeline-stage-id={id} className="flex min-w-0 items-center gap-3 p-[var(--ds-card-padding-inline)]">
+                        <span className="ds-type-label text-muted-foreground tabular-nums">{index + 1}</span>
+                        <span className="min-w-0 flex-1 ds-type-body text-foreground">{PIPELINE_STAGE_LABELS[id]}</span>
+                        {snapshot.canManage && <div className="flex shrink-0 gap-1">
+                            <Button type="button" variant="outline" size="icon" aria-label={`Mover ${PIPELINE_STAGE_LABELS[id]} para cima`} disabled={busy || index === 0} onClick={() => move(index, -1)}><ArrowUp aria-hidden="true" /></Button>
+                            <Button type="button" variant="outline" size="icon" aria-label={`Mover ${PIPELINE_STAGE_LABELS[id]} para baixo`} disabled={busy || index === order.length - 1} onClick={() => move(index, 1)}><ArrowDown aria-hidden="true" /></Button>
+                        </div>}
+                    </li>)}
+                </ol>
+            </>}
+            <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" disabled={busy} onClick={() => void load()}><RefreshCw aria-hidden="true" /> Recarregar</Button>
+                {snapshot?.canManage && <Button type="button" disabled={busy || samePipelineOrder(order, snapshot.order)} onClick={() => void save()}><Save aria-hidden="true" /> Salvar ordem</Button>}
             </div>
         </div>
     );

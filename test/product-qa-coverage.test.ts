@@ -3,19 +3,19 @@ import {evaluateProductCoverage,requiredProductJourneys} from '../scripts/lib/pr
 
 const passed=()=>requiredProductJourneys.map(name=>({name,status:'passed'}));
 describe('product QA completion contract',()=>{
-    it('accepts the complete 41 named journeys, regardless of order',()=>{
-        expect(requiredProductJourneys).toHaveLength(41);
-        expect(new Set(requiredProductJourneys).size).toBe(41);
-        expect(evaluateProductCoverage(passed().reverse())).toMatchObject({pass:true,expected:41,actual:41});
+    it('accepts the complete 42 named journeys, regardless of order',()=>{
+        expect(requiredProductJourneys).toHaveLength(42);
+        expect(new Set(requiredProductJourneys).size).toBe(42);
+        expect(evaluateProductCoverage(passed().reverse())).toMatchObject({pass:true,expected:42,actual:42});
     });
     it('rejects the former 39-count subset',()=>{
         const report=evaluateProductCoverage(passed().slice(0,39));
         expect(report.pass).toBe(false);
-        expect(report.missing).toHaveLength(2);
+        expect(report.missing).toHaveLength(3);
     });
     it('rejects a missing journey hidden behind a duplicate',()=>{
         const rows=passed();rows[0]=rows[1];
-        expect(evaluateProductCoverage(rows)).toMatchObject({pass:false,actual:41,missing:[requiredProductJourneys[0]],duplicate:[requiredProductJourneys[1]]});
+        expect(evaluateProductCoverage(rows)).toMatchObject({pass:false,actual:42,missing:[requiredProductJourneys[0]],duplicate:[requiredProductJourneys[1]]});
     });
     it('rejects unexpected names even when count is correct',()=>{
         const rows=passed();rows[0]={name:'unexpected-test',status:'passed'};

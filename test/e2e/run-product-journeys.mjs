@@ -218,6 +218,30 @@ try {
         return { tenants:2,publicFixtures:4,realRpcDefinitions:3,fixturePrice:price };
     });
     await scenario('authenticate-administrator',async()=>{ page=await newPage(); await login(page,adminAccount); });
+    await scenario('configure-pipeline-order-and-apply-to-board',async()=>{
+        check(page&&org&&seedDeal,'DEPENDENCY');
+        const baseline=['qualification','proposal','negotiation','won','lost'];
+        const changed=['proposal','qualification','negotiation','won','lost'];
+        const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+        const readOrder=async()=>page.locator('[data-pipeline-stage-id]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('data-pipeline-stage-id')));
+        const boardOrder=async()=>page.locator('[data-qa-stage]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('data-qa-stage')));
+        const settings=async()=>{ await go(page,'/settings'); await page.getByRole('tab',{name:'Funil',exact:true}).click(); await page.getByRole('list',{name:'Ordem das etapas'}).waitFor(); };
+        const save=async()=>{const button=page.getByRole('button',{name:'Salvar ordem',exact:true}); await button.click(); await page.getByText('Ordem do funil salva.',{exact:true}).waitFor(); check(await button.isDisabled(),'PIPELINE_SAVE_RECEIPT');};
+        await settings(); check(equal(await readOrder(),baseline),'PIPELINE_INITIAL_ORDER');
+        await page.getByRole('button',{name:'Mover Proposta para cima',exact:true}).click();
+        await save();
+        const config=await one(db.from('app_settings').select('value').eq('organization_id',org).eq('key','pipeline_order_v1'),'PIPELINE_CONFIG');
+        check(equal(config.value.order,changed)&&typeof config.value.revision==='string','PIPELINE_PERSISTED_ORDER');
+        await go(page,'/pipeline'); await page.locator('[data-qa-stage]').first().waitFor();
+        check(equal(await boardOrder(),changed),'PIPELINE_BOARD_ORDER');
+        await capture(page,'journey-pipeline-custom-order');
+        const deal=await one(db.from('deals').select('stage').eq('organization_id',org).eq('id',seedDeal.id),'PIPELINE_UNCHANGED_DEAL');
+        check(deal.stage===seedDeal.stage,'PIPELINE_BUSINESS_STAGE_PRESERVED');
+        await settings(); check(equal(await readOrder(),changed),'PIPELINE_REOPEN_ORDER');
+        await page.getByRole('button',{name:'Mover Proposta para baixo',exact:true}).click();
+        await save(); await go(page,'/pipeline'); await page.locator('[data-qa-stage]').first().waitFor();
+        check(equal(await boardOrder(),baseline),'PIPELINE_RESTORE_ORDER');
+    });
     await scenario('create-company-through-form',async()=>{
         check(page&&org,'DEPENDENCY');
         await go(page,'/customers');
