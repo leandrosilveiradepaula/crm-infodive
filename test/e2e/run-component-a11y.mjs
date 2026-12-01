@@ -64,6 +64,19 @@ try {
                     throw new Error('Synthetic components not mounted: flags=' + JSON.stringify(flags) +
                         ' browserErrors=' + JSON.stringify(browserErrors) + ' vite=' + serverOutput.slice(-1200));
                 }
+                const mail = page.getByRole('region', {name: 'Componentes de e-mail sintéticos'});
+                await mail.getByRole('button', {name: /Mensagem fictícia 2/}).first().click();
+                await mail.getByRole('heading', {name: 'Mensagem fictícia 2', exact: true}).waitFor({state: 'visible'});
+                const mailLayout = await mail.evaluate(node => {
+                    const list = node.querySelector('.ds-mail-list-pane');
+                    const reader = node.querySelector('.ds-mail-reading-pane');
+                    const scroll = node.querySelector('.ds-mail-message-scroll');
+                    const bounds = reader.getBoundingClientRect();
+                    return bounds.width > 0 && bounds.left >= -1 && bounds.right <= innerWidth + 1 &&
+                        (innerWidth < 1024 ? getComputedStyle(list).display === 'none' : getComputedStyle(scroll).overflowY === 'auto');
+                });
+                if (!mailLayout) throw new Error('Synthetic mailbox layout is not responsive');
+                if (viewport.width < 1024) await mail.getByRole('button', {name: 'Voltar', exact:true}).click();
                 const typography = await page.evaluate(inspectTypographyControls);
                 const select = page.locator('[data-qa-type="select"]');
                 await select.focus();

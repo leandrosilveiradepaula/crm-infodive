@@ -180,7 +180,11 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
         expect(pipeline).toContain('xl:basis-[var(--ds-kanban-column-width)] xl:min-w-[var(--ds-kanban-column-min-width)]');
         expect(source('src/design-system/tokens.css')).toContain('--ds-kanban-column-min-width:');
         const customers = source('src/app/(dashboard)/customers/client-page.tsx');
-        expect(customers).toContain('grid-cols-1 gap-3 px-2 sm:grid-cols-2');
+        expect(customers).toContain('<FilterBar density="directory">');
+        expect(customers).toContain('ds-directory-filter-controls');
+        const directoryTokens = source('src/design-system/tokens.css');
+        expect(directoryTokens).toContain('.ds-directory-filter-controls { display: flex; width: 100%; min-width: 0; flex-wrap: wrap;');
+        expect(directoryTokens).toContain('max-width: 100%; flex: 1 1 var(--ds-directory-filter-basis)');
         expect(customers).not.toContain('md:w-auto overflow-x-auto no-scrollbar');
         const sales = source('src/app/(dashboard)/sales/SalesList.tsx');
         expect(sales).toContain('<TabsList layout="workspace"');

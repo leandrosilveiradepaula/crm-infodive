@@ -19,10 +19,34 @@ import { StatsGrid } from '@/components/layout/StatsGrid';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 import { LeadCard } from '@/components/leads/LeadCard';
 import { ContactCard } from '@/components/contacts/ContactCard';
+import { EmailList } from '@/components/email/EmailList';
+import { EmailDetail } from '@/components/email/EmailDetail';
+import type { MailMessage } from '@/types/mail';
 import { Users, Target, TrendingUp, Zap } from 'lucide-react';
 
 const theme = new URLSearchParams(window.location.search).get('theme') === 'dark' ? 'dark' : 'light';
 document.documentElement.classList.toggle('dark', theme === 'dark');
+
+function SyntheticMailbox() {
+    const messages: MailMessage[] = Array.from({length: 12}, (_, i) => ({
+        id: `synthetic-${i}`, sender: {name: 'Contato QA de nome extenso para conferir a leitura', email: 'contato-sintetico@example.invalid', avatar: ''},
+        subject: `Mensagem fictícia ${i + 1}`, preview: 'Conteúdo inteiramente sintético para verificar a lista e o painel de leitura.',
+        body: 'Mensagem sem dados reais. Nenhum serviço de e-mail foi contatado.', date: '2026-01-01T12:00:00Z',
+        read: i % 2 === 0, labels: i === 1 ? ['Etiqueta QA'] : [], hasAttachment: false, truncated: false,
+    }));
+    const [selected, setSelected] = React.useState<string | null>(null);
+    return <section aria-label="Componentes de e-mail sintéticos" className="min-w-0 lg:col-span-2">
+        <h2 className="ds-type-section-title mb-3">Lista e leitura de e-mail (fixture)</h2>
+        <div className="ds-mail-workspace flex bg-card border border-border overflow-hidden rounded-[var(--radius-panel)]">
+            <div className={`ds-mail-list-pane min-w-0 min-h-0 flex-col shrink-0 border-border ${selected ? 'hidden lg:flex' : 'flex'}`}>
+                <EmailList emails={messages} selectedEmailId={selected} onSelectEmail={setSelected}/>
+            </div>
+            <div className={`ds-mail-reading-pane flex-1 min-w-0 min-h-0 ${selected ? 'block' : 'hidden lg:block'}`}>
+                <EmailDetail email={messages.find(m=>m.id===selected)??null} onBack={()=>setSelected(null)}/>
+            </div>
+        </div>
+    </section>;
+}
 
 function App() {
     const syntheticGoals = Array.from({ length: 6 }, (_, i) => ({
@@ -157,6 +181,7 @@ function App() {
                 <section aria-label="Metas reais com dados sintéticos" className="min-w-0 lg:col-span-2 rounded-xl border border-border bg-card p-3">
                     <GoalsTab users={syntheticGoals} deals={[]} />
                 </section>
+                <SyntheticMailbox />
                 <section aria-label="Automações reais com dados sintéticos" className="min-w-0 lg:col-span-2 rounded-xl border border-border bg-card p-3">
                     <AutomationsClientPage initialAutomations={syntheticAutomations as any} canManage={true} />
                 </section>
