@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'supabase/migrations/**'
+      - 'supabase/preflight/account_integrity_candidate.sql'
+      - 'src/services/AccountService.ts'
       - 'src/services/SettingsService.ts'
       - 'scripts/verify_crm_commercial_transactions_pg.py'
       - 'test/e2e/local-qa/commercial-transaction-fixture.sql'

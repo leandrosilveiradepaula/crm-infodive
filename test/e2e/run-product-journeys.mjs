@@ -325,6 +325,39 @@ try {
         await go(page,'/contacts'); await page.getByText(contact.name,{exact:true}).first().waitFor({state:'visible'});
         await capture(page,'journey-contact');
     });
+    await scenario('reject-stale-company-edit-and-preserve-newer-save',async()=>{
+        check(page&&company&&contact,'DEPENDENCY');
+        const readAccount=()=>one(db.from('accounts').select('id,ie,aggregate_revision').eq('organization_id',org).eq('id',company.id),'ACCOUNT_REVISION');
+        const openEditor=async(p)=>{
+            await go(p,'/customers');
+            await p.getByRole('button',{name:'Editar empresa '+company.name,exact:true}).click();
+            const modal=p.getByRole('dialog',{name:'Editar Empresa'});
+            await modal.waitFor(); return modal;
+        };
+        const original=await readAccount();
+        check(typeof original.aggregate_revision==='string','ACCOUNT_INITIAL_REVISION');
+        const stale=await openEditor(page);
+        await stale.getByRole('textbox',{name:'Inscrição Estadual'}).fill('987654321');
+        const newerPage=await newPage(); await login(newerPage,adminAccount);
+        const newer=await openEditor(newerPage);
+        await newer.getByRole('textbox',{name:'Inscrição Estadual'}).fill('123456789');
+        await newer.getByRole('button',{name:'Salvar Alterações',exact:true}).click();
+        await newer.waitFor({state:'hidden'});
+        const saved=await readAccount();
+        check(saved.ie==='123456789'&&saved.aggregate_revision!==original.aggregate_revision,'ACCOUNT_NEWER_SAVE');
+        await stale.getByRole('button',{name:'Salvar Alterações',exact:true}).click();
+        const alert=stale.getByRole('alert');
+        await alert.waitFor();
+        check((await alert.innerText()).includes('Empresa alterada por outra operação'),'ACCOUNT_CONFLICT_MESSAGE');
+        check(await stale.getByRole('textbox',{name:'Inscrição Estadual'}).inputValue()==='987654321','ACCOUNT_STALE_DRAFT_PRESERVED');
+        check((await readAccount()).aggregate_revision===saved.aggregate_revision&&(await readAccount()).ie===saved.ie,'ACCOUNT_NEWER_WRITE_PRESERVED');
+        await capture(page,'journey-company-stale-conflict');
+        await stale.getByRole('button',{name:'Cancelar',exact:true}).click();
+        const reopened=await openEditor(page);
+        check(await reopened.getByRole('textbox',{name:'Inscrição Estadual'}).inputValue()==='123456789','ACCOUNT_REOPEN_LATEST');
+        await reopened.getByRole('button',{name:'Cancelar',exact:true}).click();
+        await newerPage.context().close();
+    });
     await scenario('create-lead-through-form',async()=>{
         check(page&&org,'DEPENDENCY');
         await go(page,'/leads');

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useId } from 'react';
+import { useState, useEffect, useId, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { Loader2, Plus, X, Search, CreditCard, Sparkles } from 'lucide-react';
@@ -32,6 +32,9 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
     const formId = useId();
     useDialogBackgroundInert(open);
     const [loading, setLoading] = useState(false);
+    const [saveError, setSaveError] = useState<string | null>(null);
+    const saveInFlight = useRef(false);
+    const saveErrorRef = useRef<HTMLDivElement>(null);
     const [loadingCep, setLoadingCep] = useState(false);
     const [isParserOpen, setIsParserOpen] = useState(false);
     const [formData, setFormData] = useState<Partial<Account>>({
@@ -109,6 +112,7 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
 
     // Reset or Load data
     useEffect(() => {
+        setSaveError(null);
         if (customer) {
             setFormData({ ...customer });
         } else {
@@ -133,6 +137,10 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
             });
         }
     }, [customer, open]);
+
+    useEffect(() => {
+        if (saveError) saveErrorRef.current?.focus();
+    }, [saveError]);
 
     const handleCepSearch = async () => {
         if (!formData.zip || formData.zip.length < 8) return;
@@ -159,20 +167,24 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (saveInFlight.current) return;
+        saveInFlight.current = true;
         setLoading(true);
-
+        setSaveError(null);
         try {
-            if (customer) {
-                await updateAccount(customer.id, formData);
-            } else {
-                await createAccount(formData);
+            const result = customer
+                ? await updateAccount(customer.id, formData)
+                : await createAccount(formData);
+            if (!result.success) {
+                setSaveError(result.error || 'Gravação da empresa não confirmada.');
+                return;
             }
             onOpenChange(false);
             router.refresh();
-        } catch (error) {
-            console.error('Error saving customer:', error);
-            alert('Erro ao salvar empresa.');
+        } catch {
+            setSaveError('Não foi possível confirmar a gravação. Revise o cadastro antes de tentar novamente.');
         } finally {
+            saveInFlight.current = false;
             setLoading(false);
         }
     };
@@ -255,7 +267,7 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
 
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <Dialog open={open} onOpenChange={next => { if (!saveInFlight.current) onOpenChange(next); }}>
             <DialogContent className="sm:max-w-[800px] bg-card border-border text-foreground rounded-[var(--radius-panel)] max-h-[var(--ds-form-dialog-max-height)] overflow-y-auto p-0">
                 <DialogHeader className="flex flex-col items-stretch gap-3 border-b border-border bg-surface-subtle px-6 py-4 pr-14 sm:flex-row sm:items-center sm:justify-between">
                     <DialogTitle className="text-section-title font-bold text-foreground tracking-normal">
@@ -276,6 +288,7 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                 </DialogHeader>
 
                 <form onSubmit={handleSubmit} className="space-y-6 p-6">
+                    {saveError && <div ref={saveErrorRef} tabIndex={-1} role="alert" className="rounded-[var(--radius-panel)] border border-destructive/30 bg-destructive-subtle p-3 text-body-ui text-destructive-readable">{saveError}</div>}
                     {/* Basic Info */}
                     <div className="space-y-4">
                         <ThemeSectionHeader title="Informações Básicas" />
@@ -498,7 +511,7 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
 
 
                     <DialogFooter className="sticky bottom-0 z-10 border-t border-border bg-card px-4 py-3 sm:px-6">
-                        <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} className="text-muted-foreground">
+                        <Button type="button" variant="ghost" disabled={loading} onClick={() => onOpenChange(false)} className="text-muted-foreground">
                             Cancelar
                         </Button>
                         <Button type="submit" disabled={loading} size="lg" className="w-full sm:w-auto">
