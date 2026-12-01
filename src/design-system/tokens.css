@@ -331,6 +331,11 @@
   --ds-stat-padding: 1rem;
   --ds-stat-compact-padding: 0.625rem;
   --ds-directory-table-min-width: 48rem;
+  --ds-directory-field-max-width: 15rem;
+  --ds-directory-summary-gap: 1px;
+  --ds-directory-search-basis: 15rem;
+  --ds-directory-filter-basis: 9rem;
+  --ds-deal-partner-column-min: 22rem;
   --ds-stat-min-height: 6rem;
   --ds-stat-icon-size: 2rem;
   --ds-card-padding-block: 1rem;
@@ -1058,6 +1063,49 @@ select.ds-type-control.ds-select-external-indicator { appearance: none; }
   .ds-workspace-stack > :where(:not([hidden]) ~ :not([hidden])) { margin-block-start: var(--ds-workspace-gap); }
   .ds-mail-workspace { height: max(var(--ds-mail-workspace-min-height), calc(100dvh - var(--ds-mail-workspace-offset))); }
 }
+
+/* Shared commercial directories: compact overview, coherent filters and readable data. */
+[data-qa-region="stats"][data-density="directory"] {
+  gap: var(--ds-directory-summary-gap);
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  overflow: hidden;
+}
+[data-qa-region="stats"][data-density="directory"] > [data-slot="stats-tile"] {
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  padding: var(--ds-stat-compact-padding) var(--ds-card-padding-inline);
+  box-shadow: none;
+}
+[data-qa-region="stats"][data-density="directory"] > button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -3px;
+}
+[data-slot="crm-filter-bar"][data-density="directory"] {
+  align-items: stretch;
+}
+.ds-directory-search { width: 100%; min-width: 0; flex: 0 1 auto; }
+.ds-directory-filter-controls { display: flex; width: 100%; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--ds-filter-gap); }
+.ds-directory-filter-controls > :not([role="group"]) { min-width: 0; max-width: 100%; flex: 1 1 var(--ds-directory-filter-basis); }
+.ds-directory-filter-controls > [role="group"] { flex: 0 0 auto; margin-inline-start: auto; }
+[data-slot="crm-filter-bar"][data-density="directory"] [data-slot="select-trigger"],
+[data-slot="crm-filter-bar"][data-density="directory"] input,
+[data-slot="crm-filter-bar"][data-density="directory"] select { height: var(--ds-control-height-large); }
+@media (min-width: 768px) {
+  [data-slot="crm-filter-bar"][data-density="directory"] { align-items: center; }
+  .ds-directory-search { flex: 1 1 var(--ds-directory-search-basis); }
+  .ds-directory-filter-controls { width: auto; flex: 2 1 auto; }
+}
+.ds-directory-data th, .ds-directory-data td { padding: var(--ds-table-cell-padding) var(--ds-table-cell-inline); vertical-align: middle; }
+.ds-directory-data th { height: var(--ds-table-header-height); white-space: nowrap; }
+.ds-directory-data td:last-child { white-space: nowrap; }
+.ds-directory-field { max-inline-size: var(--ds-directory-field-max-width); white-space: normal; overflow-wrap: anywhere; }
+.ds-deal-partners-grid { display: grid; align-items: start; gap: var(--ds-card-gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--ds-deal-partner-column-min)), 1fr)); }
+.ds-deal-partners-grid > * { min-width: 0; }
+.ds-deal-partner-note { padding: var(--ds-stat-compact-padding); overflow-wrap: anywhere; }
+.ds-deal-partner-note > p + p { margin-block-start: var(--ds-space-unit); }
 
 /* Opportunity placement never inherits the centered dialog's translation or zoom.
  * Auto margins center the same responsive surface on smaller viewports. */

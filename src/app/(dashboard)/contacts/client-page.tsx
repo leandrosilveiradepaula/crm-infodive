@@ -24,7 +24,7 @@ interface ContactsClientPageProps {
 export function ContactsClientPage({ initialContacts }: ContactsClientPageProps) {
     const router = useRouter();
     const [contacts, setContacts] = useState<Contact[]>(initialContacts);
-    const [view, setView] = useState<ViewMode>('cards');
+    const [view, setView] = useState<ViewMode>('list');
 
     useEffect(() => {
         setContacts(initialContacts);
@@ -116,8 +116,8 @@ export function ContactsClientPage({ initialContacts }: ContactsClientPageProps)
             ]} />
 
             {/* Filter Bar */}
-            <FilterBar>
-                <div className="relative flex-1 w-full group">
+            <FilterBar density="directory">
+                <div className="ds-directory-search relative group">
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
                     <ThemeInput
                         aria-label="Buscar contatos"
@@ -127,7 +127,7 @@ export function ContactsClientPage({ initialContacts }: ContactsClientPageProps)
                         onChange={e => setSearchTerm(e.target.value)}
                     />
                 </div>
-                <div className="flex w-full min-w-0 flex-wrap items-center gap-2 md:w-auto">
+                <div className="ds-directory-filter-controls">
                     <ThemeSelect
                         aria-label="Filtrar contatos por empresa"
                         value={filterAccount}

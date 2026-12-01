@@ -172,9 +172,10 @@ export const ProductAnalysis = ({ data }: ProductAnalysisProps) => {
     const topProduct = data[0];
 
     return (
-        <div className="glass-card p-6 rounded-[var(--radius-panel)] bg-card border border-border">
-            <div className="mb-6">
-                <p className="ds-type-body text-muted-foreground">Produtos em oportunidades ganhas por valor dos itens</p>
+        <div className="min-w-0">
+            <div className="mb-3 space-y-1">
+                <h3 className="ds-type-section-title text-foreground">Produtos em oportunidades ganhas</h3>
+                <p className="ds-type-body text-muted-foreground">Classificação pelo valor dos itens</p>
             </div>
 
             {data.length === 0 ? <EmptyChartState message="Não há produtos ganhos para os filtros selecionados." /> : <>

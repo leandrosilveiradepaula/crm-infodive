@@ -1,6 +1,6 @@
 
 import React, { useState } from 'react';
-import { Building2, User, Globe, Mail, Phone, ExternalLink, ChevronDown } from 'lucide-react';
+import { Building2, User, Globe, Mail, Phone, ChevronDown } from 'lucide-react';
 import { updateDeal } from '@/app/(dashboard)/pipeline/actions';
 import { Deal } from '@/types/deal';
 import { Account, AccountContact } from '@/types/account';
@@ -157,7 +157,7 @@ export const PartnersTab = ({
             role="region"
             aria-label="Parceiros e distribuidores da oportunidade"
             tabIndex={0}
-            className="flex h-full min-w-0 flex-col space-y-6 overflow-y-auto p-4 sm:p-6 lg:p-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="ds-deal-partners flex min-w-0 flex-col gap-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
             <div className="flex items-center gap-3 mb-2">
                 <div className="p-2 bg-info-subtle rounded-[var(--radius-panel)]"><Globe className="h-6 w-6 text-primary" /></div>
@@ -167,7 +167,7 @@ export const PartnersTab = ({
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div className="ds-deal-partners-grid">
                 {/* ── DISTRIBUIÇÃO ─────────────────────────── */}
                 <div className="space-y-6">
                     <div className="flex items-center gap-2 pb-4 border-b border-border">
@@ -175,7 +175,7 @@ export const PartnersTab = ({
                         <h4 className="text-success-readable ds-case-default tracking-normal ds-type-metadata-emphasis">Distribuição</h4>
                     </div>
 
-                    <div className="bg-card border border-border rounded-[var(--radius-panel)] p-6 space-y-5">
+                    <div className="min-w-0 bg-card border border-border rounded-[var(--radius-panel)] p-[var(--ds-card-padding-inline)] space-y-4">
                         <div className="space-y-2">
                             <label className="ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal">Distribuidor Selecionado</label>
                             <div className="relative">
@@ -243,22 +243,21 @@ export const PartnersTab = ({
                             const isFirst = firstRealManufacturer?.id === m.id;
 
                             return (
-                                <div key={m.id} className="bg-card border border-border rounded-[var(--radius-panel)] p-4 space-y-4 hover:border-primary/30 transition-all">
-                                    <div className="flex items-center justify-between">
-                                        <div className="flex items-center gap-4">
-                                            <div className="h-12 w-12 rounded-[var(--radius-panel)] bg-muted/50 flex items-center justify-center">
+                                <div key={m.id} className="min-w-0 bg-card border border-border rounded-[var(--radius-panel)] p-[var(--ds-card-padding-inline)] space-y-3">
+                                    <div className="flex min-w-0 items-start">
+                                        <div className="flex min-w-0 items-center gap-3">
+                                            <div className="h-10 w-10 shrink-0 rounded-[var(--radius-control)] bg-surface-subtle flex items-center justify-center">
                                                 {m.logo_url
                                                     ? <img src={m.logo_url} alt={m.name} className="w-full h-full object-contain p-1" />
                                                     : <span className="text-muted-foreground ds-type-metadata-emphasis">{m.name.substring(0, 3).toUpperCase()}</span>}
                                             </div>
                                             <div>
-                                                <h5 className="text-foreground ds-type-record">{m.name}</h5>
+                                                <h5 className="text-foreground ds-type-record break-words">{m.name}</h5>
                                                 <div className="flex items-center gap-2 mt-1">
-                                                    <span className="ds-type-metadata-emphasis bg-primary/10 text-primary px-2 py-0.5 rounded ds-case-default">Vendor</span>
+                                                    <span className="ds-type-metadata-emphasis bg-primary/10 text-primary px-2 py-0.5 rounded ds-case-default">Fabricante</span>
                                                 </div>
                                             </div>
                                         </div>
-                                        <span aria-hidden="true" className="p-2 text-muted-foreground"><ExternalLink className="h-4 w-4" /></span>
                                     </div>
 
                                     {!isVirtual && isFirst && (
@@ -280,9 +279,10 @@ export const PartnersTab = ({
                                     )}
 
                                     {isVirtual && (
-                                        <p className="ds-type-metadata text-muted-foreground border-t border-border/50 pt-3">
-                                            Detectado automaticamente. Cadastre como Conta para vincular contatos.
-                                        </p>
+                                        <div data-qa-region="deal-partner-manufacturer-note" className="ds-deal-partner-note rounded-[var(--radius-control)] bg-card text-muted-foreground">
+                                            <p className="ds-type-metadata">Fabricante identificado nos produtos.</p>
+                                            <p className="ds-type-metadata">Cadastre a empresa para vincular contatos.</p>
+                                        </div>
                                     )}
                                 </div>
                             );
