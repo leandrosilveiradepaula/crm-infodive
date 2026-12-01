@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requirePermission } from '@/lib/server-authorization';
-import { readOperationalReadiness } from '@/lib/operational-readiness';
-import { observeApi } from '@/lib/operational-telemetry';
+import { readOperationalReadiness } from '../../../lib/operational-readiness';
+import { observeApi } from '../../../lib/operational-telemetry';
 
 export const dynamic = 'force-dynamic';
 const headers = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };

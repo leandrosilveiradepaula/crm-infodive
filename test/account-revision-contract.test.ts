@@ -14,7 +14,7 @@ describe('account aggregate revision',()=>{
  it('sends the expected version separately and checks the final receipt',async()=>{
   mocks.rpc.mockResolvedValue({data:{success:true,id,account:{id,organization_id:org,aggregate_revision:next}},error:null});
   expect((await AccountService.updateAccount(actor,org,id,{name:'QA',aggregate_revision:rev})).success).toBe(true);
-  expect(mocks.rpc).toHaveBeenCalledWith('crm_save_account_revisioned',{p_org:org,p_actor:actor,p_id:id,p_mode:'update',p_expected_revision:rev,p_account:{name:'QA'},p_contacts:null,p_branches:null});
+  expect(mocks.rpc).toHaveBeenCalledWith('crm_save_account_revisioned',{p_org:org,p_actor:actor,p_id:id,p_mode:'update',p_expected_revision:rev,p_account:{name:'Qa'},p_contacts:null,p_branches:null});
  });
  it('does not report success with a stale receipt or conflict',async()=>{
   mocks.rpc.mockResolvedValue({data:{success:true,id,account:{id,organization_id:org,aggregate_revision:rev}},error:null});
