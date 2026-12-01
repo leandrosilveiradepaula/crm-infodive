@@ -163,7 +163,14 @@ describe('Global visual contract in real Pipeline and reporting states', () => {
     const modal = read('src/components/pipeline/ViewDealModal.tsx');
     const tabs = read('src/components/ui/tabs.tsx');
     expect(modal).toContain('text-foreground data-[state=active]:text-primary-foreground"');
-    expect(tabs).toContain('data-[state=active]:bg-primary data-[state=active]:text-primary-foreground');
+    // Default workspace tabs use a quiet semantic surface and matching foreground.
+    expect(tabs).toContain('data-[state=active]:bg-card data-[state=active]:text-foreground');
+    expect(tabs).toContain('text-muted-foreground hover:text-foreground hover:bg-surface-raised');
+    expect(tabs).toContain('focus-visible:ring-2 focus-visible:ring-ring');
+    // The opportunity inspector explicitly owns its selected section and matching colors.
+    expect(modal).toContain("backgroundColor: activeTab === tab.id ? 'var(--primary)' : 'transparent'");
+    expect(modal).toContain("color: activeTab === tab.id ? 'var(--primary-foreground)' : 'var(--foreground)'");
+    expect(modal).toContain('aria-selected={activeTab === tab.id}');
     expect(modal).toContain('data-qa-region="deal-tabs"');
   });
 
