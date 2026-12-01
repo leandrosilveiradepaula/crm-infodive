@@ -165,7 +165,7 @@ export const SmartTimeline: React.FC<{ dealId: string }> = ({ dealId }) => {
             {/* Input Area */}
             <div className="p-4 bg-card border-t border-border">
                 <div className="flex items-center gap-2 mb-3">
-                    <span className="text-metadata-ui font-bold text-muted-foreground uppercase tracking-wider">Responder via:</span>
+                    <span className="text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal">Responder via:</span>
                     <button className="flex items-center gap-1.5 px-3 py-1.5 bg-success/10 text-success-readable dark:text-success-readable rounded-[var(--radius-control)] text-metadata-ui font-bold border border-success dark:border-success/20 hover:bg-success/20 transition-colors">
                         <MessageCircle className="h-3 w-3" /> WhatsApp
                     </button>
@@ -179,7 +179,7 @@ export const SmartTimeline: React.FC<{ dealId: string }> = ({ dealId }) => {
                         onChange={(e) => setNewMessage(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), handleSend())}
                         placeholder="Digite sua mensagem..."
-                        className="w-full bg-muted border border-border rounded-[var(--radius-panel)] pl-4 pr-12 py-3 text-body-ui text-foreground placeholder:text-muted-foreground focus:ring-2 focus:ring-primary focus:border-transparent outline-none resize-none"
+                        className="w-full bg-muted border border-border rounded-[var(--radius-panel)] pl-4 pr-12 py-3 text-foreground placeholder:text-muted-foreground focus:ring-2 focus:ring-primary focus:border-transparent outline-none resize-none ds-type-control"
                         rows={2}
                     />
                     <div className="absolute right-2 bottom-2 flex gap-1">

@@ -32,7 +32,7 @@ export const SalesPerformance = ({ data }: SalesPerformanceProps) => {
                             <Award className="h-6 w-6 text-white" />
                         </div>
                         <div className="flex-1">
-                            <p className="text-metadata-ui text-muted-foreground font-bold uppercase">Top Performer</p>
+                            <p className="text-metadata-ui text-muted-foreground font-bold ds-case-default">Top Performer</p>
                             <p className="text-section-title font-bold text-foreground">{topPerformer.seller}</p>
                         </div>
                         <div className="text-right">
@@ -83,11 +83,11 @@ export const SalesPerformance = ({ data }: SalesPerformanceProps) => {
                 <table className="w-full text-body-ui">
                     <thead>
                         <tr className="border-b border-border">
-                            <th className="text-left py-2 font-bold text-muted-foreground uppercase text-metadata-ui">Vendedor</th>
-                            <th className="text-right py-2 font-bold text-muted-foreground uppercase text-metadata-ui">Ganhos</th>
-                            <th className="text-right py-2 font-bold text-muted-foreground uppercase text-metadata-ui">Perdidos</th>
-                            <th className="text-right py-2 font-bold text-muted-foreground uppercase text-metadata-ui">Taxa</th>
-                            <th className="text-right py-2 font-bold text-muted-foreground uppercase text-metadata-ui">Receita</th>
+                            <th className="text-left py-2 font-bold text-muted-foreground ds-case-default text-metadata-ui">Vendedor</th>
+                            <th className="text-right py-2 font-bold text-muted-foreground ds-case-default text-metadata-ui">Ganhos</th>
+                            <th className="text-right py-2 font-bold text-muted-foreground ds-case-default text-metadata-ui">Perdidos</th>
+                            <th className="text-right py-2 font-bold text-muted-foreground ds-case-default text-metadata-ui">Taxa</th>
+                            <th className="text-right py-2 font-bold text-muted-foreground ds-case-default text-metadata-ui">Receita</th>
                         </tr>
                     </thead>
                     <tbody>

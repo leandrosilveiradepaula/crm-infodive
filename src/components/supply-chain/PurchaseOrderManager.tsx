@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import React, { useEffect, useState } from 'react';
 import { usePurchaseOrders, type PurchaseOrder } from '../../hooks/usePurchaseOrders';
 import {
@@ -127,7 +128,7 @@ export const PurchaseOrderManager: React.FC = () => {
                                 </div>
                                 <span className="text-body-ui font-medium text-muted-foreground">Valor em Backlog</span>
                             </div>
-                            <h3 className="text-metric-ui font-bold text-foreground tracking-tight">
+                            <h3 className="text-metric-ui font-bold text-foreground tracking-normal">
                                 {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(backlogValue)}
                             </h3>
                             <p className="text-metadata-ui text-muted-foreground mt-1 font-medium">
@@ -148,7 +149,7 @@ export const PurchaseOrderManager: React.FC = () => {
                                 </div>
                                 <span className="text-body-ui font-medium text-muted-foreground">Pedidos em Atraso</span>
                             </div>
-                            <h3 className="text-metric-ui font-bold text-foreground tracking-tight">
+                            <h3 className="text-metric-ui font-bold text-foreground tracking-normal">
                                 {overdueOrders.length}
                             </h3>
                             {overdueOrders.length > 0 ? (
@@ -167,7 +168,7 @@ export const PurchaseOrderManager: React.FC = () => {
                             <ResponsiveContainer width="100%" height={100}>
                                 <BarChart data={statusDistribution} layout="vertical" margin={{ left: 20 }}>
                                     <XAxis type="number" hide />
-                                    <YAxis dataKey="name" type="category" width={80} tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 10 }} axisLine={false} tickLine={false} />
+                                    <YAxis dataKey="name" type="category" width={80} tick={{ fill: 'var(--muted-foreground)', fontSize: 'var(--ds-type-metadata-size)' }} axisLine={false} tickLine={false} />
                                     <Tooltip
                                         contentStyle={{ backgroundColor: 'hsl(var(--popover))', borderColor: 'hsl(var(--border))', color: 'hsl(var(--popover-foreground))' }}
                                         cursor={{ fill: 'hsl(var(--muted)/0.5)' }}
@@ -181,7 +182,7 @@ export const PurchaseOrderManager: React.FC = () => {
                             </ResponsiveContainer>
                         </div>
                         <div className="ml-4 min-w-[120px]">
-                            <p className="text-metadata-ui text-muted-foreground font-bold uppercase tracking-wider mb-2">Resumo</p>
+                            <p className="text-metadata-ui text-muted-foreground font-bold ds-case-default tracking-normal mb-2">Resumo</p>
                             {statusDistribution.map(item => (
                                 <div key={item.name} className="flex items-center justify-between text-metadata-ui mb-1">
                                     <span className="text-muted-foreground flex items-center gap-2">
@@ -205,15 +206,15 @@ export const PurchaseOrderManager: React.FC = () => {
                         placeholder="Buscar por distribuidor, deal, SKU ou ID..."
                         value={searchTerm}
                         onChange={e => setSearchTerm(e.target.value)}
-                        className="w-full bg-card border border-border rounded-[var(--radius-panel)] pl-10 pr-4 py-3 text-foreground focus:ring-2 focus:ring-info/50 focus:border-info/50 transition-all font-medium placeholder:text-muted-foreground shadow-control-ui"
+                        className="w-full bg-card border border-border rounded-[var(--radius-panel)] pl-10 pr-4 py-3 text-foreground focus:ring-2 focus:ring-info/50 focus:border-info/50 transition-all placeholder:text-muted-foreground shadow-control-ui ds-type-control"
                     />
                 </div>
                 <div className="relative min-w-[200px]">
                     <Filter className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                    <select
+                    <NativeSelect
                         value={statusFilter}
                         onChange={e => setStatusFilter(e.target.value)}
-                        className="w-full bg-card border border-border rounded-[var(--radius-panel)] pl-10 pr-4 py-3 text-foreground focus:ring-2 focus:ring-info/50 focus:border-info/50 transition-all appearance-none font-medium text-muted-foreground"
+                        className="w-full bg-card border border-border rounded-[var(--radius-panel)] pl-10 pr-4 py-3 text-foreground focus:ring-2 focus:ring-info/50 focus:border-info/50 transition-all text-muted-foreground ds-type-control"
                     >
                         <option value="all">Todos os Status</option>
                         <option value="draft">Rascunho</option>
@@ -221,7 +222,7 @@ export const PurchaseOrderManager: React.FC = () => {
                         <option value="confirmed">Confirmado</option>
                         <option value="delivered">Entregue</option>
                         <option value="cancelled">Cancelado</option>
-                    </select>
+                    </NativeSelect>
                 </div>
             </div>
 
@@ -239,12 +240,12 @@ export const PurchaseOrderManager: React.FC = () => {
                     <table className="w-full">
                         <thead className="bg-muted sticky top-0 z-10">
                             <tr>
-                                <th className="px-6 py-4 text-left text-metadata-ui font-semibold text-muted-foreground uppercase tracking-wider">ID / Data</th>
-                                <th className="px-6 py-4 text-left text-metadata-ui font-semibold text-muted-foreground uppercase tracking-wider">Distribuidor</th>
-                                <th className="px-6 py-4 text-left text-metadata-ui font-semibold text-muted-foreground uppercase tracking-wider">Venda Relacionada</th>
-                                <th className="px-6 py-4 text-left text-metadata-ui font-semibold text-muted-foreground uppercase tracking-wider">Status</th>
-                                <th className="px-6 py-4 text-left text-metadata-ui font-semibold text-muted-foreground uppercase tracking-wider">Previsão Entrega</th>
-                                <th className="px-6 py-4 text-right text-metadata-ui font-semibold text-muted-foreground uppercase tracking-wider">Ações</th>
+                                <th className="px-6 py-4 text-left text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">ID / Data</th>
+                                <th className="px-6 py-4 text-left text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">Distribuidor</th>
+                                <th className="px-6 py-4 text-left text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">Venda Relacionada</th>
+                                <th className="px-6 py-4 text-left text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">Status</th>
+                                <th className="px-6 py-4 text-left text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">Previsão Entrega</th>
+                                <th className="px-6 py-4 text-right text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">Ações</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border">

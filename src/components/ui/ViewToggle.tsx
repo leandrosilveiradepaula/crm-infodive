@@ -22,13 +22,14 @@ export function ViewToggle({ view, onViewChange, className, gridLabel = 'Visuali
                 aria-label={gridLabel}
                 aria-pressed={view === 'cards'}
                 className={cn(
-                    'focus-ring rounded-[var(--radius-control)] p-[var(--ds-toggle-icon-padding)] transition-colors',
+                    'focus-ring flex items-center gap-1.5 rounded-[var(--radius-control)] p-[var(--ds-toggle-icon-padding)] transition-colors',
                     view === 'cards'
                         ? 'bg-background shadow-control-ui text-foreground'
                         : 'text-muted-foreground hover:text-foreground'
                 )}
             >
-                <LayoutGrid className="h-4 w-4" />
+                <LayoutGrid className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden sm:inline ds-type-control">{gridLabel === "Visualização em quadro" ? "Quadro" : "Cards"}</span>
             </button>
             <button
                 type="button"
@@ -37,13 +38,14 @@ export function ViewToggle({ view, onViewChange, className, gridLabel = 'Visuali
                 aria-label="Visualização em lista"
                 aria-pressed={view === 'list'}
                 className={cn(
-                    'focus-ring rounded-[var(--radius-control)] p-[var(--ds-toggle-icon-padding)] transition-colors',
+                    'focus-ring flex items-center gap-1.5 rounded-[var(--radius-control)] p-[var(--ds-toggle-icon-padding)] transition-colors',
                     view === 'list'
                         ? 'bg-background shadow-control-ui text-foreground'
                         : 'text-muted-foreground hover:text-foreground'
                 )}
             >
-                <List className="h-4 w-4" />
+                <List className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden sm:inline ds-type-control">Lista</span>
             </button>
         </div>
     );

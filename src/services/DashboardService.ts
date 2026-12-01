@@ -1,3 +1,4 @@
+import type { DashboardRecentDeal } from '@/types/deal';
 import {createAdminClient} from '@/lib/supabase/admin';
 import {calculateDashboardMetrics,type ReportingDeal} from '@/utils/analytics';
 
@@ -31,7 +32,7 @@ export class DashboardService {
             throw Error('Consulta de indicadores incompleta ou inconsistente.');
         return deals;
     }
-    private static recent(deals:ReportingDeal[]){
+    private static recent(deals:ReportingDeal[]): DashboardRecentDeal[] {
         return deals.slice(0,5).map(d=>({id:d.id,name:d.title,value:d.value,stage:d.stage,owner_name:d.owner,account_name:d.company}));
     }
     static async getWorkspace(userId:string,organizationId:string){

@@ -29,7 +29,7 @@ export function GoalsCommissionsClientPage({
 }: GoalsClientPageProps) {
 
     return (
-        <div className="space-y-6 pb-10">
+        <div className="ds-workspace-stack">
             <PageHeader 
                 title="Metas e Comissões" 
                 description="Gerencie as metas mensais e regras de comissionamento da equipe." 

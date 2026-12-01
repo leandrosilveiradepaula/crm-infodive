@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
+import { Typography } from '@/components/ui/typography';
 import { Check, X, UserPlus, Building2, Phone, Sparkles, Ban, ChevronDown, ChevronUp } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -33,7 +34,7 @@ interface Account {
     name: string;
 }
 
-export function ContactSuggestionsWidget({ initialAccounts = [] }: { initialAccounts?: Account[] }) {
+export function ContactSuggestionsWidget({ initialAccounts = [], showEmptyState = false }: { initialAccounts?: Account[]; showEmptyState?: boolean }) {
     const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
     const [accounts, setAccounts] = useState<Account[]>(initialAccounts);
     const [loading, setLoading] = useState(true);
@@ -174,7 +175,15 @@ export function ContactSuggestionsWidget({ initialAccounts = [] }: { initialAcco
     };
 
     if(lookupError)return <div role="alert" className="text-body-ui text-destructive-readable space-y-2"><p>Não foi possível consultar as sugestões.</p><Button variant="outline" size="sm" onClick={fetchSuggestions}>Tentar novamente</Button></div>;
-    if (loading || suggestions.length === 0) return null;
+    if (loading || suggestions.length === 0) {
+        if (!showEmptyState) return null;
+        return (
+            <div role="status" className="flex min-w-0 items-center gap-2 rounded-[var(--radius-panel)] border border-border bg-card px-3 py-2">
+                <Sparkles className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <Typography variant="metadata">{loading ? 'Consultando sugestões de contato…' : 'Nenhuma sugestão de contato pendente.'}</Typography>
+            </div>
+        );
+    }
 
     return (
         <>
@@ -270,7 +279,7 @@ export function ContactSuggestionsWidget({ initialAccounts = [] }: { initialAcco
                                 <div className="space-y-3">
                                     <input
                                         type="text"
-                                        className="w-full px-3 py-2 border rounded-[var(--radius-control)] text-body-ui bg-transparent"
+                                        className="w-full px-3 py-2 border rounded-[var(--radius-control)] bg-transparent ds-type-control"
                                         placeholder="Nome da Empresa (ex: ACME Corp)"
                                         value={newAccountName}
                                         onChange={(e) => setNewAccountName(e.target.value)}
@@ -279,14 +288,14 @@ export function ContactSuggestionsWidget({ initialAccounts = [] }: { initialAcco
                                     <div className="grid grid-cols-2 gap-3">
                                         <input
                                             type="text"
-                                            className="w-full px-3 py-2 border rounded-[var(--radius-control)] text-body-ui bg-transparent"
+                                            className="w-full px-3 py-2 border rounded-[var(--radius-control)] bg-transparent ds-type-control"
                                             placeholder="CNPJ"
                                             value={newAccountCnpj}
                                             onChange={(e) => setNewAccountCnpj(e.target.value)}
                                         />
                                         <input
                                             type="text"
-                                            className="w-full px-3 py-2 border rounded-[var(--radius-control)] text-body-ui bg-transparent"
+                                            className="w-full px-3 py-2 border rounded-[var(--radius-control)] bg-transparent ds-type-control"
                                             placeholder="Inscr. Estadual"
                                             value={newAccountIe}
                                             onChange={(e) => setNewAccountIe(e.target.value)}

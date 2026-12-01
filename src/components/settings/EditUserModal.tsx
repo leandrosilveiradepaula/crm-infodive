@@ -68,7 +68,7 @@ export const EditUserModal = ({ isOpen, onClose, user, onSave }: EditUserModalPr
                         <input
                             type="text"
                             required
-                            className="w-full px-4 py-2 bg-background border border-border rounded-[var(--radius-panel)] text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all"
+                            className="w-full px-4 py-2 bg-background border border-border rounded-[var(--radius-panel)] text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all ds-type-control"
                             value={formData.name || ''}
                             onChange={e => setFormData({ ...formData, name: e.target.value })}
                         />
@@ -79,7 +79,7 @@ export const EditUserModal = ({ isOpen, onClose, user, onSave }: EditUserModalPr
                         <input
                             type="email"
                             required
-                            className="w-full px-4 py-2 bg-background border border-border rounded-[var(--radius-panel)] text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all"
+                            className="w-full px-4 py-2 bg-background border border-border rounded-[var(--radius-panel)] text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all ds-type-control"
                             value={formData.email || ''}
                             onChange={e => setFormData({ ...formData, email: e.target.value })}
                         />
@@ -90,7 +90,7 @@ export const EditUserModal = ({ isOpen, onClose, user, onSave }: EditUserModalPr
                         <input
                             type="tel"
                             placeholder="ex: 5511999999999"
-                            className="w-full px-4 py-2 bg-background border border-border rounded-[var(--radius-panel)] text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all"
+                            className="w-full px-4 py-2 bg-background border border-border rounded-[var(--radius-panel)] text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all ds-type-control"
                             value={formData.phone || ''}
                             onChange={e => setFormData({ ...formData, phone: e.target.value })}
                         />

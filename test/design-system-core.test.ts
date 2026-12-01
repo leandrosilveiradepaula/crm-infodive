@@ -11,7 +11,7 @@ describe('Legacy Tailwind typography inherits configurable Design System weight 
     for (const [utility, token] of [
       ['--font-weight-normal:', '--ds-type-body-weight'],
       ['--font-weight-medium:', '--ds-type-label-weight'],
-      ['--font-weight-semibold:', '--ds-type-control-weight'],
+      ['--font-weight-semibold:', '--ds-type-emphasis-weight'],
       ['--font-weight-bold:', '--ds-type-metric-weight'],
       ['--font-weight-extrabold:', '--ds-type-strong-weight'],
       ['--font-weight-black:', '--ds-type-heavy-weight'],
@@ -42,7 +42,7 @@ describe('Configurable single-source Infodive Design System', () => {
     for (const name of ['font-family-body', 'font-family-heading', 'type-page-title-size', 'type-label-size', 'type-table-size', 'type-control-weight', 'base-radius-control', 'gradient-highlight', 'gradient-financial', 'shadow-card', 'table-cell-padding', 'page-header-inline']) {
       expect(tokens).toContain('--ds-' + name);
     }
-    for (const role of ['page-title', 'section-title', 'body', 'label', 'table', 'table-heading', 'metadata', 'control']) {
+    for (const role of ['page-title', 'section-title', 'body', 'label', 'table', 'table-heading', 'metadata', 'control', 'record', 'emphasis', 'metadata-emphasis', 'badge', 'metric']) {
       expect(tokens).toContain('.ds-type-' + role);
     }
     expect(tokens).toContain('.ds-panel-financial');
@@ -75,4 +75,18 @@ describe('Configurable single-source Infodive Design System', () => {
     expect(detail).not.toMatch(/\bbg-gradient-to-|\bfrom-blue-\d+|\bto-teal-\d+/);
     expect(detail).not.toMatch(/\b(?:text|bg|border)-(?:blue|emerald|rose|red|teal)-\d{2,3}/);
   });
+});
+
+it('keeps the operational type scale independent of responsive geometry', () => {
+  for (const [role, value] of [['body',14],['table',14],['metadata',12],['control',14],['section-title',16],['metric',24]]) {
+    expect(tokens).toContain('--ds-type-' + role + '-size: ' + value + 'px;');
+  }
+  // Preserve the separate printable scale and responsive page title hierarchy.
+  expect(tokens).toContain('--ds-type-page-title-size: 22px;');
+  expect(tokens).toContain('--ds-type-page-title-size: 24px;');
+  const printable = tokens.slice(tokens.indexOf('.ds-print-document {'), tokens.indexOf('}', tokens.indexOf('.ds-print-document {')));
+  expect(printable).toContain('--ds-type-section-title-size: 1.125rem;');
+  expect(tokens).toContain('--ds-type-control-weight: 500;');
+  expect(tokens).toContain('--ds-type-metadata-weight: 400;');
+  expect(tokens).toContain('--ds-type-letter-spacing: 0em;');
 });

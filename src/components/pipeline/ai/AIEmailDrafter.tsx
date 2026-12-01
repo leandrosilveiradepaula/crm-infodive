@@ -43,8 +43,8 @@ export const AIEmailDrafter = ({ deal, onClose }: AIEmailDrafterProps) => {
                             <Sparkles className="h-7 w-7 text-primary-foreground animate-pulse" />
                         </div>
                         <div>
-                            <h2 className="text-page-title font-black text-primary-foreground uppercase tracking-tighter">Rascunho de e-mail</h2>
-                            <p className="text-metadata-ui font-black text-primary-foreground uppercase tracking-widest mt-1">Modelo local editável</p>
+                            <h2 className="text-page-title font-semibold text-primary-foreground ds-case-default tracking-normal">Rascunho de e-mail</h2>
+                            <p className="text-metadata-ui font-semibold text-primary-foreground ds-case-default tracking-normal mt-1">Modelo local editável</p>
                         </div>
                     </div>
                     <button
@@ -65,13 +65,13 @@ export const AIEmailDrafter = ({ deal, onClose }: AIEmailDrafterProps) => {
                                     <Mail className="h-10 w-10 text-primary-foreground" />
                                 </div>
                             </div>
-                            <h3 className="text-page-title font-black text-foreground mb-3 uppercase tracking-tighter">Gere um Email de Follow-up</h3>
+                            <h3 className="text-page-title font-semibold text-foreground mb-3 ds-case-default tracking-normal">Gere um Email de Follow-up</h3>
                             <p className="text-body-ui text-muted-foreground max-w-md mb-10 leading-relaxed font-bold">
                                 Use um modelo de acompanhamento para <strong>{deal.company}</strong>. Revise o texto antes de copiar; nenhum e-mail será enviado.
                             </p>
                             <button
                                 onClick={handleGenerate}
-                                className="px-10 py-4 bg-foreground text-card rounded-[20px] font-black text-metadata-ui uppercase tracking-[0.2em] hover:bg-primary hover:text-primary-foreground transition-all flex items-center gap-3 shadow-[0_20px_40px_rgba(0,0,0,0.3)] hover:-translate-y-1 active:translate-y-0"
+                                className="px-10 py-4 bg-foreground text-card rounded-[20px] font-semibold text-metadata-ui ds-case-default tracking-normal hover:bg-primary hover:text-primary-foreground transition-all flex items-center gap-3 shadow-[0_20px_40px_rgba(0,0,0,0.3)] hover:-translate-y-1 active:translate-y-0"
                             >
                                 <Sparkles className="h-4 w-4" />
                                 Preparar rascunho
@@ -85,8 +85,8 @@ export const AIEmailDrafter = ({ deal, onClose }: AIEmailDrafterProps) => {
                                 <div className="absolute inset-0 bg-primary/30 blur-2xl rounded-full animate-ping"></div>
                                 <Loader2 className="h-16 w-16 text-primary animate-spin relative z-10" />
                             </div>
-                            <p className="text-section-title font-black text-foreground uppercase tracking-widest mb-2">Compondo Mensagem...</p>
-                            <p className="text-metadata-ui text-muted-foreground uppercase font-black tracking-widest">Preparando o modelo de acompanhamento</p>
+                            <p className="text-section-title font-semibold text-foreground ds-case-default tracking-normal mb-2">Compondo Mensagem...</p>
+                            <p className="text-metadata-ui text-muted-foreground ds-case-default font-semibold tracking-normal">Preparando o modelo de acompanhamento</p>
                         </div>
                     )}
 
@@ -94,7 +94,7 @@ export const AIEmailDrafter = ({ deal, onClose }: AIEmailDrafterProps) => {
                         <div className="p-6 bg-destructive/10 border border-destructive/20 rounded-[24px] text-destructive-readable text-body-ui flex items-start gap-4 animate-in shake duration-500">
                             <X className="h-5 w-5 mt-0.5 flex-shrink-0" />
                             <div>
-                                <p className="font-black text-primary-foreground uppercase tracking-tighter mb-1">Erro na Geração</p>
+                                <p className="font-semibold text-primary-foreground ds-case-default tracking-normal mb-1">Erro na Geração</p>
                                 <p className="opacity-80">{error}</p>
                             </div>
                         </div>
@@ -105,11 +105,11 @@ export const AIEmailDrafter = ({ deal, onClose }: AIEmailDrafterProps) => {
                             <div className="flex items-center justify-between px-2">
                                 <div className="flex items-center gap-2">
                                     <div className="w-1 h-4 bg-primary rounded-full"></div>
-                                    <label className="text-metadata-ui font-black text-muted-foreground uppercase tracking-widest">Conteúdo Sugerido</label>
+                                    <label className="text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">Conteúdo Sugerido</label>
                                 </div>
                                 <button
                                     onClick={handleCopy}
-                                    className="flex items-center gap-2 px-4 py-2 text-metadata-ui font-black uppercase tracking-widest text-primary hover:bg-primary/10 rounded-[var(--radius-panel)] transition-all border border-primary/20"
+                                    className="flex items-center gap-2 px-4 py-2 text-metadata-ui font-semibold ds-case-default tracking-normal text-primary hover:bg-primary/10 rounded-[var(--radius-panel)] transition-all border border-primary/20"
                                 >
                                     {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                                     {copied ? 'Copiado!' : 'Copiar Texto'}
@@ -119,7 +119,7 @@ export const AIEmailDrafter = ({ deal, onClose }: AIEmailDrafterProps) => {
                                 <textarea
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
-                                    className="w-full h-[350px] p-8 bg-card border border-border rounded-[var(--radius-panel)] focus:ring-2 focus:ring-primary/30 focus:border-primary outline-none resize-none font-sans text-body-ui text-foreground leading-relaxed shadow-card-ui relative z-10"
+                                    className="w-full h-[350px] p-8 bg-card border border-border rounded-[var(--radius-panel)] focus:ring-2 focus:ring-primary/30 focus:border-primary outline-none resize-none text-foreground shadow-card-ui relative z-10 ds-type-control"
                                     placeholder="O email gerado aparecerá aqui..."
                                 />
                             </div>
@@ -127,7 +127,7 @@ export const AIEmailDrafter = ({ deal, onClose }: AIEmailDrafterProps) => {
                                 <div className="p-1.5 bg-primary/10 rounded-[var(--radius-control)]">
                                     <Sparkles className="h-4 w-4 text-primary" />
                                 </div>
-                                <p className="text-metadata-ui font-black text-muted-foreground uppercase tracking-widest">
+                                <p className="text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">
                                     Dica: Refine o texto para alinhar com sua proximidade ao stakeholder.
                                 </p>
                             </div>
@@ -140,20 +140,20 @@ export const AIEmailDrafter = ({ deal, onClose }: AIEmailDrafterProps) => {
                     <div className="p-8 border-t border-border bg-card flex items-center justify-between gap-6">
                         <button
                             onClick={handleGenerate}
-                            className="px-8 py-4 text-metadata-ui font-black uppercase tracking-widest text-muted-foreground hover:text-foreground hover:bg-muted/50 rounded-[var(--radius-panel)] transition-all border border-border"
+                            className="px-8 py-4 text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground hover:text-foreground hover:bg-muted/50 rounded-[var(--radius-panel)] transition-all border border-border"
                         >
                             Restaurar modelo
                         </button>
                         <div className="flex gap-4">
                             <button
                                 onClick={onClose}
-                                className="px-8 py-4 text-metadata-ui font-black uppercase tracking-widest text-muted-foreground hover:text-foreground transition-all underline underline-offset-8 decoration-border"
+                                className="px-8 py-4 text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground hover:text-foreground transition-all underline underline-offset-8 decoration-border"
                             >
                                 Cancelar
                             </button>
                             <button
                                 onClick={handleCopy}
-                                className="px-10 py-4 bg-primary text-primary-foreground rounded-[var(--radius-panel)] font-black text-metadata-ui uppercase tracking-widest hover:bg-primary transition-all shadow-[0_15px_30px_rgba(0,102,255,0.3)] hover:-translate-y-1 active:translate-y-0 flex items-center gap-3"
+                                className="px-10 py-4 bg-primary text-primary-foreground rounded-[var(--radius-panel)] font-semibold text-metadata-ui ds-case-default tracking-normal hover:bg-primary transition-all shadow-[0_15px_30px_rgba(0,102,255,0.3)] hover:-translate-y-1 active:translate-y-0 flex items-center gap-3"
                             >
                                 <Copy className="h-4 w-4" /> Copiar para o Clipboard
                             </button>

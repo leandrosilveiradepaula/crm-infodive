@@ -43,7 +43,7 @@ export const TemplateCard = ({
 
             {/* Title */}
             <h3 className={`
-                text-section-title font-black mb-3 transition-colors tracking-tight
+                text-section-title font-semibold mb-3 transition-colors tracking-normal
                 ${isSelected ? 'text-primary' : 'text-foreground'}
             `}>
                 {title}
@@ -57,7 +57,7 @@ export const TemplateCard = ({
             {/* Select Button */}
             <div className="mt-8">
                 <span className={`
-                    inline-flex items-center gap-2 text-metadata-ui font-black px-4 py-1.5 rounded-full transition-all duration-300 uppercase tracking-widest
+                    inline-flex items-center gap-2 text-metadata-ui font-semibold px-4 py-1.5 rounded-full transition-all duration-300 ds-case-default tracking-normal
                     ${isSelected
                         ? 'bg-primary text-primary-foreground'
                         : 'bg-muted text-muted-foreground group-hover:bg-primary group-hover:text-primary-foreground'

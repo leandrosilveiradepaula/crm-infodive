@@ -1,5 +1,6 @@
 'use client';
 
+import { NativeSelect } from "@/components/ui/native-select";
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
     FileText, Download, Trash2, Upload, HardDrive, FileSpreadsheet,
@@ -56,7 +57,7 @@ function getCategoryBadge(category: DocumentCategory, entityType: EntityType) {
     const label = categories.find((c) => c.value === category)?.label ?? category;
     const colors = map[category] ?? map.outro;
     return (
-        <span className={`px-1.5 py-0.5 rounded-[var(--radius-control)] text-metadata-ui font-bold uppercase tracking-wider ${colors.bg} ${colors.text}`}>
+        <span className={`px-1.5 py-0.5 rounded-[var(--radius-control)] text-metadata-ui font-bold ds-case-default tracking-normal ${colors.bg} ${colors.text}`}>
             {label}
         </span>
     );
@@ -180,7 +181,7 @@ export const DocumentsTab = ({
             {/* Header */}
             <div className="flex justify-between items-center">
                 <div>
-                    <h3 className="text-section-title font-bold text-foreground tracking-tight">Documentos</h3>
+                    <h3 className="text-section-title font-bold text-foreground tracking-normal">Documentos</h3>
                     <p className="text-body-ui text-muted-foreground">
                         {entityType === 'account' ? 'Documentos da empresa' : 'Arquivos anexados à oportunidade'}
                         {documents.length > 0 && (
@@ -191,22 +192,22 @@ export const DocumentsTab = ({
                     </p>
                 </div>
                 <div className="flex items-center gap-3">
-                    <select
+                    <NativeSelect
                         value={selectedCategory}
                         onChange={(e) => setSelectedCategory(e.target.value as DocumentCategory)}
-                        className="h-9 rounded-[var(--radius-panel)] border border-border bg-card text-metadata-ui font-bold px-2 text-foreground focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                        className="h-9 rounded-[var(--radius-panel)] border border-border bg-card px-2 text-foreground focus:ring-2 focus:ring-primary/20 focus:border-primary ds-type-control"
                     >
                         {categories.map((cat) => (
                             <option key={cat.value} value={cat.value}>
                                 {cat.label}
                             </option>
                         ))}
-                    </select>
+                    </NativeSelect>
 
                     <Button
                         onClick={() => fileInputRef.current?.click()}
                         disabled={uploading}
-                        className="bg-primary hover:bg-primary/90 text-white font-bold text-metadata-ui tracking-wide shadow-control-ui"
+                        className="bg-primary hover:bg-primary/90 text-white font-bold text-metadata-ui tracking-normal shadow-control-ui"
                     >
                         {uploading ? (
                             <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -270,7 +271,7 @@ export const DocumentsTab = ({
                 <div className="flex items-center gap-2 flex-wrap">
                     <button
                         onClick={() => setFilter('all')}
-                        className={`px-3 py-1.5 rounded-[var(--radius-panel)] text-metadata-ui font-bold uppercase tracking-wider transition-all ${filter === 'all'
+                        className={`px-3 py-1.5 rounded-[var(--radius-panel)] text-metadata-ui font-bold ds-case-default tracking-normal transition-all ${filter === 'all'
                                 ? 'bg-primary text-white shadow-control-ui'
                                 : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground'
                             }`}
@@ -284,7 +285,7 @@ export const DocumentsTab = ({
                             <button
                                 key={cat.value}
                                 onClick={() => setFilter(cat.value)}
-                                className={`px-3 py-1.5 rounded-[var(--radius-panel)] text-metadata-ui font-bold uppercase tracking-wider transition-all ${filter === cat.value
+                                className={`px-3 py-1.5 rounded-[var(--radius-panel)] text-metadata-ui font-bold ds-case-default tracking-normal transition-all ${filter === cat.value
                                         ? 'bg-primary text-white shadow-control-ui'
                                         : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground'
                                     }`}
@@ -330,7 +331,7 @@ export const DocumentsTab = ({
                                             {doc.name}
                                         </p>
                                         {doc.source_name && (
-                                            <span className="px-1.5 py-0.5 rounded-[var(--radius-control)] text-metadata-ui font-bold uppercase tracking-wider bg-info-subtle dark:bg-info-subtle text-muted-foreground dark:text-muted-foreground shrink-0">
+                                            <span className="px-1.5 py-0.5 rounded-[var(--radius-control)] text-metadata-ui font-bold ds-case-default tracking-normal bg-info-subtle dark:bg-info-subtle text-muted-foreground dark:text-muted-foreground shrink-0">
                                                 {doc.source_name}
                                             </span>
                                         )}

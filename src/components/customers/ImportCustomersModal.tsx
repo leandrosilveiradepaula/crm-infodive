@@ -176,11 +176,11 @@ export function ImportCustomersModal({ isOpen, onClose }: ImportCustomersModalPr
                                 <div className="flex items-center gap-2">
                                     <CheckCircle2 className="h-5 w-5 text-success-readable" />
                                     <h3 className="text-body-ui font-bold">Mapeamento Concluído</h3>
-                                    <span className="px-2 py-0.5 bg-success-subtle dark:bg-success/30 text-success-readable text-metadata-ui font-black rounded-full uppercase">
+                                    <span className="px-2 py-0.5 bg-success-subtle dark:bg-success/30 text-success-readable text-metadata-ui font-semibold rounded-full ds-case-default">
                                         {parsedData.length} Registros Detectados
                                     </span>
                                 </div>
-                                <Button variant="ghost" size="sm" onClick={() => setParsedData([])} className="h-8 text-metadata-ui font-black uppercase">
+                                <Button variant="ghost" size="sm" onClick={() => setParsedData([])} className="h-8 text-metadata-ui font-semibold ds-case-default">
                                     <X className="h-3 w-3 mr-1" /> Trocar Arquivo
                                 </Button>
                             </div>
@@ -189,9 +189,9 @@ export function ImportCustomersModal({ isOpen, onClose }: ImportCustomersModalPr
                                 <table className="w-full text-metadata-ui">
                                     <thead className="bg-muted/50 sticky top-0 z-10">
                                         <tr className="border-b border-border">
-                                            <th className="text-left p-3 font-black uppercase tracking-widest text-metadata-ui text-muted-foreground">Empresa / CNPJ</th>
-                                            <th className="text-left p-3 font-black uppercase tracking-widest text-metadata-ui text-muted-foreground">Localização</th>
-                                            <th className="text-left p-3 font-black uppercase tracking-widest text-metadata-ui text-muted-foreground">Contatos Primários</th>
+                                            <th className="text-left p-3 font-semibold ds-case-default tracking-normal text-metadata-ui text-muted-foreground">Empresa / CNPJ</th>
+                                            <th className="text-left p-3 font-semibold ds-case-default tracking-normal text-metadata-ui text-muted-foreground">Localização</th>
+                                            <th className="text-left p-3 font-semibold ds-case-default tracking-normal text-metadata-ui text-muted-foreground">Contatos Primários</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-border/50">

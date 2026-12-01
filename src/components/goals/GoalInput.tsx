@@ -12,7 +12,7 @@ export const GoalInput = ({ value, onSave, hasError, className = '', label = 'Va
         setLocalValue(value);
     }, [value]);
 
-    const baseClasses = "text-center font-[var(--ds-type-control-weight)] border transition-all duration-200 ds-type-body rounded-[var(--radius-panel)] py-1.5 px-2 focus:outline-none tabular-nums shadow-none";
+    const baseClasses = "text-center border transition-all duration-200 ds-type-record rounded-[var(--radius-panel)] py-1.5 px-2 focus:outline-none tabular-nums shadow-none";
     const normalClasses = "bg-transparent text-foreground border-transparent hover:border-border hover:bg-muted/30 focus:border-primary focus:bg-background focus:shadow-control-ui";
     const errorClasses = "bg-destructive-subtle text-destructive-readable border-destructive/20 hover:border-destructive focus:border-destructive focus:bg-destructive-subtle focus:ring-0";
     const focusClasses = "ring-0 scale-100";

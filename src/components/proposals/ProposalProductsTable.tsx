@@ -20,10 +20,10 @@ export function ProposalProductsTable({ productsList }: ProposalProductsTablePro
                         <div key={idx} className="flex justify-between items-center p-4 bg-muted/50 rounded-[var(--radius-control)] border border-border/50 hover:border-primary/30 transition-colors">
                             <div className="flex-1">
                                 <p className="text-body-ui font-bold text-foreground">{product.name || 'Produto'}</p>
-                                <p className="text-metadata-ui text-muted-foreground uppercase tracking-wide mt-1">Qty: {product.quantity || 1}</p>
+                                <p className="text-metadata-ui text-muted-foreground ds-case-default tracking-normal mt-1">Qty: {product.quantity || 1}</p>
                             </div>
                             <div className="text-right">
-                                <p className="text-body-ui font-black text-primary">
+                                <p className="text-body-ui font-semibold text-primary">
                                     {formatCurrency(
                                         (typeof product.unit_price === 'number' ? product.unit_price : 0) *
                                         (typeof product.quantity === 'number' ? product.quantity : 1)

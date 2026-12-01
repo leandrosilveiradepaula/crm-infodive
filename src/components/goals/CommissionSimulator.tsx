@@ -99,7 +99,7 @@ export const CommissionSimulator = ({ user, defaultMargin = 50, onClose }: Commi
                                 type="button"
                                 aria-pressed={selectedProductType === type.key}
                                 onClick={() => setSelectedProductType(type.key)}
-                                className={`py-2 px-1 rounded-[var(--radius-panel)] ds-type-metadata font-[var(--ds-type-metric-weight)] uppercase tracking-wider border-2 transition-all ${selectedProductType === type.key
+                                className={`py-2 px-1 rounded-[var(--radius-panel)] ds-type-metadata-emphasis ds-case-default tracking-normal border-2 transition-all ${selectedProductType === type.key
                                     ? productToneClasses[type.tone]
                                     : 'bg-muted/30 border-transparent text-muted-foreground hover:bg-muted/50'
                                     }`}
@@ -115,7 +115,7 @@ export const CommissionSimulator = ({ user, defaultMargin = 50, onClose }: Commi
                         : 'bg-muted/30 border-transparent hover:bg-muted/50'
                         }`}>
                         <div className="flex flex-col">
-                            <span className={`ds-type-metadata font-[var(--ds-type-control-weight)] ${isNewClient ? 'text-success-readable' : 'text-muted-foreground'}`}>Cliente Novo?</span>
+                            <span className={`ds-type-metadata-emphasis ${isNewClient ? 'text-success-readable' : 'text-muted-foreground'}`}>Cliente Novo?</span>
                             <span className="ds-type-metadata text-muted-foreground/80">Aplica bônus se configurado</span>
                         </div>
                         <div className={`w-10 h-5 rounded-full relative transition-colors ${isNewClient ? 'bg-success' : 'bg-muted-foreground/30'}`}>
@@ -131,12 +131,12 @@ export const CommissionSimulator = ({ user, defaultMargin = 50, onClose }: Commi
 
                     <div className="grid grid-cols-2 gap-4">
                         <div className="col-span-2 space-y-2">
-                            <label className="block ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground uppercase tracking-widest">
+                            <label className="block ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal">
                                 Se eu vender...
                             </label>
                             <ThemeCurrencyInput
                                 autoFocus
-                                className="w-full pl-10 pr-4 py-6 h-auto bg-muted/30 border border-border rounded-[var(--radius-panel)] ds-type-metric font-[var(--ds-type-metric-weight)] text-foreground focus:ring-2 focus:ring-success/20 outline-none transition-all placeholder:text-muted-foreground/50 text-left"
+                                className="w-full pl-10 pr-4 py-6 h-auto bg-muted/30 border border-border rounded-[var(--radius-panel)] ds-type-metric text-foreground focus:ring-2 focus:ring-success/20 outline-none transition-all placeholder:text-muted-foreground/50 text-left"
                                 placeholder="0,00"
                                 value={projectedSales || 0}
                                 onChange={(e) => setProjectedSales(e.target.value)}
@@ -144,13 +144,13 @@ export const CommissionSimulator = ({ user, defaultMargin = 50, onClose }: Commi
                         </div>
 
                         <div className="col-span-2 space-y-2">
-                            <label className="block ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground uppercase tracking-widest">
+                            <label className="block ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal">
                                 Com Margem de...
                             </label>
                             <div className="relative">
                                 <input
                                     type="number"
-                                    className="w-full pl-4 pr-10 py-3 bg-muted/30 border border-border rounded-[var(--radius-panel)] ds-type-section-title font-[var(--ds-type-control-weight)] text-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all"
+                                    className="w-full pl-4 pr-10 py-3 bg-muted/30 border border-border rounded-[var(--radius-panel)] text-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all ds-type-control"
                                     value={marginPercent}
                                     onChange={(e) => setMarginPercent(e.target.value)}
                                     onFocus={(e) => e.target.select()}
@@ -162,16 +162,16 @@ export const CommissionSimulator = ({ user, defaultMargin = 50, onClose }: Commi
 
                     <div className="space-y-4 pt-4 border-t border-border">
                         <div className="flex justify-between items-end">
-                            <label className="block ds-type-metadata font-[var(--ds-type-metric-weight)] text-muted-foreground uppercase tracking-widest">
+                            <label className="block ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal">
                                 Vou ganhar de comissão:
                             </label>
                             <div className="flex items-center gap-2">
                                 {isNewClient && effectiveRate > 0 && (
-                                    <span className="ds-type-metadata font-[var(--ds-type-control-weight)] text-success-readable bg-success-subtle px-2 py-1 rounded-[var(--radius-panel)]">
+                                    <span className="ds-type-metadata-emphasis text-success-readable bg-success-subtle px-2 py-1 rounded-[var(--radius-panel)]">
                                         + Bônus
                                     </span>
                                 )}
-                                <span className="ds-type-metadata font-[var(--ds-type-control-weight)] text-foreground bg-muted w-fit px-2 py-1 rounded-[var(--radius-panel)]">
+                                <span className="ds-type-metadata-emphasis text-foreground bg-muted w-fit px-2 py-1 rounded-[var(--radius-panel)]">
                                     Taxa: {effectiveRate.toFixed(1)}%
                                 </span>
                             </div>
@@ -181,7 +181,7 @@ export const CommissionSimulator = ({ user, defaultMargin = 50, onClose }: Commi
                             <div className="relative z-10 text-[var(--ds-type-legacy-hero-size)] font-[var(--ds-type-metric-weight)] text-success-readable drop-shadow-control-ui">
                                 {simulatedCommission.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                             </div>
-                            <p className="relative z-10 ds-type-metadata text-success-readable mt-2 font-[var(--ds-type-control-weight)] uppercase tracking-wider">
+                            <p className="relative z-10 ds-type-metadata-emphasis text-success-readable mt-2 ds-case-default tracking-normal">
                                 {Number(marginPercent)}% de {Number(projectedSales).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} = Lucro {((Number(projectedSales) * Number(marginPercent)) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                             </p>
                         </div>
@@ -189,7 +189,7 @@ export const CommissionSimulator = ({ user, defaultMargin = 50, onClose }: Commi
 
                     <div className="flex items-start gap-3 p-4 bg-primary/5 rounded-[var(--radius-panel)] border border-primary/10 min-h-[96px] items-center">
                         <Info className="h-5 w-5 text-primary shrink-0 mt-0.5" />
-                        <p className="ds-type-metadata text-primary/80 leading-relaxed">
+                        <p className="ds-type-metadata text-primary/80">
                             O cálculo aplica a taxa específica ({effectiveRate.toFixed(1)}%) para <strong>{selectedProductType === 'hardware' ? 'Hardware' : selectedProductType === 'software' ? 'Software' : 'Serviços'}</strong> {isNewClient && '+ Bônus de Cliente Novo'} sobre a margem de lucro.
                         </p>
                     </div>

@@ -6,7 +6,7 @@ import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 
 export default function PriceListsPage() {
     return (
-        <div className="space-y-6 pb-10">
+        <div className="ds-workspace-stack">
             <PageHeader 
                 title="Tabelas de Preço" 
                 description="Gerencie listas de preços de fornecedores." 

@@ -6,7 +6,7 @@ import {monthLabel,reportingMonthKeys} from '@/utils/analytics';
 
 function EmptyChartState({ message = 'Sem dados para os filtros selecionados.' }: { message?: string }) {
     return (
-        <div className="flex h-full items-center justify-center rounded-[var(--radius-control)] border border-dashed border-border bg-muted/20 px-6 text-center ds-type-body text-muted-foreground">
+        <div role="status" className="ds-report-empty-plot flex min-w-0 items-center justify-center rounded-[var(--radius-control)] bg-surface-subtle px-3 py-3 text-center ds-type-body text-muted-foreground">
             {message}
         </div>
     );
@@ -15,7 +15,7 @@ function EmptyChartState({ message = 'Sem dados para os filtros selecionados.' }
 export function ConversionFunnel({ data, onBarClick }: { data: any[], onBarClick?: (stage: string) => void }) {
 
     return (
-        <div className="h-[300px] w-full">
+        <div className={data.some(point => point.count !== 0) ? "h-[var(--ds-report-chart-height)] w-full" : "min-w-0 w-full"}>
             {data.every((point) => point.count === 0) ? <EmptyChartState /> : (
             <AccessibleChart label="Distribuição atual por etapa comercial" entries={data.map((point) => `${point.stage}: ${point.count} oportunidades`)} onSelect={onBarClick ? (index) => onBarClick(data[index].stageCode || data[index].stage) : undefined}>
 <ResponsiveContainer width="100%" height="100%">
@@ -26,7 +26,7 @@ export function ConversionFunnel({ data, onBarClick }: { data: any[], onBarClick
                 >
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                     <XAxis type="number" tick={false} />
-                    <YAxis dataKey="stage" type="category" tick={false} width={100} />
+                    <YAxis dataKey="stage" type="category" tick={false} width={12} />
                     <Tooltip
                         contentStyle={{ backgroundColor: 'var(--popover)', border: '1px solid var(--border)' }}
                         itemStyle={{ color: 'var(--foreground)' }}
@@ -57,10 +57,10 @@ export function ConversionFunnel({ data, onBarClick }: { data: any[], onBarClick
 
 export function SalesPerformance({ data, onBarClick }: { data: any[], onBarClick?: (seller: string) => void }) {
     return (
-        <div className="h-[300px] w-full">
-            {data.length === 0 ? <EmptyChartState /> : (
+        <div className={data.some(point => Number(point.totalRevenue) !== 0) ? "h-[var(--ds-report-chart-height)] w-full" : "min-w-0 w-full"}>
+            {data.length === 0 ? <EmptyChartState message="Nenhuma receita por vendedor no período selecionado." /> : (
             <AccessibleChart label="Receita por vendedor" entries={data.map((point) => `${point.seller}: ${formatCurrency(point.totalRevenue)}`)} onSelect={onBarClick ? (index) => onBarClick(data[index].sellerId) : undefined}>
-<ResponsiveContainer width="100%" height="100%">
+{data.every(point => Number(point.totalRevenue) === 0) ? <EmptyChartState message="Nenhuma receita por vendedor no período selecionado." /> : <ResponsiveContainer width="100%" height="100%">
                 <BarChart 
                     data={data} 
                     margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
@@ -86,7 +86,7 @@ export function SalesPerformance({ data, onBarClick }: { data: any[], onBarClick
                         }}
                     />
                 </BarChart>
-            </ResponsiveContainer>
+            </ResponsiveContainer>}
 </AccessibleChart>
             )}
         </div>
@@ -98,7 +98,7 @@ export function RevenueForecast({ forecast }: { forecast: number[] }) {
     const data=forecast.map((value,i)=>({month:monthLabel(keys[i]),value}));
 
     return (
-        <div className="h-[300px] w-full">
+        <div className={data.some(point => point.value !== 0) ? "h-[var(--ds-report-chart-height)] w-full" : "min-w-0 w-full"}>
             {data.every((point) => point.value === 0) ? <EmptyChartState message="Nenhum valor ponderado para as datas e filtros selecionados." /> : (
             <AccessibleChart label="Previsão ponderada por mês de fechamento" entries={data.map((point) => `${point.month}: ${formatCurrency(point.value)}`)}>
 <ResponsiveContainer width="100%" height="100%">
@@ -121,7 +121,7 @@ export function RevenueForecast({ forecast }: { forecast: number[] }) {
 
 export function LossReasonChart({ data, onPieClick }: { data: any[], onPieClick?: (reason: string) => void }) {
     return (
-        <div className="h-[300px] w-full">
+        <div className={data.length > 0 ? "h-[var(--ds-report-chart-height)] w-full" : "min-w-0 w-full"}>
             {data.length === 0 ? <EmptyChartState message="Não há motivos de perda nos filtros selecionados." /> : (
             <AccessibleChart label="Motivos de perda" entries={data.map((point) => `${point.name}: ${point.value} ocorrências`)} onSelect={onPieClick ? (index) => onPieClick(data[index].name) : undefined}>
 <ResponsiveContainer width="100%" height="100%">
@@ -172,9 +172,10 @@ export const ProductAnalysis = ({ data }: ProductAnalysisProps) => {
     const topProduct = data[0];
 
     return (
-        <div className="glass-card p-6 rounded-[var(--radius-panel)] bg-card border border-border">
-            <div className="mb-6">
-                <p className="ds-type-body text-muted-foreground">Produtos em oportunidades ganhas por valor dos itens</p>
+        <div className="min-w-0">
+            <div className="mb-3 space-y-1">
+                <h3 className="ds-type-section-title text-foreground">Produtos em oportunidades ganhas</h3>
+                <p className="ds-type-body text-muted-foreground">Classificação pelo valor dos itens</p>
             </div>
 
             {data.length === 0 ? <EmptyChartState message="Não há produtos ganhos para os filtros selecionados." /> : <>
@@ -187,11 +188,11 @@ export const ProductAnalysis = ({ data }: ProductAnalysisProps) => {
                             <Package className="h-6 w-6 text-primary-foreground" />
                         </div>
                         <div className="flex-1">
-                            <p className="ds-type-label text-muted-foreground font-bold uppercase">Mais Vendido</p>
-                            <p className="ds-type-section-title font-bold text-foreground">{topProduct.productName}</p>
+                            <p className="ds-type-label text-muted-foreground ds-case-default">Mais Vendido</p>
+                            <p className="ds-type-section-title text-foreground">{topProduct.productName}</p>
                         </div>
                         <div className="text-right">
-                            <p className="ds-type-metric font-bold text-primary">{formatCurrency(topProduct.revenue, { compact: true })}</p>
+                            <p className="ds-type-metric text-primary">{formatCurrency(topProduct.revenue, { compact: true })}</p>
                             <p className="ds-type-label text-muted-foreground">{topProduct.quantitySold} unidades</p>
                         </div>
                     </div>
@@ -222,11 +223,11 @@ export const ProductAnalysis = ({ data }: ProductAnalysisProps) => {
                 {data.map((product, index) => (
                     <div key={product.productName} className="flex items-center justify-between p-3 bg-muted/30 rounded-[var(--radius-control)] hover:bg-muted/50 transition-colors">
                         <div className="flex items-center gap-3">
-                            <span className="w-6 h-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center ds-type-label font-bold">
+                            <span className="w-6 h-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center ds-type-label">
                                 {index + 1}
                             </span>
                             <div>
-                                <p className="font-bold text-foreground ds-type-body">{product.productName}</p>
+                                <p className="text-foreground ds-type-emphasis">{product.productName}</p>
                                 <p className="ds-type-label text-muted-foreground">{product.quantitySold} unidades vendidas</p>
                             </div>
                         </div>

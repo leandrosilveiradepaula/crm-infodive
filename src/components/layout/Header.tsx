@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button';
 import { AiAssistant } from '@/components/ai/AiAssistant';
 import { CommandBar } from './CommandBar';
 import { cn } from '@/lib/utils';
+import { usePathname } from 'next/navigation';
+import { hasContextNavigation } from './Sidebar';
 
 interface HeaderProps {
     onMenuClick: () => void;
@@ -18,6 +20,7 @@ interface HeaderProps {
 
 export function Header({ onMenuClick, isMobileMenuOpen = false, isSidebarCollapsed, onToggleSidebar }: HeaderProps) {
     const { toggleTheme } = useTheme();
+    const pathname = usePathname();
     const { profile } = useAuth();
     const [isAiOpen, setIsAiOpen] = useState(false);
     const [isCommandOpen, setIsCommandOpen] = useState(false);
@@ -49,19 +52,20 @@ export function Header({ onMenuClick, isMobileMenuOpen = false, isSidebarCollaps
                 >
                     <Menu className="h-6 w-6" />
                 </button>
-                <div className="hidden lg:flex items-center gap-2">
+                <div className={cn("hidden items-center gap-2", hasContextNavigation(pathname) && "lg:flex")}>
                     <button
                         type="button"
                         aria-controls="crm-sidebar"
                         aria-expanded={!isSidebarCollapsed}
                         onClick={onToggleSidebar}
                         className="focus-ring rounded-[var(--radius-control)] p-2 text-muted-foreground hover:bg-muted transition-colors"
+                        aria-label={isSidebarCollapsed ? "Expandir menu contextual" : "Recolher menu contextual"}
                         title={isSidebarCollapsed ? "Expandir Menu" : "Recolher Menu"}
                     >
                         <Menu className={cn("h-5 w-5 transition-transform duration-300", isSidebarCollapsed && "rotate-90")} />
                     </button>
                 </div>
-                <p className="truncate ds-type-body font-medium text-muted-foreground sm:text-body-ui">Olá, <span className="font-semibold text-foreground">{firstName}</span></p>
+                <p className="truncate ds-type-record text-muted-foreground">Olá, <span className="font-semibold text-foreground">{firstName}</span></p>
             </div>
 
             <div className="flex shrink-0 items-center gap-1 sm:gap-2 lg:gap-3">

@@ -258,7 +258,7 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-[800px] bg-card border-border text-foreground rounded-[var(--radius-panel)] max-h-[var(--ds-form-dialog-max-height)] overflow-y-auto p-0">
                 <DialogHeader className="flex flex-col items-stretch gap-3 border-b border-border bg-surface-subtle px-6 py-4 pr-14 sm:flex-row sm:items-center sm:justify-between">
-                    <DialogTitle className="text-section-title font-bold text-foreground tracking-tight">
+                    <DialogTitle className="text-section-title font-bold text-foreground tracking-normal">
                         {customer ? 'Editar Empresa' : 'Nova Empresa'}
                     </DialogTitle>
                     <DialogDescription className="sr-only">Gerenciar informações, contatos e endereço da empresa.</DialogDescription>
@@ -399,7 +399,7 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                             </div>
                             <div className="flex flex-wrap gap-2">
                                 {formData.tags?.map(tag => (
-                                    <Badge key={tag} variant="secondary" className="bg-primary/10 text-primary border border-primary/20 rounded-[var(--radius-control)] px-2 py-1 text-metadata-ui font-bold uppercase tracking-wider">
+                                    <Badge key={tag} variant="secondary" className="bg-primary/10 text-primary border border-primary/20 rounded-[var(--radius-control)] px-2 py-1 text-metadata-ui font-bold ds-case-default tracking-normal">
                                         {tag}
                                         <button type="button" aria-label={`Remover tag ${tag}`} onClick={() => removeTag(tag)} className="ml-1.5 hover:text-foreground transition-colors">
                                             <X className="h-3 w-3" />

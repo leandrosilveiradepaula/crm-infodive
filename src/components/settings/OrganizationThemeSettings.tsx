@@ -26,14 +26,14 @@ export function OrganizationThemeSettings() {
                     <div className="rounded-[var(--radius-panel)] border border-border bg-surface-raised p-[var(--ds-card-padding-inline)]">
                         <div className="flex items-center gap-2">
                             <Sun className="h-4 w-4 text-foreground" aria-hidden="true" />
-                            <p className="ds-type-body font-semibold text-foreground">Modo claro</p>
+                            <p className="ds-type-emphasis text-foreground">Modo claro</p>
                         </div>
                         <p className="ds-type-label mt-2 text-muted-foreground">Usa os tokens semânticos definidos para superfícies claras.</p>
                     </div>
                     <div className="rounded-[var(--radius-panel)] border border-border bg-surface-subtle p-[var(--ds-card-padding-inline)]">
                         <div className="flex items-center gap-2">
                             <Moon className="h-4 w-4 text-foreground" aria-hidden="true" />
-                            <p className="ds-type-body font-semibold text-foreground">Modo escuro</p>
+                            <p className="ds-type-emphasis text-foreground">Modo escuro</p>
                         </div>
                         <p className="ds-type-label mt-2 text-muted-foreground">Usa os tokens semânticos definidos para superfícies escuras.</p>
                     </div>

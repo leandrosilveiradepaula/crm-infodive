@@ -36,20 +36,20 @@ export function StatsCard({ title, value, icon: Icon, trend, subtitle, color = '
         <div className={`relative overflow-hidden rounded-[var(--radius-panel)] border ${colorClasses[color]} p-4 transition-all duration-300 hover:shadow-card-ui hover:scale-[1.02]`}>
             <div className="flex items-start justify-between">
                 <div className="flex-1">
-                    <p className="ds-type-metadata font-[var(--ds-type-control-weight)] uppercase tracking-wider text-muted-foreground mb-1">
+                    <p className="ds-type-metadata-emphasis ds-case-default tracking-normal text-muted-foreground mb-1">
                         {title}
                     </p>
-                    <p className="ds-type-metric font-[var(--ds-type-metric-weight)] text-foreground">
+                    <p className="ds-type-metric text-foreground">
                         {value}
                     </p>
                     {subtitle && (
-                        <p className="ds-type-metadata text-muted-foreground font-[var(--ds-type-label-weight)] mt-0.5">
+                        <p className="ds-type-metadata-emphasis text-muted-foreground mt-0.5">
                             {subtitle}
                         </p>
                     )}
                     {trend && (
                         <div className="mt-2 flex items-center gap-1">
-                            <span className={`ds-type-metadata font-[var(--ds-type-control-weight)] ${trend.isPositive ? 'text-success-readable' : 'text-destructive-readable'}`}>
+                            <span className={`ds-type-metadata-emphasis ${trend.isPositive ? 'text-success-readable' : 'text-destructive-readable'}`}>
                                 {trend.isPositive ? '↑' : '↓'} {Math.abs(trend.value)}%
                             </span>
                             <span className="ds-type-metadata text-muted-foreground">vs último mês</span>

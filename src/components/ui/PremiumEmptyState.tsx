@@ -10,7 +10,7 @@ interface PremiumEmptyStateProps {
     description: string;
     actionLabel?: string;
     onAction?: () => void;
-    variant?: 'default' | 'compact';
+    variant?: 'default' | 'compact' | 'inline';
 }
 
 export function PremiumEmptyState({
@@ -21,17 +21,36 @@ export function PremiumEmptyState({
     onAction,
     variant = 'default'
 }: PremiumEmptyStateProps) {
+    if (variant === 'inline') {
+        return (
+            <div className="flex min-w-0 items-start gap-3 rounded-[var(--radius-panel)] border border-border bg-card p-[var(--ds-card-padding-inline)] text-left">
+                <div className="grid size-10 shrink-0 place-items-center rounded-[var(--radius-control)] bg-surface-subtle">
+                    <Icon className="size-5 text-muted-foreground" aria-hidden="true" />
+                </div>
+                <div className="min-w-0 flex-1 space-y-1">
+                    <h3 className="ds-type-emphasis text-foreground">{title}</h3>
+                    <p className="ds-type-body text-foreground [overflow-wrap:anywhere]">{description}</p>
+                    {actionLabel && onAction && (
+                        <Button onClick={onAction} variant="outline" className="mt-2">
+                            <Plus className="size-4" /> {actionLabel}
+                        </Button>
+                    )}
+                </div>
+            </div>
+        );
+    }
+
     const isCompact = variant === 'compact';
 
     return (
-        <div className={`flex flex-col items-center justify-center rounded-[var(--radius-panel)] border border-border bg-card ${isCompact ? 'p-4 sm:p-6' : 'p-6 sm:p-10'} text-center`}>
-            <div className={`relative ${isCompact ? 'mb-3' : 'mb-4'}`}>
-                <div className={`grid place-items-center bg-primary/10 ${isCompact ? 'size-10 rounded-[var(--radius-control)]' : 'size-12 rounded-[var(--radius-panel)]'}`}>
-                    <Icon className={`${isCompact ? 'size-5' : 'size-6'} text-primary`} aria-hidden="true" />
+        <div className={`flex flex-col items-center justify-center rounded-[var(--radius-panel)] border border-border bg-card ${isCompact ? 'p-3 sm:p-4' : 'p-4 sm:p-6'} text-center`}>
+            <div className={`relative ${isCompact ? 'mb-2' : 'mb-3'}`}>
+                <div className={`grid place-items-center bg-surface-subtle ${isCompact ? 'size-10 rounded-[var(--radius-control)]' : 'size-12 rounded-[var(--radius-panel)]'}`}>
+                    <Icon className={`${isCompact ? 'size-5' : 'size-6'} text-muted-foreground`} aria-hidden="true" />
                 </div>
             </div>
 
-            <h3 className={`${isCompact ? 'text-body-ui' : 'text-section-title'} font-semibold text-foreground tracking-tight mb-2`}>{title}</h3>
+            <h3 className={`${isCompact ? 'text-body-ui' : 'text-section-title'} font-semibold text-foreground tracking-normal mb-2`}>{title}</h3>
             <p className={`${isCompact ? 'text-metadata-ui' : 'text-body-ui'} text-foreground max-w-xs mx-auto leading-relaxed ${!isCompact && actionLabel ? 'mb-6' : ''}`}>
                 {description}
             </p>

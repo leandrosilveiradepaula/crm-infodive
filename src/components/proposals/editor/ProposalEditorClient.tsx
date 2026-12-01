@@ -1,5 +1,6 @@
 'use client';
 
+import { NativeSelect } from "@/components/ui/native-select";
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -412,7 +413,7 @@ export function ProposalEditorClient({ deal, distributors = [], initialData }: P
                 {/* ── LEFT: Section List (240px) ──────────────────────── */}
                 <aside aria-label="Seções e configurações da proposta" className="w-full xl:w-60 border-b xl:border-b-0 xl:border-r border-border bg-card shrink-0 flex flex-col">
                     <div className="p-3 border-b border-border">
-                        <p className="text-metadata-ui font-bold text-muted-foreground uppercase tracking-wider">Seções da Proposta</p>
+                        <p className="text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal">Seções da Proposta</p>
                     </div>
                     <div className="flex-1 overflow-y-auto p-2">
                         {isMounted ? (
@@ -446,7 +447,7 @@ export function ProposalEditorClient({ deal, distributors = [], initialData }: P
 
                     {/* Config toggles */}
                     <div className="border-t border-border p-3 space-y-2">
-                        <p className="text-metadata-ui font-bold text-muted-foreground uppercase tracking-wider mb-2">Configurações</p>
+                        <p className="text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal mb-2">Configurações</p>
                         {[
                             { key: 'showBillingInfo', label: 'Faturamento' },
                             { key: 'isPriceStudy', label: 'Estudo de Preços' },
@@ -545,7 +546,7 @@ export function ProposalEditorClient({ deal, distributors = [], initialData }: P
                 {/* ── RIGHT: Inspector ─────────────────────────────────── */}
                 <aside aria-label="Propriedades da proposta" className="w-full xl:w-80 border-t xl:border-t-0 xl:border-l border-border bg-card shrink-0 overflow-y-auto flex flex-col">
                     <div className="p-3 border-b border-border">
-                        <p className="text-metadata-ui font-bold text-muted-foreground uppercase tracking-wider">
+                        <p className="text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal">
                             {currentSection ? `Editar: ${currentSection.label}` : 'Propriedades'}
                         </p>
                     </div>
@@ -724,7 +725,7 @@ function InspectorPanel({
                         value={state.editableTexts.confidentialityText}
                         onChange={e => updateText('confidentialityText', e.target.value)}
                         rows={8}
-                        className="w-full text-metadata-ui p-3 rounded-[var(--radius-control)] bg-muted/30 border border-border text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/20"
+                        className="w-full p-3 rounded-[var(--radius-control)] bg-muted/30 border border-border text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/20 ds-type-control"
                     />
                 </FieldGroup>
             );
@@ -764,7 +765,7 @@ function InspectorPanel({
         case 'differentials':
             return (
                 <div className="space-y-3">
-                    <p className="text-metadata-ui font-bold text-muted-foreground uppercase tracking-wider">Diferenciais</p>
+                    <p className="text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal">Diferenciais</p>
                     {state.editableTexts.differentials.map((diff: any, i: number) => (
                         <div key={i} className="p-3 bg-muted/20 rounded-[var(--radius-control)] border border-border space-y-2">
                             <Input
@@ -777,7 +778,7 @@ function InspectorPanel({
                                 value={diff.description}
                                 onChange={e => updateDifferential(i, 'description', e.target.value)}
                                 rows={2}
-                                className="w-full text-metadata-ui p-2 rounded-[var(--radius-control)] bg-background border border-border text-foreground resize-none focus:outline-none focus:ring-1 focus:ring-primary/20"
+                                className="w-full p-2 rounded-[var(--radius-control)] bg-background border border-border text-foreground resize-none focus:outline-none focus:ring-1 focus:ring-primary/20 ds-type-control"
                                 placeholder="Descrição"
                             />
                         </div>
@@ -801,7 +802,7 @@ function InspectorPanel({
                             value={state.editableTexts.customNotesContent}
                             onChange={e => updateText('customNotesContent', e.target.value)}
                             rows={15}
-                            className="w-full text-metadata-ui p-3 rounded-[var(--radius-control)] bg-muted/30 border border-border text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/20 leading-relaxed"
+                            className="w-full p-3 rounded-[var(--radius-control)] bg-muted/30 border border-border text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/20 ds-type-control"
                             placeholder="Use este espaço para incluir detalhes do escopo, termos adicionais, ou referências não convencionais..."
                         />
                     </FieldGroup>
@@ -824,7 +825,7 @@ function InspectorPanel({
                             value={state.editableTexts.generalNotes}
                             onChange={e => updateText('generalNotes', e.target.value)}
                             rows={3}
-                            className="w-full text-metadata-ui p-2.5 rounded-[var(--radius-control)] bg-muted/30 border border-border text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/20"
+                            className="w-full p-2.5 rounded-[var(--radius-control)] bg-muted/30 border border-border text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/20 ds-type-control"
                             placeholder="Notas adicionais..."
                         />
                     </FieldGroup>
@@ -851,7 +852,7 @@ function InspectorPanel({
                                         <div className="w-1 h-5 bg-primary rounded-full" />
                                         <p className="text-metadata-ui font-bold text-foreground truncate">{dist.name}</p>
                                     </div>
-                                    <select
+                                    <NativeSelect
                                         value={override.selectedCnpj}
                                         onChange={e => {
                                             const opt = cnpjOptions.find(o => o.cnpj === e.target.value);
@@ -865,17 +866,17 @@ function InspectorPanel({
                                                 paymentTerms: override.paymentTerms || defaultTerms,
                                             });
                                         }}
-                                        className="w-full text-metadata-ui p-2 rounded-[var(--radius-control)] bg-background border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                                        className="w-full p-2 rounded-[var(--radius-control)] bg-background border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 ds-type-control"
                                     >
                                         {cnpjOptions.map((opt, i) => (
                                             <option key={i} value={opt.cnpj}>{opt.label} — {opt.cnpj}</option>
                                         ))}
-                                    </select>
+                                    </NativeSelect>
                                     <textarea
                                         rows={3}
                                         value={override.paymentTerms}
                                         onChange={e => updateBillingOverride(dist.id, { paymentTerms: e.target.value })}
-                                        className="w-full text-metadata-ui p-2 rounded-[var(--radius-control)] bg-background border border-border text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/20"
+                                        className="w-full p-2 rounded-[var(--radius-control)] bg-background border border-border text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/20 ds-type-control"
                                         placeholder="Condições de pagamento (separe com ; para bullets)"
                                     />
                                 </div>
@@ -900,7 +901,7 @@ function InspectorPanel({
 function FieldGroup({ label, children }: { label: string; children: React.ReactNode }) {
     return (
         <div>
-            <label className="text-metadata-ui font-bold text-muted-foreground uppercase tracking-wider mb-1.5 block">
+            <label className="text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal mb-1.5 block">
                 {label}
             </label>
             {children}
