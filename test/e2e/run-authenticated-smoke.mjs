@@ -725,6 +725,53 @@ async function assertAutomationDialogIsolation(page, dialog) {
     }
 }
 
+async function assertOpportunityPlacement(page, dialog) {
+    // Let the actual open animation finish before measuring, not merely DOM visibility.
+    await page.waitForTimeout(350);
+    const bounds = await dialog.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
+            width: innerWidth, height: innerHeight, translate: getComputedStyle(el).translate };
+    });
+    if (bounds.left < -1 || bounds.top < -1 || bounds.right > bounds.width + 1 ||
+        bounds.bottom > bounds.height + 1 || bounds.translate !== 'none') {
+        throw new Error('CRM_DEAL_INSPECTOR_OUTSIDE_VIEWPORT');
+    }
+    if (bounds.width >= 1024) {
+        if (Math.abs(bounds.right - bounds.width) > 2 || Math.abs(bounds.top) > 2 ||
+            Math.abs(bounds.bottom - bounds.height) > 2) throw new Error('CRM_DEAL_INSPECTOR_NOT_DOCKED');
+    } else if (Math.abs(bounds.left - (bounds.width - bounds.right)) > 2 ||
+        Math.abs(bounds.top - (bounds.height - bounds.bottom)) > 2) {
+        throw new Error('CRM_DEAL_INSPECTOR_NOT_CENTERED');
+    }
+}
+
+async function assertShortDesktopNavigation(page) {
+    const original = page.viewportSize();
+    if (!original || original.width < 1024) throw new Error('CRM_SHORT_NAV_EXPECTED_DESKTOP');
+    try {
+        await page.setViewportSize({ width: original.width, height: 420 });
+        const sidebar = page.locator('#crm-sidebar');
+        const logout = sidebar.getByRole('button', { name: 'Sair do sistema', exact: true });
+        const fullyVisible = node => {
+            const r = node.getBoundingClientRect();
+            const nav = node.closest('nav')?.getBoundingClientRect();
+            return r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight + 1 &&
+                (!nav || (r.top >= nav.top - 1 && r.bottom <= nav.bottom + 1));
+        };
+        if (!(await logout.evaluate(fullyVisible))) throw new Error('CRM_SHORT_NAV_LOGOUT_CLIPPED');
+        const links = sidebar.locator('nav:visible a');
+        for (const link of await links.all()) {
+            await link.focus();
+            if (!(await link.evaluate(fullyVisible))) throw new Error('CRM_SHORT_NAV_LINK_CLIPPED');
+        }
+        await logout.focus();
+        if (!(await logout.evaluate(fullyVisible))) throw new Error('CRM_SHORT_NAV_LOGOUT_CLIPPED');
+    } finally {
+        await page.setViewportSize(original);
+    }
+}
+
 async function assertOpportunityDialogKeyboard(page, opener) {
     const dialog = page.getByRole('dialog');
     const shell = page.locator('[data-slot="crm-dashboard-shell"]');
@@ -1376,6 +1423,11 @@ try {
                             throw new Error('CRM_DASHBOARD_DUPLICATE_STATS_REGION');
                         }
                     }
+                    if (local && profileIndex === 0 && viewport.name === 'desktop' && ['/dashboard', '/pipeline'].includes(route)) {
+                        phase = 'short-desktop-navigation';
+                        await assertShortDesktopNavigation(page);
+                        profileResult.checks.push({ route, state: 'short-desktop-navigation', viewport: 'desktop', theme, status: 'passed' });
+                    }
                     phase = 'keyboard-focus';
                     await assertKeyboardFocus(page);
                     phase = 'base-axe';
@@ -1885,6 +1937,7 @@ try {
                         await opener.click();
                         const dialog = page.getByRole('dialog');
                         await dialog.waitFor({ state: 'visible', timeout: 10000 });
+                        await assertOpportunityPlacement(page, dialog);
                         await dialog.getByRole('tab', { name: 'Propostas', exact: true }).click();
                         await dialog.getByRole('button', { name: 'Abrir proposta Proposta Fictícia Aurora', exact: true }).waitFor({ state: 'visible', timeout: 12000 });
                         await dialog.getByRole('button', { name: /^Rascunhos/ }).click();
@@ -1948,20 +2001,8 @@ try {
                         await openDetails.click();
                         const dialog = page.getByRole('dialog');
                         await dialog.waitFor({ state: 'visible', timeout: 12_000 });
-                        // Wait for the actual dialog opening animation to settle
-                        // before measuring text contrast and keyboard behavior.
-                        await page.waitForTimeout(350);
+                        await assertOpportunityPlacement(page, dialog);
                         await assertLayout(page);
-                        const bounds = await dialog.evaluate(el => {
-                            const rect = el.getBoundingClientRect();
-                            return { left: rect.left, right: rect.right, top: rect.top, width: innerWidth };
-                        });
-                        if (bounds.left < -1 || bounds.right > bounds.width + 1) {
-                            throw new Error('Opportunity detail extends outside the device viewport.');
-                        }
-                        if (bounds.width >= 1024 && (Math.abs(bounds.right - bounds.width) > 2 || Math.abs(bounds.top) > 2)) {
-                            throw new Error('CRM_DEAL_INSPECTOR_NOT_DOCKED');
-                        }
                         // Regression for the clipped title/company/actions seen in
                         // the real 96d8253c mobile and desktop QA screenshots.
                         const headerClipped = await dialog.evaluate(node => {

@@ -1052,15 +1052,16 @@ select.ds-type-control.ds-select-external-indicator { appearance: none; }
   .ds-mail-workspace { height: max(var(--ds-mail-workspace-min-height), calc(100dvh - var(--ds-mail-workspace-offset))); }
 }
 
-/* Preserve the shared Radix modal/focus contract while docking the commercial inspector. */
+/* Opportunity placement never inherits the centered dialog's translation or zoom.
+ * Auto margins center the same responsive surface on smaller viewports. */
+.ds-deal-dialog {
+  inset: 0;
+  margin: auto;
+}
 @media (min-width: 1024px) {
   .ds-deal-dialog {
-    inset-block-start: 0;
-    inset-inline-end: 0;
-    inset-block-end: 0;
-    inset-inline-start: auto;
-    translate: none;
-    transform: none;
+    inset: 0 0 0 auto;
+    margin: 0;
     height: var(--ds-deal-drawer-height);
     max-height: var(--ds-deal-drawer-height);
     border-radius: var(--ds-deal-dialog-radius) 0 0 var(--ds-deal-dialog-radius);

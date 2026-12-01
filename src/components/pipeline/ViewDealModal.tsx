@@ -392,6 +392,7 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
         <Dialog open={isOpen} onOpenChange={onClose}>
             <DialogContent
                 data-qa-region="deal-dialog"
+                placement="opportunity"
                 showCloseButton={false}
                 // This large multi-section dialog uses a direct, meaningful name
                 // rather than dynamic IDREFs. Per WAI-ARIA APG, omit the
@@ -421,7 +422,7 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
                         }
                     });
                 }}
-                className="ds-deal-dialog w-[var(--ds-deal-dialog-responsive-width)] max-w-[var(--ds-deal-dialog-responsive-width)] h-[var(--ds-deal-dialog-height)] rounded-[var(--ds-deal-dialog-radius)] p-0 gap-0 bg-card border-border text-foreground overflow-hidden flex flex-col"
+                className="w-[var(--ds-deal-dialog-responsive-width)] max-w-[var(--ds-deal-dialog-responsive-width)] h-[var(--ds-deal-dialog-height)] rounded-[var(--ds-deal-dialog-radius)] p-0 gap-0 bg-card border-border text-foreground overflow-hidden flex flex-col"
             >
 
                 {/* Header */}
