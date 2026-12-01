@@ -254,7 +254,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
             ]} />
 
             {/* Charts Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-[var(--ds-card-gap)] items-start">
                 {/* Funnel */}
                 <div className="glass-card p-4 rounded-[var(--radius-panel)] bg-card border border-border ">
                     <h3 className="mb-3 flex items-center gap-2 ds-type-section-title text-foreground">
@@ -326,29 +326,29 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                 </div>
 
                 <div role="region" aria-label="Tabela de oportunidades nos relatórios" tabIndex={0} className="min-w-0 max-w-full overflow-x-auto focus-ring">
-                    <table aria-label="Oportunidades nos relatórios" className="w-full min-w-[var(--ds-directory-table-min-width)] text-left border-collapse">
+                    <table aria-label="Oportunidades nos relatórios" className="w-full min-w-[var(--ds-directory-table-min-width)] ds-directory-data ds-type-table text-left border-collapse">
                         <thead>
                             <tr className="border-b border-border">
-                                <th scope="col" className="pb-4 ds-type-label text-muted-foreground">Oportunidade</th>
-                                <th scope="col" className="pb-4 ds-type-label text-muted-foreground">Empresa</th>
-                                <th scope="col" className="pb-4 ds-type-label text-muted-foreground">Vendedor</th>
-                                <th scope="col" className="pb-4 ds-type-label text-muted-foreground">Status</th>
-                                <th scope="col" className="pb-4 text-right ds-type-label text-muted-foreground">Valor</th>
+                                <th scope="col" className="ds-type-table-heading text-muted-foreground">Oportunidade</th>
+                                <th scope="col" className="ds-type-table-heading text-muted-foreground">Empresa</th>
+                                <th scope="col" className="ds-type-table-heading text-muted-foreground">Vendedor</th>
+                                <th scope="col" className="ds-type-table-heading text-muted-foreground">Status</th>
+                                <th scope="col" className="text-right ds-type-table-heading text-muted-foreground">Valor</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border">
                             {mappedDeals.map((deal: any) => (
                                 <tr key={deal.id} className="group hover:bg-surface-subtle transition-colors">
-                                    <td className="py-2.5">
+                                    <td>
                                         <p className="ds-type-emphasis text-foreground group-hover:text-primary transition-colors">{deal.title}</p>
                                         <p className="ds-type-label text-muted-foreground">
                                             {deal.created_at?new Date(deal.created_at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}):'Data não registrada'}
                                         </p>
                                     </td>
-                                    <td className="py-4">
+                                    <td>
                                         <span className="ds-type-body text-foreground">{deal.company}</span>
                                     </td>
-                                    <td className="py-4">
+                                    <td>
                                         <div className="flex items-center gap-2">
                                             <div className="h-6 w-6 rounded-[var(--radius-control)] bg-surface-subtle flex items-center justify-center text-metadata-ui font-bold text-foreground">
                                                 {deal.owner?.charAt(0)}
@@ -356,7 +356,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                                             <span className="ds-type-body text-foreground">{deal.owner}</span>
                                         </div>
                                     </td>
-                                    <td className="py-4">
+                                    <td>
                                         <span className={`rounded-[var(--radius-control)] border px-2 py-1 ds-type-label ${
                                             deal.stage === 'won' ? 'bg-success-subtle text-foreground border-border' :
                                             deal.stage === 'lost' ? 'bg-destructive-subtle text-foreground border-border' :
@@ -365,7 +365,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                                             {stageLabel(deal.stage)}
                                         </span>
                                     </td>
-                                    <td className="py-4 text-right">
+                                    <td className="text-right">
                                         <p className="font-bold text-foreground">{formatCurrency(deal.value)}</p>
                                         <p className="ds-type-label text-muted-foreground">{deal.probability}% de probabilidade</p>
                                     </td>

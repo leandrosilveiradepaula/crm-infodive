@@ -27,7 +27,7 @@ export function LeadsClientPage({ initialLeads }: LeadsClientPageProps) {
     const [searchTerm, setSearchTerm] = useState('');
     const [filterStatus, setFilterStatus] = useState('all');
     const [filterInterest, setFilterInterest] = useState('all');
-    const [view, setView] = useState<ViewMode>('cards');
+    const [view, setView] = useState<ViewMode>('list');
 
     // Modal States
     const [isFormOpen, setIsFormOpen] = useState(false);
@@ -157,8 +157,8 @@ export function LeadsClientPage({ initialLeads }: LeadsClientPageProps) {
 
             <StatsGrid density="directory" items={stats} />
 
-            <FilterBar>
-                <div className="relative flex-1 w-full group">
+            <FilterBar density="directory">
+                <div className="ds-directory-search relative group">
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
                     <ThemeInput
                         aria-label="Buscar leads"
@@ -168,7 +168,7 @@ export function LeadsClientPage({ initialLeads }: LeadsClientPageProps) {
                         onChange={e => setSearchTerm(e.target.value)}
                     />
                 </div>
-                <div className="flex w-full min-w-0 flex-wrap items-center gap-2 md:w-auto">
+                <div className="ds-directory-filter-controls">
                     <ThemeSelect
                         aria-label="Filtrar leads por status"
                         value={filterStatus}

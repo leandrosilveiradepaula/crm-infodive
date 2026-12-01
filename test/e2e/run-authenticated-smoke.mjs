@@ -957,6 +957,18 @@ async function assertOpportunitySections(page, dialog, capture, artifactDir, scr
             .waitFor({ state: 'visible', timeout: 7_000 });
         await page.waitForTimeout(500);
         await assertLayout(page);
+        // Capture the actual isolated fixture even if the audit fails.
+        if (capture) await page.screenshot({ path: resolve(artifactDir, screenshotPrefix + '-' + item.slug + '.png'), fullPage: true });
+        if (item.slug === 'partners') {
+            const noteFits = await dialog.locator('[data-qa-region="deal-partner-manufacturer-note"]').evaluateAll(notes => notes.every(note => {
+                const outer = note.getBoundingClientRect();
+                return [...note.querySelectorAll('p')].every(p => {
+                    const range = document.createRange(); range.selectNodeContents(p);
+                    return [...range.getClientRects()].every(r => r.left >= outer.left - 1 && r.right <= outer.right + 1 && r.top >= outer.top - 1 && r.bottom <= outer.bottom + 1);
+                });
+            }));
+            if (!noteFits) throw new Error('CRM_DEAL_PARTNER_NOTE_CLIPPED');
+        }
         const audit = await runAxe(page, source);
         if (audit.violationsCount || audit.incompleteCount) {
             // Sanitized axe data: allowlisted rule names and computed styles only.
@@ -1768,10 +1780,14 @@ try {
                             return { columns: getComputedStyle(node).gridTemplateColumns.split(' ').length,
                                 noOverflow: tiles.every(tile => tile.scrollWidth <= tile.clientWidth + 1) };
                         });
-                        if (!summaryLayout.noOverflow || (viewport.name === 'mobile' && summaryLayout.columns !== 2)) {
+                        if (await summary.getAttribute('data-density') !== 'directory' || !summaryLayout.noOverflow || (viewport.name === 'mobile' && summaryLayout.columns !== 2)) {
                             throw new Error('CRM_DIRECTORY_SUMMARY_CLIPPING: ' + route);
                         }
                         await waitCount('2 de 2 registros');
+                        const defaultList = page.getByRole('button', { name: 'Visualização em lista', exact: true });
+                        if (await defaultList.getAttribute('aria-pressed') !== 'true') throw new Error('CRM_DIRECTORY_DEFAULT_LIST');
+                        await page.getByRole('button', { name: 'Visualização em cards', exact: true }).click();
+                        if (await defaultList.getAttribute('aria-pressed') !== 'false') throw new Error('CRM_DIRECTORY_CARD_SWITCH');
                         await search.fill(spec.term);
                         await waitCount('1 de 2 registros');
                         const toggle = page.getByRole('button', { name: 'Visualização em lista', exact: true });
@@ -2055,13 +2071,13 @@ try {
                         try {
                             await assertOpportunitySections(page, dialog, capture, artifactDir,
                                 `${account.label}-pipeline-deal-detail-${viewport.name}-${theme}`, source);
-                        } catch {
+                        } catch (error) {
                             sectionNavigationStatus = 'failed';
                             a11yFailureCount += 1;
                             a11yFailedRoutes.add('/pipeline?detail:sections');
                             const finding = {
                                 profileIndex, route: '/pipeline', state: 'deal-detail-sections',
-                                viewport: viewport.name, theme, sectionNavigation: 'failed',
+                                viewport: viewport.name, theme, sectionNavigation: 'failed', code: safeRouteAssertionCode(error),
                             };
                             if (results.failures.length < MAX_A11Y_DIAGNOSTICS) results.failures.push(finding);
                             process.stderr.write('CRM_B4_SECTION_NAV_DIAGNOSTIC=' + JSON.stringify(finding) + '\n');
