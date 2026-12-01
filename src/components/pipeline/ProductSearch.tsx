@@ -1,4 +1,5 @@
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState, useMemo, useEffect, useRef } from 'react';
 import {
     Search, Loader2, X, Filter, Package, Database, AlertCircle, CheckCircle2, Inbox,
@@ -222,7 +223,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                         <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-1.5">
                                 <label className="text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal px-1">Categoria</label>
-                                <select
+                                <NativeSelect
                                     value={categoryFilter}
                                     onChange={(e) => setCategoryFilter(e.target.value)}
                                     className="w-full bg-muted border border-border rounded-[var(--radius-panel)] px-3 py-2.5 text-foreground focus:border-primary outline-none cursor-pointer hover:border-border/80 transition-colors ds-type-control"
@@ -230,11 +231,11 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                                     {categories.map(cat => (
                                         <option key={cat} value={cat}>{cat === 'all' ? 'Todas as Categorias' : cat}</option>
                                     ))}
-                                </select>
+                                </NativeSelect>
                             </div>
                             <div className="space-y-1.5">
                                 <label className="text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal px-1">Fabricante</label>
-                                <select
+                                <NativeSelect
                                     value={brandFilter}
                                     onChange={(e) => setBrandFilter(e.target.value)}
                                     className="w-full bg-muted border border-border rounded-[var(--radius-panel)] px-3 py-2.5 text-foreground focus:border-primary outline-none cursor-pointer hover:border-border/80 transition-colors ds-type-control"
@@ -242,7 +243,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                                     {brands.map(brand => (
                                         <option key={brand} value={brand}>{brand === 'all' ? 'Todos os Fabricantes' : brand}</option>
                                     ))}
-                                </select>
+                                </NativeSelect>
                             </div>
                         </div>
                     </motion.div>

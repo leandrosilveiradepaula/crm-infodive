@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import React from 'react';
 import {
     GripVertical, ArrowUp, ArrowDown, ChevronUp, ChevronDown, ChevronRight,
@@ -178,7 +179,7 @@ export function ProductRowHeader({
                                 {isEditing ? (
                                     <label className="block">
                                         <span className="sr-only">Modelo de cobrança do produto</span>
-                                        <select
+                                        <NativeSelect
                                             aria-label={`Modelo de cobrança de ${product.name}`}
                                             title="Modelo de cobrança"
                                             className="h-7 w-[136px] rounded-[var(--radius-control)] border border-primary/20 bg-primary/5 px-2 text-primary outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20 ds-type-control"
@@ -193,7 +194,7 @@ export function ProductRowHeader({
                                                     {getPricingModelLabel(value)}
                                                 </option>
                                             ))}
-                                        </select>
+                                        </NativeSelect>
                                     </label>
                                 ) : (
                                     <Badge

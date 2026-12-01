@@ -71,7 +71,7 @@ try {
                 const keyboard = await select.inputValue() === 'second';
                 await select.selectOption('first');
                 await page.emulateMedia({ forcedColors: 'active' });
-                const forcedColors = await select.evaluate(el => getComputedStyle(el).appearance === 'auto');
+                const forcedColors = await select.evaluate(el => getComputedStyle(el).appearance === 'auto' && !!el.nextElementSibling && getComputedStyle(el.nextElementSibling).display === 'none');
                 await page.emulateMedia({ forcedColors: 'none' });
                 const typePass = typography.checked === 8 && !typography.failures.length && keyboard && forcedColors;
                 const viewportName = viewport.width === 390 ? 'mobile' : viewport.width === 768 ? 'tablet' : 'desktop';

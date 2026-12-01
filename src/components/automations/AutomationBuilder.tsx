@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Zap, Plus, Trash2, Settings, List } from 'lucide-react';
 import { triggerOptions, actionOptions } from '@/data/automations/automationOptions';
@@ -180,7 +181,7 @@ export const AutomationBuilder = ({ onClose, onSave }: AutomationBuilderProps) =
                 </div>
                 <div>
                     <label className="block text-body-ui font-medium text-foreground mb-2">Categoria</label>
-                    <select
+                    <NativeSelect
                         value={config.category}
                         onChange={e => setConfig({ ...config, category: e.target.value as any })}
                         className="w-full px-4 py-2 border border-border rounded-[var(--radius-control)] focus:ring-2 focus:ring-primary/20 focus:border-primary ds-type-control"
@@ -190,7 +191,7 @@ export const AutomationBuilder = ({ onClose, onSave }: AutomationBuilderProps) =
                         <option value="alert">Alerta</option>
                         <option value="welcome">Boas-vindas</option>
                         <option value="reminder">Lembrete</option>
-                    </select>
+                    </NativeSelect>
                 </div>
             </div>
 
