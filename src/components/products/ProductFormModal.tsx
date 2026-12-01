@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect,useRef } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -11,7 +11,7 @@ import { ThemeInput, ThemeLabel, ThemeSectionHeader, ThemeSelect } from '@/compo
 import { Switch } from '@/components/ui/switch';
 import { type Product } from '@/types/product';
 import { useRouter } from 'next/navigation';
-import { invalidateProductsCache } from '@/hooks/useProducts';
+import { pickCatalogProductFields } from '@/lib/product-mutation-validation';
 
 interface ProductFormModalProps {
     open: boolean;
@@ -48,6 +48,11 @@ const defaultSubcategories: Record<string, string[]> = {
 export function ProductFormModal({ open, onOpenChange, product, existingBrands, existingCategories, existingSubcategories = {}, registeredManufacturers = [] }: ProductFormModalProps) {
     const router = useRouter();
     const [loading, setLoading] = useState(false);
+    const [saveError,setSaveError]=useState<string|null>(null);
+    const pending=useRef(false);
+    const openedProduct=useRef<string|null>(null);
+    const errorRef=useRef<HTMLParagraphElement>(null);
+    useEffect(()=>{if(saveError)errorRef.current?.focus();},[saveError]);
 
     // Merge brands from products with manufacturers from Accounts
     const allAvailableBrands = Array.from(new Set([
@@ -67,8 +72,13 @@ export function ProductFormModal({ open, onOpenChange, product, existingBrands, 
     const [isCustomSubcategory, setIsCustomSubcategory] = useState(false);
 
     useEffect(() => {
+        if(!open){openedProduct.current=null;return;}
+        const key=product?.id??'create';
+        if(openedProduct.current===key)return;
+        openedProduct.current=key;
+        setSaveError(null);
         if (product) {
-            setFormData({ ...product });
+            setFormData(pickCatalogProductFields(product));
             // Compare against merged list
             const allBrands = Array.from(new Set([
                 ...existingBrands,
@@ -90,22 +100,19 @@ export function ProductFormModal({ open, onOpenChange, product, existingBrands, 
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        setLoading(true);
-
+        if(pending.current)return;
+        pending.current=true;
+        setLoading(true);setSaveError(null);
         try {
-            if (product) {
-                await updateProduct(product.id, formData);
-            } else {
-                await createProduct(formData);
-            }
-            invalidateProductsCache();
+            const payload=pickCatalogProductFields(formData);
+            const result=product?await updateProduct(product.id,payload):await createProduct(payload);
+            if(result.success!==true){setSaveError(result.error||'Gravação não confirmada.');return;}
             onOpenChange(false);
             router.refresh();
-        } catch (error) {
-            console.error('Error saving product:', error);
-            alert('Erro ao salvar produto.');
+        } catch {
+            setSaveError('Não foi possível salvar o produto. Revise os dados e sua permissão.');
         } finally {
-            setLoading(false);
+            pending.current=false;setLoading(false);
         }
     };
 
@@ -118,7 +125,7 @@ export function ProductFormModal({ open, onOpenChange, product, existingBrands, 
     ])).sort();
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <Dialog open={open} onOpenChange={next=>{if(!pending.current){setSaveError(null);onOpenChange(next);}}}>
             <DialogContent className="sm:max-w-3xl bg-card border-border text-foreground p-0 overflow-hidden rounded-[2rem] shadow-card-ui animate-in zoom-in-95 duration-300">
                 <DialogHeader className="bg-surface-subtle p-10 border-b border-border relative">
                     <div className="absolute top-0 right-0 w-32 h-full bg-primary/5 blur-3xl rounded-full -mr-16 pointer-events-none" />
@@ -140,6 +147,7 @@ export function ProductFormModal({ open, onOpenChange, product, existingBrands, 
                             <div className="space-y-1">
                                 <ThemeLabel>Nome do Produto</ThemeLabel>
                                 <ThemeInput
+                                    aria-label="Nome do Produto"
                                     value={formData.name}
                                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                                     required
@@ -149,6 +157,7 @@ export function ProductFormModal({ open, onOpenChange, product, existingBrands, 
                             <div className="space-y-1">
                                 <ThemeLabel>SKU / Part Number</ThemeLabel>
                                 <ThemeInput
+                                    aria-label="SKU / Part Number"
                                     value={formData.sku}
                                     onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
                                     className="font-mono"
@@ -270,7 +279,7 @@ export function ProductFormModal({ open, onOpenChange, product, existingBrands, 
                                         }
                                     }}
                                 >
-                                    <SelectTrigger className="bg-background border-border text-foreground h-[34px] rounded-[var(--radius-panel)] text-metadata-ui font-bold focus:ring-1 focus:ring-primary border">
+                                    <SelectTrigger aria-label="Fabricante" className="bg-background border-border text-foreground h-[34px] rounded-[var(--radius-panel)] text-metadata-ui font-bold focus:ring-1 focus:ring-primary border">
                                         <SelectValue placeholder="Selecione..." />
                                     </SelectTrigger>
                                     <SelectContent className="bg-popover border-border text-popover-foreground">
@@ -310,8 +319,9 @@ export function ProductFormModal({ open, onOpenChange, product, existingBrands, 
                         </div>
                     </div>
 
+                    {saveError&&<p ref={errorRef} tabIndex={-1} role="alert" className="text-body-ui text-destructive-readable">{saveError}</p>}
                     <DialogFooter className="border-t border-border p-10 bg-muted/20 flex items-center justify-end gap-3">
-                        <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} className="h-12 px-6 text-muted-foreground hover:text-foreground hover:bg-muted font-bold rounded-[var(--radius-panel)] transition-all">
+                        <Button type="button" variant="ghost" disabled={loading} onClick={() => onOpenChange(false)} className="h-12 px-6 text-muted-foreground hover:text-foreground hover:bg-muted font-bold rounded-[var(--radius-panel)] transition-all">
                             Cancelar
                         </Button>
                         <Button type="submit" disabled={loading} className="h-12 px-10 bg-primary hover:bg-primary/90 text-white font-semibold rounded-[var(--radius-panel)] shadow-card-ui shadow-primary/20 min-w-[180px] transition-all active:scale-95 ds-case-default text-metadata-ui tracking-normal flex items-center gap-2">

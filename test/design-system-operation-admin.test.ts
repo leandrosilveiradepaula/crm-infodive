@@ -18,7 +18,6 @@ const modules = [
   "src/app/(dashboard)/activities/client-page.tsx",
   "src/app/(dashboard)/activities/components/ActivityModal.tsx",
   "src/app/(dashboard)/activities/components/CalendarView.tsx",
-  "src/components/automations/AutomationBuilder.tsx",
   "src/components/automations/HistorySheet.tsx",
   "src/components/automations/NewAutomationModal.tsx",
   "src/components/contracts/ContractBuilder.tsx",
