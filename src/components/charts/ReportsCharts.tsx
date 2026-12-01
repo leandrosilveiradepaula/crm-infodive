@@ -58,9 +58,9 @@ export function ConversionFunnel({ data, onBarClick }: { data: any[], onBarClick
 export function SalesPerformance({ data, onBarClick }: { data: any[], onBarClick?: (seller: string) => void }) {
     return (
         <div className="h-[var(--ds-report-chart-height)] w-full">
-            {data.every(point => Number(point.totalRevenue) === 0) ? <EmptyChartState message="Nenhuma receita por vendedor no período selecionado." /> : (
+            {data.length === 0 ? <EmptyChartState message="Nenhuma receita por vendedor no período selecionado." /> : (
             <AccessibleChart label="Receita por vendedor" entries={data.map((point) => `${point.seller}: ${formatCurrency(point.totalRevenue)}`)} onSelect={onBarClick ? (index) => onBarClick(data[index].sellerId) : undefined}>
-<ResponsiveContainer width="100%" height="100%">
+{data.every(point => Number(point.totalRevenue) === 0) ? <EmptyChartState message="Nenhuma receita por vendedor no período selecionado." /> : <ResponsiveContainer width="100%" height="100%">
                 <BarChart 
                     data={data} 
                     margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
@@ -86,7 +86,7 @@ export function SalesPerformance({ data, onBarClick }: { data: any[], onBarClick
                         }}
                     />
                 </BarChart>
-            </ResponsiveContainer>
+            </ResponsiveContainer>}
 </AccessibleChart>
             )}
         </div>
