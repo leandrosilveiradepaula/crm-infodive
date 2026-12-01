@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { Deal } from '@/types/deal';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -181,10 +182,10 @@ export const StakeholdersTab = ({ deal, setDeal, isEditing, allContacts }: Stake
     };
 
     return (
-        <div className="flex flex-col space-y-8 min-h-full">
+        <div className="ds-workspace-stack min-w-0">
             {/* Header */}
             <div>
-                <h3 className="text-[var(--ds-type-legacy-prominent-size)] font-[var(--ds-type-control-weight)] tracking-normal text-foreground">Clientes &amp; Stakeholders</h3>
+                <h3 className="ds-type-section-title text-foreground">Clientes e contatos</h3>
                 <p className="ds-type-body text-muted-foreground mt-1">
                     Gerencie os tomadores de decisão e influenciadores envolvidos nesta oportunidade.
                 </p>
@@ -296,15 +297,12 @@ export const StakeholdersTab = ({ deal, setDeal, isEditing, allContacts }: Stake
 
                 {/* Empty State */}
                 {allStakeholders.length === 0 && (
-                    <div className="bg-card border-2 border-dashed border-border/50 rounded-[var(--radius-panel)] p-10 flex flex-col items-center text-center">
-                        <div className="bg-muted w-16 h-16 rounded-full flex items-center justify-center mb-4">
-                            <Users className="h-8 w-8 text-muted-foreground opacity-60" />
-                        </div>
-                        <p className="font-[var(--ds-type-control-weight)] text-foreground text-[var(--ds-type-legacy-base-size)]">Nenhum stakeholder associado</p>
-                        <p className="ds-type-body text-muted-foreground mt-2 max-w-sm">
-                            Adicione o cliente principal e outros influenciadores (compras, jurídico, área técnica) que participam do negócio.
-                        </p>
-                    </div>
+                    <PremiumEmptyState
+                        icon={Users}
+                        variant="compact"
+                        title="Nenhum contato vinculado"
+                        description={isEditing ? 'Selecione um contato e sua função acima.' : 'Use Editar para vincular os contatos desta oportunidade.'}
+                    />
                 )}
 
                 {/* Stakeholders List */}

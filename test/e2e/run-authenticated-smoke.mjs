@@ -292,7 +292,9 @@ async function assertDesignTokenPropagation(page) {
     return page.evaluate(async () => {
         const root = document.documentElement;
         const title = document.querySelector('[data-slot="crm-page-header"] h1');
-        const tile = document.querySelector('[data-slot="stats-tile"]');
+        const summary = document.querySelector('[data-qa-region="stats"]');
+        const tile = summary?.querySelector('[data-slot="stats-tile"]');
+        const directory = summary?.dataset.density === 'directory';
         const primary = document.querySelector('[data-slot="button"][data-variant="default"]');
         if (!title || !tile || !primary) {
             throw new Error('Design-token propagation lacks real header, stat tile or primary button.');
@@ -310,8 +312,10 @@ async function assertDesignTokenPropagation(page) {
         const specs = [
             ['primary', '--ds-base-primary', 'oklch(0.37 0.1 230)', primary, 'backgroundColor'],
             ['title-size', '--ds-type-page-title-size', '2.125rem', title, 'fontSize'],
-            ['panel-radius', '--ds-base-radius-panel', '1.625rem', tile, 'borderTopLeftRadius'],
-            ['card-shadow', '--ds-shadow-card', '0 0 0 6px rgba(13, 33, 56, 0.32)', tile, 'boxShadow'],
+            ['panel-radius', '--ds-base-radius-panel', '1.625rem', directory ? summary : tile, 'borderTopLeftRadius'],
+            // Segmented summaries intentionally have no individual card shadows.
+            // A token change must not turn the flat cells into separate cards.
+            ['card-shadow', '--ds-shadow-card', '0 0 0 6px rgba(13, 33, 56, 0.32)', tile, 'boxShadow', directory ? 'flat' : 'change'],
             ['body-font', '--ds-font-family-body', 'Georgia, serif', document.body, 'fontFamily'],
             ['highlight-gradient', '--ds-highlight-start', 'oklch(0.72 0.06 210)', gradient, 'backgroundImage'],
             ['legacy-text-size', '--ds-type-body-size', '1.125rem', legacy, 'fontSize'],
@@ -322,7 +326,7 @@ async function assertDesignTokenPropagation(page) {
         ];
         const completed = [];
         try {
-            for (const [name, token, value, node, property] of specs) {
+            for (const [name, token, value, node, property, mode = 'change'] of specs) {
                 const element = node;
                 const previous = root.style.getPropertyValue(token);
                 const priority = root.style.getPropertyPriority(token);
@@ -333,9 +337,8 @@ async function assertDesignTokenPropagation(page) {
                     root.style.setProperty(token, value);
                     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
                     const after = getComputedStyle(element)[property];
-                    if (!before || !after || before === after) {
-                        throw new Error('Central design token did not propagate: ' + name);
-                    }
+                    const valid = mode === 'flat' ? before === 'none' && after === 'none' : Boolean(before && after && before !== after);
+                    if (!valid) throw new Error('CRM_DESIGN_TOKEN_' + name.toUpperCase().replaceAll('-', '_'));
                     completed.push(name);
                 } finally {
                     if (previous) root.style.setProperty(token, previous, priority);
@@ -445,7 +448,23 @@ async function assertWorkspaceTokenCoverage(page) {
         const summary = document.querySelector('[data-qa-region="stats"]');
         if (title) specs.push(['page-title', '--ds-type-page-title-size', '2.125rem', title, 'fontSize']);
         if (pageHeader) specs.push(['page-header-gap', '--ds-page-header-gap', '1.375rem', pageHeader, 'rowGap']);
-        if (summary) specs.push(['summary-gap', '--ds-stat-gap', '1.375rem', summary, 'rowGap']);
+        if (summary) {
+            const directory = summary.dataset.density === 'directory';
+            specs.push(['summary-gap', directory ? '--ds-directory-summary-gap' : '--ds-stat-gap', '1.375rem', summary, 'rowGap']);
+            if (directory) {
+                const tile = summary.querySelector('[data-slot="stats-tile"]');
+                const input = document.querySelector('[data-slot="crm-filter-bar"][data-density="directory"] input');
+                if (!tile || !input) throw new Error('CRM_FINAL_DIRECTORY_COMPONENTS_MISSING');
+                specs.push(['directory-summary-padding', '--ds-stat-compact-padding', '1.25rem', tile, 'paddingTop']);
+                specs.push(['directory-summary-radius', '--ds-base-radius-panel', '1.625rem', summary, 'borderTopLeftRadius']);
+                specs.push(['directory-filter-height', '--ds-control-height-large', '3.25rem', input, 'height']);
+                if (['/leads','/contacts','/customers','/products'].includes(location.pathname)) {
+                    const heading = document.querySelector('.ds-directory-data th');
+                    if (!heading) throw new Error('CRM_FINAL_DIRECTORY_TABLE_MISSING');
+                    specs.push(['directory-table-padding', '--ds-table-cell-inline', '1.625rem', heading, 'paddingLeft']);
+                }
+            }
+        }
         const completed = [];
         for (const [name, token, value, element, property] of specs) {
             const previous = root.style.getPropertyValue(token);
@@ -457,7 +476,7 @@ async function assertWorkspaceTokenCoverage(page) {
                 root.style.setProperty(token, value);
                 await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
                 const after = getComputedStyle(element)[property];
-                if (!before || !after || before === after) throw new Error('CRM_FINAL_TOKEN_NOT_PROPAGATED ' + name);
+                if (!before || !after || before === after) throw new Error('CRM_FINAL_TOKEN_NOT_PROPAGATED_' + name.toUpperCase().replaceAll('-', '_'));
                 completed.push(name);
             } finally {
                 if (previous) root.style.setProperty(token, previous, priority);
