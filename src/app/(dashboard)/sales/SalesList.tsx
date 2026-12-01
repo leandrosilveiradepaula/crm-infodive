@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSalesOrders, SalesOrder } from '@/hooks/useSalesOrders';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { Button } from '@/components/ui/button';
 import { DashboardTab } from './tabs/DashboardTab';
 import { OrdersTab } from './tabs/OrdersTab';
 import { InstallmentsTab } from './tabs/InstallmentsTab';
@@ -10,14 +11,14 @@ import { CommissionsTab } from './tabs/CommissionsTab';
 import { Activity, LayoutDashboard, Package, CreditCard, Coins } from 'lucide-react';
 
 export default function SalesList({ initialTab = 'dashboard' }: { initialTab?: 'dashboard' | 'orders' }) {
-    const { fetchSalesOrders, updateSalesOrder, updateInstallment, loading } = useSalesOrders();
+    const { fetchSalesOrders, updateSalesOrder, updateInstallment, loading, readError } = useSalesOrders();
     const [orders, setOrders] = useState<SalesOrder[]>([]);
     const [activeTab, setActiveTab] = useState<string>(initialTab);
     const [ordersFilter, setOrdersFilter] = useState<string | null>(null);
 
     const loadOrders = useCallback(async () => {
         const data = await fetchSalesOrders();
-        setOrders(data);
+        setOrders(data ?? []);
     }, [fetchSalesOrders]);
 
     useEffect(() => {
@@ -48,6 +49,12 @@ export default function SalesList({ initialTab = 'dashboard' }: { initialTab?: '
         setActiveTab('orders');
     };
 
+    if (readError) {
+        return <section className="rounded-[var(--radius-panel)] border border-border bg-card p-6 space-y-3">
+            <p role="alert" className="text-body-ui text-destructive-readable">{readError}</p>
+            <Button variant="outline" onClick={loadOrders}>Tentar novamente</Button>
+        </section>;
+    }
     if (loading && orders.length === 0) {
         return (
             <div className="flex items-center justify-center p-12">

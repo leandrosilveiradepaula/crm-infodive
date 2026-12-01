@@ -40,12 +40,13 @@ export class DistributorOrderService {
      * Generates an Ingram HW Order Excel file for a specific deal using ExcelJS to preserve formatting.
      */
     static async generateIngramHWOrder(
+        userId: string,
         dealId: string,
         organizationId: string,
         extraData?: DistributorOrderExtraData
     ): Promise<{ buffer: Buffer, fileName: string }> {
         // 1. Fetch Deal Data
-        const deal = await DealService.getDealDetails('system', dealId, organizationId);
+        const deal = await DealService.getDealDetails(userId, dealId, organizationId);
         if (!deal) throw new Error('Não foi possível processar o pedido do distribuidor.');
 
         // 2. Fetch Organization Settings

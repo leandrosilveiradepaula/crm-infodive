@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   nextjs-local-e2e:
-    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'ux-ui/crm214-b4-integrated-qa' || github.head_ref == 'ux/commercial-directory-journeys-20261125' || ((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || github.head_ref == 'codex/internal-crm-operational-readiness-20261201') || github.head_ref == 'codex/internal-crm-commercial-integrity-20261129' || github.head_ref == 'design-system/central-semantic-core-typography-20261201') || (startsWith(github.head_ref, 'codex/issue-214-ux-recovery-') || startsWith(github.head_ref, 'design-system/central-semantic-core-')))
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'ux-ui/crm214-b4-integrated-qa' || github.head_ref == 'ux/commercial-directory-journeys-20261125' || ((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || (github.head_ref == 'codex/internal-crm-operational-readiness-20261201' || github.head_ref == 'codex/internal-crm-functional-boundaries-20261201')) || github.head_ref == 'codex/internal-crm-commercial-integrity-20261129' || github.head_ref == 'design-system/central-semantic-core-typography-20261201') || (startsWith(github.head_ref, 'codex/issue-214-ux-recovery-') || startsWith(github.head_ref, 'design-system/central-semantic-core-')))
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
@@ -73,10 +73,10 @@ jobs:
         env:
           PGPASSWORD: postgres
       - name: Install actual public RPCs and product journey fixture compatibility
-        if: github.head_ref == 'codex/issue-214-ux-recovery-product-readiness-20261126' || (((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || github.head_ref == 'codex/internal-crm-operational-readiness-20261201') || github.head_ref == 'codex/internal-crm-commercial-integrity-20261129' || github.head_ref == 'design-system/central-semantic-core-typography-20261201') || hashFiles('supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != '')
+        if: github.head_ref == 'codex/issue-214-ux-recovery-product-readiness-20261126' || (((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || (github.head_ref == 'codex/internal-crm-operational-readiness-20261201' || github.head_ref == 'codex/internal-crm-functional-boundaries-20261201')) || github.head_ref == 'codex/internal-crm-commercial-integrity-20261129' || github.head_ref == 'design-system/central-semantic-core-typography-20261201') || hashFiles('supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != '')
         run: node test/e2e/local-qa/bootstrap-product-journeys.mjs
       - name: Apply exact versioned commercial migration via CLI (disposable only)
-        if: (((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || github.head_ref == 'codex/internal-crm-operational-readiness-20261201') || github.head_ref == 'codex/internal-crm-commercial-integrity-20261129' || github.head_ref == 'design-system/central-semantic-core-typography-20261201') || hashFiles('supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != '')
+        if: (((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || (github.head_ref == 'codex/internal-crm-operational-readiness-20261201' || github.head_ref == 'codex/internal-crm-functional-boundaries-20261201')) || github.head_ref == 'codex/internal-crm-commercial-integrity-20261129' || github.head_ref == 'design-system/central-semantic-core-typography-20261201') || hashFiles('supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != '')
         shell: bash
         run: |
           set -euo pipefail
@@ -112,7 +112,7 @@ jobs:
         env:
           PGPASSWORD: postgres
       - name: Apply exact versioned pipeline migration via CLI (disposable only)
-        if: (github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || github.head_ref == 'codex/internal-crm-operational-readiness-20261201') || hashFiles('supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != ''
+        if: (github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || (github.head_ref == 'codex/internal-crm-operational-readiness-20261201' || github.head_ref == 'codex/internal-crm-functional-boundaries-20261201')) || hashFiles('supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -167,7 +167,7 @@ jobs:
         env:
           PGPASSWORD: postgres
       - name: Upload exact versioned migration and digest for review
-        if: (((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || github.head_ref == 'codex/internal-crm-operational-readiness-20261201') || github.head_ref == 'codex/internal-crm-commercial-integrity-20261129' || github.head_ref == 'design-system/central-semantic-core-typography-20261201') || hashFiles('supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != '')
+        if: (((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || (github.head_ref == 'codex/internal-crm-operational-readiness-20261201' || github.head_ref == 'codex/internal-crm-functional-boundaries-20261201')) || github.head_ref == 'codex/internal-crm-commercial-integrity-20261129' || github.head_ref == 'design-system/central-semantic-core-typography-20261201') || hashFiles('supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != '')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: crm-commercial-migration-candidate-${{ github.event.pull_request.head.sha }}
@@ -177,7 +177,7 @@ jobs:
       - name: Provision four real local Auth users and two isolated tenants
         run: node test/e2e/local-qa/provision-local-auth.mjs
       - name: Verify actual PostgREST, authenticated DML restriction and private Storage
-        if: (((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || github.head_ref == 'codex/internal-crm-operational-readiness-20261201') || github.head_ref == 'codex/internal-crm-commercial-integrity-20261129' || github.head_ref == 'design-system/central-semantic-core-typography-20261201') || hashFiles('supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != '')
+        if: (((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || (github.head_ref == 'codex/internal-crm-operational-readiness-20261201' || github.head_ref == 'codex/internal-crm-functional-boundaries-20261201')) || github.head_ref == 'codex/internal-crm-commercial-integrity-20261129' || github.head_ref == 'design-system/central-semantic-core-typography-20261201') || hashFiles('supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != '')
         run: node test/e2e/local-qa/verify-commercial-storage.mjs
       - name: Compile real Next.js application against local-only backend
         run: npm run build
@@ -220,7 +220,7 @@ jobs:
           fi
           exit "$status"
       - name: Require exact candidate product journey evidence
-        if: always() && ((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || github.head_ref == 'codex/internal-crm-operational-readiness-20261201') || hashFiles('supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != '')
+        if: always() && ((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || (github.head_ref == 'codex/internal-crm-operational-readiness-20261201' || github.head_ref == 'codex/internal-crm-functional-boundaries-20261201')) || hashFiles('supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != '')
         env:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
         run: node scripts/verify-product-qa-evidence.mjs "$RUNNER_TEMP/crm-b4-local-visual-evidence/product-readiness/results.json" "$EXPECTED_SHA"
