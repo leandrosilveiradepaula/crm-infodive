@@ -16,6 +16,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { StatsGrid, type StatItem } from '@/components/layout/StatsGrid';
 import { FilterBar } from '@/components/layout/FilterBar';
 import { DirectoryResults } from '@/components/layout/DirectoryResults';
+import { WorkspaceFrame, DirectoryCardGrid } from '@/components/layout/WorkspaceComposition';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 
 interface LeadsClientPageProps {
@@ -144,7 +145,7 @@ export function LeadsClientPage({ initialLeads }: LeadsClientPageProps) {
     const hasFilters = searchTerm !== '' || filterStatus !== 'all' || filterInterest !== 'all';
 
     return (
-        <div className="flex-1 ds-workspace-stack">
+        <WorkspaceFrame className="flex-1">
             <PageHeader
                 title="Gestão de Leads"
                 description="Capture, qualifique e converta interessados em clientes."
@@ -202,7 +203,7 @@ export function LeadsClientPage({ initialLeads }: LeadsClientPageProps) {
             <DirectoryResults shown={filteredLeads.length} total={leads.length} hasFilters={hasFilters} onReset={clearFilters} resetLabel="Limpar filtros de leads" />
 
             {filteredLeads.length > 0 && (view === 'cards' ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 pb-20">
+                <DirectoryCardGrid>
                     {filteredLeads.map(lead => (
                         <LeadCard
                             key={lead.id}
@@ -213,7 +214,7 @@ export function LeadsClientPage({ initialLeads }: LeadsClientPageProps) {
                             onEnrich={handleEnrich}
                         />
                     ))}
-                </div>
+                </DirectoryCardGrid>
             ) : (
                 <LeadsTable
                     onEnrich={handleEnrich}
@@ -258,6 +259,6 @@ export function LeadsClientPage({ initialLeads }: LeadsClientPageProps) {
                     initialWebsite={''} // Add website if avail on lead
                 />
             )}
-        </div>
+        </WorkspaceFrame>
     );
 }

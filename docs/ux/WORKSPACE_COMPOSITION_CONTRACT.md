@@ -6,13 +6,13 @@ Authority: owner feedback on 2026-12-02 and CLINIA_VISUAL_CONTRACT.md. This is t
 
 - Tokens: src/design-system/tokens.css owns colors, typography, radius, density, panel padding, chart height, grid gaps and responsive proportions.
 - Primitives: existing Button, Input, NativeSelect, Typography, Badge, Card, Table, Tabs, dialog and focus contracts.
-- Composition: WorkspaceFrame, WorkspaceGrid, WorkspacePanel, WorkspacePanelHeader and StatsGrid. Shared semantic spans full/main/aside/half/quarter; content-sized panels; responsive order follows DOM. StatsGrid has one band; density may change compact spacing only.
+- Composition: WorkspaceFrame, WorkspaceGrid, WorkspacePanel, WorkspacePanelHeader, DirectoryCardGrid and StatsGrid. Shared semantic spans full/main/aside/half/quarter; content-sized panels; responsive order follows DOM. StatsGrid has one band, one --ds-summary-separator for both axes and its border; density may change tile padding only. The directory card grid has one responsive column and gap contract for all four commercial directories; the list view retains its existing table and actions.
 - Families: routes supply real business data and functions, not new visual grammars.
 
 | Family | Required shared patterns | Current integration |
 | --- | --- | --- |
 | Analytics / overview | frame, KPI band, grid, panel/header, charts and honest empty states | Dashboard, Reports, Sales overview candidate |
-| Commercial board / directory | shared summary, PageHeader, FilterBar, result counts, view switch, tables/cards and status semantics | Pipeline summary/frame candidate; remaining directory/board patterns require review |
+| Commercial board / directory | shared summary, PageHeader, FilterBar, result counts, view switch, tables/cards and status semantics | Pipeline summary/frame and Leads, Empresas, Contatos, Produtos shared frame/card grid candidate; detailed forms and board patterns still require review |
 | Details / editing | common drawer/dialog, field layout, inspector, save/discard hierarchy | Audit and reconcile existing patterns |
 | Operational queues | predictable queue/detail, filters, empty/error/loading, real actions | Audit Inbox and Service Desk |
 | Administration | common contextual nav, tabs and forms | Audit Settings, Integrations and Automations |

@@ -19,6 +19,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { StatsGrid, type StatItem } from '@/components/layout/StatsGrid';
 import { FilterBar } from '@/components/layout/FilterBar';
 import { DirectoryResults } from '@/components/layout/DirectoryResults';
+import { WorkspaceFrame, DirectoryCardGrid } from '@/components/layout/WorkspaceComposition';
 import { ImportCustomersModal } from '@/components/customers/ImportCustomersModal';
 
 interface CustomersClientPageProps {
@@ -111,7 +112,7 @@ export default function CustomersClientPage({ initialAccounts }: CustomersClient
     const hasFilters = searchTerm !== '' || statusFilter !== 'Todos' || segmentFilter !== 'Todos' || relationshipFilter !== 'Todos';
 
     return (
-        <div className="ds-workspace-stack">
+        <WorkspaceFrame>
             {/* Header */}
             <PageHeader
                 title="Minhas Empresas"
@@ -223,7 +224,7 @@ export default function CustomersClientPage({ initialAccounts }: CustomersClient
             <DirectoryResults shown={filteredAccounts.length} total={initialAccounts.length} hasFilters={hasFilters} onReset={clearFilters} resetLabel="Limpar filtros de empresas" />
 
             {filteredAccounts.length > 0 && (view === 'cards' ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 pb-20">
+                <DirectoryCardGrid>
                     {filteredAccounts.map(account => (
                         <CustomerCard
                             key={account.id}
@@ -233,7 +234,7 @@ export default function CustomersClientPage({ initialAccounts }: CustomersClient
                             onView={handleView}
                         />
                     ))}
-                </div>
+                </DirectoryCardGrid>
             ) : (
                 <CustomersTable
                     accounts={filteredAccounts}
@@ -270,6 +271,6 @@ export default function CustomersClientPage({ initialAccounts }: CustomersClient
                 isOpen={isImportModalOpen}
                 onClose={() => setIsImportModalOpen(false)}
             />
-        </div>
+        </WorkspaceFrame>
     );
 }

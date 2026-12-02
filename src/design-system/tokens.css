@@ -334,7 +334,7 @@
   --ds-stat-compact-padding: 0.625rem;
   --ds-directory-table-min-width: 48rem;
   --ds-directory-field-max-width: 15rem;
-  --ds-directory-summary-gap: 1px;
+  --ds-directory-summary-gap: var(--ds-summary-separator); /* legacy alias */
   --ds-directory-search-basis: 15rem;
   --ds-directory-filter-basis: 9rem;
   --ds-deal-partner-column-min: 22rem;
@@ -1092,12 +1092,16 @@ select.ds-type-control.ds-select-external-indicator { appearance: none; }
 }
 
 /* Shared commercial directories: compact overview, coherent filters and readable data. */
-[data-qa-region="stats"][data-density="directory"] {
-  gap: var(--ds-directory-summary-gap);
-  background: var(--border);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  overflow: hidden;
+.ds-directory-card-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--ds-workspace-grid-gap); }
+.ds-directory-card-grid > * { min-width: 0; }
+@media (min-width: 768px) {
+  .ds-directory-card-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (min-width: 1024px) {
+  .ds-directory-card-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media (min-width: 1280px) {
+  .ds-directory-card-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
 }
 [data-qa-region="stats"][data-density="directory"] > [data-slot="stats-tile"] {
   min-height: 0;

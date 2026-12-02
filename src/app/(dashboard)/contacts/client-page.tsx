@@ -15,6 +15,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { StatsGrid, type StatItem } from '@/components/layout/StatsGrid';
 import { FilterBar } from '@/components/layout/FilterBar';
 import { DirectoryResults } from '@/components/layout/DirectoryResults';
+import { WorkspaceFrame, DirectoryCardGrid } from '@/components/layout/WorkspaceComposition';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 
 interface ContactsClientPageProps {
@@ -68,7 +69,7 @@ export function ContactsClientPage({ initialContacts }: ContactsClientPageProps)
     const hasFilters = searchTerm !== '' || filterAccount !== 'all' || filterRole !== 'all';
 
     return (
-        <div className="flex-1 ds-workspace-stack">
+        <WorkspaceFrame className="flex-1">
             <PageHeader
                 title="Contatos"
                 description="Gerencie todos os contatos da sua base."
@@ -159,7 +160,7 @@ export function ContactsClientPage({ initialContacts }: ContactsClientPageProps)
             <DirectoryResults shown={filteredContacts.length} total={contacts.length} hasFilters={hasFilters} onReset={clearFilters} resetLabel="Limpar filtros de contatos" />
 
             {filteredContacts.length > 0 && (view === 'cards' ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 pb-20">
+                <DirectoryCardGrid>
                     {filteredContacts.map(contact => (
                         <ContactCard
                             key={contact.id}
@@ -168,7 +169,7 @@ export function ContactsClientPage({ initialContacts }: ContactsClientPageProps)
                             onDelete={handleDelete}
                         />
                     ))}
-                </div>
+                </DirectoryCardGrid>
             ) : (
                 <ContactsTable
                     contacts={filteredContacts}
@@ -193,6 +194,6 @@ export function ContactsClientPage({ initialContacts }: ContactsClientPageProps)
                 onSuccess={() => router.refresh()}
                 contact={selectedContact}
             />
-        </div>
+        </WorkspaceFrame>
     );
 }

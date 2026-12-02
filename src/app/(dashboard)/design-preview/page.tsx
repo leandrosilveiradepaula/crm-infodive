@@ -2,7 +2,7 @@
 
 import { CheckCircle2, CircleAlert, Plus, Search, DollarSign, Target } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { WorkspaceFrame, WorkspaceGrid, WorkspacePanel, WorkspacePanelHeader } from '@/components/layout/WorkspaceComposition';
+import { WorkspaceFrame, WorkspaceGrid, WorkspacePanel, WorkspacePanelHeader, DirectoryCardGrid } from '@/components/layout/WorkspaceComposition';
 import { StatsGrid } from '@/components/layout/StatsGrid';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -39,6 +39,12 @@ export default function DesignPreviewPage() {
                     <p className="ds-type-body text-muted-foreground">Ação secundária e conteúdo responsivo.</p>
                 </WorkspacePanel>
             </WorkspaceGrid>
+            <WorkspacePanel>
+                <WorkspacePanelHeader title="Diretórios comerciais" description="A mesma grade responsiva de Leads, Empresas, Contatos e Produtos; exemplos sem dados reais." />
+                <DirectoryCardGrid>
+                    {['Lead','Empresa','Contato','Produto'].map(label=><Card key={label}><CardHeader><CardTitle>{label}</CardTitle><CardDescription>Registro demonstrativo</CardDescription></CardHeader></Card>)}
+                </DirectoryCardGrid>
+            </WorkspacePanel>
             <section className="grid gap-4 lg:grid-cols-2">
                 <Card>
                     <CardHeader>
