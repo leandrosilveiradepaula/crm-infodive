@@ -62,6 +62,37 @@ describe('Cross-workspace presentation contract', () => {
         expect(page).not.toContain('grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4');
         expect(page).not.toContain('gap-4 pb-20');
     });
+    it.each(['leads','customers','contacts','products','activities','contracts','pipeline'])('%s consumes shared filter search instead of owning icon and input geometry', route => {
+        const page=read('src/app/(dashboard)/'+route+'/client-page.tsx');
+        const filter=page.slice(page.indexOf('<FilterBar'),page.indexOf('</FilterBar>'));
+        expect(filter).toContain('<FilterSearch');
+        expect(filter).not.toContain('<ThemeInput');
+        expect(filter).not.toContain('<Search ');
+        if(route!=='pipeline') {
+            expect(filter).toContain('<FilterControls');
+            expect(filter).toMatch(/<FilterSelect(?:Trigger)?\b/);
+            expect(filter).not.toContain('<ThemeSelect');
+        }
+    });
+    it('centralizes filter geometry and view switches without replacing native or Radix behavior', () => {
+        const shared=read('src/components/layout/FilterBar.tsx');
+        const css=read('src/design-system/tokens.css');
+        const toggle=read('src/components/ui/ViewToggle.tsx');
+        const activities=read('src/app/(dashboard)/activities/client-page.tsx');
+        expect(shared).toContain('<ThemeInput {...props}');
+        expect(shared).toContain('<ThemeSelect {...props}');
+        expect(shared).toContain('<SelectTrigger {...props}');
+        expect(css).toContain('--ds-filter-control-height: var(--ds-control-height-large);');
+        expect(css).toContain('padding-inline-start: var(--ds-filter-search-text-offset)');
+        expect(toggle).toContain('export function ViewToggleGroup');
+        expect(toggle).toContain('export function ViewToggleButton');
+        expect(toggle).toContain('aria-pressed={selected}');
+        expect(activities).toContain('<ViewToggleGroup>');
+        expect(activities).toContain("aria-pressed={viewMode === 'calendar'}");
+        expect(activities).toContain('<WorkspaceFrame>');
+        expect(read('src/app/(dashboard)/contracts/client-page.tsx')).toContain('<WorkspaceFrame');
+        expect(read('test/e2e/run-authenticated-smoke.mjs')).toContain('assertSharedFilterComposition');
+    });
     it('uses the same semantic panel header in the dashboard, reports and sales', () => {
         const shared=read('src/components/layout/WorkspaceComposition.tsx');
         expect(shared).toContain('variant="sectionTitle"');

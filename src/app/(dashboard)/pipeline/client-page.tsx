@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { DragDropContext, Droppable, DropResult } from '@hello-pangea/dnd';
-import { Plus, Search, Filter, MoreHorizontal, TrendingUp, Loader2, X, AlertCircle, Trash2, CalendarDays } from 'lucide-react';
+import { Plus, Filter, MoreHorizontal, TrendingUp, Loader2, X, AlertCircle, Trash2, CalendarDays } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { DealCard } from '@/components/pipeline/DealCard';
 import { CommissionWidget } from '@/components/pipeline/CommissionWidget';
@@ -11,13 +11,12 @@ import { updateDealStage, createDeal } from './actions';
 import { toast } from 'sonner';
 import { ViewDealModal } from '@/components/pipeline/ViewDealModal';
 import { DealFormModal } from '@/components/pipeline/DealFormModal';
-import { ThemeInput } from '@/components/ui/theme/ThemeComponents';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useDeals } from '@/hooks/useDeals';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatsGrid } from '@/components/layout/StatsGrid';
 import { WorkspaceFrame } from '@/components/layout/WorkspaceComposition';
-import { FilterBar } from '@/components/layout/FilterBar';
+import { FilterBar, FilterSearch } from '@/components/layout/FilterBar';
 import { DirectoryResults } from '@/components/layout/DirectoryResults';
 import { Button } from '@/components/ui/button';
 import { ViewToggle, type ViewMode } from '@/components/ui/ViewToggle';
@@ -275,16 +274,12 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
             </div>
 
             <FilterBar>
-                <div className="relative flex-1 w-full group">
-                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
-                    <ThemeInput
+                <FilterSearch
                         placeholder="Buscar por oportunidade ou empresa..."
                         aria-label="Buscar oportunidades"
-                        className="pl-11 w-full"
                         value={searchTerm}
                         onChange={e => setSearchTerm(e.target.value)}
                     />
-                </div>
                 
                 {/* Advanced Multi-Year Pill Selector */}
                 <div className="flex flex-col sm:flex-row gap-2 bg-surface-subtle p-1 rounded-[var(--radius-panel)] border border-border w-full sm:w-auto h-auto sm:h-[var(--ds-control-height-default)] items-center">

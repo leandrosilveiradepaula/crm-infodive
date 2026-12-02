@@ -6,18 +6,17 @@ import { CustomerCard } from '@/components/customers/CustomerCard';
 import { CustomersTable } from '@/components/customers/CustomersTable';
 import { Button } from '@/components/ui/button';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
-import { Plus, Search, Download, Building, Briefcase, MapPin, User, X, FileSpreadsheet } from 'lucide-react';
+import { Plus, Download, Building, Briefcase, MapPin, User, X, FileSpreadsheet } from 'lucide-react';
 import { deleteAccount } from '@/app/(dashboard)/customers/actions';
 import { useRouter } from 'next/navigation';
 import { ViewToggle, type ViewMode } from '@/components/ui/ViewToggle';
 
 import { CustomerFormModal } from '@/components/customers/CustomerFormModal';
 import { ViewAccountModal } from '@/components/customers/ViewAccountModal';
-import { ThemeInput, ThemeSelect } from '@/components/ui/theme/ThemeComponents';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectContent, SelectItem, SelectValue } from '@/components/ui/select';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatsGrid, type StatItem } from '@/components/layout/StatsGrid';
-import { FilterBar } from '@/components/layout/FilterBar';
+import { FilterBar, FilterSearch, FilterControls, FilterSelectTrigger } from '@/components/layout/FilterBar';
 import { DirectoryResults } from '@/components/layout/DirectoryResults';
 import { WorkspaceFrame, DirectoryCardGrid } from '@/components/layout/WorkspaceComposition';
 import { ImportCustomersModal } from '@/components/customers/ImportCustomersModal';
@@ -168,21 +167,17 @@ export default function CustomersClientPage({ initialAccounts }: CustomersClient
 
             {/* Filters */}
             <FilterBar density="directory">
-                <div className="ds-directory-search relative group">
-                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
-                    <ThemeInput
+                <FilterSearch
                         aria-label="Buscar empresas"
                         placeholder="Buscar por nome, cidade ou segmento..."
-                        className="h-10 w-full pl-11"
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                     />
-                </div>
-                <div className="ds-directory-filter-controls">
+                <FilterControls>
                     <Select value={statusFilter} onValueChange={setStatusFilter}>
-                        <SelectTrigger aria-label="Filtrar empresas por status" className="w-full xl:w-[140px] text-muted-foreground hover:text-foreground font-bold h-11 rounded-[var(--radius-control)] text-body-ui bg-surface-raised border-border hover:bg-muted transition-colors">
+                        <FilterSelectTrigger aria-label="Filtrar empresas por status">
                             <SelectValue placeholder="Status" />
-                        </SelectTrigger>
+                        </FilterSelectTrigger>
                         <SelectContent className="bg-popover border-border text-popover-foreground">
                             <SelectItem value="Todos">Status: Todos</SelectItem>
                             <SelectItem value="Ativo">Ativo</SelectItem>
@@ -191,9 +186,9 @@ export default function CustomersClientPage({ initialAccounts }: CustomersClient
                     </Select>
 
                     <Select value={segmentFilter} onValueChange={setSegmentFilter}>
-                        <SelectTrigger aria-label="Filtrar empresas por segmento" className="w-full xl:w-[160px] text-muted-foreground hover:text-foreground font-bold h-11 rounded-[var(--radius-control)] text-body-ui bg-surface-raised border-border hover:bg-muted transition-colors">
+                        <FilterSelectTrigger aria-label="Filtrar empresas por segmento">
                             <SelectValue placeholder="Segmento" />
-                        </SelectTrigger>
+                        </FilterSelectTrigger>
                         <SelectContent className="bg-popover border-border text-popover-foreground">
                             <SelectItem value="Todos">Segmento: Todos</SelectItem>
                             {uniqueSegments.map(seg => (
@@ -203,9 +198,9 @@ export default function CustomersClientPage({ initialAccounts }: CustomersClient
                     </Select>
 
                     <Select value={relationshipFilter} onValueChange={setRelationshipFilter}>
-                        <SelectTrigger aria-label="Filtrar empresas por relacionamento" className="w-full xl:w-[180px] text-muted-foreground hover:text-foreground font-bold h-11 rounded-[var(--radius-control)] text-body-ui bg-surface-raised border-border hover:bg-muted transition-colors">
+                        <FilterSelectTrigger aria-label="Filtrar empresas por relacionamento">
                             <SelectValue placeholder="Relacionamento" />
-                        </SelectTrigger>
+                        </FilterSelectTrigger>
                         <SelectContent className="bg-popover border-border text-popover-foreground">
                             <SelectItem value="Todos">Relacionamento: Todos</SelectItem>
                             <SelectItem value="Cliente">Cliente</SelectItem>
@@ -217,7 +212,7 @@ export default function CustomersClientPage({ initialAccounts }: CustomersClient
                     </Select>
 
                     <ViewToggle view={view} onViewChange={setView} />
-                </div>
+                </FilterControls>
             </FilterBar>
 
             {/* Grid / Table */}

@@ -16,7 +16,9 @@ describe('Commercial directory usability and honest actions', () => {
         expect(page).toContain("useState<ViewMode>('list')");
         expect(page).toContain('density="directory"');
         expect(page).toContain('<FilterBar density="directory">');
-        expect(page).toContain('ds-directory-filter-controls');
+        expect(page).toContain('<FilterControls>');
+        expect(page).toContain('<FilterSearch');
+        expect(source('src/components/layout/FilterBar.tsx')).toContain('className="ds-directory-filter-controls"');
         expect(page).toContain('ViewToggle view={view}');
     });
     it('uses one semantic table geometry for the four directories and report rows', () => {

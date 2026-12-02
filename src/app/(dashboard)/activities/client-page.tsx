@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import {
-    Plus, Search, Calendar as CalendarIcon, CheckCircle2, Clock, AlertCircle, Users, Phone, Mail, FileText, Circle, MoreHorizontal, Edit, Trash2,
+    Plus, Calendar as CalendarIcon, CheckCircle2, Clock, AlertCircle, Users, Phone, Mail, FileText, Circle, MoreHorizontal, Edit, Trash2,
     MessageSquare, CheckSquare, Loader2, ArrowRight, LayoutGrid, List, Filter,
     Activity as ActivityIcon, Clock3, AlertTriangle, CalendarCheck
 } from 'lucide-react';
@@ -12,9 +12,10 @@ import { getActivities, createActivity, updateActivity, deleteActivity } from '.
 import { CalendarView } from './components/CalendarView';
 import { ActivityModal } from './components/ActivityModal';
 import { AiSuggestionsPanel } from '@/components/activities/AiSuggestionsPanel';
-import { ThemeInput, ThemeSelect } from '@/components/ui/theme/ThemeComponents';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { FilterBar } from '@/components/layout/FilterBar';
+import { FilterBar, FilterSearch, FilterControls, FilterSelect } from '@/components/layout/FilterBar';
+import { WorkspaceFrame } from '@/components/layout/WorkspaceComposition';
+import { ViewToggleGroup, ViewToggleButton } from '@/components/ui/ViewToggle';
 import { StatsGrid, type StatItem } from '@/components/layout/StatsGrid';
 import { Button } from '@/components/ui/button';
 
@@ -195,7 +196,7 @@ export function ActivitiesClientPage() {
     }
 
     return (
-        <div className="ds-workspace-stack">
+        <WorkspaceFrame>
             {error && (
                 <div className="bg-destructive/10 border border-destructive/20 p-4 rounded-[var(--radius-panel)] flex items-center gap-3 text-destructive-readable animate-slide-up">
                     <AlertCircle className="h-5 w-5" />
@@ -264,36 +265,30 @@ export function ActivitiesClientPage() {
 
             {/* Filter Bar */}
             <FilterBar>
-                <div className="relative flex-1 w-full group">
-                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
-                    <ThemeInput
+                <FilterSearch
                         aria-label="Buscar atividades"
                         placeholder="Buscar atividade por título ou descrição..."
-                        className="h-10 w-full pl-11"
                         value={searchTerm}
                         onChange={e => setSearchTerm(e.target.value)}
                     />
-                </div>
 
-                <div className="flex w-full min-w-0 flex-wrap items-center gap-2 md:w-auto">
-                    <ThemeSelect
+                <FilterControls>
+                    <FilterSelect
                         aria-label="Filtrar atividades por status"
                         value={filterStatus}
                         onChange={e => setFilterStatus(e.target.value as ActivityStatus | 'all')}
-                        className="h-10 min-w-0 flex-1 basis-[8rem] md:w-auto md:flex-none"
                     >
                         <option value="all">Todos Status</option>
                         <option value="pending">Pendente</option>
                         <option value="in_progress">Em Progresso</option>
                         <option value="completed">Concluída</option>
                         <option value="cancelled">Cancelada</option>
-                    </ThemeSelect>
+                    </FilterSelect>
 
-                    <ThemeSelect
+                    <FilterSelect
                         aria-label="Filtrar atividades por tipo"
                         value={filterType}
                         onChange={e => setFilterType(e.target.value as ActivityType | 'all')}
-                        className="h-10 min-w-0 flex-1 basis-[8rem] md:w-auto md:flex-none"
                     >
                         <option value="all">Todos Tipos</option>
                         <option value="task">Tarefa</option>
@@ -301,36 +296,20 @@ export function ActivitiesClientPage() {
                         <option value="call">Ligação</option>
                         <option value="email">Email</option>
                         <option value="note">Nota</option>
-                    </ThemeSelect>
+                    </FilterSelect>
 
                     {/* View Toggle */}
-                    <div role="group" aria-label="Modo de visualização" className="flex h-10 items-center gap-1 rounded-[var(--radius-control)] border border-border bg-muted p-1">
-                        <button
-                            type="button"
-                            onClick={() => setViewMode('list')}
-                            aria-label="Visualização em lista"
-                            aria-pressed={viewMode === 'list'}
-                            className={`focus-ring rounded-[var(--radius-control)] p-2 transition-colors ${viewMode === 'list'
-                                ? 'bg-background text-foreground shadow-control-ui'
-                                : 'text-muted-foreground hover:text-foreground'
-                                }`}
-                        >
-                            <List className="h-4 w-4" />
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setViewMode('calendar')}
-                            aria-label="Visualização em calendário"
-                            aria-pressed={viewMode === 'calendar'}
-                            className={`focus-ring rounded-[var(--radius-control)] p-2 transition-colors ${viewMode === 'calendar'
-                                ? 'bg-background text-foreground shadow-control-ui'
-                                : 'text-muted-foreground hover:text-foreground'
-                                }`}
-                        >
-                            <CalendarIcon className="h-4 w-4" />
-                        </button>
-                    </div>
-                </div>
+                    <ViewToggleGroup>
+                        <ViewToggleButton onClick={() => setViewMode('list')} aria-label="Visualização em lista" title="Visualização em lista" aria-pressed={viewMode === 'list'}>
+                            <List className="h-4 w-4" aria-hidden="true" />
+                            <span className="hidden sm:inline ds-type-control">Lista</span>
+                        </ViewToggleButton>
+                        <ViewToggleButton onClick={() => setViewMode('calendar')} aria-label="Visualização em calendário" title="Visualização em calendário" aria-pressed={viewMode === 'calendar'}>
+                            <CalendarIcon className="h-4 w-4" aria-hidden="true" />
+                            <span className="hidden sm:inline ds-type-control">Calendário</span>
+                        </ViewToggleButton>
+                    </ViewToggleGroup>
+                </FilterControls>
             </FilterBar>
 
             {/* Activities List */}
@@ -556,6 +535,6 @@ export function ActivitiesClientPage() {
                 onDelete={handleDeleteActivity}
                 activity={editingActivity}
             />
-        </div>
+        </WorkspaceFrame>
     );
 }
