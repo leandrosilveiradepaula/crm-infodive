@@ -288,6 +288,41 @@ async function assertDirectoryCardGrid(page, expected) {
     if(!result)throw new Error('CRM_DIRECTORY_SHARED_GRID_LAYOUT');
 }
 
+/** Check the actual native form shell and footer before and after scrolling fields. */
+async function assertFormDialogComposition(dialog) {
+    return dialog.evaluate(node => {
+        const header = node.querySelector('[data-slot="dialog-header"]');
+        const form = node.querySelector('form[data-slot="form-dialog-form"]');
+        const fields = form?.querySelector('[data-slot="form-dialog-fields"]');
+        const footer = form?.querySelector('[data-slot="dialog-footer"]');
+        const close = node.querySelector('[data-slot="dialog-close"]');
+        if (!node.classList.contains('ds-form-dialog-content') || !header || !form || !fields || !footer || !close) return false;
+        if (fields.contains(footer) || footer.parentElement !== form || fields.parentElement !== form) return false;
+        const rect = node.getBoundingClientRect();
+        const head = header.getBoundingClientRect();
+        const closeRect = close.getBoundingClientRect();
+        const fieldRect = fields.getBoundingClientRect();
+        const foot = footer.getBoundingClientRect();
+        const within = b => b.left >= rect.left - 1 && b.right <= rect.right + 1 && b.top >= rect.top - 1 && b.bottom <= rect.bottom + 1;
+        const titleGroup = header.querySelector('.ds-form-dialog-title-group');
+        const action = header.querySelector('.ds-form-dialog-header-action');
+        const intersects = (a,b) => Math.min(a.right,b.right)-Math.max(a.left,b.left)>1 && Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
+        const headerOverlap = [titleGroup, action].filter(Boolean).some(e => intersects(e.getBoundingClientRect(),closeRect));
+        const previous = fields.scrollTop;
+        fields.scrollTop = fields.scrollHeight;
+        const after = footer.getBoundingClientRect();
+        fields.scrollTop = previous;
+        return getComputedStyle(node).display === 'flex' && getComputedStyle(form).display === 'flex' &&
+            getComputedStyle(fields).overflowY === 'auto' &&
+            within(head) && within(closeRect) && within(fieldRect) && within(foot) &&
+            rect.top >= -1 && rect.bottom <= innerHeight + 1 && fieldRect.height > 0 &&
+            head.bottom <= fieldRect.top + 1 && fieldRect.bottom <= foot.top + 1 &&
+            Math.abs(foot.top - after.top) < 1 && Math.abs(foot.bottom - after.bottom) < 1 &&
+            !headerOverlap && fields.scrollWidth <= fields.clientWidth + 1 &&
+            Array.from(footer.querySelectorAll('button')).every(b => within(b.getBoundingClientRect()) && b.getBoundingClientRect().height > 0);
+    });
+}
+
 /** Computed composition contract across real rendered workspaces, not just the
  * existence of imports. Keep route/profile/theme matrix and axe checks intact. */
 async function assertWorkspaceComposition(page, route) {
@@ -2020,12 +2055,13 @@ try {
                     // A static source test cannot see focus, scrollbar clipping
                     // or color contrast inside an actual Radix modal.
                     if (local && profileIndex === 0 && [
-                        '/customers', '/contacts', '/leads',
+                        '/customers', '/contacts', '/leads', '/products',
                     ].includes(route)) {
                         const createLabel = {
                             '/customers': 'Novo Cadastro',
                             '/contacts': 'Novo Contato',
                             '/leads': 'Novo Lead',
+                            '/products': 'Novo Produto',
                         }[route];
                         await page.getByRole('button', { name: createLabel, exact: true }).first().click();
                         const formDialog = page.getByRole('dialog').first();
@@ -2042,6 +2078,7 @@ try {
                             '/customers': 'Cadastrar Empresa',
                             '/contacts': 'Cadastrar Contato',
                             '/leads': 'Cadastrar Lead',
+                            '/products': 'Criar Produto',
                         }[route];
                         const submitVisible = await formDialog.getByRole('button', { name: submitLabel })
                             .evaluate(button => {
@@ -2053,15 +2090,16 @@ try {
                                     box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1 &&
                                     box.bottom <= window.innerHeight + 1;
                             });
+                        const composition = await assertFormDialogComposition(formDialog);
                         const modalAudit = await runAxe(page, source);
                         const modalIssues = modalAudit.violationsCount + modalAudit.incompleteCount;
-                        if (!dialogLayout || !submitVisible || modalIssues) {
+                        if (!dialogLayout || !submitVisible || !composition || modalIssues) {
                             a11yFailureCount += 1;
                             a11yFailedRoutes.add(route + '?create');
                             const finding = {
                                 profileIndex, route, state: 'create-dialog',
                                 viewport: viewport.name, theme, dialogFitsViewport: dialogLayout,
-                                submitActionVisible: submitVisible,
+                                submitActionVisible: submitVisible, sharedComposition: composition,
                                 violations: modalAudit.violations, incomplete: modalAudit.incomplete,
                             };
                             if (results.failures.length < MAX_A11Y_DIAGNOSTICS) {
@@ -2081,7 +2119,7 @@ try {
                         await formDialog.waitFor({ state: 'hidden', timeout: 7_000 });
                         profileResult.checks.push({
                             route, state: 'create-dialog', viewport: viewport.name, theme,
-                            status: dialogLayout && submitVisible && !modalIssues ? 'passed' : 'failed',
+                            status: dialogLayout && submitVisible && composition && !modalIssues ? 'passed' : 'failed',
                         });
                     }
                     // Source-level component tests cannot certify the four Goals
@@ -2344,6 +2382,24 @@ try {
                             await assertDirectoryCardGrid(page, 2);
                             if(capture) await page.screenshot({path:resolve(artifactDir,account.label+'-'+route.slice(1)+'-cards-tablet-'+theme+'.png'),fullPage:true});
                             await page.getByRole('button', {name:'Visualização em lista', exact:true}).click();
+                        }
+                        if (['/leads','/customers','/contacts','/products'].includes(route)) {
+                            phase = 'tablet-form-composition';
+                            const createLabel = {'/leads':'Novo Lead','/customers':'Novo Cadastro','/contacts':'Novo Contato','/products':'Novo Produto'}[route];
+                            await page.getByRole('button', {name:createLabel, exact:true}).first().click();
+                            const formDialog = page.getByRole('dialog').first();
+                            await formDialog.waitFor({state:'visible',timeout:8000});
+                            await page.waitForTimeout(450);
+                            const composition = await assertFormDialogComposition(formDialog);
+                            const modalAudit = await runAxe(page, source);
+                            if(capture) await page.screenshot({path:resolve(artifactDir,account.label+'-'+route.slice(1)+'-create-tablet-'+theme+'.png'),fullPage:true});
+                            await page.keyboard.press('Escape');
+                            await formDialog.waitFor({state:'hidden',timeout:7000});
+                            if(!composition || modalAudit.violationsCount + modalAudit.incompleteCount) {
+                                process.stderr.write('CRM_FORM_COMPOSITION_DIAGNOSTIC='+JSON.stringify({route,theme,viewport:'tablet',composition,violations:modalAudit.violations,incomplete:modalAudit.incomplete})+'\n');
+                                throw new Error('CRM_TABLET_FORM_COMPOSITION_FAILED');
+                            }
+                            profileResult.checks.push({route,state:'create-dialog',viewport:'tablet',theme,status:'passed'});
                         }
                         if (route === '/dashboard') {
                             await assertDashboardDragHandles(page, 'tablet');
