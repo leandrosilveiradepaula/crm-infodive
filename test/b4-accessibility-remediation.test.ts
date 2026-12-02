@@ -272,8 +272,11 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
         expect(dashboard).toContain('id={`dashboard-drag-instructions-${widget.id}`}');
         expect(dashboard).toContain('aria-describedby={`dashboard-drag-instructions-${widget.id}`}');
         expect(dashboard).toContain('aria-label={`Mover widget ${getWidgetLabel(widget.id)}`}');
-        expect(dashboard).toContain('lg:focus-visible:opacity-100');
-        expect(dashboard).toContain('cursor-grab active:cursor-grabbing opacity-100');
+        expect(dashboard).toContain('isDragDisabled={!showConfig}');
+        expect(dashboard).toContain('{showConfig && <>');
+        expect(dashboard).toContain('focus-ring mb-2 flex min-w-0');
+        expect(dashboard).toContain('cursor-grab active:cursor-grabbing');
+        expect(dashboard).toContain('data-dashboard-mode={showConfig ? "customize" : "view"}');
         expect(dashboard).not.toContain('opacity-0 group-hover:opacity-100 transition-all');
         const runner = source('test/e2e/run-authenticated-smoke.mjs');
         expect(runner).toContain('async function assertDashboardDragHandles(page, viewportName)');
@@ -282,6 +285,9 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
         expect(runner).toContain("document.getElementById(id)");
         expect(runner).toContain('notKeyboardReachable');
         expect(runner).toContain('invisibleMobile');
+        expect(runner).toContain('CRM_DASHBOARD_RESTORED_VIEW');
+        expect(runner).toContain('CRM_DASHBOARD_DRAG_FOCUS');
+        expect(runner).toContain('CRM_DASHBOARD_RESTORED_HANDLES');
     });
 
 });

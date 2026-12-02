@@ -5,7 +5,7 @@ import type { DashboardRecentDeal } from '@/types/deal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Typography } from '@/components/ui/typography';
-import { DashboardWidgetTitle } from './DashboardWidgetParts';
+import { DashboardWidgetHeader } from './DashboardWidgetParts';
 
 interface RecentDealsWidgetProps {
     deals: DashboardRecentDeal[];
@@ -15,11 +15,9 @@ export const RecentDealsWidget = ({ deals }: RecentDealsWidgetProps) => {
     const router = useRouter();
     return (
         <section className="ds-dashboard-widget">
-            <div className="flex flex-wrap items-center justify-between gap-2 shrink-0 mb-3">
-                <DashboardWidgetTitle>Oportunidades recentes</DashboardWidgetTitle>
-                <Button type="button" variant="link" size="sm" onClick={() => router.push('/pipeline')}>Ver pipeline</Button>
-            </div>
-            <div className="space-y-1 min-w-0">
+            <DashboardWidgetHeader title="Oportunidades recentes" description="Últimas oportunidades registradas"
+                action={<Button type="button" variant="link" size="sm" onClick={() => router.push('/pipeline')}>Ver pipeline</Button>} />
+            <div className="divide-y divide-border min-w-0">
                 {deals.length === 0 && <Typography variant="supporting">Nenhuma oportunidade recente.</Typography>}
                 {deals.slice(0, 4).map(deal => {
                     const company = deal.account_name?.trim() || 'Empresa não informada';
@@ -28,13 +26,13 @@ export const RecentDealsWidget = ({ deals }: RecentDealsWidgetProps) => {
                         deal.stage === 'lost' ? 'bg-destructive-subtle text-foreground' : 'bg-surface-subtle text-foreground';
                     return (
                         <button key={deal.id} type="button" data-slot="dashboard-recent-deal"
-                            className="focus-ring flex w-full min-w-0 items-start justify-between gap-3 rounded-[var(--radius-control)] border border-transparent p-2 text-left hover:bg-surface-subtle"
+                            className="focus-ring flex w-full min-w-0 items-start justify-between gap-3 px-2 py-3 text-left hover:bg-surface-subtle"
                             onClick={() => router.push('/pipeline?view=deal&id=' + encodeURIComponent(deal.id))}>
                             <span className="flex min-w-0 flex-1 items-start gap-2">
                                 <span aria-hidden="true" className="ds-type-badge flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-surface-subtle text-foreground">{company.charAt(0)}</span>
                                 <span className="min-w-0 flex-1">
-                                    <Typography as="span" variant="record" className="block truncate" data-slot="dashboard-deal-company">{company}</Typography>
-                                    <Typography as="span" variant="metadata" className="block break-words" data-slot="dashboard-deal-name">{name}</Typography>
+                                    <Typography as="span" variant="record" className="block [overflow-wrap:anywhere]" data-slot="dashboard-deal-company">{company}</Typography>
+                                    <Typography as="span" variant="metadata" className="block [overflow-wrap:anywhere]" data-slot="dashboard-deal-name">{name}</Typography>
                                 </span>
                             </span>
                             <span className="flex max-w-[45%] shrink-0 flex-col items-end gap-1 text-right">

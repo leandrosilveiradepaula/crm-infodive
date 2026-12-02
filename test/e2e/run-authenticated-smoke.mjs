@@ -222,18 +222,40 @@ async function assertDashboardVisualHierarchy(page) {
     const result = await page.evaluate(() => {
         const grid = document.querySelector('.ds-dashboard-grid');
         const order = grid ? Array.from(grid.children).map(node => node.getAttribute('data-qa-region')).filter(Boolean) : [];
-        const panels = grid ? Array.from(grid.querySelectorAll('[data-slot="dashboard-widget-content"] > .ds-dashboard-widget')) : [];
-        const rectangles = panels.map(node => node.getBoundingClientRect());
-        const alignedRows = rectangles.every((rect, index) => rectangles.slice(index + 1).every(other =>
-            Math.abs(rect.top - other.top) > 2 || Math.abs(rect.bottom - other.bottom) <= 2));
+        const expected = ['dashboard-stats-widget','chart','funnel','tasks','recent_deals','performers','health','ai_actions','ai_suggestions'];
+        const widgets = grid ? Array.from(grid.children).filter(node => node.hasAttribute('data-qa-region')) : [];
+        const boxes = widgets.map(node=>node.getBoundingClientRect());
+        const noOverlap = boxes.every((box,index)=>boxes.slice(index+1).every(other=>
+            Math.min(box.right,other.right)-Math.max(box.left,other.left)<=1 ||
+            Math.min(box.bottom,other.bottom)-Math.max(box.top,other.top)<=1));
+        const panels = ['tasks','recent_deals','performers'].map(id=>grid?.querySelector('[data-qa-region="'+id+'"] [data-slot="dashboard-widget-content"] > .ds-dashboard-widget'));
+        const intrinsicPanels = panels.every(panel=>{
+            if(!panel)return false;
+            const box=panel.getBoundingClientRect(), style=getComputedStyle(panel);
+            const children=Array.from(panel.children).filter(node=>node.getClientRects().length);
+            const bottom=Math.max(box.top,...children.map(node=>node.getBoundingClientRect().bottom));
+            const unused=box.bottom-bottom-parseFloat(style.paddingBottom)-parseFloat(style.borderBottomWidth);
+            return unused<=16&&panel.scrollHeight<=panel.clientHeight+1;
+        });
+        const band=grid?.querySelector('[data-qa-region="stats"][data-presentation="band"]');
+        const tiles=band?Array.from(band.querySelectorAll('[data-slot="stats-tile"]')):[];
+        const tasks=grid?.querySelector('[data-slot="dashboard-task-list"]');
+        const taskRows=tasks?Array.from(tasks.querySelectorAll('[data-slot="dashboard-task-row"]')):[];
+        const chart=grid?.querySelector('[data-qa-region="chart"]');
+        const funnel=grid?.querySelector('[data-qa-region="funnel"]');
+        const desktop=innerWidth>=1280;
+        const pair=(first,second)=>!!first&&!!second&&Math.abs(first.getBoundingClientRect().top-second.getBoundingClientRect().top)<=2;
         const sidebar = document.querySelector('#crm-sidebar');
         const rail = sidebar?.firstElementChild;
         const plot = document.querySelector('[data-slot="dashboard-sales-plot"][data-empty="true"]');
         return {
-            alignedRows,
-            statsFirst: order[0] === 'dashboard-stats-widget',
-            tasksBeforeRecommendations: order.indexOf('tasks') >= 0 && order.indexOf('ai_actions') > order.indexOf('tasks'),
-            recentBeforeRecommendations: order.indexOf('recent_deals') >= 0 && order.indexOf('ai_actions') > order.indexOf('recent_deals'),
+            defaultOrder:JSON.stringify(order)===JSON.stringify(expected),
+            contentSized:!!grid&&getComputedStyle(grid).alignItems==='start'&&intrinsicPanels,
+            noOverlap,
+            summaryBand:tiles.length===4&&band.scrollWidth<=band.clientWidth+1,
+            taskPreview:!!tasks&&taskRows.length<=4&&tasks.scrollHeight<=tasks.clientHeight+1&&getComputedStyle(tasks).overflowY==='visible',
+            desktopPairs:!desktop||(pair(chart,funnel)&&chart.getBoundingClientRect().width>funnel.getBoundingClientRect().width&&pair(grid.querySelector('[data-qa-region="tasks"]'),grid.querySelector('[data-qa-region="recent_deals"]'))),
+            cleanView:document.querySelector('[data-slot="sales-dashboard"]')?.getAttribute('data-dashboard-mode')==='view'&&!document.querySelector('[data-rfd-drag-handle-draggable-id]'),
             railOnly: innerWidth < 1024 || (!!sidebar && !!rail && sidebar.getAttribute('data-desktop-rail-only') === 'true' && Math.abs(sidebar.getBoundingClientRect().width - rail.getBoundingClientRect().width) <= 2),
             emptyPlotCompact: !plot || (!plot.querySelector('.recharts-wrapper') && plot.getBoundingClientRect().height < 240)
         };
@@ -244,6 +266,12 @@ async function assertDashboardVisualHierarchy(page) {
 }
 
 async function assertDashboardDragHandles(page, viewportName) {
+    const toggle=page.getByRole('button',{name:'Configurar layout do Dashboard',exact:true});
+    if(await page.locator('[data-rfd-drag-handle-draggable-id]').count()!==0||await toggle.getAttribute('aria-expanded')!=='false')throw Error('CRM_DASHBOARD_DEFAULT_MODE');
+    await toggle.click();
+    const config=page.getByRole('region',{name:'Personalizar dashboard',exact:true});
+    await config.waitFor({state:'visible'});
+    try {
     const state = await page.evaluate((isMobile) => {
         const handles = Array.from(document.querySelectorAll('[data-rfd-drag-handle-draggable-id]'));
         const counts = { handles: handles.length, invalidDescription: 0, unlabeled: 0, notKeyboardReachable: 0, invisibleMobile: 0, emptyWidget: 0, overlappingMobile: 0 };
@@ -264,10 +292,26 @@ async function assertDashboardDragHandles(page, viewportName) {
         }
         return counts;
     }, viewportName === 'mobile' || viewportName === 'tablet');
-    if (state.handles < 1 || state.invalidDescription || state.unlabeled ||
+    if (state.handles !== 9 || state.invalidDescription || state.unlabeled ||
         state.notKeyboardReachable || state.invisibleMobile || state.emptyWidget || state.overlappingMobile) {
         throw new Error('CRM_B4_DASHBOARD_DRAG_ARIA_FAILED:' + JSON.stringify(state));
     }
+    const first=page.getByRole('button',{name:'Mover widget Estatísticas Principais',exact:true});
+    await first.focus();
+    if(!await first.evaluate(node=>document.activeElement===node))throw Error('CRM_DASHBOARD_DRAG_FOCUS');
+    // Configuration is local UI state, never a write to business records.
+    const checkbox=config.getByRole('checkbox',{name:'Desempenho por responsável',exact:true});
+    await checkbox.uncheck();
+    await page.locator('.ds-dashboard-grid > [data-qa-region="performers"]').waitFor({state:'hidden'});
+    if(await page.locator('[data-rfd-drag-handle-draggable-id]').count()!==8)throw Error('CRM_DASHBOARD_HIDDEN_HANDLE');
+    await config.getByRole('button',{name:'Restaurar Padrão',exact:true}).click();
+    await page.locator('.ds-dashboard-grid > [data-qa-region="performers"]').waitFor({state:'visible'});
+    if(await page.locator('[data-rfd-drag-handle-draggable-id]').count()!==9)throw Error('CRM_DASHBOARD_RESTORED_HANDLES');
+    } finally {
+        await toggle.click();
+        await config.waitFor({state:'hidden'});
+    }
+    if(await page.locator('[data-rfd-drag-handle-draggable-id]').count()!==0||await toggle.getAttribute('aria-expanded')!=='false')throw Error('CRM_DASHBOARD_RESTORED_VIEW');
 }
 
 async function assertLayout(page) {

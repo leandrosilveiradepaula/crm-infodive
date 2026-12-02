@@ -418,7 +418,10 @@
   --ds-type-transform: none;
   --ds-type-code-transform: uppercase;
   --ds-dashboard-chart-height: 16rem;
-  --ds-dashboard-grid-gap: 0.875rem;
+  --ds-dashboard-grid-gap: 1rem;
+  --ds-dashboard-widget-header-gap: 0.75rem;
+  --ds-dashboard-widget-header-margin: 0.75rem;
+  --ds-dashboard-band-separator: 1px;
   --ds-dashboard-empty-padding: 0.875rem;
   --ds-dashboard-chart-empty-height: 5rem;
   --ds-dashboard-funnel-track-height: 0.375rem;
@@ -1053,13 +1056,17 @@ select.ds-native-select-field:not([multiple]):is(:not([size]), [size="1"]) {
 select.ds-type-control.ds-select-external-indicator { appearance: none; }
 .ds-type-control.ds-control-code { font-family: var(--ds-font-family-mono); }
 
-/* Operational density: content determines row height; panels align within each row. The board retains
- * its DOM reading order and all existing widget configuration and drag behavior. */
+/* Dashboard composition: aligned starts, intrinsic content heights, no
+ * artificially stretched cards or nested task-list scrolling. Other modules
+ * keep the default standalone StatsGrid presentation. */
 @layer components {
-  .ds-dashboard-grid { display: grid; align-items: stretch; gap: var(--ds-dashboard-grid-gap); }
+  .ds-dashboard-grid { display: grid; align-items: start; gap: var(--ds-dashboard-grid-gap); }
   .ds-dashboard-grid > [data-qa-region] { display: flex; flex-direction: column; min-width: 0; }
-  .ds-dashboard-grid [data-slot="dashboard-widget-content"] { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
-  .ds-dashboard-grid [data-slot="dashboard-widget-content"] > .ds-dashboard-widget { flex: 1 1 auto; }
+  .ds-dashboard-grid [data-slot="dashboard-widget-content"] { display: flex; flex-direction: column; min-width: 0; }
+  .ds-dashboard-widget-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--ds-dashboard-widget-header-gap); margin-bottom: var(--ds-dashboard-widget-header-margin); }
+  .ds-stats-band { gap: var(--ds-dashboard-band-separator); background: var(--border); border: var(--ds-dashboard-band-separator) solid var(--border); border-radius: var(--radius-panel); overflow: hidden; }
+  .ds-stats-band-tile { border: 0; border-radius: 0; align-self: stretch; }
+  .ds-stats-band-tile:focus-visible { outline: 2px solid var(--ring); outline-offset: -3px; }
   .ds-dashboard-empty { padding-block: var(--ds-dashboard-empty-padding); }
   .ds-dashboard-chart-empty { min-height: var(--ds-dashboard-chart-empty-height); }
   .ds-report-empty-plot { min-height: var(--ds-report-empty-min-height); }
