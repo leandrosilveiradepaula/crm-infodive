@@ -455,7 +455,7 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
                                         value={formData.account_id || 'none'}
                                         onValueChange={handleAccountChange}
                                     >
-                                        <SelectTrigger className="h-7 py-0 px-2 text-metadata-ui border-border/60 bg-muted/30 hover:bg-muted/50 transition-colors max-w-[var(--ds-deal-account-select-width)] rounded-[var(--radius-control)]">
+                                        <SelectTrigger aria-label="Empresa vinculada" className="h-7 py-0 px-2 text-metadata-ui border-border/60 bg-muted/30 hover:bg-muted/50 transition-colors max-w-[var(--ds-deal-account-select-width)] rounded-[var(--radius-control)]">
                                             <SelectValue placeholder="Vincular Empresa..." />
                                         </SelectTrigger>
                                         <SelectContent className="rounded-[var(--radius-panel)] border-border/60 shadow-overlay-ui max-h-[300px]">
@@ -526,7 +526,7 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
                     {/* Main Tabs Area */}
 
                     <div className="ds-deal-main flex flex-col border-r border-border bg-background">
-                        <Tabs defaultValue="overview" value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col">
+                        <Tabs defaultValue="overview" value={activeTab} onValueChange={setActiveTab} className="flex-1 min-h-0 min-w-0 flex flex-col">
                             <div data-qa-region="deal-tabs" className="ds-deal-tabbar border-b border-border bg-surface">
                                 <div className="ds-deal-tabs-row">
                                     <TabsList aria-label="Seções principais da oportunidade"

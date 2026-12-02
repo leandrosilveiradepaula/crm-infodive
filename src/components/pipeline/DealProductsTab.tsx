@@ -345,8 +345,8 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
 
 
     return (
-        <TabsContent value="products" className="mt-0 flex flex-col flex-1 h-full w-full overflow-hidden p-8">
-            <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
+        <TabsContent value="products" tabIndex={0} className="ds-deal-content-scroll mt-0 flex flex-col flex-1 min-h-0 min-w-0 w-full overflow-y-auto overflow-x-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+            <div className="flex shrink-0 flex-wrap justify-between items-center gap-3 mb-6">
                 <div className="flex-1">
                     <h2 className="text-section-title font-bold text-foreground">Produtos & Serviços</h2>
                     <p className="text-body-ui text-muted-foreground">Gerencie o escopo desta oportunidade</p>
@@ -403,15 +403,15 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
             </div>
 
             {isEditing && selectedCatalogProduct && (
-                <div className="mb-6 animate-in fade-in slide-in-from-top-4 duration-300">
+                <div className="mb-6 shrink-0 space-y-[var(--ds-deal-section-gap)] animate-in fade-in slide-in-from-top-4 duration-300">
                     <div className="bg-muted/50 border border-border rounded-[var(--radius-panel)] p-4 flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                            <div className="h-12 w-12 bg-primary/10 rounded-[var(--radius-control)] flex items-center justify-center">
+                        <div className="flex min-w-0 items-center gap-3">
+                            <div className="h-12 w-12 shrink-0 bg-primary/10 rounded-[var(--radius-control)] flex items-center justify-center">
                                 <Package className="h-6 w-6 text-primary" />
                             </div>
-                            <div>
-                                <h4 className="text-body-ui font-semibold text-foreground ds-case-default tracking-normal">{selectedCatalogProduct.name}</h4>
-                                <div className="flex items-center gap-2 mt-1">
+                            <div className="min-w-0">
+                                <h4 className="text-body-ui font-semibold text-foreground ds-case-default tracking-normal [overflow-wrap:anywhere]">{selectedCatalogProduct.name}</h4>
+                                <div className="flex flex-wrap items-center gap-2 mt-1 [overflow-wrap:anywhere]">
                                     <span className="text-metadata-ui text-muted-foreground font-mono bg-muted px-1.5 py-0.5 rounded tracking-normal">{selectedCatalogProduct.sku}</span>
                                     <span className="text-metadata-ui text-primary font-bold bg-primary/10 px-1.5 py-0.5 rounded">{selectedCatalogProduct.brand}</span>
                                 </div>
@@ -420,8 +420,9 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
 
                         <div className="flex flex-wrap items-center gap-3">
                             <div className="text-right">
-                                <label className="text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal block mb-1">Quantidade</label>
+                                <label htmlFor={`catalog-quantity-${deal.id}`} className="text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal block mb-1">Quantidade</label>
                                 <Input
+                                    id={`catalog-quantity-${deal.id}`}
                                     type="number"
                                     min="1"
                                     value={newProductQuantity}
@@ -443,13 +444,13 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
                 </div>
             )}
 
-            <div className="bg-card rounded-[32px] border border-border shadow-control-ui flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+            <div role="region" aria-label="Itens da oportunidade" tabIndex={0} className="bg-card rounded-[var(--radius-panel)] border border-border shadow-control-ui flex-none min-w-0 overflow-x-auto custom-scrollbar focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
                 <DndContext
                     sensors={sensors}
                     collisionDetection={closestCenter}
                     onDragEnd={handleDragEnd}
                 >
-                    <table className="w-full text-left table-fixed">
+                    <table className="w-full min-w-[var(--ds-deal-products-table-min-width)] text-left table-fixed">
                         <thead className="text-metadata-ui text-muted-foreground ds-case-default font-bold tracking-normal bg-muted/30">
                             <tr>
                                 <th className="w-10"></th>
@@ -523,7 +524,7 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
                                             <span className="text-body-ui font-semibold text-muted-foreground">
                                                 {formatCurrency(calculateDealTotalCost(deal.deal_products || []))}
                                             </span>
-                                            <p className="text-metadata-ui text-muted-foreground/70 font-bold ds-case-default tracking-normal">Custo Total</p>
+                                            <p className="text-metadata-ui text-muted-foreground font-bold ds-case-default tracking-normal">Custo Total</p>
                                         </div>
 
                                         <div className="flex flex-col items-end gap-2">
@@ -544,7 +545,7 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
                                                         return `${margin.toFixed(1)} % `;
                                                     })()}
                                                 </span>
-                                                <span className="text-metadata-ui font-bold text-success-readable/70 ds-case-default">Margem</span>
+                                                <span className="text-metadata-ui font-bold text-success-readable ds-case-default">Margem</span>
                                             </div>
                                         </div>
                                     </div>
