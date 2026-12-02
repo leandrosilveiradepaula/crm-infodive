@@ -62,7 +62,7 @@ CREATE TABLE public.account_branches (
 
 CREATE TABLE public.products (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), organization_id uuid NOT NULL, name text NOT NULL,
- category text, subcategory text, brand text, icon text, description text, sku text, price numeric,
+ category text, subcategory text, brand text, icon text, description text, sku text UNIQUE, price numeric,
  show_sku_on_proposal boolean DEFAULT true, duration_months integer,
  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz DEFAULT now()
 );
