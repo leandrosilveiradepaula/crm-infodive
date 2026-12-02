@@ -113,6 +113,9 @@ describe('direct Server Action RBAC, not UI hiding',()=>{
       ()=>priceLists.importPriceListAction('list','vendor','file.csv',[]),
       ()=>priceLists.deletePriceListAction(ID),
       ()=>priceLists.getPriceLists(),
+      ()=>priceLists.getPriceListItems(ID),
+      ()=>priceLists.previewPriceListAction({}),
+      ()=>priceLists.confirmPriceListAction({},[],ID),
       ()=>priceLists.getTemplateAction('vendor'),
     ];
     for(const attempt of attempts){

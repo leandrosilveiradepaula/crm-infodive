@@ -1453,4 +1453,50 @@ for role in ("anon","authenticated"):
 check(query("SELECT has_table_privilege('authenticated','public.products','SELECT')")[0],"existing authenticated select retained")
 for privilege in ("SELECT","INSERT","UPDATE","DELETE"):
     check(query("SELECT has_table_privilege('service_role','public.products',%s)",(privilege,))[0],"catalog server privilege retained "+privilege)
+# Supplier references are independent of legacy prices and historical opportunities.
+with connect() as c:
+    c.execute((ROOT / "docs/operations/price-list-import-candidate.sql").read_text(encoding="utf-8"))
+existing, foreign_sku = uid(), uid()
+known_sku="QA-PRICE-"+str(existing)
+mutate("INSERT INTO public.products(id,organization_id,sku,name,category,brand,price) VALUES(%s,%s,%s,'Existing product','Hardware','QA Vendor',123)",(existing,ORG,known_sku))
+mutate("INSERT INTO public.products(id,organization_id,sku,name,category,brand,price) VALUES(%s,%s,%s,'Foreign product','Hardware','QA Vendor',456)",(foreign_sku,OTHER,"QA-FOREIGN-"+str(foreign_sku)))
+new_sku="QA-NEW-"+str(uid())
+raw={"name":"QA supplier list","manufacturer":"QA Vendor","fileName":"supplier.csv","currency":"USD","allowNew":True,"rows":[{"sku":known_sku,"name":"Supplier name","category":"Hardware","amount":"123.4500"},{"sku":new_sku,"name":"New product","category":"Hardware","amount":"0.0001"}]}
+preview=rpc("crm_preview_price_list",ORG,SELLER,Jsonb(raw))
+check(preview[0]["product_id"]==str(existing) and preview[0]["disposition"]=="existing" and preview[1]["disposition"]=="create","price list preview matches tenant and missing SKU")
+check(denied("crm_preview_price_list",ORG,SUPPORT,Jsonb(raw),code="42501"),"price list support denied")
+check(denied("crm_preview_price_list",OTHER,SELLER,Jsonb(raw),code="42501"),"price list cross tenant actor denied")
+check(denied("crm_preview_price_list",ORG,SELLER,Jsonb(raw),role="authenticated",code="42501"),"price list authenticated RPC denied")
+check(denied("crm_preview_price_list",ORG,SELLER,Jsonb({**raw,"manufacturer":"Other manufacturer"}),code="22023"),"price list wrong manufacturer denied")
+check(denied("crm_preview_price_list",ORG,SELLER,Jsonb({**raw,"rows":[raw["rows"][0],raw["rows"][0]]}),code="22023"),"price list duplicate SKU denied")
+check(denied("crm_preview_price_list",ORG,SELLER,Jsonb({**raw,"allowNew":False}),code="22023"),"price list new SKU needs consent")
+check(denied("crm_preview_price_list",ORG,SELLER,Jsonb({**raw,"rows":[{**raw["rows"][0],"amount":"0"}]}),code="22023"),"price list zero amount denied")
+check(denied("crm_preview_price_list",ORG,SELLER,Jsonb({**raw,"rows":[{**raw["rows"][0],"amount":"12.34567"}]}),code="22023"),"price list excess precision denied")
+check(query("SELECT count(*) FROM public.crm_price_list_batches")[0]==0,"price list preview has no writes")
+mutate("UPDATE public.products SET name='Changed after preview' WHERE id=%s",(existing,))
+check(denied("crm_import_price_list",ORG,SELLER,uid(),Jsonb(raw),Jsonb(preview),code="40001"),"price list stale preview denied")
+preview=rpc("crm_preview_price_list",ORG,SELLER,Jsonb(raw))
+request=uid()
+inject("crm_price_list_items","INSERT",sql.SQL("NEW.disposition='create'"))
+try:
+    check(denied("crm_import_price_list",ORG,SELLER,request,Jsonb(raw),Jsonb(preview)),"price list injected failure denied")
+    check(query("SELECT count(*) FROM public.crm_price_list_batches")[0]==0 and query("SELECT count(*) FROM public.products WHERE sku=%s",(new_sku,))[0]==0,"price list whole batch and new product rolled back")
+finally:
+    uninject("crm_price_list_items")
+replies=race(lambda:rpc("crm_import_price_list",ORG,SELLER,request,Jsonb(raw),Jsonb(preview)),lambda:rpc("crm_import_price_list",ORG,SELLER,request,Jsonb(raw),Jsonb(preview)))
+check(all(result[0]=="ok" for result in replies),"price list concurrent retries return receipts")
+receipt=replies[0][1]; check(receipt["id"]==replies[1][1]["id"] and receipt["total"]==2 and receipt["created"]==1 and sorted(result[1]["replayed"] for result in replies)==[False,True],"price list one import and idempotent replay")
+check(query("SELECT count(*) FROM public.crm_price_list_batches WHERE organization_id=%s",(ORG,))[0]==1,"price list one batch")
+check(query("SELECT count(*) FROM public.crm_price_list_items WHERE batch_id=%s",(receipt["id"],))[0]==2,"price list two durable items")
+check(query("SELECT name,price FROM public.products WHERE id=%s",(existing,))==("Changed after preview",123),"price list existing metadata and price preserved")
+check(query("SELECT brand,category FROM public.products WHERE organization_id=%s AND sku=%s",(ORG,new_sku))==("QA Vendor","Hardware"),"price list new product explicit required metadata")
+check(query("SELECT price FROM public.products WHERE id=%s",(foreign_sku,))[0]==456,"price list foreign product preserved")
+check(denied("crm_import_price_list",ORG,SELLER,request,Jsonb({**raw,"name":"Modified"}),Jsonb(preview),code="22023"),"price list idempotency payload conflict rejected")
+for role in ("anon","authenticated"):
+    for table in ("crm_price_list_batches","crm_price_list_items"):
+        for privilege in ("SELECT","INSERT","UPDATE","DELETE","TRUNCATE","REFERENCES","TRIGGER"):
+            check(not query("SELECT has_table_privilege(%s,%s,%s)",(role,"public."+table,privilege))[0],"price list direct privilege denied "+role+" "+table+" "+privilege)
+for table in ("crm_price_list_batches","crm_price_list_items"):
+    for privilege in ("UPDATE","DELETE","TRUNCATE"):
+        check(not query("SELECT has_table_privilege('service_role',%s,%s)",("public."+table,privilege))[0],"price list history immutable to service role "+table+" "+privilege)
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":postgres_major,"schema_shape":shape,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))

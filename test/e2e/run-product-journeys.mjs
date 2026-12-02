@@ -336,6 +336,56 @@ try {
         await go(page,'/products');
         await capture(page,'journey-catalog-saved');
     });
+    await scenario('supplier-price-list-preview-confirm-history',async()=>{
+        check(page&&org,'DEPENDENCY');
+        const sku='QA-PL-'+suffix, listName='Tabela fornecedor '+suffix;
+        const product=await one(db.from('products').insert({organization_id:org,sku,name:'Produto existente',brand:'QA Vendor',category:'Hardware',price:123}).select('id'),'PRICE_LIST_FIXTURE');
+        const newSku=sku+'-NEW';
+        await go(page,'/price-lists');
+        await page.getByRole('button',{name:'Importar tabela',exact:true}).click();
+        await page.getByLabel('Nome da tabela',{exact:true}).fill(listName);
+        await page.getByLabel('Fabricante',{exact:true}).fill('QA Vendor');
+        await page.getByLabel('Moeda dos custos').selectOption('USD');
+        await page.getByLabel('Formato dos números').selectOption('pt-BR');
+        await page.getByLabel('Criar SKUs ausentes no catálogo (sem preço de venda)').check();
+        const selectFile=async amount=>{
+            await page.getByLabel('Arquivo de preços').setInputFiles({name:'supplier.csv',mimeType:'text/csv',buffer:Buffer.from('SKU;Nome;Categoria;Custo\n'+sku+';Produto fornecedor;Hardware;'+amount+'\n'+newSku+';Novo produto;Hardware;123,45\n')});
+            await page.getByRole('button',{name:'Ler planilha'}).click();
+            await page.getByLabel('SKU / Part Number',{exact:true}).selectOption('0');
+            await page.getByLabel('Nome do produto',{exact:true}).selectOption('1');
+            await page.getByLabel('Categoria',{exact:true}).selectOption('2');
+            await page.getByLabel('Custo unitário',{exact:true}).selectOption('3');
+        };
+        await selectFile('inválido');await page.getByRole('button',{name:'Gerar prévia'}).click();
+        await page.getByRole('alert').filter({hasText:'Linha 2'}).waitFor();
+        check(await page.getByLabel('Nome da tabela',{exact:true}).inputValue()===listName,'PRICE_LIST_DRAFT_PRESERVED');
+        check(read(await db.from('crm_price_list_batches').select('id').eq('organization_id',org).eq('name',listName),'PRICE_LIST_REJECTED').length===0,'PRICE_LIST_INVALID_NO_WRITE');
+        await capture(page,'journey-price-list-invalid');
+        await selectFile('12,50');await page.getByRole('button',{name:'Gerar prévia'}).click();
+        await page.getByRole('region',{name:'Prévia da importação'}).waitFor();
+        check(read(await db.from('crm_price_list_batches').select('id').eq('organization_id',org).eq('name',listName),'PRICE_LIST_PREVIEW').length===0,'PRICE_LIST_PREVIEW_NO_WRITE');
+        await audit(page,'journey-price-list-preview-desktop');
+        const previousViewport=page.viewportSize();await page.setViewportSize({width:390,height:844});
+        try{await audit(page,'journey-price-list-preview-mobile');}finally{if(previousViewport)await page.setViewportSize(previousViewport);}
+        await page.getByRole('button',{name:'Confirmar importação',exact:true}).click();
+        await page.getByRole('status').filter({hasText:'Importação confirmada: 2 itens'}).waitFor();
+        const batch=await persisted(()=>db.from('crm_price_list_batches').select('id,currency,total_products,created_products').eq('organization_id',org).eq('name',listName),'PRICE_LIST_BATCH');
+        check(batch.currency==='USD'&&batch.total_products===2&&batch.created_products===1,'PRICE_LIST_BATCH_RECEIPT');
+        const items=read(await db.from('crm_price_list_items').select('sku,amount,product_id').eq('organization_id',org).eq('batch_id',batch.id),'PRICE_LIST_ITEMS');
+        check(items.length===2&&items.some(x=>x.sku===sku&&Number(x.amount)===12.5&&x.product_id===product.id),'PRICE_LIST_ITEM_RECEIPTS');
+        const existing=await one(db.from('products').select('name,price').eq('id',product.id).eq('organization_id',org),'PRICE_LIST_EXISTING_READBACK');
+        check(existing.name==='Produto existente'&&Number(existing.price)===123,'PRICE_LIST_LEGACY_PRICE_PRESERVED');
+        const created=await one(db.from('products').select('id,brand,category').eq('organization_id',org).eq('sku',newSku),'PRICE_LIST_NEW_PRODUCT');
+        check(created.brand==='QA Vendor'&&created.category==='Hardware','PRICE_LIST_NEW_METADATA');
+        await go(page,'/price-lists');await page.getByRole('button',{name:'Ver itens '+listName,exact:true}).click();
+        await page.getByRole('heading',{name:'Itens: '+listName,exact:true}).waitFor();
+        await audit(page,'journey-price-list-history');
+        const managerAccount=findAccount('qa-manager@example.invalid');check(managerAccount,'PRICE_LIST_MANAGER_FIXTURE');
+        const manager=await newPage();await login(manager,managerAccount);await go(manager,'/price-lists');
+        await manager.getByRole('heading',{name:'Importação restrita'}).waitFor();
+        check(await manager.getByRole('button',{name:'Importar tabela',exact:true}).count()===0,'PRICE_LIST_MANAGER_DENIED');
+        await capture(manager,'journey-price-list-role-boundary');
+    });
     await scenario('create-company-through-form',async()=>{
         check(page&&org,'DEPENDENCY');
         await go(page,'/customers');
