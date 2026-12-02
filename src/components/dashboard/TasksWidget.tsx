@@ -1,6 +1,7 @@
 'use client';
 import { Button } from '@/components/ui/button';
 import { DashboardWidgetHeader } from './DashboardWidgetParts';
+import { WorkspacePanel } from '@/components/layout/WorkspaceComposition';
 import { useRouter } from 'next/navigation';
 import { Calendar, CheckCircle2, Circle, AlertCircle } from 'lucide-react';
 import { useActivities } from '../../hooks/useActivities';
@@ -33,7 +34,7 @@ export const TasksWidget = () => {
     };
 
     return (
-        <div className="ds-dashboard-widget">
+        <WorkspacePanel className="ds-dashboard-widget">
             <DashboardWidgetHeader title="Minhas tarefas"
                 description="Vencidas ou previstas para hoje"
                 action={<Button type="button" variant="link" size="sm" onClick={() => router.push('/activities')}>Ver atividades</Button>} />
@@ -91,6 +92,6 @@ export const TasksWidget = () => {
                 )}
             </div>
             {relevantTasks.length > 4 && <p className="border-t border-border pt-3 mt-2 ds-type-metadata text-muted-foreground">Exibindo 4 de {relevantTasks.length} tarefas. Consulte todas em Atividades.</p>}
-        </div>
+        </WorkspacePanel>
     );
 };

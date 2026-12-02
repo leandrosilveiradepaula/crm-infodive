@@ -1,5 +1,6 @@
 'use client';
 import { DashboardWidgetHeader } from './DashboardWidgetParts';
+import { WorkspacePanel } from '@/components/layout/WorkspaceComposition';
 import { Users } from 'lucide-react';
 import { formatCompact } from '../../utils/analytics';
 import type { DashboardMetrics } from '../../hooks/useDashboardMetrics';
@@ -10,7 +11,7 @@ interface TopPerformersWidgetProps {
 
 export const TopPerformersWidget = ({ data }: TopPerformersWidgetProps) => {
     return (
-        <div className="ds-dashboard-widget">
+        <WorkspacePanel className="ds-dashboard-widget">
             <DashboardWidgetHeader title={<><Users className="size-4 text-muted-foreground shrink-0" aria-hidden="true" />Desempenho por responsável</>}
                 description="Oportunidades fechadas e valor ganho" />
             <div className="divide-y divide-border">
@@ -35,6 +36,6 @@ export const TopPerformersWidget = ({ data }: TopPerformersWidgetProps) => {
                     </div>
                 ))}
             </div>
-        </div>
+        </WorkspacePanel>
     );
 };

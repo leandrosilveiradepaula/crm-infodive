@@ -1,6 +1,7 @@
 'use client';
 import { Button } from '@/components/ui/button';
 import { DashboardWidgetHeader } from './DashboardWidgetParts';
+import { WorkspacePanel } from '@/components/layout/WorkspaceComposition';
 import { useRouter } from 'next/navigation';
 import { ShieldCheck } from 'lucide-react';
 import type { DashboardMetrics } from '../../hooks/useDashboardMetrics';
@@ -13,7 +14,7 @@ export const HealthWidget = ({ metrics }: HealthWidgetProps) => {
     const router = useRouter();
 
     return (
-        <div className="ds-dashboard-widget">
+        <WorkspacePanel className="ds-dashboard-widget">
             <DashboardWidgetHeader title={<><ShieldCheck className="size-4 text-muted-foreground shrink-0" aria-hidden="true" />Saúde do pipeline</>}
                 description="Conversão e oportunidades paradas" />
 
@@ -55,6 +56,6 @@ export const HealthWidget = ({ metrics }: HealthWidgetProps) => {
                     Ver Relatório Detalhado
                 </Button>
             </div>
-        </div>
+        </WorkspacePanel>
     );
 };

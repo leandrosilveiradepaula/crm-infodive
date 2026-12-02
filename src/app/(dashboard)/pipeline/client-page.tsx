@@ -15,7 +15,8 @@ import { ThemeInput } from '@/components/ui/theme/ThemeComponents';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useDeals } from '@/hooks/useDeals';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { statToneClasses } from '@/design-system/stat-tones';
+import { StatsGrid } from '@/components/layout/StatsGrid';
+import { WorkspaceFrame } from '@/components/layout/WorkspaceComposition';
 import { FilterBar } from '@/components/layout/FilterBar';
 import { DirectoryResults } from '@/components/layout/DirectoryResults';
 import { Button } from '@/components/ui/button';
@@ -257,7 +258,7 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
     ] as const;
 
     return (
-        <div className="min-h-full flex flex-col relative space-y-4 pb-6">
+        <WorkspaceFrame className="min-h-full flex flex-col relative">
             {/* Header */}
             <PageHeader
                 title="Funil de Vendas" 
@@ -269,32 +270,10 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
             </PageHeader>
             {!pipelineOrder && <p role="status" className="ds-type-body rounded-[var(--radius-panel)] border border-border bg-card p-[var(--ds-card-padding-inline)] text-foreground">Não foi possível consultar a ordem personalizada. O quadro exibe a ordem padrão, sem alterar as oportunidades.</p>}
 
-            <section
-                aria-label="Resumo do pipeline"
-                data-qa-region="pipeline-summary"
-                className="grid grid-cols-2 overflow-hidden rounded-[var(--radius-panel)] border border-border bg-card shadow-[var(--shadow-card)] lg:grid-cols-4"
-            >
-                {stats.map((stat, index) => {
-                    const Icon = stat.icon;
+            <div data-qa-region="pipeline-summary">
+                <StatsGrid items={stats} density="compact" label="Resumo do pipeline" />
+            </div>
 
-                    return (
-                        <div
-                            key={stat.label}
-                            className={`flex min-w-0 items-center gap-2 px-3 py-2 ${index > 0 ? 'border-l border-border' : ''} ${index === 2 ? 'border-t lg:border-t-0' : ''} ${index === 3 ? 'border-l-0 border-t lg:border-l lg:border-t-0' : ''}`}
-                        >
-                            <div className={`hidden sm:grid size-8 shrink-0 place-items-center rounded-[var(--radius-control)] ${statToneClasses[stat.tone]}`}>
-                                <Icon className="size-4" />
-                            </div>
-                            <div className="min-w-0">
-                                <p className="[overflow-wrap:anywhere] ds-type-label text-muted-foreground">{stat.label}</p>
-                                <p className="mt-0.5 [overflow-wrap:anywhere] ds-type-section-title tracking-normal text-foreground">{stat.value}</p>
-                                <p className="[overflow-wrap:anywhere] ds-type-label text-muted-foreground">{stat.description}</p>
-                            </div>
-                        </div>
-                    );
-                })}
-            </section>
-            
             <FilterBar>
                 <div className="relative flex-1 w-full group">
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
@@ -466,6 +445,6 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
                     initialTab={searchParams.get('tab') || 'overview'}
                 />
             )}
-        </div>
+        </WorkspaceFrame>
     );
 };
