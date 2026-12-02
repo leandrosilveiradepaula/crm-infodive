@@ -551,6 +551,51 @@ try {
         await go(page,'/pipeline'); await page.getByText(createdDeal.title,{exact:true}).first().waitFor({state:'visible'});
         await capture(page,'journey-opportunity');
     });
+    await scenario('opportunity-read-only-supplier-references',async()=>{
+        check(page&&org&&createdDeal,'DEPENDENCY');
+        const sku='QA-PL-'+suffix, catalogSku=sku+'-CAT';
+        const itemBefore=read(await db.from('deal_products').select('id,cost,unit_price').eq('organization_id',org).eq('deal_id',createdDeal.id).order('id'),'SUPPLIER_DEAL_ITEMS_BEFORE');
+        const dealBefore=await one(db.from('deals').select('value').eq('organization_id',org).eq('id',createdDeal.id),'SUPPLIER_DEAL_BEFORE');
+        const catalogBefore=read(await db.from('products').select('id,cost,price').eq('organization_id',org).in('sku',[sku,catalogSku]).order('id'),'SUPPLIER_CATALOG_BEFORE');
+        check(catalogBefore.length===2,'SUPPLIER_CATALOG_FIXTURES');
+        const step=async(code,fn)=>{
+            try{return await fn();}catch(error){
+                await capture(page,'journey-supplier-reference-failure-'+code.toLowerCase()).catch(()=>{});
+                if(error?.name==='TimeoutError')throw Error('PRODUCT_QA_SUPPLIER_'+code+'_TIMEOUT');
+                throw error;
+            }
+        };
+        await step('OPEN_ROUTE',()=>go(page,'/pipeline?dealId='+createdDeal.id));
+        const modal=page.getByRole('dialog').last();
+        await step('PRODUCT_TAB',()=>modal.getByRole('tab',{name:'Produtos',exact:true}).click());
+        await step('EDIT',()=>modal.getByRole('button',{name:'Editar',exact:true}).click());
+        await step('ADD',()=>modal.getByRole('button',{name:'Adicionar Item',exact:true}).click());
+        const search=modal.getByRole('textbox',{name:'Pesquisar catálogo'});
+        const select=async(value)=>{
+            await step('SEARCH',()=>search.fill(value));
+            const match=modal.getByRole('button').filter({has:page.getByText(value,{exact:true})});
+            await step('SELECT',()=>match.click());
+            const panel=modal.getByRole('region',{name:'Referências de custo do fornecedor'});
+            await step('QUERY',()=>panel.getByRole('button',{name:'Consultar referências',exact:true}).click());
+            return panel;
+        };
+        let panel=await select(sku);
+        await step('PRICED_REFERENCE',()=>panel.getByText('Tabela fornecedor '+suffix,{exact:true}).waitFor());
+        check(await panel.getByText('Tabela mista '+suffix,{exact:true}).isVisible(),'SUPPLIER_MIXED_REFERENCE_PRESENT');
+        check(await panel.getByText('Cadastro fornecedor '+suffix,{exact:true}).count()===0,'SUPPLIER_CATALOG_NULL_EXCLUDED');
+        check(await panel.getByText(/^USD 12\.5/).isVisible()&&await panel.getByText(/^BRL 12\.5/).isVisible(),'SUPPLIER_ORIGINAL_CURRENCY');
+        await audit(page,'journey-supplier-reference-priced');
+        panel=await select(catalogSku);
+        await step('MISSING_REFERENCE',()=>panel.getByText('Nenhuma referência de custo nas importações consultadas. O produto continua disponível no catálogo.',{exact:true}).waitFor());
+        check(await modal.getByText('O catálogo não possui todos os valores financeiros. Defina o custo e o preço de venda na oportunidade antes de concluir a precificação.',{exact:true}).isVisible(),'SUPPLIER_UNPRICED_NOTICE');
+        await audit(page,'journey-supplier-reference-catalog-only');
+        const itemAfter=read(await db.from('deal_products').select('id,cost,unit_price').eq('organization_id',org).eq('deal_id',createdDeal.id).order('id'),'SUPPLIER_DEAL_ITEMS_AFTER');
+        const dealAfter=await one(db.from('deals').select('value').eq('organization_id',org).eq('id',createdDeal.id),'SUPPLIER_DEAL_AFTER');
+        const catalogAfter=read(await db.from('products').select('id,cost,price').eq('organization_id',org).in('sku',[sku,catalogSku]).order('id'),'SUPPLIER_CATALOG_AFTER');
+        check(JSON.stringify(itemBefore)===JSON.stringify(itemAfter)&&dealBefore.value===dealAfter.value,'SUPPLIER_DEAL_UNCHANGED');
+        check(JSON.stringify(catalogBefore)===JSON.stringify(catalogAfter),'SUPPLIER_CATALOG_UNCHANGED');
+        await go(page,'/pipeline');
+    });
     await scenario('create-activity-linked-to-opportunity',async()=>{
         check(company&&createdDeal,'DEPENDENCY');
         await go(page,'/activities');
