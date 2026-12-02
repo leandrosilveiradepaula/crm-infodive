@@ -433,7 +433,7 @@ try {
             await page.getByRole('button',{name:'Gerar prévia'}).click();
             const preview=page.getByRole('region',{name:'Prévia da importação'});
             await preview.waitFor();
-            check(await preview.getByText('Não informado',{exact:true}).first().isVisible(),'MISSING_COST_DISPLAY');
+            check(await preview.locator('[data-slot="price-list-mobile-records"]:visible, [data-slot="price-list-desktop-table"]:visible').getByText('Não informado',{exact:true}).first().isVisible(),'MISSING_COST_DISPLAY');
             await audit(page,'journey-price-list-'+mode+'-preview');
             await page.getByRole('button',{name:'Confirmar importação',exact:true}).click();
             await page.getByRole('status').filter({hasText:'Importação confirmada: 2 itens'}).waitFor();
