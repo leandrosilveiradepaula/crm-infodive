@@ -984,6 +984,65 @@ async function assertShortDesktopNavigation(page) {
     }
 }
 
+/** Verify a shared detail shell before any business-specific assertions. */
+async function assertSharedDetailShell(dialog, layout) {
+    const valid=await dialog.evaluate((node,layout)=>{
+        const header=node.querySelector('[data-slot="detail-dialog-header"]');
+        const actions=header?.querySelector('[data-slot="detail-dialog-actions"]');
+        const title=header?.querySelector('[data-slot="dialog-title"]');
+        if(node.dataset.detailLayout!==layout||!header||!actions||!title)return false;
+        const rect=node.getBoundingClientRect();
+        const h=header.getBoundingClientRect();
+        const inside=(r,b)=>r.width>0&&r.height>0&&r.left>=b.left-1&&r.right<=b.right+1&&r.top>=b.top-1&&r.bottom<=b.bottom+1;
+        return getComputedStyle(node).display==='flex'&&
+            rect.left>=-1&&rect.right<=innerWidth+1&&rect.top>=-1&&rect.bottom<=innerHeight+1&&
+            inside(h,rect)&&inside(actions.getBoundingClientRect(),h)&&
+            [...actions.querySelectorAll('button')].every(b=>inside(b.getBoundingClientRect(),h))&&
+            node.scrollWidth<=node.clientWidth+1;
+    },layout);
+    if(!valid)throw new Error('CRM_SHARED_DETAIL_SHELL_FAILED');
+}
+
+/** Read-only actual account detail states, never invoke an edit or provider. */
+async function assertAccountDetails(page,source,capture,artifactDir,prefix) {
+    const opener=page.getByRole('table',{name:'Empresas',exact:true}).getByRole('button',{name:/^Abrir empresa /}).first();
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    const dialog=page.locator('[data-qa-region="account-dialog"]');
+    await dialog.waitFor({state:'visible',timeout:8000});
+    await dialog.evaluate(async node=>{
+        const animations=node.getAnimations({subtree:true}).filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime));
+        await Promise.allSettled(animations.map(a=>a.finished));
+    });
+    await assertSharedDetailShell(dialog,'record');
+    for(const [label,slug] of [[/^Visão Geral/,'overview'],[/^Contatos/,'contacts'],[/^Filiais/,'branches']]){
+        const tab=dialog.getByRole('tab',{name:label});
+        await tab.click();
+        const panel=dialog.getByRole('tabpanel');
+        await panel.waitFor({state:'visible'});
+        const fits=await dialog.evaluate(node=>{
+            const list=node.querySelector('[data-slot="tabs-list"]');
+            const active=node.querySelector('[role="tabpanel"][data-state="active"]');
+            if(!list||!active)return false;
+            const bounds=list.getBoundingClientRect();
+            const root=node.getBoundingClientRect();
+            const content=active.getBoundingClientRect();
+            return [...list.querySelectorAll('[role="tab"]')].every(tab=>{
+                const box=tab.getBoundingClientRect();
+                return box.width>0&&box.left>=bounds.left-1&&box.right<=bounds.right+1&&box.top>=bounds.top-1&&box.bottom<=bounds.bottom+1&&tab.scrollWidth<=tab.clientWidth+1;
+            })&&content.height>0&&content.bottom<=root.bottom+1&&active.scrollWidth<=active.clientWidth+1;
+        });
+        if(!fits||await tab.getAttribute('aria-selected')!=='true')throw new Error('CRM_ACCOUNT_DETAIL_SECTION_LAYOUT');
+        const audit=await runAxe(page,source);
+        if(capture)await page.screenshot({path:resolve(artifactDir,prefix+'-'+slug+'.png'),fullPage:true});
+        if(audit.violationsCount+audit.incompleteCount){
+            process.stderr.write('CRM_ACCOUNT_DETAIL_AXE='+JSON.stringify({state:slug,violations:audit.violations,incomplete:audit.incomplete})+'\n');
+            throw new Error('CRM_ACCOUNT_DETAIL_AXE_FAILED');
+        }
+    }
+    await assertOpportunityDialogKeyboard(page,opener);
+}
+
 async function assertOpportunityDialogKeyboard(page, opener) {
     const dialog = page.getByRole('dialog');
     const shell = page.locator('[data-slot="crm-dashboard-shell"]');
@@ -2057,6 +2116,11 @@ try {
                         if (route === '/customers' && !(await page.getByRole('button', { name: 'Exportação CSV indisponível' }).isDisabled())) {
                             throw new Error('CRM_DIRECTORY_UNAVAILABLE_CSV_MISREPRESENTED');
                         }
+                        if (route === '/customers') {
+                            phase = 'account-detail';
+                            await assertAccountDetails(page,source,capture,artifactDir,account.label+'-account-detail-'+viewport.name+'-'+theme);
+                            profileResult.checks.push({route,state:'account-detail',viewport:viewport.name,theme,status:'passed'});
+                        }
                         if (route === '/leads') {
                             const opener = table.getByRole('button', { name: /^Pesquisar empresa do lead / }).first();
                             const openerLabel = await opener.getAttribute('aria-label');
@@ -2269,6 +2333,7 @@ try {
                         const dialog = page.getByRole('dialog');
                         await dialog.waitFor({ state: 'visible', timeout: 12_000 });
                         await assertOpportunityPlacement(page, dialog);
+                        await assertSharedDetailShell(dialog,'inspector');
                         await assertLayout(page);
                         // Regression for the clipped title/company/actions seen in
                         // the real 96d8253c mobile and desktop QA screenshots.
@@ -2433,6 +2498,11 @@ try {
                             await assertDirectoryCardGrid(page, 2);
                             if(capture) await page.screenshot({path:resolve(artifactDir,account.label+'-'+route.slice(1)+'-cards-tablet-'+theme+'.png'),fullPage:true});
                             await page.getByRole('button', {name:'Visualização em lista', exact:true}).click();
+                        }
+                        if (route === '/customers') {
+                            phase = 'tablet-account-detail';
+                            await assertAccountDetails(page,source,capture,artifactDir,account.label+'-account-detail-tablet-'+theme);
+                            profileResult.checks.push({route,state:'account-detail',viewport:'tablet',theme,status:'passed'});
                         }
                         if (['/leads','/customers','/contacts','/products'].includes(route)) {
                             phase = 'tablet-form-composition';

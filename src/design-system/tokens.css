@@ -1196,6 +1196,34 @@ select.ds-type-control.ds-select-external-indicator { appearance: none; }
   .ds-knowledge-workspace { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+/* Shared detail shell is unlayered so the dialog's generic utility defaults cannot override its geometry. */
+.ds-detail-dialog-content {
+  display: flex;
+  flex-direction: column;
+  width: var(--ds-deal-dialog-responsive-width);
+  max-width: var(--ds-deal-dialog-responsive-width);
+  height: var(--ds-deal-dialog-height);
+  max-height: 100dvh;
+  border-radius: var(--ds-deal-dialog-radius);
+  padding: 0;
+  gap: 0;
+  background: var(--card);
+  border-color: var(--border);
+  color: var(--foreground);
+  overflow: hidden;
+}
+
+.ds-detail-record-tabs { gap: 0; }
+.ds-detail-record-tabbar { flex: 0 0 auto; padding: var(--ds-deal-tabs-padding); border-bottom: 1px solid var(--border); background: var(--surface); }
+.ds-detail-record-body { min-height: 0; min-width: 0; padding: var(--ds-deal-content-padding); overflow-y: auto; }
+.ds-detail-record-facts { display: grid; gap: var(--ds-card-gap); min-width: 0; }
+.ds-detail-record-fact { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: var(--ds-card-gap); align-items: start; min-width: 0; }
+.ds-detail-record-fact > * { min-width: 0; overflow-wrap: anywhere; }
+.ds-detail-dialog-content[data-detail-layout="record"] [data-slot="detail-dialog-actions"] { justify-content: flex-end; }
+@media (max-width: 640px) {
+  .ds-detail-record-fact { grid-template-columns: minmax(0, 1fr); gap: var(--ds-space-unit); }
+}
+
 /* Opportunity placement never inherits the centered dialog's translation or zoom.
  * Auto margins center the same responsive surface on smaller viewports. */
 .ds-deal-dialog {
