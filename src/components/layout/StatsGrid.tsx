@@ -34,7 +34,7 @@ export function StatsGrid({ items, density = 'standard', label = 'Resumo' }: Sta
                 const Icon = stat.icon;
                 const isClickable = !!stat.onClick;
                 const tone = stat.tone ?? 'neutral';
-                const tileClasses = `group relative min-w-0 p-[var(--ds-stat-compact-padding)] sm:min-h-[var(--ds-stat-min-height)] sm:p-[var(--ds-stat-padding)] ${items.length === 3 && index === 2 ? 'col-span-2 xl:col-span-1' : items.length === 5 && index === 4 ? 'col-span-2 xl:col-span-4' : items.length === 7 && index === 6 ? 'col-span-2 xl:col-span-2' : ''} overflow-hidden bg-card text-left ds-stats-band-tile transition-[border-color,box-shadow,transform] ${isClickable ? 'cursor-pointer hover:border-primary/30 hover:bg-surface-subtle focus-ring' : 'cursor-default'}`;
+                const tileClasses = `group relative min-w-0 ${density === 'compact' ? 'p-[var(--ds-summary-compact-padding)]' : 'p-[var(--ds-stat-compact-padding)] sm:min-h-[var(--ds-stat-min-height)] sm:p-[var(--ds-stat-padding)]'} ${items.length === 3 && index === 2 ? 'col-span-2 xl:col-span-1' : items.length === 5 && index === 4 ? 'col-span-2 xl:col-span-4' : items.length === 7 && index === 6 ? 'col-span-2 xl:col-span-2' : ''} overflow-hidden bg-card text-left ds-stats-band-tile transition-[border-color,box-shadow,transform] ${isClickable ? 'cursor-pointer hover:border-primary/30 hover:bg-surface-subtle focus-ring' : 'cursor-default'}`;
                 const tileContent = (
                     <>
                         <div className="relative flex items-start justify-between gap-3">

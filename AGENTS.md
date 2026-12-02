@@ -12,6 +12,8 @@ Mandatory order: central source of primitive theme values -> semantic aliases ->
 
 Default visual configuration is src/design-system/tokens.css. src/app/globals.css only imports that configuration and contains base utilities. Every migrated UI component must consume semantic colors, typography, radii, shadows, geometry and gradients; never add new Tailwind palette literals or component-local gradient declarations. See docs/ux/DESIGN_SYSTEM_MIGRATION.md and src/design-system/README.md. CI baseline (run 45239400879, candidate 6fd9d590) measured 196 affected UI files and 5,536 categorized local style occurrences. These are inventory occurrences, not 5,536 independent bugs. The report script is authoritative for every subsequent SHA.
 
+**System-wide composition requirement (owner, 2026-12-02):** shared tokens and primitives are necessary but not sufficient. Use the shared screen-family composition contract in `docs/ux/WORKSPACE_COMPOSITION_CONTRACT.md`. Avoid page-local visual structures for migrated families; any functional variant belongs to the central Design System with a documented reason and actual cross-module responsive evidence. No module can be declared visually accepted in isolation while shared patterns diverge. Compare rendered modules side by side before release.
+
 Keep PR #220 isolated as a pre-existing draft; reconcile its layout changes with the new core before merge. Do not silently merge, deploy, migrate databases or modify theme persistence. A future per-organization theme editor requires its own schema/authorization/security and WCAG validation gate.
 
 ## ChatGPT + GitHub + Codex governance
