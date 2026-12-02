@@ -78,7 +78,7 @@ describe('Authenticated CRM create dialogs have real accessible semantics', () =
     expect(hook).toContain('shell.inert = previouslyInert;');
   });
 
-  it('renders readable plain-language descriptions and stacks the contact modal header on mobile', () => {
+  it('keeps readable descriptions and optional header actions on separate rows at every width', () => {
     const leadSource = read(lead);
     const contactSource = read(contact);
     for (const source of [leadSource, contactSource]) {
@@ -90,7 +90,10 @@ describe('Authenticated CRM create dialogs have real accessible semantics', () =
     const css = read('src/design-system/tokens.css');
     expect(css).toContain('.ds-form-dialog-header {');
     expect(css).toContain('flex-direction: column;');
-    expect(css).toContain('.ds-form-dialog-header { flex-direction: row; flex-wrap: wrap; align-items: center;');
+    expect(css).toContain('.ds-form-dialog-title-group { flex: 0 0 auto; min-width: 0; }');
+    expect(css).toContain('.ds-form-dialog-header-action { align-self: flex-start; }');
+    expect(css).not.toMatch(/\.ds-form-dialog-header\s*\{[^}]*flex-direction:\s*row/);
+    expect(read('test/e2e/run-authenticated-smoke.mjs')).toContain('headerRowsSeparated');
     expect(contactSource).toContain('w-full sm:w-auto');
   });
 

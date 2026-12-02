@@ -1224,7 +1224,7 @@ select.ds-type-control.ds-select-external-indicator { appearance: none; }
   border-bottom: 1px solid var(--border);
   background: var(--surface-subtle);
 }
-.ds-form-dialog-title-group { flex: 1 1 12rem; min-width: 0; }
+.ds-form-dialog-title-group { flex: 0 0 auto; min-width: 0; }
 .ds-form-dialog-title-group > * + * { margin-top: var(--ds-space-unit); }
 .ds-form-dialog-title-group > * { overflow-wrap: anywhere; }
 .ds-form-dialog-header-action { min-width: 0; max-width: 100%; }
@@ -1254,10 +1254,7 @@ select.ds-type-control.ds-select-external-indicator { appearance: none; }
 .ds-form-dialog-footer > button { width: 100%; min-width: 0; }
 @media (min-width: 640px) {
   .ds-form-dialog-content { --ds-form-dialog-padding: var(--ds-form-dialog-gutter); }
-  .ds-form-dialog-header { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .ds-form-dialog-header-action { align-self: flex-start; }
   .ds-form-dialog-footer { flex-direction: row; justify-content: flex-end; }
   .ds-form-dialog-footer > button { width: auto; }
-}
-@media (max-width: 639px) {
-  .ds-form-dialog-title-group { flex-basis: auto; }
 }
