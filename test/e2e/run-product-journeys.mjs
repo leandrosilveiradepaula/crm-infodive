@@ -630,20 +630,53 @@ try {
         const dealBefore=await one(db.from('deals').select('value').eq('organization_id',org).eq('id',createdDeal.id),'SUPPLIER_DEAL_BEFORE');
         const catalogBefore=read(await db.from('products').select('id,cost,price').eq('organization_id',org).in('sku',[sku,catalogSku]).order('id'),'SUPPLIER_CATALOG_BEFORE');
         check(catalogBefore.length===2,'SUPPLIER_CATALOG_FIXTURES');
+        const originalViewport=page.viewportSize();
+        const originalTheme=await page.locator('html').evaluate(n=>n.classList.contains('dark'))?'dark':'light';
+        let phase='INITIAL';
         const step=async(code,fn)=>{
-            try{return await fn();}catch(error){
-                await capture(page,'journey-supplier-reference-failure-'+code.toLowerCase()).catch(()=>{});
-                if(error?.name==='TimeoutError')throw Error('PRODUCT_QA_SUPPLIER_'+code+'_TIMEOUT');
+            try{
+                const value=await fn();
+                console.log('CRM_SUPPLIER_QA_STEP='+phase+'_'+code);
+                return value;
+            }catch(error){
+                await capture(page,'journey-supplier-reference-failure-'+phase.toLowerCase()+'-'+code.toLowerCase()).catch(()=>{});
+                if(error?.name==='TimeoutError')throw Error('PRODUCT_QA_SUPPLIER_'+phase+'_'+code+'_TIMEOUT');
                 throw error;
             }
         };
-        await step('OPEN_ROUTE',()=>go(page,'/pipeline?dealId='+createdDeal.id));
-        const modal=page.getByRole('dialog').last();
-        await step('PRODUCT_TAB',()=>modal.getByRole('tab',{name:'Produtos',exact:true}).click());
-        await step('EDIT',()=>modal.getByRole('button',{name:'Editar',exact:true}).click());
-        await step('ADD',()=>modal.getByRole('button',{name:'Adicionar Item',exact:true}).click());
-        const search=modal.getByRole('textbox',{name:'Pesquisar catálogo'});
-        const select=async(value)=>{
+        const shell=page.locator('[data-slot="crm-dashboard-shell"]');
+        const setShellTheme=async(wanted)=>{
+            // A controlled opportunity dialog deliberately makes the underlying
+            // dashboard inert. Never click its theme control while it is open.
+            await step('RETURN_TO_SHELL',()=>go(page,'/pipeline'));
+            await step('SHELL_INTERACTIVE',async()=>{
+                await shell.waitFor({state:'visible'});
+                check(await shell.evaluate(node=>!node.inert),'SUPPLIER_SHELL_INERT');
+            });
+            await step('THEME',async()=>{
+                const current=await page.locator('html').evaluate(n=>n.classList.contains('dark')?'dark':'light');
+                await theme(page,wanted,true);
+                if(current!==wanted){
+                    await page.waitForFunction(()=>['saved','failed'].includes(document.documentElement.dataset.themeSaveState));
+                    check(await page.locator('html').getAttribute('data-theme-save-state')==='saved','SUPPLIER_THEME_PERSISTED');
+                }
+            });
+        };
+        const openSelection=async(wanted)=>{
+            await setShellTheme(wanted);
+            await step('OPEN_ROUTE',()=>go(page,'/pipeline?dealId='+createdDeal.id));
+            await step('THEME_AFTER_REOPEN',async()=>{
+                check(await page.locator('html').evaluate(n=>n.classList.contains('dark'))===(wanted==='dark'),'SUPPLIER_THEME_AFTER_REOPEN');
+            });
+            const modal=page.getByRole('dialog',{name:'Detalhes da oportunidade: '+createdDeal.title,exact:true});
+            await step('OPEN_DIALOG',()=>modal.waitFor({state:'visible'}));
+            await step('PRODUCT_TAB',()=>modal.getByRole('tab',{name:'Produtos',exact:true}).click());
+            await step('EDIT',()=>modal.getByRole('button',{name:'Editar',exact:true}).click());
+            await step('ADD',()=>modal.getByRole('button',{name:'Adicionar Item',exact:true}).click());
+            return modal;
+        };
+        const select=async(modal,value)=>{
+            const search=modal.getByRole('textbox',{name:'Pesquisar catálogo'});
             await step('SEARCH',()=>search.fill(value));
             const match=modal.getByRole('button').filter({has:page.getByText(value,{exact:true})});
             await step('SELECT',()=>match.click());
@@ -651,54 +684,78 @@ try {
             await step('QUERY',()=>panel.getByRole('button',{name:'Consultar referências',exact:true}).click());
             return panel;
         };
-        const auditSelection=async(panel,label)=>{
-            const originalViewport=page.viewportSize();
-            const originalTheme=await page.locator('html').evaluate(n=>n.classList.contains('dark'))?'dark':'light';
-            try {
-                for(const wanted of ['light','dark']){
-                    await theme(page,wanted,true);
-                    await panel.scrollIntoViewIfNeeded();
-                    await audit(page,label+'-desktop-'+wanted);
-                }
-                await page.setViewportSize({width:390,height:844});
-                for(const wanted of ['light','dark']){
-                    await theme(page,wanted,true);
-                    const quantity=modal.getByRole('spinbutton',{name:'Quantidade',exact:true});
-                    await quantity.scrollIntoViewIfNeeded();
-                    check(await quantity.evaluate(node=>{const r=node.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;}),'SUPPLIER_MOBILE_QUANTITY_REACHABLE');
-                    const toggle=panel.getByRole('button',{name:'Ocultar referências',exact:true});
-                    await toggle.scrollIntoViewIfNeeded();
-                    check(await toggle.evaluate(node=>{const r=node.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;}),'SUPPLIER_MOBILE_DISCLOSURE_REACHABLE');
+        const reachable=async(control,code)=>{
+            await step(code,async()=>{
+                // Playwright trial checks visibility, stability, event reception
+                // and enabled state without activating an actual write action.
+                await control.click({trial:true});
+                check(await control.evaluate(node=>{
+                    const r=node.getBoundingClientRect();
+                    return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;
+                }),code+'_IN_VIEWPORT');
+            });
+        };
+        const auditSelection=async(modal,panel,label,device,wanted)=>{
+            await step('ACCESSIBLE_CONTROLS',async()=>{
+                check(await modal.getByRole('combobox',{name:'Empresa vinculada',exact:true}).count()===1,'SUPPLIER_ACCOUNT_LABEL');
+                check(await modal.getByRole('spinbutton',{name:'Quantidade',exact:true}).inputValue()==='1','SUPPLIER_QUANTITY_LABEL');
+                const itemRegion=modal.getByRole('region',{name:'Itens da oportunidade',exact:true});
+                check(await itemRegion.getAttribute('tabindex')==='0','SUPPLIER_TABLE_FOCUSABLE');
+                await itemRegion.focus();
+                check(await itemRegion.evaluate(node=>document.activeElement===node),'SUPPLIER_TABLE_KEYBOARD_FOCUS');
+            });
+            const name=label+'-'+device.name+'-'+wanted;
+            if(device.name==='desktop'){
+                await step('DESKTOP_AUDIT',async()=>{
+                    await panel.getByRole('button',{name:'Ocultar referências',exact:true}).scrollIntoViewIfNeeded();
+                    await audit(page,name);
+                });
+            }else{
+                await reachable(modal.getByRole('spinbutton',{name:'Quantidade',exact:true}),'MOBILE_QUANTITY');
+                await reachable(modal.getByRole('button',{name:'Incluir na Oportunidade',exact:true}),'MOBILE_INCLUDE');
+                await reachable(panel.getByRole('button',{name:'Ocultar referências',exact:true}),'MOBILE_DISCLOSURE');
+                await step('MOBILE_WIDTH_AND_CAPTURE',async()=>{
                     check(await panel.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'SUPPLIER_MOBILE_PANEL_WIDTH');
-                    await capture(page,label+'-mobile-'+wanted);
-                }
-            } finally {
-                if(originalViewport)await page.setViewportSize(originalViewport);
-                await theme(page,originalTheme,true);
+                    check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'SUPPLIER_MOBILE_DOCUMENT_WIDTH');
+                    await capture(page,name);
+                });
             }
         };
-        let panel=await select(sku);
-        await step('PRICED_REFERENCE',()=>panel.getByText('Tabela fornecedor '+suffix,{exact:true}).waitFor());
-        check(await panel.getByText('Tabela mista '+suffix,{exact:true}).isVisible(),'SUPPLIER_MIXED_REFERENCE_PRESENT');
-        check(await panel.getByText('Cadastro fornecedor '+suffix,{exact:true}).count()===0,'SUPPLIER_CATALOG_NULL_EXCLUDED');
-        check(await panel.getByText(/^USD 12\.5/).isVisible()&&await panel.getByText(/^BRL 12\.5/).isVisible(),'SUPPLIER_ORIGINAL_CURRENCY');
-        check(await modal.getByRole('combobox',{name:'Empresa vinculada',exact:true}).count()===1,'SUPPLIER_ACCOUNT_LABEL');
-        check(await modal.getByRole('spinbutton',{name:'Quantidade',exact:true}).inputValue()==='1','SUPPLIER_QUANTITY_LABEL');
-        const itemRegion=modal.getByRole('region',{name:'Itens da oportunidade',exact:true});
-        check(await itemRegion.getAttribute('tabindex')==='0','SUPPLIER_TABLE_FOCUSABLE');
-        await itemRegion.focus();
-        check(await itemRegion.evaluate(node=>document.activeElement===node),'SUPPLIER_TABLE_KEYBOARD_FOCUS');
-        await auditSelection(panel,'journey-supplier-reference-priced');
-        panel=await select(catalogSku);
-        await step('MISSING_REFERENCE',()=>panel.getByText('Nenhuma referência de custo nas importações consultadas. O produto continua disponível no catálogo.',{exact:true}).waitFor());
-        check(await modal.getByText('O catálogo não possui todos os valores financeiros. Defina o custo e o preço de venda na oportunidade antes de concluir a precificação.',{exact:true}).isVisible(),'SUPPLIER_UNPRICED_NOTICE');
-        await auditSelection(panel,'journey-supplier-reference-catalog-only');
+        try{
+            for(const device of [{name:'desktop',width:1440,height:960},{name:'mobile',width:390,height:844}]){
+                for(const wanted of ['light','dark']){
+                    phase=(device.name+'_'+wanted).toUpperCase();
+                    await step('VIEWPORT',()=>page.setViewportSize({width:device.width,height:device.height}));
+                    const modal=await openSelection(wanted);
+                    let panel=await select(modal,sku);
+                    await step('PRICED_REFERENCE',async()=>{
+                        await panel.getByText('Tabela fornecedor '+suffix,{exact:true}).waitFor();
+                        check(await panel.getByText('Tabela mista '+suffix,{exact:true}).isVisible(),'SUPPLIER_MIXED_REFERENCE_PRESENT');
+                        check(await panel.getByText('Cadastro fornecedor '+suffix,{exact:true}).count()===0,'SUPPLIER_CATALOG_NULL_EXCLUDED');
+                        check(await panel.getByText(/^USD 12\.5/).isVisible()&&await panel.getByText(/^BRL 12\.5/).isVisible(),'SUPPLIER_ORIGINAL_CURRENCY');
+                    });
+                    await auditSelection(modal,panel,'journey-supplier-reference-priced',device,wanted);
+                    phase+='_CATALOG';
+                    panel=await select(modal,catalogSku);
+                    await step('MISSING_REFERENCE',async()=>{
+                        await panel.getByText('Nenhuma referência de custo nas importações consultadas. O produto continua disponível no catálogo.',{exact:true}).waitFor();
+                        check(await modal.getByText('O catálogo não possui todos os valores financeiros. Defina o custo e o preço de venda na oportunidade antes de concluir a precificação.',{exact:true}).isVisible(),'SUPPLIER_UNPRICED_NOTICE');
+                    });
+                    await auditSelection(modal,panel,'journey-supplier-reference-catalog-only',device,wanted);
+                }
+            }
+        }finally{
+            // Restore the QA shell before changing the saved theme. Do not
+            // force-click through inert or modify the DOM theme class.
+            phase='RESTORE';
+            if(originalViewport)await page.setViewportSize(originalViewport);
+            await setShellTheme(originalTheme);
+        }
         const itemAfter=read(await db.from('deal_products').select('id,cost,unit_price').eq('organization_id',org).eq('deal_id',createdDeal.id).order('id'),'SUPPLIER_DEAL_ITEMS_AFTER');
         const dealAfter=await one(db.from('deals').select('value').eq('organization_id',org).eq('id',createdDeal.id),'SUPPLIER_DEAL_AFTER');
         const catalogAfter=read(await db.from('products').select('id,cost,price').eq('organization_id',org).in('sku',[sku,catalogSku]).order('id'),'SUPPLIER_CATALOG_AFTER');
         check(JSON.stringify(itemBefore)===JSON.stringify(itemAfter)&&dealBefore.value===dealAfter.value,'SUPPLIER_DEAL_UNCHANGED');
         check(JSON.stringify(catalogBefore)===JSON.stringify(catalogAfter),'SUPPLIER_CATALOG_UNCHANGED');
-        await go(page,'/pipeline');
     });
     await scenario('create-activity-linked-to-opportunity',async()=>{
         check(company&&createdDeal,'DEPENDENCY');
