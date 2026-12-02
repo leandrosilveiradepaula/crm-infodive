@@ -21,6 +21,7 @@ import { sortProductsHierarchically } from '@/utils/productSorting';
 import { normalizePricingModel } from './product-row/pricingModel';
 import { normalizeDealProductCurrencyFields } from '@/services/dealProductCurrencyPayload';
 import { normalizePresentInUsdState } from './product-row/presentInUsd';
+import { applyCurrencyPricingEdit, isCurrencyPricingField } from './product-row/currencyPricingEdit';
 
 interface DealProductsTabProps {
     deal: Deal;
@@ -222,8 +223,16 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
     };
 
     const handleUpdateProduct = async (id: string, field: any, value: any) => {
+        const current = deal.deal_products?.find(p => p.id === id);
+        if (!current) return;
+        const currencyEdit = isCurrencyPricingField(field) ? applyCurrencyPricingEdit(current, field, value) : null;
+        if (currencyEdit && !currencyEdit.ok) {
+            toast.error(currencyEdit.error);
+            return;
+        }
         const updatedProducts = (deal.deal_products || []).map(p => {
             if (p.id === id) {
+                if (currencyEdit?.ok) return currencyEdit.product;
                 const updated = { ...p };
 
                 // Special Logic: If updating 'description' (Details Table), recalculate based on sum
@@ -262,20 +271,6 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
                         updated.cost = parseFloat(((updated.unit_price || 0) * (1 - (Number(value) / 100))).toFixed(2));
                     } else if (field === 'cost') {
                         if (updated.unit_price) updated.margin = parseFloat(((1 - (Number(value) / updated.unit_price)) * 100).toFixed(2));
-                    }
-                } else if (field === 'is_usd' || field === 'usd_cost' || field === 'exchange_rate') {
-                    const isUsd = (field === 'is_usd') ? value : updated.is_usd;
-                    if (field === 'is_usd' && value === true && (!updated.usd_cost || updated.usd_cost === 0) && updated.cost) {
-                        const rate = updated.exchange_rate || 5.0;
-                        updated.exchange_rate = rate;
-                        updated.usd_cost = parseFloat((updated.cost / rate).toFixed(2));
-                    }
-                    if (isUsd) {
-                        const usdCost = field === 'usd_cost' ? Number(value) : (updated.usd_cost || 0);
-                        const rate = field === 'exchange_rate' ? Number(value) : (updated.exchange_rate || 0);
-                        updated.cost = parseFloat((usdCost * rate).toFixed(2));
-                        const marginToUse = typeof updated.margin === 'number' ? updated.margin : 20;
-                        updated.unit_price = parseFloat((updated.cost / (1 - (marginToUse / 100))).toFixed(2));
                     }
                 } else {
                     if (field === 'cost' || field === 'margin') {

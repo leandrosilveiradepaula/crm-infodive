@@ -13,6 +13,7 @@ const baseJourneys=[
     'reject-stale-company-edit-and-preserve-newer-save',
     'create-lead-through-form',
     'create-opportunity-linked-to-company',
+    'opportunity-explicit-currency-edit',
     'opportunity-read-only-supplier-references',
     'create-activity-linked-to-opportunity',
     'save-and-reopen-proposal-draft',

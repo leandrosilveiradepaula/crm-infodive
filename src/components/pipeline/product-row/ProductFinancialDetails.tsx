@@ -394,13 +394,16 @@ export function ProductFinancialDetails({
                                     <div className="space-y-3 animate-in fade-in slide-in-from-top-1 duration-200">
                                         <div className="grid grid-cols-2 gap-3">
                                             <div>
-                                                <label className="text-metadata-ui font-bold text-success-readable ds-case-default block mb-1">Custo USD</label>
+                                                <label htmlFor={`usd-cost-${product.id}`} className="text-metadata-ui font-bold text-success-readable ds-case-default block mb-1">Custo USD</label>
                                                 {isEditing ? (
                                                     <Input
                                                         type="number"
                                                         className="w-full bg-background border border-success/30 rounded-[var(--radius-panel)] px-2 py-1.5 text-metadata-ui font-bold text-foreground focus:ring-1 focus:ring-success outline-none h-8"
+                                                        id={`usd-cost-${product.id}`}
+                                                        min="0"
+                                                        step="0.01"
                                                         value={product.usd_cost ?? ''}
-                                                        onChange={e => handleUpdateProduct(product.id, 'usd_cost', Number(e.target.value))}
+                                                        onChange={e => handleUpdateProduct(product.id, 'usd_cost', e.target.value === '' ? null : e.target.valueAsNumber)}
                                                         onFocus={(e: any) => e.target.select()}
                                                     />
                                                 ) : (
@@ -410,14 +413,16 @@ export function ProductFinancialDetails({
                                                 )}
                                             </div>
                                             <div>
-                                                <label className="text-metadata-ui font-bold text-success-readable ds-case-default block mb-1">PTAX</label>
+                                                <label htmlFor={`usd-rate-${product.id}`} className="text-metadata-ui font-bold text-success-readable ds-case-default block mb-1">PTAX</label>
                                                 {isEditing ? (
                                                     <Input
                                                         type="number"
                                                         step="0.0001"
                                                         className="w-full bg-background border border-success/30 rounded-[var(--radius-panel)] px-2 py-1.5 text-metadata-ui font-bold text-foreground focus:ring-1 focus:ring-success outline-none h-8"
+                                                        id={`usd-rate-${product.id}`}
+                                                        min="0.0001"
                                                         value={product.exchange_rate ?? ''}
-                                                        onChange={e => handleUpdateProduct(product.id, 'exchange_rate', Number(e.target.value))}
+                                                        onChange={e => handleUpdateProduct(product.id, 'exchange_rate', e.target.value === '' ? null : e.target.valueAsNumber)}
                                                         onFocus={(e: any) => e.target.select()}
                                                     />
                                                 ) : (
@@ -447,7 +452,7 @@ export function ProductFinancialDetails({
                                             </p>
                                             {!canPresentInUsd && (
                                                 <p className="text-metadata-ui text-warning-readable font-bold">
-                                                    Informe uma taxa de câmbio válida para apresentar em USD.
+                                                    Informe uma taxa de câmbio válida. O custo e o preço em reais não serão recalculados sem os dados de conversão.
                                                 </p>
                                             )}
                                         </div>
