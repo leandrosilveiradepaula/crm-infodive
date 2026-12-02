@@ -351,12 +351,12 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
 
     return (
         <TabsContent value="products" className="mt-0 flex flex-col flex-1 h-full w-full overflow-hidden p-8">
-            <div className="flex justify-between items-center mb-6">
+            <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
                 <div className="flex-1">
                     <h2 className="text-section-title font-bold text-foreground">Produtos & Serviços</h2>
                     <p className="text-body-ui text-muted-foreground">Gerencie o escopo desta oportunidade</p>
                 </div>
-                <div className="flex gap-3 items-center">
+                <div className="flex min-w-0 flex-wrap gap-3 items-center">
                     {selectedProducts.size > 0 && (
                         <Button
                             variant="destructive"
@@ -368,7 +368,7 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
                         </Button>
                     )}
                     {showProductSearch && (
-                        <div className="w-[450px] animate-in slide-in-from-right-4 duration-300">
+                        <div className="w-full max-w-[450px] min-w-0 animate-in slide-in-from-right-4 duration-300">
                             <ProductSearch onSelect={(p: any) => setSelectedCatalogProduct(p)} />
                         </div>
                     )}
@@ -409,7 +409,7 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
 
             {isEditing && selectedCatalogProduct && (
                 <div className="mb-6 animate-in fade-in slide-in-from-top-4 duration-300">
-                    <div className="bg-muted/50 border border-border rounded-[var(--radius-panel)] p-4 flex items-center justify-between">
+                    <div className="bg-muted/50 border border-border rounded-[var(--radius-panel)] p-4 flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-3">
                             <div className="h-12 w-12 bg-primary/10 rounded-[var(--radius-control)] flex items-center justify-center">
                                 <Package className="h-6 w-6 text-primary" />
@@ -423,7 +423,7 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-6">
+                        <div className="flex flex-wrap items-center gap-3">
                             <div className="text-right">
                                 <label className="text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal block mb-1">Quantidade</label>
                                 <Input
