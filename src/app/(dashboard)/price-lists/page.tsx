@@ -18,17 +18,71 @@ import { readPriceListFile } from '@/lib/price-list-file';
 
 const emptyMapping: ColumnSelection={sku:-1,name:-1,category:-1,amount:-1};
 const fields=[['sku','SKU / Part Number'],['name','Nome do produto'],['category','Categoria'],['amount','Custo unitário']] as const;
+function PriceListField({label,value}:{label:string;value:string|number}) {
+    return <div className="min-w-0 space-y-0.5">
+        <dt className="ds-type-label text-muted-foreground">{label}</dt>
+        <dd className="ds-type-body text-foreground [overflow-wrap:anywhere]">{value}</dd>
+    </div>;
+}
+const cellWrap="whitespace-normal [overflow-wrap:anywhere]";
 function ItemsTable({items,currency}:{items:PriceListItem[]|PriceListPreviewRow[];currency:PriceListCurrency}) {
-    return <Table aria-label="Itens da tabela de preço">
-        <TableHeader><TableRow>{['SKU','Produto','Categoria','Custo de referência','Ação'].map(title=><TableHead key={title}>{title}</TableHead>)}</TableRow></TableHeader>
-        <TableBody>{items.map(item=><TableRow key={item.sku}>
-            <TableCell className="whitespace-normal [overflow-wrap:anywhere]">{item.sku}</TableCell>
-            <TableCell className="whitespace-normal [overflow-wrap:anywhere]">{item.name}</TableCell>
-            <TableCell className="whitespace-normal [overflow-wrap:anywhere]">{item.category}</TableCell>
-            <TableCell>{currency} {String(item.amount)}</TableCell>
-            <TableCell>{item.disposition==='create'?'Novo produto':'SKU existente'}</TableCell>
-        </TableRow>)}</TableBody>
-    </Table>;
+    return <>
+        <ul data-slot="price-list-mobile-records" aria-label="Itens da tabela de preço" role="list" className="divide-y divide-border xl:hidden">
+            {items.map(item=><li key={item.sku} className="min-w-0 space-y-2 py-3">
+                <p className="ds-type-emphasis text-foreground [overflow-wrap:anywhere]">{item.name}</p>
+                <dl className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
+                    <PriceListField label="SKU" value={item.sku}/>
+                    <PriceListField label="Categoria" value={item.category}/>
+                    <PriceListField label="Custo de referência" value={currency+' '+String(item.amount)}/>
+                    <PriceListField label="Ação" value={item.disposition==='create'?'Novo produto':'SKU existente'}/>
+                </dl>
+            </li>)}
+        </ul>
+        <div data-slot="price-list-desktop-table" className="hidden min-w-0 xl:block">
+            <Table aria-label="Itens da tabela de preço" className="table-fixed">
+                <TableHeader><TableRow>{['SKU','Produto','Categoria','Custo de referência','Ação'].map(title=><TableHead className={cellWrap} key={title}>{title}</TableHead>)}</TableRow></TableHeader>
+                <TableBody>{items.map(item=><TableRow key={item.sku}>
+                    <TableCell className={cellWrap}>{item.sku}</TableCell>
+                    <TableCell className={cellWrap}>{item.name}</TableCell>
+                    <TableCell className={cellWrap}>{item.category}</TableCell>
+                    <TableCell className={cellWrap}>{currency} {String(item.amount)}</TableCell>
+                    <TableCell className={cellWrap}>{item.disposition==='create'?'Novo produto':'SKU existente'}</TableCell>
+                </TableRow>)}</TableBody>
+            </Table>
+        </div>
+    </>;
+}
+function HistoryRecords({history,onDetails}:{history:PriceListSummary[];onDetails:(batch:PriceListSummary)=>void}) {
+    const date=(batch:PriceListSummary)=>new Date(batch.uploaded_at).toLocaleDateString('pt-BR');
+    return <>
+        <ul data-slot="price-list-mobile-records" aria-label="Histórico de tabelas de preço" role="list" className="divide-y divide-border xl:hidden">
+            {history.map(batch=><li key={batch.id} className="min-w-0 space-y-2 py-3">
+                <p className="ds-type-emphasis text-foreground [overflow-wrap:anywhere]">{batch.name}</p>
+                <dl className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
+                    <PriceListField label="Fabricante" value={batch.manufacturer}/>
+                    <PriceListField label="Moeda" value={batch.currency}/>
+                    <PriceListField label="Itens" value={batch.total_products}/>
+                    <PriceListField label="Criados" value={batch.created_products}/>
+                    <PriceListField label="Importação" value={date(batch)}/>
+                </dl>
+                <Button variant="outline" size="sm" aria-label={'Ver itens '+batch.name} onClick={()=>onDetails(batch)}>Ver itens</Button>
+            </li>)}
+        </ul>
+        <div data-slot="price-list-desktop-table" className="hidden min-w-0 xl:block">
+            <Table aria-label="Histórico de tabelas de preço" className="table-fixed">
+                <TableHeader><TableRow>{['Tabela','Fabricante','Moeda','Itens','Criados','Importação','Detalhes'].map(v=><TableHead className={cellWrap} key={v}>{v}</TableHead>)}</TableRow></TableHeader>
+                <TableBody>{history.map(batch=><TableRow key={batch.id}>
+                    <TableCell className={cellWrap}>{batch.name}</TableCell>
+                    <TableCell className={cellWrap}>{batch.manufacturer}</TableCell>
+                    <TableCell className={cellWrap}>{batch.currency}</TableCell>
+                    <TableCell className={cellWrap}>{batch.total_products}</TableCell>
+                    <TableCell className={cellWrap}>{batch.created_products}</TableCell>
+                    <TableCell className={cellWrap}>{date(batch)}</TableCell>
+                    <TableCell className={cellWrap}><Button variant="ghost" size="sm" aria-label={'Ver itens '+batch.name} onClick={()=>onDetails(batch)}>Ver itens</Button></TableCell>
+                </TableRow>)}</TableBody>
+            </Table>
+        </div>
+    </>;
 }
 
 export default function PriceListsPage() {
@@ -100,18 +154,18 @@ export default function PriceListsPage() {
                     {errors.length>0&&<div ref={errorRef} role="alert" tabIndex={-1} className="surface-panel p-[var(--ds-card-padding-inline)] text-foreground ds-type-body"><h3 className="ds-type-emphasis">Revise a importação</h3><ul className="list-disc pl-5">{errors.map((error,i)=><li key={i}>{error}</li>)}</ul></div>}
                     {!preview?<form onSubmit={e=>{e.preventDefault();void review();}} className="space-y-4">
                         <fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
-                            <div className="space-y-1"><Label htmlFor="price-list-name">Nome da tabela</Label><Input id="price-list-name" required maxLength={120} value={name} onChange={e=>setName(e.target.value)}/></div>
-                            <div className="space-y-1"><Label htmlFor="price-list-manufacturer">Fabricante</Label><Input id="price-list-manufacturer" required maxLength={200} value={manufacturer} onChange={e=>setManufacturer(e.target.value)}/></div>
-                            <div className="space-y-1"><Label htmlFor="price-list-currency">Moeda dos custos</Label><NativeSelect className="ds-type-control w-full" id="price-list-currency" required value={currency} onChange={e=>setCurrency(e.target.value as PriceListCurrency|'')}><option value="">Selecione</option><option value="BRL">BRL — Real</option><option value="USD">USD — Dólar</option></NativeSelect></div>
-                            <div className="space-y-1"><Label htmlFor="price-list-locale">Formato dos números</Label><NativeSelect className="ds-type-control w-full" id="price-list-locale" required value={numberLocale} onChange={e=>setNumberLocale(e.target.value as NumberLocale|'')}><option value="">Selecione</option><option value="pt-BR">1.234,56</option><option value="en-US">1,234.56</option></NativeSelect></div>
-                            <div className="space-y-1"><Label htmlFor="price-list-file">Arquivo de preços</Label><Input id="price-list-file" type="file" accept=".xlsx,.csv" onChange={e=>{setFile(e.target.files?.[0]??null);resetFile();}}/></div>
-                            <div className="space-y-1"><Label htmlFor="price-list-delimiter">Separador CSV</Label><NativeSelect className="ds-type-control w-full" id="price-list-delimiter" value={delimiter} onChange={e=>{setDelimiter(e.target.value as ','|';');resetFile();}}><option value=";">Ponto e vírgula</option><option value=",">Vírgula</option></NativeSelect></div>
+                            <div className="min-w-0 space-y-1"><Label htmlFor="price-list-name">Nome da tabela</Label><Input id="price-list-name" required maxLength={120} value={name} onChange={e=>setName(e.target.value)}/></div>
+                            <div className="min-w-0 space-y-1"><Label htmlFor="price-list-manufacturer">Fabricante</Label><Input id="price-list-manufacturer" required maxLength={200} value={manufacturer} onChange={e=>setManufacturer(e.target.value)}/></div>
+                            <div className="min-w-0 space-y-1"><Label htmlFor="price-list-currency">Moeda dos custos</Label><NativeSelect className="ds-type-control w-full" id="price-list-currency" required value={currency} onChange={e=>setCurrency(e.target.value as PriceListCurrency|'')}><option value="">Selecione</option><option value="BRL">BRL — Real</option><option value="USD">USD — Dólar</option></NativeSelect></div>
+                            <div className="min-w-0 space-y-1"><Label htmlFor="price-list-locale">Formato dos números</Label><NativeSelect className="ds-type-control w-full" id="price-list-locale" required value={numberLocale} onChange={e=>setNumberLocale(e.target.value as NumberLocale|'')}><option value="">Selecione</option><option value="pt-BR">1.234,56</option><option value="en-US">1,234.56</option></NativeSelect></div>
+                            <div className="min-w-0 space-y-1"><Label htmlFor="price-list-file">Arquivo de preços</Label><Input id="price-list-file" type="file" accept=".xlsx,.csv" onChange={e=>{setFile(e.target.files?.[0]??null);resetFile();}}/></div>
+                            <div className="min-w-0 space-y-1"><Label htmlFor="price-list-delimiter">Separador CSV</Label><NativeSelect className="ds-type-control w-full" id="price-list-delimiter" value={delimiter} onChange={e=>{setDelimiter(e.target.value as ','|';');resetFile();}}><option value=";">Ponto e vírgula</option><option value=",">Vírgula</option></NativeSelect></div>
                             <div><Button type="button" variant="outline" disabled={busy||!file} onClick={()=>void readFile()}>Ler planilha</Button></div>
                             {canCreate&&<label className="flex items-center gap-2 ds-type-body"><input type="checkbox" checked={allowNew} onChange={e=>setAllowNew(e.target.checked)}/>Criar SKUs ausentes no catálogo (sem preço de venda)</label>}
                         </fieldset>
                         {table.length>0&&<fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
                             <legend className="ds-type-section-title">Mapeamento das colunas</legend>
-                            <div className="space-y-1 md:col-span-2"><Label htmlFor="price-list-header">Linha do cabeçalho</Label><NativeSelect className="ds-type-control w-full" id="price-list-header" value={header} onChange={e=>{setHeader(Number(e.target.value));setMapping(emptyMapping);}}>{table.slice(0,20).map((row,i)=><option value={i} key={i}>Linha {i+1}: {row.map(v=>String(v??'')).join(' | ').slice(0,100)}</option>)}</NativeSelect></div>
+                            <div className="min-w-0 space-y-1 md:col-span-2"><Label htmlFor="price-list-header">Linha do cabeçalho</Label><NativeSelect className="ds-type-control w-full" id="price-list-header" value={header} onChange={e=>{setHeader(Number(e.target.value));setMapping(emptyMapping);}}>{table.slice(0,20).map((row,i)=><option value={i} key={i}>Linha {i+1}: {row.map(v=>String(v??'')).join(' | ').slice(0,100)}</option>)}</NativeSelect></div>
                             {fields.map(([key,label])=><div className="space-y-1" key={key}><Label htmlFor={'price-map-'+key}>{label}</Label><NativeSelect className="ds-type-control w-full" id={'price-map-'+key} value={mapping[key]} onChange={e=>setMapping(prev=>({...prev,[key]:Number(e.target.value)}))}><option value={-1}>Selecione</option>{(table[header]??[]).map((v,i)=><option value={i} key={i}>{i+1} — {String(v??'').slice(0,100)||'Sem título'}</option>)}</NativeSelect></div>)}
                         </fieldset>}
                         <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy||!table.length}>Gerar prévia</Button><Button type="button" variant="ghost" disabled={busy} onClick={()=>{setOpened(false);setErrors([]);setStatus('');}}>Cancelar</Button></div>
@@ -126,9 +180,7 @@ export default function PriceListsPage() {
             </Card>}
             <section aria-label="Histórico de importações" className="min-w-0 space-y-3">
                 <div className="flex items-center justify-between gap-2"><h2 className="ds-type-section-title">Histórico</h2><Button variant="outline" size="sm" disabled={loading} onClick={()=>void reload()}>Atualizar</Button></div>
-                {loading?<p role="status" className="ds-type-body">Carregando histórico...</p>:readError?<p role="alert" className="ds-type-body">{readError}</p>:history.length===0?<PremiumEmptyState icon={FileSpreadsheet} title="Nenhuma tabela importada" description="Importe uma planilha para registrar custos de referência por produto."/>:<Card><CardContent className="min-w-0"><p className="ds-type-metadata text-muted-foreground">Exibindo {history.length} de {total} importações, das mais recentes.</p><Table aria-label="Histórico de tabelas de preço"><TableHeader><TableRow>{['Tabela','Fabricante','Moeda','Itens','Criados','Importação',''].map((v,i)=><TableHead key={i}>{v||'Detalhes'}</TableHead>)}</TableRow></TableHeader><TableBody>{history.map(batch=><TableRow key={batch.id}>
-                    <TableCell className="whitespace-normal [overflow-wrap:anywhere]">{batch.name}</TableCell><TableCell>{batch.manufacturer}</TableCell><TableCell>{batch.currency}</TableCell><TableCell>{batch.total_products}</TableCell><TableCell>{batch.created_products}</TableCell><TableCell>{new Date(batch.uploaded_at).toLocaleDateString('pt-BR')}</TableCell><TableCell><Button variant="ghost" size="sm" aria-label={'Ver itens '+batch.name} onClick={()=>void showDetails(batch)}>Ver itens</Button></TableCell>
-                </TableRow>)}</TableBody></Table></CardContent></Card>}
+                {loading?<p role="status" className="ds-type-body">Carregando histórico...</p>:readError?<p role="alert" className="ds-type-body">{readError}</p>:history.length===0?<PremiumEmptyState icon={FileSpreadsheet} title="Nenhuma tabela importada" description="Importe uma planilha para registrar custos de referência por produto."/>:<Card><CardContent className="min-w-0"><p className="ds-type-metadata text-muted-foreground">Exibindo {history.length} de {total} importações, das mais recentes.</p><HistoryRecords history={history} onDetails={batch=>void showDetails(batch)}/></CardContent></Card>}
                 {detailBusy&&<p role="status" className="ds-type-body">Carregando itens...</p>}{detailError&&<p role="alert" className="ds-type-body">{detailError}</p>}
                 {details&&<Card><CardHeader><div className="flex flex-wrap justify-between gap-2"><h3 className="ds-type-section-title">Itens: {details.batch.name}</h3><Button variant="ghost" size="sm" onClick={()=>setDetails(null)}>Fechar itens</Button></div><p className="ds-type-body text-muted-foreground">Arquivo: {details.batch.file_name}</p></CardHeader><CardContent className="min-w-0"><ItemsTable items={details.items} currency={details.batch.currency}/></CardContent></Card>}
             </section>
