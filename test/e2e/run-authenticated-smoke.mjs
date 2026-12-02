@@ -343,6 +343,13 @@ async function assertFormDialogComposition(dialog) {
         const action = header.querySelector('.ds-form-dialog-header-action');
         const intersects = (a,b) => Math.min(a.right,b.right)-Math.max(a.left,b.left)>1 && Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
         const headerOverlap = [titleGroup, action].filter(Boolean).some(e => intersects(e.getBoundingClientRect(),closeRect));
+        // Adjacent wrapped descriptions and auxiliary actions must not compete
+        // for the same row, including the intermediate tablet breakpoint.
+        const description = titleGroup?.querySelector('[data-slot="dialog-description"]');
+        const headerRowsSeparated = !!description && !!titleGroup &&
+            (!action || (action.getBoundingClientRect().top >= titleGroup.getBoundingClientRect().bottom +
+                Math.max(1, parseFloat(getComputedStyle(header).rowGap) || 0) - 1 &&
+                !intersects(description.getBoundingClientRect(), action.getBoundingClientRect())));
         const previous = fields.scrollTop;
         fields.scrollTop = fields.scrollHeight;
         const after = footer.getBoundingClientRect();
@@ -353,7 +360,7 @@ async function assertFormDialogComposition(dialog) {
             rect.top >= -1 && rect.bottom <= innerHeight + 1 && fieldRect.height > 0 &&
             head.bottom <= fieldRect.top + 1 && fieldRect.bottom <= foot.top + 1 &&
             Math.abs(foot.top - after.top) < 1 && Math.abs(foot.bottom - after.bottom) < 1 &&
-            !headerOverlap && fields.scrollWidth <= fields.clientWidth + 1 &&
+            !headerOverlap && headerRowsSeparated && fields.scrollWidth <= fields.clientWidth + 1 &&
             Array.from(footer.querySelectorAll('button')).every(b => within(b.getBoundingClientRect()) && b.getBoundingClientRect().height > 0);
     });
 }
