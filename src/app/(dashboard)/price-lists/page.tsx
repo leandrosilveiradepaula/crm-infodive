@@ -25,7 +25,8 @@ function PriceListField({label,value}:{label:string;value:string|number}) {
     </div>;
 }
 const cellWrap="whitespace-normal [overflow-wrap:anywhere]";
-function ItemsTable({items,currency}:{items:PriceListItem[]|PriceListPreviewRow[];currency:PriceListCurrency}) {
+const displayCost=(currency:PriceListCurrency|null,amount:PriceListItem['amount'])=>amount===null?'Não informado':currency+' '+String(amount);
+function ItemsTable({items,currency}:{items:PriceListItem[]|PriceListPreviewRow[];currency:PriceListCurrency|null}) {
     return <>
         <ul data-slot="price-list-mobile-records" aria-label="Itens da tabela de preço" role="list" className="divide-y divide-border xl:hidden">
             {items.map(item=><li key={item.sku} className="min-w-0 space-y-2 py-3">
@@ -33,7 +34,7 @@ function ItemsTable({items,currency}:{items:PriceListItem[]|PriceListPreviewRow[
                 <dl className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
                     <PriceListField label="SKU" value={item.sku}/>
                     <PriceListField label="Categoria" value={item.category}/>
-                    <PriceListField label="Custo de referência" value={currency+' '+String(item.amount)}/>
+                    <PriceListField label="Custo de referência" value={displayCost(currency,item.amount)}/>
                     <PriceListField label="Ação" value={item.disposition==='create'?'Novo produto':'SKU existente'}/>
                 </dl>
             </li>)}
@@ -45,7 +46,7 @@ function ItemsTable({items,currency}:{items:PriceListItem[]|PriceListPreviewRow[
                     <TableCell className={cellWrap}>{item.sku}</TableCell>
                     <TableCell className={cellWrap}>{item.name}</TableCell>
                     <TableCell className={cellWrap}>{item.category}</TableCell>
-                    <TableCell className={cellWrap}>{currency} {String(item.amount)}</TableCell>
+                    <TableCell className={cellWrap}>{displayCost(currency,item.amount)}</TableCell>
                     <TableCell className={cellWrap}>{item.disposition==='create'?'Novo produto':'SKU existente'}</TableCell>
                 </TableRow>)}</TableBody>
             </Table>
@@ -60,7 +61,7 @@ function HistoryRecords({history,onDetails}:{history:PriceListSummary[];onDetail
                 <p className="ds-type-emphasis text-foreground [overflow-wrap:anywhere]">{batch.name}</p>
                 <dl className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
                     <PriceListField label="Fabricante" value={batch.manufacturer}/>
-                    <PriceListField label="Moeda" value={batch.currency}/>
+                    <PriceListField label="Tipo / moeda" value={batch.currency??"Apenas cadastro"}/>
                     <PriceListField label="Itens" value={batch.total_products}/>
                     <PriceListField label="Criados" value={batch.created_products}/>
                     <PriceListField label="Importação" value={date(batch)}/>
@@ -70,11 +71,11 @@ function HistoryRecords({history,onDetails}:{history:PriceListSummary[];onDetail
         </ul>
         <div data-slot="price-list-desktop-table" className="hidden min-w-0 xl:block">
             <Table aria-label="Histórico de tabelas de preço" className="table-fixed">
-                <TableHeader><TableRow>{['Tabela','Fabricante','Moeda','Itens','Criados','Importação','Detalhes'].map(v=><TableHead className={cellWrap} key={v}>{v}</TableHead>)}</TableRow></TableHeader>
+                <TableHeader><TableRow>{['Tabela','Fabricante','Tipo / moeda','Itens','Criados','Importação','Detalhes'].map(v=><TableHead className={cellWrap} key={v}>{v}</TableHead>)}</TableRow></TableHeader>
                 <TableBody>{history.map(batch=><TableRow key={batch.id}>
                     <TableCell className={cellWrap}>{batch.name}</TableCell>
                     <TableCell className={cellWrap}>{batch.manufacturer}</TableCell>
-                    <TableCell className={cellWrap}>{batch.currency}</TableCell>
+                    <TableCell className={cellWrap}>{batch.currency??"Apenas cadastro"}</TableCell>
                     <TableCell className={cellWrap}>{batch.total_products}</TableCell>
                     <TableCell className={cellWrap}>{batch.created_products}</TableCell>
                     <TableCell className={cellWrap}>{date(batch)}</TableCell>
@@ -95,6 +96,7 @@ export default function PriceListsPage() {
     const [header,setHeader]=useState(0); const [mapping,setMapping]=useState<ColumnSelection>(emptyMapping);
     const [delimiter,setDelimiter]=useState<','|';'>(';');
     const [numberLocale,setNumberLocale]=useState<NumberLocale|''>('');
+    const [catalogOnly,setCatalogOnly]=useState(false);
     const [currency,setCurrency]=useState<PriceListCurrency|''>('');
     const [name,setName]=useState(''); const [manufacturer,setManufacturer]=useState(''); const [allowNew,setAllowNew]=useState(false);
     const [errors,setErrors]=useState<string[]>([]); const [status,setStatus]=useState('');
@@ -117,10 +119,10 @@ export default function PriceListsPage() {
         catch(e){setErrors([e instanceof Error&&e.message.length<180?e.message:'Não foi possível ler a planilha.']);}
     });
     const review=()=>perform(async()=>{
-        setStatus('');if(!file||!currency||!numberLocale){setErrors(['Selecione o arquivo, a moeda e o formato dos números.']);return;}
-        const mapped=mapPriceListRows(table,header,mapping,numberLocale);
+        setStatus('');if(!file||(!catalogOnly&&(!currency||!numberLocale))){setErrors(['Selecione o arquivo e, quando houver custos, a moeda e o formato dos números.']);return;}
+        const mapped=mapPriceListRows(table,header,catalogOnly?{...mapping,amount:-1}:mapping,catalogOnly?null:(numberLocale as NumberLocale));
         if(mapped.errors.length){setErrors(mapped.errors);return;}
-        const input=validatePriceListInput({name:name.trim(),manufacturer:manufacturer.trim(),fileName:file.name.trim(),currency,allowNew:allowNew&&canCreate,rows:mapped.rows});
+        const input=validatePriceListInput({name:name.trim(),manufacturer:manufacturer.trim(),fileName:file.name.trim(),currency:catalogOnly?null:currency,allowNew:allowNew&&canCreate,rows:mapped.rows});
         if(!input){setErrors(['Verifique nome, fabricante e tamanho da importação.']);return;}
         const response=await previewPriceListAction(input);
         if(!response.success){setErrors([response.error]);return;}
@@ -132,7 +134,7 @@ export default function PriceListsPage() {
         const response=await confirmPriceListAction(preview.input,preview.rows,preview.requestId);
         if(!response.success){setErrors([response.error]);return;}
         setStatus('Importação confirmada: '+response.total+' itens registrados e '+response.created+' produtos criados.');
-        setPreview(null);setOpened(false);setFile(null);setTable([]);setMapping(emptyMapping);setName('');setManufacturer('');setCurrency('');setNumberLocale('');setAllowNew(false);
+        setPreview(null);setOpened(false);setFile(null);setTable([]);setMapping(emptyMapping);setName('');setManufacturer('');setCurrency('');setNumberLocale('');setCatalogOnly(false);setAllowNew(false);
         await reload();
     });
     const showDetails=async(batch:PriceListSummary)=>{
@@ -143,21 +145,22 @@ export default function PriceListsPage() {
     };
     const resetFile=()=>{setTable([]);setMapping(emptyMapping);setPreview(null);setStatus('');};
     return <div className="ds-workspace-stack">
-        <PageHeader title="Tabelas de Preço" description="Registre custos de fornecedores com moeda e histórico, sem alterar propostas existentes.">
+        <PageHeader title="Tabelas de Preço" description="Importe catálogos de fornecedores, com ou sem custos, sem alterar propostas existentes.">
             {permitted&&!opened&&<Button onClick={()=>{setOpened(true);setStatus('');}}><Plus aria-hidden="true"/>Importar tabela</Button>}
         </PageHeader>
-        {authLoading?<p role="status" className="ds-type-body">Carregando permissões...</p>:!permitted?<PremiumEmptyState icon={FileSpreadsheet} title="Importação restrita" description="Seu perfil não tem permissão para consultar ou importar custos de fornecedores."/>:<>
+        {authLoading?<p role="status" className="ds-type-body">Carregando permissões...</p>:!permitted?<PremiumEmptyState icon={FileSpreadsheet} title="Importação restrita" description="Seu perfil não tem permissão para consultar ou importar tabelas de fornecedores."/>:<>
             {status&&<p role="status" className="ds-type-body text-foreground">{status}</p>}
             {opened&&<Card>
-                <CardHeader><h2 className="ds-type-section-title">Importar tabela</h2><p className="ds-type-body text-muted-foreground">Até 500 itens, XLSX (primeira aba) ou CSV. Use SKU em formato de texto. Valores devem ser positivos e sem símbolo de moeda.</p></CardHeader>
+                <CardHeader><h2 className="ds-type-section-title">Importar tabela</h2><p className="ds-type-body text-muted-foreground">Até 500 itens, XLSX (primeira aba) ou CSV. Use SKU em formato de texto. Custos são opcionais; quando informados, devem ser positivos e sem símbolo de moeda.</p></CardHeader>
                 <CardContent className="min-w-0 space-y-4">
                     {errors.length>0&&<div ref={errorRef} role="alert" tabIndex={-1} className="surface-panel p-[var(--ds-card-padding-inline)] text-foreground ds-type-body"><h3 className="ds-type-emphasis">Revise a importação</h3><ul className="list-disc pl-5">{errors.map((error,i)=><li key={i}>{error}</li>)}</ul></div>}
                     {!preview?<form onSubmit={e=>{e.preventDefault();void review();}} className="space-y-4">
                         <fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
                             <div className="min-w-0 space-y-1"><Label htmlFor="price-list-name">Nome da tabela</Label><Input id="price-list-name" required maxLength={120} value={name} onChange={e=>setName(e.target.value)}/></div>
                             <div className="min-w-0 space-y-1"><Label htmlFor="price-list-manufacturer">Fabricante</Label><Input id="price-list-manufacturer" required maxLength={200} value={manufacturer} onChange={e=>setManufacturer(e.target.value)}/></div>
-                            <div className="min-w-0 space-y-1"><Label htmlFor="price-list-currency">Moeda dos custos</Label><NativeSelect className="ds-type-control w-full" id="price-list-currency" required value={currency} onChange={e=>setCurrency(e.target.value as PriceListCurrency|'')}><option value="">Selecione</option><option value="BRL">BRL — Real</option><option value="USD">USD — Dólar</option></NativeSelect></div>
-                            <div className="min-w-0 space-y-1"><Label htmlFor="price-list-locale">Formato dos números</Label><NativeSelect className="ds-type-control w-full" id="price-list-locale" required value={numberLocale} onChange={e=>setNumberLocale(e.target.value as NumberLocale|'')}><option value="">Selecione</option><option value="pt-BR">1.234,56</option><option value="en-US">1,234.56</option></NativeSelect></div>
+                            <div className="min-w-0 space-y-1 md:col-span-2"><Label htmlFor="price-list-mode">Tipo de importação</Label><NativeSelect className="ds-type-control w-full" id="price-list-mode" value={catalogOnly?'catalog':'cost'} onChange={e=>{setCatalogOnly(e.target.value==='catalog');setMapping(prev=>({...prev,amount:-1}));setCurrency('');setNumberLocale('');}}><option value="cost">Produtos com custos (aceita células vazias)</option><option value="catalog">Apenas cadastro de produtos</option></NativeSelect><p className="ds-type-body text-muted-foreground">{catalogOnly?'Nenhuma coluna de custo ou moeda será importada.':'Custos não informados permanecem ausentes, sem substituir custos anteriores.'}</p></div>
+                            {!catalogOnly&&<><div className="min-w-0 space-y-1"><Label htmlFor="price-list-currency">Moeda dos custos</Label><NativeSelect className="ds-type-control w-full" id="price-list-currency" required value={currency} onChange={e=>setCurrency(e.target.value as PriceListCurrency|'')}><option value="">Selecione</option><option value="BRL">BRL — Real</option><option value="USD">USD — Dólar</option></NativeSelect></div>
+                            <div className="min-w-0 space-y-1"><Label htmlFor="price-list-locale">Formato dos números</Label><NativeSelect className="ds-type-control w-full" id="price-list-locale" required value={numberLocale} onChange={e=>setNumberLocale(e.target.value as NumberLocale|'')}><option value="">Selecione</option><option value="pt-BR">1.234,56</option><option value="en-US">1,234.56</option></NativeSelect></div></>}
                             <div className="min-w-0 space-y-1"><Label htmlFor="price-list-file">Arquivo de preços</Label><Input id="price-list-file" type="file" accept=".xlsx,.csv" onChange={e=>{setFile(e.target.files?.[0]??null);resetFile();}}/></div>
                             <div className="min-w-0 space-y-1"><Label htmlFor="price-list-delimiter">Separador CSV</Label><NativeSelect className="ds-type-control w-full" id="price-list-delimiter" value={delimiter} onChange={e=>{setDelimiter(e.target.value as ','|';');resetFile();}}><option value=";">Ponto e vírgula</option><option value=",">Vírgula</option></NativeSelect></div>
                             <div><Button type="button" variant="outline" disabled={busy||!file} onClick={()=>void readFile()}>Ler planilha</Button></div>
@@ -166,12 +169,12 @@ export default function PriceListsPage() {
                         {table.length>0&&<fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
                             <legend className="ds-type-section-title">Mapeamento das colunas</legend>
                             <div className="min-w-0 space-y-1 md:col-span-2"><Label htmlFor="price-list-header">Linha do cabeçalho</Label><NativeSelect className="ds-type-control w-full" id="price-list-header" value={header} onChange={e=>{setHeader(Number(e.target.value));setMapping(emptyMapping);}}>{table.slice(0,20).map((row,i)=><option value={i} key={i}>Linha {i+1}: {row.map(v=>String(v??'')).join(' | ').slice(0,100)}</option>)}</NativeSelect></div>
-                            {fields.map(([key,label])=><div className="space-y-1" key={key}><Label htmlFor={'price-map-'+key}>{label}</Label><NativeSelect className="ds-type-control w-full" id={'price-map-'+key} value={mapping[key]} onChange={e=>setMapping(prev=>({...prev,[key]:Number(e.target.value)}))}><option value={-1}>Selecione</option>{(table[header]??[]).map((v,i)=><option value={i} key={i}>{i+1} — {String(v??'').slice(0,100)||'Sem título'}</option>)}</NativeSelect></div>)}
+                            {fields.filter(([key])=>!catalogOnly||key!=='amount').map(([key,label])=><div className="space-y-1" key={key}><Label htmlFor={'price-map-'+key}>{label}</Label><NativeSelect className="ds-type-control w-full" id={'price-map-'+key} value={mapping[key]} onChange={e=>setMapping(prev=>({...prev,[key]:Number(e.target.value)}))}><option value={-1}>Selecione</option>{(table[header]??[]).map((v,i)=><option value={i} key={i}>{i+1} — {String(v??'').slice(0,100)||'Sem título'}</option>)}</NativeSelect></div>)}
                         </fieldset>}
                         <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy||!table.length}>Gerar prévia</Button><Button type="button" variant="ghost" disabled={busy} onClick={()=>{setOpened(false);setErrors([]);setStatus('');}}>Cancelar</Button></div>
                     </form>:<section aria-label="Prévia da importação" className="min-w-0 space-y-3">
                         <h3 className="ds-type-section-title">Prévia: {preview.input.name}</h3>
-                        <p className="ds-type-body">{preview.rows.length} itens · {preview.rows.filter(r=>r.disposition==='create').length} novos produtos · {preview.input.manufacturer} · {preview.input.currency}. O custo é registrado no histórico; nenhum preço de venda ou proposta existente será alterado.</p>
+                        <p className="ds-type-body">{preview.rows.length} itens · {preview.rows.filter(r=>r.disposition==='create').length} novos produtos · {preview.input.manufacturer} · {preview.input.currency??'Apenas cadastro'} · {preview.rows.filter(r=>r.amount!==null).length} com custo · {preview.rows.filter(r=>r.amount===null).length} sem custo. Apenas custos informados são registrados como referências; nenhum custo anterior, preço de venda ou proposta existente será alterado.</p>
                         <ItemsTable items={preview.rows} currency={preview.input.currency}/>
                         <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={()=>void confirm()}>Confirmar importação</Button><Button variant="outline" disabled={busy} onClick={()=>{setPreview(null);setErrors([]);setStatus('');}}>Editar dados</Button></div>
                     </section>}
@@ -180,7 +183,7 @@ export default function PriceListsPage() {
             </Card>}
             <section aria-label="Histórico de importações" className="min-w-0 space-y-3">
                 <div className="flex items-center justify-between gap-2"><h2 className="ds-type-section-title">Histórico</h2><Button variant="outline" size="sm" disabled={loading} onClick={()=>void reload()}>Atualizar</Button></div>
-                {loading?<p role="status" className="ds-type-body">Carregando histórico...</p>:readError?<p role="alert" className="ds-type-body">{readError}</p>:history.length===0?<PremiumEmptyState icon={FileSpreadsheet} title="Nenhuma tabela importada" description="Importe uma planilha para registrar custos de referência por produto."/>:<Card><CardContent className="min-w-0"><p className="ds-type-metadata text-muted-foreground">Exibindo {history.length} de {total} importações, das mais recentes.</p><HistoryRecords history={history} onDetails={batch=>void showDetails(batch)}/></CardContent></Card>}
+                {loading?<p role="status" className="ds-type-body">Carregando histórico...</p>:readError?<p role="alert" className="ds-type-body">{readError}</p>:history.length===0?<PremiumEmptyState icon={FileSpreadsheet} title="Nenhuma tabela importada" description="Importe uma planilha para cadastrar produtos e, quando disponíveis, registrar custos de referência."/>:<Card><CardContent className="min-w-0"><p className="ds-type-metadata text-muted-foreground">Exibindo {history.length} de {total} importações, das mais recentes.</p><HistoryRecords history={history} onDetails={batch=>void showDetails(batch)}/></CardContent></Card>}
                 {detailBusy&&<p role="status" className="ds-type-body">Carregando itens...</p>}{detailError&&<p role="alert" className="ds-type-body">{detailError}</p>}
                 {details&&<Card><CardHeader><div className="flex flex-wrap justify-between gap-2"><h3 className="ds-type-section-title">Itens: {details.batch.name}</h3><Button variant="ghost" size="sm" onClick={()=>setDetails(null)}>Fechar itens</Button></div><p className="ds-type-body text-muted-foreground">Arquivo: {details.batch.file_name}</p></CardHeader><CardContent className="min-w-0"><ItemsTable items={details.items} currency={details.batch.currency}/></CardContent></Card>}
             </section>

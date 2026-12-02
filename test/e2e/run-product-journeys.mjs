@@ -405,6 +405,60 @@ try {
         check(await manager.getByRole('button',{name:'Importar tabela',exact:true}).count()===0,'PRICE_LIST_MANAGER_DENIED');
         await capture(manager,'journey-price-list-role-boundary');
     });
+    await scenario('supplier-list-catalog-only-and-mixed-costs',async()=>{
+        check(page&&org,'DEPENDENCY');
+        const existingSku='QA-PL-'+suffix,newSku=existingSku+'-CAT';
+        const catalogName='Cadastro fornecedor '+suffix,mixedName='Tabela mista '+suffix;
+        const importFile=async(name,mode,source,withCosts)=>{
+            await go(page,'/price-lists');
+            await page.getByRole('button',{name:'Importar tabela',exact:true}).click();
+            await page.getByLabel('Nome da tabela',{exact:true}).fill(name);
+            await page.getByLabel('Fabricante',{exact:true}).fill('QA Vendor');
+            await page.getByLabel('Tipo de importação').selectOption(mode);
+            if(withCosts){
+                await page.getByLabel('Moeda dos custos').selectOption('BRL');
+                await page.getByLabel('Formato dos números').selectOption('pt-BR');
+            }else{
+                check(await page.getByLabel('Moeda dos custos').count()===0,'CATALOG_CURRENCY_NOT_REQUIRED');
+                check(await page.getByLabel('Formato dos números').count()===0,'CATALOG_LOCALE_NOT_REQUIRED');
+            }
+            await page.getByLabel('Criar SKUs ausentes no catálogo (sem preço de venda)').check();
+            await page.getByLabel('Arquivo de preços').setInputFiles({name:'catalog.csv',mimeType:'text/csv',buffer:Buffer.from(source)});
+            await page.getByRole('button',{name:'Ler planilha'}).click();
+            await page.getByLabel('SKU / Part Number',{exact:true}).selectOption('0');
+            await page.getByLabel('Nome do produto',{exact:true}).selectOption('1');
+            await page.getByLabel('Categoria',{exact:true}).selectOption('2');
+            if(withCosts)await page.getByLabel('Custo unitário',{exact:true}).selectOption('3');
+            else check(await page.getByLabel('Custo unitário',{exact:true}).count()===0,'CATALOG_COST_MAPPING_NOT_REQUIRED');
+            await page.getByRole('button',{name:'Gerar prévia'}).click();
+            const preview=page.getByRole('region',{name:'Prévia da importação'});
+            await preview.waitFor();
+            check(await preview.getByText('Não informado',{exact:true}).first().isVisible(),'MISSING_COST_DISPLAY');
+            await audit(page,'journey-price-list-'+mode+'-preview');
+            await page.getByRole('button',{name:'Confirmar importação',exact:true}).click();
+            await page.getByRole('status').filter({hasText:'Importação confirmada: 2 itens'}).waitFor();
+            return await persisted(()=>db.from('crm_price_list_batches').select('id,currency,total_products,created_products').eq('organization_id',org).eq('name',name),'OPTIONAL_COST_BATCH');
+        };
+        const catalog=await importFile(catalogName,'catalog','SKU;Nome;Categoria\n'+existingSku+';Produto existente;Hardware\n'+newSku+';Produto cadastral;Hardware\n',false);
+        check(catalog.currency===null&&catalog.created_products===1&&catalog.total_products===2,'CATALOG_BATCH_RECEIPT');
+        const catalogRows=read(await db.from('crm_price_list_items').select('sku,amount').eq('organization_id',org).eq('batch_id',catalog.id),'CATALOG_ITEMS');
+        check(catalogRows.length===2&&catalogRows.every(r=>r.amount===null),'CATALOG_NULL_AMOUNTS');
+        const newProduct=await one(db.from('products').select('id,cost,price').eq('organization_id',org).eq('sku',newSku),'CATALOG_PRODUCT');
+        check(newProduct.cost===null&&newProduct.price===null,'CATALOG_PRODUCT_NO_FAKE_ZERO');
+        const previous=await one(db.from('products').select('price').eq('organization_id',org).eq('sku',existingSku),'CATALOG_EXISTING');
+        check(Number(previous.price)===123,'CATALOG_PRIOR_PRICE_PRESERVED');
+        const mixed=await importFile(mixedName,'cost','SKU;Nome;Categoria;Custo\n'+existingSku+';Produto existente;Hardware;12,50\n'+newSku+';Produto cadastral;Hardware;\n',true);
+        check(mixed.currency==='BRL'&&mixed.created_products===0,'MIXED_BATCH_RECEIPT');
+        const mixedRows=read(await db.from('crm_price_list_items').select('sku,amount').eq('organization_id',org).eq('batch_id',mixed.id),'MIXED_ITEMS');
+        check(mixedRows.length===2&&mixedRows.some(r=>r.sku===newSku&&r.amount===null)&&mixedRows.some(r=>r.sku===existingSku&&Number(r.amount)===12.5),'MIXED_AMOUNT_RECEIPT');
+        const priced=await one(db.from('crm_price_list_batches').select('id').eq('organization_id',org).eq('name','Tabela fornecedor '+suffix),'PRIOR_PRICED_BATCH');
+        const oldRows=read(await db.from('crm_price_list_items').select('sku,amount').eq('organization_id',org).eq('batch_id',priced.id),'PRIOR_PRICED_ITEMS');
+        check(oldRows.some(r=>r.sku===existingSku&&Number(r.amount)===12.5),'PRIOR_COST_HISTORY_PRESERVED');
+        await go(page,'/price-lists');
+        await page.getByRole('button',{name:'Ver itens '+catalogName,exact:true}).click();
+        await page.getByRole('heading',{name:'Itens: '+catalogName,exact:true}).waitFor();
+        await audit(page,'journey-price-list-catalog-history');
+    });
     await scenario('create-company-through-form',async()=>{
         check(page&&org,'DEPENDENCY');
         await go(page,'/customers');

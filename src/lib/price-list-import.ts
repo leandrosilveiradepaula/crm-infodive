@@ -2,11 +2,11 @@
 export const PRICE_LIST_LIMIT = 500;
 export type PriceListCurrency = 'BRL' | 'USD';
 export type NumberLocale = 'pt-BR' | 'en-US';
-export type PriceListRow = { sku: string; name: string; category: string; amount: string };
-export type PriceListInput = { name: string; manufacturer: string; fileName: string; currency: PriceListCurrency; allowNew: boolean; rows: PriceListRow[] };
+export type PriceListRow = { sku: string; name: string; category: string; amount: string | null };
+export type PriceListInput = { name: string; manufacturer: string; fileName: string; currency: PriceListCurrency | null; allowNew: boolean; rows: PriceListRow[] };
 export type PriceListPreviewRow = PriceListRow & { product_id: string | null; catalog_name: string | null; disposition: 'existing' | 'create' };
-export type PriceListSummary = { id: string; name: string; manufacturer: string; file_name: string; currency: PriceListCurrency; uploaded_at: string; total_products: number; created_products: number };
-export type PriceListItem = { sku: string; name: string; category: string; amount: string | number; product_id: string | null; disposition: 'existing' | 'create' };
+export type PriceListSummary = { id: string; name: string; manufacturer: string; file_name: string; currency: PriceListCurrency | null; uploaded_at: string; total_products: number; created_products: number };
+export type PriceListItem = { sku: string; name: string; category: string; amount: string | number | null; product_id: string | null; disposition: 'existing' | 'create' };
 export type ColumnSelection = { sku: number; name: number; category: number; amount: number };
 
 const bounded = (value: unknown, max: number): value is string => typeof value === 'string' && value.length <= max && value === value.trim() && !!value && !/[\u0000-\u001f\u007f]/.test(value);
@@ -19,16 +19,19 @@ export const validRequestId = (x: unknown): x is string => typeof x === 'string'
 export function validatePriceListInput(x: unknown): PriceListInput | null {
     if (!record(x) || !exactKeys(x,['name','manufacturer','fileName','currency','allowNew','rows']) ||
         !bounded(x.name,120) || !bounded(x.manufacturer,200) || !bounded(x.fileName,255) ||
-        (x.currency !== 'BRL' && x.currency !== 'USD') || typeof x.allowNew !== 'boolean' ||
+        (x.currency !== null && x.currency !== 'BRL' && x.currency !== 'USD') || typeof x.allowNew !== 'boolean' ||
         !Array.isArray(x.rows) || x.rows.length < 1 || x.rows.length > PRICE_LIST_LIMIT) return null;
     const seen = new Set<string>();
     for (const row of x.rows) {
         if (!record(row) || !exactKeys(row,['sku','name','category','amount']) || !bounded(row.sku,300) ||
-            !bounded(row.name,500) || !bounded(row.category,200) || !validAmount(row.amount)) return null;
+            !bounded(row.name,500) || !bounded(row.category,200) || (row.amount !== null && !validAmount(row.amount))) return null;
         const key = row.sku.toLowerCase();
         if (seen.has(key)) return null;
         seen.add(key);
     }
+    // Null currency denotes a catalog-only batch; priced batches can include blank rows.
+    const hasCosts = x.rows.some(row => row.amount !== null);
+    if (hasCosts !== (x.currency !== null)) return null;
     // Keep comfortably below the Next.js server action body limit, including preview.
     if (new TextEncoder().encode(JSON.stringify(x)).length > 200000) return null;
     return x as PriceListInput;
@@ -72,22 +75,27 @@ export function parsePriceListCsv(text: string, delimiter: ',' | ';'): string[][
     return rows;
 }
 
-export function mapPriceListRows(table: unknown[][], header: number, columns: ColumnSelection, locale: NumberLocale) {
-    const keys = [columns.sku, columns.name, columns.category, columns.amount];
+export function mapPriceListRows(table: unknown[][], header: number, columns: ColumnSelection, locale: NumberLocale | null) {
+    const catalogOnly = locale === null;
+    const keys = [columns.sku, columns.name, columns.category, ...(catalogOnly ? [] : [columns.amount])];
     const errors: string[] = []; const rows: PriceListRow[] = []; const seen = new Set<string>();
-    if (!Number.isInteger(header) || header < 0 || header > 19 || !Array.isArray(table[header]) || keys.some(i=>!Number.isInteger(i)||i<0||i>=table[header].length) || new Set(keys).size!==4)
-        return {rows,errors:['Selecione quatro colunas distintas e uma linha de cabeçalho válida.']};
+    if (!Number.isInteger(header) || header < 0 || header > 19 || !Array.isArray(table[header]) || keys.some(i=>!Number.isInteger(i)||i<0||i>=table[header].length) || new Set(keys).size!==keys.length || (catalogOnly && columns.amount!==-1))
+        return {rows,errors:['Selecione '+(catalogOnly?'três':'quatro')+' colunas distintas e uma linha de cabeçalho válida.']};
     for(let i=header+1;i<table.length;i++){
         const source=table[i];
         if(!source.some(v=>v!==null&&v!==undefined&&String(v).trim()!==''))continue;
         const values=[source[columns.sku],source[columns.name],source[columns.category]];
         const [sku,name,category]=values.map(v=>typeof v==='string'?v.trim():null);
-        const amount=parseUnitCost(source[columns.amount],locale);
-        if(!bounded(sku,300)||!bounded(name,500)||!bounded(category,200)||!amount){errors.push('Linha '+(i+1)+': SKU textual, nome, categoria e custo positivo são obrigatórios.');continue;}
+        const rawCost=source[columns.amount];
+        const absent=catalogOnly||rawCost===null||rawCost===undefined||(typeof rawCost==='string'&&rawCost.trim()==='');
+        const amount=absent?null:parseUnitCost(rawCost,locale!);
+        if(!bounded(sku,300)||!bounded(name,500)||!bounded(category,200)){errors.push('Linha '+(i+1)+': SKU textual, nome e categoria são obrigatórios.');continue;}
+        if(!absent&&!amount){errors.push('Linha '+(i+1)+': custo inválido. Informe um valor positivo ou deixe a célula vazia.');continue;}
         if(seen.has(sku.toLowerCase())){errors.push('Linha '+(i+1)+': SKU duplicado na planilha.');continue;}
         seen.add(sku.toLowerCase());rows.push({sku,name,category,amount});
     }
     if(!rows.length)errors.push('Nenhum item válido.');
+    if(!catalogOnly&&rows.length&&!rows.some(row=>row.amount!==null))errors.push('Nenhum custo informado. Selecione Apenas cadastro de produtos.');
     if(rows.length>PRICE_LIST_LIMIT)errors.push('Máximo de 500 itens por importação.');
     return {rows,errors};
 }
