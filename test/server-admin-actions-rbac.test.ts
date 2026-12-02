@@ -114,6 +114,7 @@ describe('direct Server Action RBAC, not UI hiding',()=>{
       ()=>priceLists.deletePriceListAction(ID),
       ()=>priceLists.getPriceLists(),
       ()=>priceLists.getPriceListItems(ID),
+      ()=>priceLists.getSupplierCostReferences(ID),
       ()=>priceLists.previewPriceListAction({}),
       ()=>priceLists.confirmPriceListAction({},[],ID),
       ()=>priceLists.getTemplateAction('vendor'),

@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { requirePermission } from '@/lib/server-authorization';
 import { requireAuditedAdminAction } from '@/lib/admin-audit';
 import { validatePriceListInput, validRequestId, type PriceListPreviewRow, type PriceListSummary, type PriceListItem } from '../../../lib/price-list-import';
+import { assembleSupplierCostReferences, SUPPLIER_BATCH_LIMIT } from '../../../lib/supplier-cost-references';
 import type { ColumnMapping, ParsedRow } from '@/utils/excelParser';
 
 export type PriceList = PriceListSummary;
@@ -54,6 +55,33 @@ export async function getPriceListItems(id: string) {
         if(error||!data||count!==batch.data.total_products||data.length!==count)throw Error('CRM_PRICE_LIST_READ');
         return {success:true as const,data:data as PriceListItem[]};
     }catch{return {success:false as const,error:unavailable};}
+}
+
+/** Same cost-access permission as supplier-list history; tenant and product
+ * identity are checked before reading any supplier costs. */
+export async function getSupplierCostReferences(productId: string) {
+    try {
+        const {organizationId}=await requirePermission('products:edit');
+        if(typeof productId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId))throw Error('SUPPLIER_PRODUCT');
+        const db=createAdminClient();
+        const product=await db.from('products').select('id,organization_id').eq('organization_id',organizationId).eq('id',productId).maybeSingle();
+        if(product.error||product.data?.id!==productId||product.data.organization_id!==organizationId)throw Error('SUPPLIER_PRODUCT');
+        const batches=await db.from('crm_price_list_batches')
+            .select('id,organization_id,name,manufacturer,currency,uploaded_at',{count:'exact'})
+            .eq('organization_id',organizationId).in('currency',['BRL','USD'])
+            .order('uploaded_at',{ascending:false}).order('id',{ascending:false}).limit(SUPPLIER_BATCH_LIMIT);
+        if(batches.error||!batches.data||batches.count===null||
+            batches.data.length!==Math.min(batches.count,SUPPLIER_BATCH_LIMIT)||
+            batches.data.some(batch=>batch.organization_id!==organizationId))throw Error('SUPPLIER_READ');
+        if(!batches.data.length)return {success:true as const,data:[],matched:0,scanned:0,total:batches.count};
+        const items=await db.from('crm_price_list_items')
+            .select('batch_id,organization_id,product_id,amount',{count:'exact'})
+            .eq('organization_id',organizationId).eq('product_id',productId)
+            .in('batch_id',batches.data.map(batch=>batch.id)).not('amount','is',null).limit(SUPPLIER_BATCH_LIMIT);
+        if(items.error||!items.data||items.count!==items.data.length)throw Error('SUPPLIER_READ');
+        const projection=assembleSupplierCostReferences(organizationId,productId,batches.data,items.data);
+        return {success:true as const,data:projection.references,matched:projection.matched,scanned:batches.data.length,total:batches.count};
+    }catch{return {success:false as const,error:'Não foi possível consultar as referências de custo.'};}
 }
 
 export async function previewPriceListAction(input: unknown) {
