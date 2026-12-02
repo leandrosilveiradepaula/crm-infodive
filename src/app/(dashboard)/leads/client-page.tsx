@@ -8,13 +8,12 @@ import { LeadFormModal } from '@/components/leads/LeadFormModal';
 import { LeadConversionModal } from '@/components/leads/LeadConversionModal';
 import { LeadEnrichmentModal } from '@/components/leads/LeadEnrichmentModal';
 import { deleteLead } from '@/app/(dashboard)/leads/actions';
-import { Plus, Search, Users, Target, TrendingUp, Zap } from 'lucide-react';
+import { Plus, Users, Target, TrendingUp, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { ThemeInput, ThemeSelect } from '@/components/ui/theme/ThemeComponents';
 import { ViewToggle, type ViewMode } from '@/components/ui/ViewToggle';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatsGrid, type StatItem } from '@/components/layout/StatsGrid';
-import { FilterBar } from '@/components/layout/FilterBar';
+import { FilterBar, FilterSearch, FilterControls, FilterSelect } from '@/components/layout/FilterBar';
 import { DirectoryResults } from '@/components/layout/DirectoryResults';
 import { WorkspaceFrame, DirectoryCardGrid } from '@/components/layout/WorkspaceComposition';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
@@ -159,22 +158,17 @@ export function LeadsClientPage({ initialLeads }: LeadsClientPageProps) {
             <StatsGrid density="directory" items={stats} />
 
             <FilterBar density="directory">
-                <div className="ds-directory-search relative group">
-                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
-                    <ThemeInput
+                <FilterSearch
                         aria-label="Buscar leads"
                         placeholder="Buscar leads por nome, empresa ou email..."
-                        className="h-10 w-full pl-11"
                         value={searchTerm}
                         onChange={e => setSearchTerm(e.target.value)}
                     />
-                </div>
-                <div className="ds-directory-filter-controls">
-                    <ThemeSelect
+                <FilterControls>
+                    <FilterSelect
                         aria-label="Filtrar leads por status"
                         value={filterStatus}
                         onChange={e => setFilterStatus(e.target.value)}
-                        className="h-10 min-w-0 flex-1 basis-[8rem] md:w-auto md:flex-none"
                     >
                         <option value="all">Status: Todos</option>
                         <option value="Novo">Novo</option>
@@ -182,22 +176,21 @@ export function LeadsClientPage({ initialLeads }: LeadsClientPageProps) {
                         <option value="Qualificado">Qualificado</option>
                         <option value="Desqualificado">Desqualificado</option>
                         <option value="Convertido">Convertido</option>
-                    </ThemeSelect>
+                    </FilterSelect>
 
-                    <ThemeSelect
+                    <FilterSelect
                         aria-label="Filtrar leads por interesse"
                         value={filterInterest}
                         onChange={e => setFilterInterest(e.target.value)}
-                        className="h-10 min-w-0 flex-1 basis-[8rem] md:w-auto md:flex-none"
                     >
                         <option value="all">Interesse: Todos</option>
                         {uniqueInterests.map(interest => (
                             <option key={interest} value={interest || ''}>{interest}</option>
                         ))}
-                    </ThemeSelect>
+                    </FilterSelect>
 
                     <ViewToggle view={view} onViewChange={setView} />
-                </div>
+                </FilterControls>
             </FilterBar>
 
             <DirectoryResults shown={filteredLeads.length} total={leads.length} hasFilters={hasFilters} onReset={clearFilters} resetLabel="Limpar filtros de leads" />

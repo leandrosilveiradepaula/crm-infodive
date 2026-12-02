@@ -288,6 +288,41 @@ async function assertDirectoryCardGrid(page, expected) {
     if(!result)throw new Error('CRM_DIRECTORY_SHARED_GRID_LAYOUT');
 }
 
+/** Validate the actual shared controls without changing filters or records. */
+async function assertSharedFilterComposition(page, route) {
+    if (!['/leads','/customers','/contacts','/products','/activities','/contracts','/pipeline'].includes(route)) return;
+    const bar=page.locator('[data-slot="crm-filter-bar"]').filter({has:page.locator('[data-slot="filter-search"]')});
+    await bar.waitFor({state:'visible'});
+    const result=await bar.evaluate(async (node, route)=>{
+        const search=node.querySelector('[data-slot="filter-search"] input');
+        const selectors=[...node.querySelectorAll('[data-filter-control]')].filter(e=>e.getClientRects().length);
+        const expected={'/leads':2,'/customers':3,'/contacts':2,'/products':2,'/activities':2,'/contracts':1,'/pipeline':0}[route];
+        if(!search||selectors.length!==expected)return false;
+        const elements=[search,...selectors];
+        const root=document.documentElement;
+        const frame=node.getBoundingClientRect();
+        const boxes=elements.map(e=>e.getBoundingClientRect());
+        const contained=boxes.every(b=>b.width>0&&b.left>=frame.left-1&&b.right<=frame.right+1&&b.top>=frame.top-1&&b.bottom<=frame.bottom+1);
+        const equalHeight=boxes.every(b=>Math.abs(b.height-boxes[0].height)<1);
+        const readable=elements.every(e=>Boolean(e.getAttribute('aria-label'))&&getComputedStyle(e).fontSize===getComputedStyle(search).fontSize);
+        const overlap=boxes.some((a,i)=>boxes.slice(i+1).some(b=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1));
+        const token='--ds-filter-control-height';
+        const previous=root.style.getPropertyValue(token);
+        const priority=root.style.getPropertyPriority(token);
+        let propagated=false;
+        try {
+            root.style.setProperty(token,'3.125rem');
+            await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+            const next=elements.map(e=>e.getBoundingClientRect().height);
+            propagated=next.every((h,i)=>Math.abs(h-boxes[i].height)>1&&Math.abs(h-next[0])<1);
+        } finally {
+            if(previous)root.style.setProperty(token,previous,priority);else root.style.removeProperty(token);
+        }
+        return contained&&equalHeight&&readable&&!overlap&&propagated;
+    },route);
+    if(!result)throw new Error('CRM_SHARED_FILTER_COMPOSITION_FAILED');
+}
+
 /** Check the actual native form shell and footer before and after scrolling fields. */
 async function assertFormDialogComposition(dialog) {
     return dialog.evaluate(node => {
@@ -1620,6 +1655,10 @@ try {
                         if(await page.getByRole('alert').filter({hasText:'Acesso indisponível'}).count())throw Error('SERVICE_DESK_UNAVAILABLE');
                     }
                     await assertWorkspaceComposition(page, route);
+                    if (local && profileIndex === 0) {
+                        phase = 'shared-filter-composition';
+                        await assertSharedFilterComposition(page, route);
+                    }
                     if (route === '/dashboard') {
                         await assertDashboardDragHandles(page, viewport.name);
                         await assertDashboardVisualHierarchy(page);
@@ -2376,6 +2415,8 @@ try {
                         }
                         phase = 'tablet-workspace-composition';
                         await assertWorkspaceComposition(page, route);
+                        phase = 'tablet-shared-filter-composition';
+                        await assertSharedFilterComposition(page, route);
                         if (['/leads','/customers','/contacts','/products'].includes(route)) {
                             phase = 'tablet-directory-cards';
                             await page.getByRole('button', {name:'Visualização em cards', exact:true}).click();

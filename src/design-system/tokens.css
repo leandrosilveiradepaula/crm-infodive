@@ -285,6 +285,9 @@
   --ds-toggle-container-padding: 0.25rem;
   --ds-filter-gap: 0.5rem;
   --ds-filter-padding: 0.5rem;
+  --ds-filter-search-icon-offset: 1rem;
+  --ds-filter-search-text-offset: 2.75rem;
+  --ds-filter-control-height: var(--ds-control-height-large);
   /* Opportunity inspector: responsive layout configured only in the DS. */
   --ds-deal-dialog-width: 78rem;
   --ds-deal-dialog-responsive-width: min(96vw, var(--ds-deal-dialog-width));
@@ -1128,11 +1131,24 @@ select.ds-type-control.ds-select-external-indicator { appearance: none; }
 .ds-directory-filter-controls > [role="group"] { flex: 0 0 auto; margin-inline-start: auto; }
 [data-slot="crm-filter-bar"][data-density="directory"] [data-slot="select-trigger"],
 [data-slot="crm-filter-bar"][data-density="directory"] input,
-[data-slot="crm-filter-bar"][data-density="directory"] select { height: var(--ds-control-height-large); }
+[data-slot="crm-filter-bar"][data-density="directory"] select { height: var(--ds-filter-control-height); }
+[data-slot="filter-search"] input,
+[data-slot="crm-filter-bar"] [data-filter-control] {
+  height: var(--ds-filter-control-height);
+  min-width: 0;
+  max-width: 100%;
+}
+[data-slot="filter-search"] input { padding-inline-start: var(--ds-filter-search-text-offset); }
+.ds-filter-search-icon { inset-inline-start: var(--ds-filter-search-icon-offset); pointer-events: none; }
+[data-slot="crm-filter-bar"] [data-filter-control="radix"] { width: 100%; }
+[data-slot="crm-filter-bar"] [data-filter-control="radix"] > [data-slot="select-value"] { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+[data-slot="crm-filter-bar"] [data-filter-control="native"] { width: 100%; }
+
 @media (min-width: 768px) {
   [data-slot="crm-filter-bar"][data-density="directory"] { align-items: center; }
   .ds-directory-search { flex: 1 1 var(--ds-directory-search-basis); }
   .ds-directory-filter-controls { width: auto; flex: 2 1 auto; }
+  .ds-directory-filter-controls[data-filter-layout="single"] { flex: 0 1 var(--ds-directory-filter-basis); }
 }
 .ds-directory-data th, .ds-directory-data td { padding: var(--ds-table-cell-padding) var(--ds-table-cell-inline); vertical-align: middle; }
 .ds-directory-data th { height: var(--ds-table-header-height); white-space: nowrap; }

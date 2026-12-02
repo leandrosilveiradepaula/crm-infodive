@@ -188,7 +188,8 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
         expect(source('src/design-system/tokens.css')).toContain('--ds-kanban-column-min-width:');
         const customers = source('src/app/(dashboard)/customers/client-page.tsx');
         expect(customers).toContain('<FilterBar density="directory">');
-        expect(customers).toContain('ds-directory-filter-controls');
+        expect(customers).toContain('<FilterControls>');
+        expect(source('src/components/layout/FilterBar.tsx')).toContain('className="ds-directory-filter-controls"');
         const directoryTokens = source('src/design-system/tokens.css');
         expect(directoryTokens).toContain('.ds-directory-filter-controls { display: flex; width: 100%; min-width: 0; flex-wrap: wrap;');
         expect(directoryTokens).toContain('max-width: 100%; flex: 1 1 var(--ds-directory-filter-basis)');
