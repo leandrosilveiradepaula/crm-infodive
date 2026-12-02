@@ -1,204 +1,132 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { createAdminClient } from '@/lib/supabase/admin';
-import type { ColumnMapping, ParsedRow } from '@/utils/excelParser';
-
-export interface PriceList {
-    id: string;
-    name: string;
-    manufacturer: string;
-    uploaded_at: string;
-    file_name: string;
-    total_products: number;
-    updated_products: number;
-    created_products: number;
-    errors?: any;
-}
-
-export interface PriceListTemplate {
-    id: string;
-    manufacturer: string;
-    column_mapping: ColumnMapping;
-}
-
 import { requirePermission } from '@/lib/server-authorization';
 import { requireAuditedAdminAction } from '@/lib/admin-audit';
+import { validatePriceListInput, validRequestId, type PriceListPreviewRow, type PriceListSummary, type PriceListItem } from '../../../lib/price-list-import';
+import { assembleSupplierCostReferences, SUPPLIER_BATCH_LIMIT } from '../../../lib/supplier-cost-references';
+import type { ColumnMapping, ParsedRow } from '@/utils/excelParser';
+
+export type PriceList = PriceListSummary;
+export interface PriceListTemplate { id: string; manufacturer: string; column_mapping: ColumnMapping }
+const unavailable = 'Não foi possível consultar as tabelas de preço.';
+const legacyDisabled = 'Utilize a nova importação com prévia e confirmação.';
+function publicError(error: unknown) {
+    const value=error as {message?:string;code?:string};
+    const message=value?.message;
+    const known: Record<string,string> = {
+        CRM_PRICE_LIST_DUPLICATE_SKU: 'Há SKU duplicado na planilha.',
+        CRM_PRICE_LIST_AMBIGUOUS_SKU: 'Há SKU ambíguo no catálogo. Corrija o cadastro antes da importação.',
+        CRM_PRICE_LIST_MANUFACTURER_MISMATCH: 'Um SKU existente pertence a outro fabricante. Revise a planilha.',
+        CRM_PRICE_LIST_MISSING_SKU: 'Um SKU não existe no catálogo. Cadastre-o ou autorize a criação de novos produtos.',
+        CRM_PRICE_LIST_CATALOG_LIMIT: 'A importação excederia o limite atual de 1.000 produtos no catálogo.',
+        CRM_PRICE_LIST_PREVIEW_STALE: 'O catálogo mudou desde a prévia. Gere uma nova prévia antes de confirmar.',
+        CRM_PRICE_LIST_REQUEST_CONFLICT: 'A solicitação foi alterada. Gere uma nova prévia.',
+        CRM_PRICE_LIST_INVALID: 'Dados da importação inválidos.',
+        CRM_PRICE_LIST_INVALID_AMOUNT: 'Há custo unitário inválido.',
+        CRM_PRICE_LIST_CURRENCY_MISMATCH: 'Informe moeda apenas quando houver custos. Use Apenas cadastro para tabelas sem custos.',
+        CRM_PRICE_LIST_FORBIDDEN: 'Você não tem permissão para importar tabelas de preço.',
+    };
+    if(message&&Object.prototype.hasOwnProperty.call(known,message))return known[message];
+    if(value?.code==='23505')return 'Não foi possível registrar um SKU. Revise a planilha e o catálogo; nenhum item foi importado.';
+    if(value?.code==='55P03'||value?.code==='40001')return 'O catálogo está sendo alterado. Tente novamente após gerar uma nova prévia.';
+    return 'Não foi possível confirmar a operação. Consulte o histórico ou tente novamente com a mesma prévia.';
+}
 
 export async function getPriceLists() {
     try {
-        const { organizationId } = await requirePermission('products:edit');
-        const supabase = createAdminClient();
-        const { data, error } = await supabase
-            .from('price_lists')
-            .select('*')
-            .eq('organization_id', organizationId)
-            .order('uploaded_at', { ascending: false });
-
-        if (error) throw error;
-        return { success: true, data };
-    } catch (error: any) {
-        console.error('Error fetching price lists:', error);
-        return { success: false, error: error.message };
-    }
+        const {organizationId}=await requirePermission('products:edit');
+        const db=createAdminClient();
+        const {data,count,error}=await db.from('crm_price_list_batches').select('id,name,manufacturer,file_name,currency,uploaded_at,total_products,created_products',{count:'exact'}).eq('organization_id',organizationId).order('uploaded_at',{ascending:false}).order('id').limit(100);
+        if(error||!data||count===null||data.length!==Math.min(count,100))throw Error('CRM_PRICE_LIST_READ');
+        return {success:true as const,data:data as PriceListSummary[],total:count};
+    } catch {return {success:false as const,error:unavailable};}
 }
 
-export async function saveTemplateAction(manufacturer: string, mapping: ColumnMapping) {
+export async function getPriceListItems(id: string) {
     try {
-        const { organizationId } = await requireAuditedAdminAction('products.pricelist.update');
-        const supabase = createAdminClient();
-        const { error } = await supabase
-            .from('price_list_templates')
-            .upsert({
-                manufacturer,
-                organization_id: organizationId,
-                column_mapping: mapping,
-                updated_at: new Date().toISOString()
-            }, { onConflict: 'manufacturer,organization_id' });
-
-        if (error) throw error;
-        return { success: true };
-    } catch (error: any) {
-        console.error('Failed to save template:', error);
-        return { success: false, error: error.message };
-    }
+        const {organizationId}=await requirePermission('products:edit');
+        if(typeof id!=='string'||!/^[0-9a-f-]{36}$/i.test(id))throw Error('CRM_PRICE_LIST_INVALID');
+        const db=createAdminClient();
+        const batch=await db.from('crm_price_list_batches').select('id,total_products').eq('organization_id',organizationId).eq('id',id).maybeSingle();
+        if(batch.error||!batch.data)throw Error('CRM_PRICE_LIST_READ');
+        const {data,count,error}=await db.from('crm_price_list_items').select('sku,name,category,amount,product_id,disposition',{count:'exact'}).eq('organization_id',organizationId).eq('batch_id',id).order('line_no').limit(500);
+        if(error||!data||count!==batch.data.total_products||data.length!==count)throw Error('CRM_PRICE_LIST_READ');
+        return {success:true as const,data:data as PriceListItem[]};
+    }catch{return {success:false as const,error:unavailable};}
 }
 
-export async function getTemplateAction(manufacturer: string) {
+/** Same cost-access permission as supplier-list history; tenant and product
+ * identity are checked before reading any supplier costs. */
+export async function getSupplierCostReferences(productId: string) {
     try {
-        const { organizationId } = await requirePermission('products:edit');
-        const supabase = createAdminClient();
-        const { data, error } = await supabase
-            .from('price_list_templates')
-            .select('column_mapping')
-            .eq('manufacturer', manufacturer)
-            .eq('organization_id', organizationId)
-            .single();
-
-        if (error && error.code !== 'PGRST116') throw error;
-        return { success: true, data: data?.column_mapping || null };
-    } catch (error: any) {
-        console.error('Error fetching template:', error);
-        return { success: false, error: error.message };
-    }
+        const {organizationId}=await requirePermission('products:edit');
+        if(typeof productId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId))throw Error('SUPPLIER_PRODUCT');
+        const db=createAdminClient();
+        const product=await db.from('products').select('id,organization_id').eq('organization_id',organizationId).eq('id',productId).maybeSingle();
+        if(product.error||product.data?.id!==productId||product.data.organization_id!==organizationId)throw Error('SUPPLIER_PRODUCT');
+        const batches=await db.from('crm_price_list_batches')
+            .select('id,organization_id,name,manufacturer,currency,uploaded_at',{count:'exact'})
+            .eq('organization_id',organizationId).in('currency',['BRL','USD'])
+            .order('uploaded_at',{ascending:false}).order('id',{ascending:false}).limit(SUPPLIER_BATCH_LIMIT);
+        if(batches.error||!batches.data||batches.count===null||
+            batches.data.length!==Math.min(batches.count,SUPPLIER_BATCH_LIMIT)||
+            batches.data.some(batch=>batch.organization_id!==organizationId))throw Error('SUPPLIER_READ');
+        if(!batches.data.length)return {success:true as const,data:[],matched:0,scanned:0,total:batches.count};
+        const items=await db.from('crm_price_list_items')
+            .select('batch_id,organization_id,product_id,amount',{count:'exact'})
+            .eq('organization_id',organizationId).eq('product_id',productId)
+            .in('batch_id',batches.data.map(batch=>batch.id)).not('amount','is',null).limit(SUPPLIER_BATCH_LIMIT);
+        if(items.error||!items.data||items.count!==items.data.length)throw Error('SUPPLIER_READ');
+        const projection=assembleSupplierCostReferences(organizationId,productId,batches.data,items.data);
+        return {success:true as const,data:projection.references,matched:projection.matched,scanned:batches.data.length,total:batches.count};
+    }catch{return {success:false as const,error:'Não foi possível consultar as referências de custo.'};}
 }
 
-export async function importPriceListAction(
-    name: string,
-    manufacturer: string,
-    fileName: string,
-    products: ParsedRow[]
-) {
+export async function previewPriceListAction(input: unknown) {
     try {
-        const { organizationId } = await requireAuditedAdminAction('products.pricelist.update');
-        const supabase = createAdminClient();
-
-        const { data: priceList, error: createError } = await supabase
-            .from('price_lists')
-            .insert({
-                name,
-                manufacturer,
-                file_name: fileName,
-                total_products: products.length,
-                organization_id: organizationId
-            })
-            .select()
-            .single();
-
-        if (createError) throw createError;
-
-        let updated = 0, created = 0;
-        const errors: any[] = [];
-
-        for (const product of products) {
-            try {
-                const { data: existing, error: fetchError } = await supabase
-                    .from('products')
-                    .select('id, cost')
-                    .eq('sku', product.sku)
-                    .eq('organization_id', organizationId)
-                    .maybeSingle();
-
-                if (fetchError) throw fetchError;
-
-                if (existing) {
-                    const { error: updateError } = await supabase
-                        .from('products')
-                        .update({
-                            cost: product.cost,
-                            name: product.name,
-                            description: product.description,
-                            category: product.category,
-                            last_price_update: new Date().toISOString(),
-                            price_list_id: priceList.id
-                        })
-                        .eq('id', existing.id)
-                        .eq('organization_id', organizationId);
-
-                    if (updateError) throw updateError;
-
-                    if (existing.cost !== product.cost) {
-                        await supabase.from('product_price_history').insert({
-                            product_id: existing.id,
-                            price_list_id: priceList.id,
-                            old_cost: existing.cost,
-                            new_cost: product.cost,
-                            organization_id: organizationId
-                        });
-                    }
-
-                    updated++;
-                } else {
-                    const { error: insertError } = await supabase.from('products').insert({
-                        sku: product.sku,
-                        name: product.name,
-                        cost: product.cost,
-                        description: product.description,
-                        category: product.category,
-                        last_price_update: new Date().toISOString(),
-                        price_list_id: priceList.id,
-                        organization_id: organizationId
-                    });
-
-                    if (insertError) throw insertError;
-                    created++;
-                }
-            } catch (productError: any) {
-                errors.push({ sku: product.sku, error: productError.message });
-            }
-        }
-
-        await supabase
-            .from('price_lists')
-            .update({
-                updated_products: updated,
-                created_products: created,
-                errors: errors.length > 0 ? errors : null
-            })
-            .eq('id', priceList.id)
-            .eq('organization_id', organizationId);
-
-        return { success: true, priceListId: priceList.id };
-    } catch (error: any) {
-        console.error('Error importing price list:', error);
-        return { success: false, error: error.message };
-    }
+        const {organizationId,userId}=await requirePermission('products:edit');
+        const valid=validatePriceListInput(input);
+        if(!valid)return {success:false as const,error:'Dados da importação inválidos.'};
+        if(valid.allowNew)await requirePermission('products:create');
+        const {data,error}=await createAdminClient().rpc('crm_preview_price_list',{p_org:organizationId,p_actor:userId,p_input:valid});
+        if(error)throw error;
+        if(!Array.isArray(data)||data.length!==valid.rows.length||data.some((v,i)=>v?.sku!==valid.rows[i].sku||v?.amount!==valid.rows[i].amount||!['existing','create'].includes(v?.disposition)))throw Error('CRM_PRICE_LIST_READ');
+        return {success:true as const,data:data as PriceListPreviewRow[]};
+    }catch(error){return {success:false as const,error:publicError(error)};}
 }
 
-export async function deletePriceListAction(id: string) {
+export async function confirmPriceListAction(input: unknown, expected: unknown, requestId: unknown) {
     try {
-        const { organizationId } = await requireAuditedAdminAction('products.pricelist.delete');
-        const supabase = createAdminClient();
-        const { error } = await supabase
-            .from('price_lists')
-            .delete()
-            .eq('id', id)
-            .eq('organization_id', organizationId);
-
-        if (error) throw error;
-        return { success: true };
-    } catch (error: any) {
-        console.error('Error deleting price list:', error);
-        return { success: false, error: error.message };
-    }
+        const {organizationId,userId}=await requireAuditedAdminAction('products.pricelist.update');
+        const valid=validatePriceListInput(input);
+        if(!valid||!validRequestId(requestId)||!Array.isArray(expected)||expected.length!==valid.rows.length||new TextEncoder().encode(JSON.stringify(expected)).length>450000)return {success:false as const,error:'Prévia inválida. Gere uma nova prévia.'};
+        if(valid.allowNew)await requirePermission('products:create');
+        const {data,error}=await createAdminClient().rpc('crm_import_price_list',{p_org:organizationId,p_actor:userId,p_request:requestId,p_input:valid,p_expected:expected});
+        if(error)throw error;
+        if(data?.success!==true||typeof data.id!=='string'||data.total!==valid.rows.length||!Number.isInteger(data.created)||data.created<0||data.created>data.total)throw Error('CRM_PRICE_LIST_RECEIPT');
+        revalidatePath('/price-lists'); revalidatePath('/products');
+        return {success:true as const,id:data.id as string,total:data.total as number,created:data.created as number};
+    }catch(error){return {success:false as const,error:publicError(error)};}
 }
 
+// These disconnected legacy entrypoints lacked a currency, an atomic receipt,
+// and an immutable history contract. Keep them fail-closed, including direct calls
+// from stale clients; no attempt to query non-existent legacy tables.
+export async function importPriceListAction(_name:string,_manufacturer:string,_fileName:string,_products:ParsedRow[]) {
+    try{await requirePermission('products:edit');}catch{return {success:false as const,error:legacyDisabled};}
+    return {success:false as const,error:legacyDisabled};
+}
+export async function saveTemplateAction(_manufacturer:string,_mapping:ColumnMapping) {
+    try{await requirePermission('products:edit');}catch{return {success:false as const,error:legacyDisabled};}
+    return {success:false as const,error:legacyDisabled};
+}
+export async function getTemplateAction(_manufacturer:string) {
+    try{await requirePermission('products:edit');}catch{return {success:false as const,error:legacyDisabled};}
+    return {success:false as const,error:legacyDisabled};
+}
+export async function deletePriceListAction(_id:string) {
+    try{await requirePermission('products:delete');}catch{return {success:false as const,error:'Operação não permitida.'};}
+    return {success:false as const,error:'O histórico de importações é preservado e não pode ser excluído.'};
+}

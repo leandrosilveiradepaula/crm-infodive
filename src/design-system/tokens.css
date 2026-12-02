@@ -290,6 +290,8 @@
   --ds-deal-dialog-responsive-width: min(96vw, var(--ds-deal-dialog-width));
   --ds-deal-dialog-height: 94dvh;
   --ds-deal-dialog-radius: var(--radius-panel);
+  /* Product rows retain legible columns; narrower layouts scroll this table only. */
+  --ds-deal-products-table-min-width: 44rem;
   --ds-deal-header-padding-inline: 1.5rem;
   --ds-deal-header-padding-block: 0.75rem;
   --ds-deal-header-gap: 1rem;

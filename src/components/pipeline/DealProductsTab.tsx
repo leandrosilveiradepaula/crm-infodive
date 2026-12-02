@@ -11,6 +11,7 @@ import { TabsContent } from '@/components/ui/tabs';
 import { toast } from 'sonner';
 import { formatCurrency } from '@/utils/format';
 import { ProductSearch } from './ProductSearch';
+import { SupplierCostReferences } from './product-row/SupplierCostReferences';
 import { SortableProductRow } from './SortableProductRow';
 import { Deal } from '@/types/deal';
 import { updateDeal, reorderDealProducts, removeDealProduct, updateDealProduct, bulkAddDealProducts } from '@/app/(dashboard)/pipeline/actions';
@@ -20,6 +21,7 @@ import { sortProductsHierarchically } from '@/utils/productSorting';
 import { normalizePricingModel } from './product-row/pricingModel';
 import { normalizeDealProductCurrencyFields } from '@/services/dealProductCurrencyPayload';
 import { normalizePresentInUsdState } from './product-row/presentInUsd';
+import { applyCurrencyPricingEdit, isCurrencyPricingField } from './product-row/currencyPricingEdit';
 
 interface DealProductsTabProps {
     deal: Deal;
@@ -221,8 +223,16 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
     };
 
     const handleUpdateProduct = async (id: string, field: any, value: any) => {
+        const current = deal.deal_products?.find(p => p.id === id);
+        if (!current) return;
+        const currencyEdit = isCurrencyPricingField(field) ? applyCurrencyPricingEdit(current, field, value) : null;
+        if (currencyEdit && !currencyEdit.ok) {
+            toast.error(currencyEdit.error);
+            return;
+        }
         const updatedProducts = (deal.deal_products || []).map(p => {
             if (p.id === id) {
+                if (currencyEdit?.ok) return currencyEdit.product;
                 const updated = { ...p };
 
                 // Special Logic: If updating 'description' (Details Table), recalculate based on sum
@@ -261,20 +271,6 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
                         updated.cost = parseFloat(((updated.unit_price || 0) * (1 - (Number(value) / 100))).toFixed(2));
                     } else if (field === 'cost') {
                         if (updated.unit_price) updated.margin = parseFloat(((1 - (Number(value) / updated.unit_price)) * 100).toFixed(2));
-                    }
-                } else if (field === 'is_usd' || field === 'usd_cost' || field === 'exchange_rate') {
-                    const isUsd = (field === 'is_usd') ? value : updated.is_usd;
-                    if (field === 'is_usd' && value === true && (!updated.usd_cost || updated.usd_cost === 0) && updated.cost) {
-                        const rate = updated.exchange_rate || 5.0;
-                        updated.exchange_rate = rate;
-                        updated.usd_cost = parseFloat((updated.cost / rate).toFixed(2));
-                    }
-                    if (isUsd) {
-                        const usdCost = field === 'usd_cost' ? Number(value) : (updated.usd_cost || 0);
-                        const rate = field === 'exchange_rate' ? Number(value) : (updated.exchange_rate || 0);
-                        updated.cost = parseFloat((usdCost * rate).toFixed(2));
-                        const marginToUse = typeof updated.margin === 'number' ? updated.margin : 20;
-                        updated.unit_price = parseFloat((updated.cost / (1 - (marginToUse / 100))).toFixed(2));
                     }
                 } else {
                     if (field === 'cost' || field === 'margin') {
@@ -349,16 +345,17 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
 
 
     return (
-        <TabsContent value="products" className="mt-0 flex flex-col flex-1 h-full w-full overflow-hidden p-8">
-            <div className="flex justify-between items-center mb-6">
+        <TabsContent value="products" tabIndex={0} className="ds-deal-content-scroll mt-0 flex flex-col flex-1 min-h-0 min-w-0 w-full overflow-y-auto overflow-x-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+            <div className="flex shrink-0 flex-wrap justify-between items-center gap-3 mb-6">
                 <div className="flex-1">
                     <h2 className="text-section-title font-bold text-foreground">Produtos & Serviços</h2>
                     <p className="text-body-ui text-muted-foreground">Gerencie o escopo desta oportunidade</p>
                 </div>
-                <div className="flex gap-3 items-center">
+                <div className="flex min-w-0 flex-wrap gap-3 items-center">
                     {selectedProducts.size > 0 && (
                         <Button
                             variant="destructive"
+                            aria-label={`Excluir ${selectedProducts.size} itens selecionados`}
                             onClick={handleBulkDelete}
                             className="h-11 px-4 rounded-[var(--radius-panel)] gap-2 animate-in fade-in"
                         >
@@ -367,7 +364,7 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
                         </Button>
                     )}
                     {showProductSearch && (
-                        <div className="w-[450px] animate-in slide-in-from-right-4 duration-300">
+                        <div className="w-full max-w-[450px] min-w-0 animate-in slide-in-from-right-4 duration-300">
                             <ProductSearch onSelect={(p: any) => setSelectedCatalogProduct(p)} />
                         </div>
                     )}
@@ -389,13 +386,10 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
                             )}
 
                             <Button
-                                className={`
-                                    h-11 px-8 rounded-[var(--radius-panel)] font-bold text-metadata-ui ds-case-default tracking-normal transition-all shadow-card-ui
-                                    ${showProductSearch
-                                        ? "bg-destructive/10 text-destructive border border-destructive/20 hover:bg-destructive/20"
-                                        : "bg-primary text-primary-foreground hover:bg-primary/90 shadow-primary/20 hover:shadow-primary/40"
-                                    }
-                                `}
+                                type="button"
+                                variant={showProductSearch ? "outline" : "default"}
+                                aria-expanded={showProductSearch}
+                                className={showProductSearch ? "text-foreground" : undefined}
                                 onClick={handleAddProduct}
                             >
                                 {showProductSearch ? <X className="w-4 h-4 mr-2" /> : <Plus className="w-4 h-4 mr-2" />}
@@ -407,25 +401,26 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
             </div>
 
             {isEditing && selectedCatalogProduct && (
-                <div className="mb-6 animate-in fade-in slide-in-from-top-4 duration-300">
-                    <div className="bg-muted/50 border border-border rounded-[var(--radius-panel)] p-4 flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                            <div className="h-12 w-12 bg-primary/10 rounded-[var(--radius-control)] flex items-center justify-center">
+                <div className="mb-6 shrink-0 space-y-[var(--ds-deal-section-gap)] animate-in fade-in slide-in-from-top-4 duration-300">
+                    <div className="bg-muted/50 border border-border rounded-[var(--radius-panel)] p-4 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                            <div className="h-12 w-12 shrink-0 bg-primary/10 rounded-[var(--radius-control)] flex items-center justify-center">
                                 <Package className="h-6 w-6 text-primary" />
                             </div>
-                            <div>
-                                <h4 className="text-body-ui font-semibold text-foreground ds-case-default tracking-normal">{selectedCatalogProduct.name}</h4>
-                                <div className="flex items-center gap-2 mt-1">
+                            <div className="min-w-0">
+                                <h4 className="text-body-ui font-semibold text-foreground ds-case-default tracking-normal [overflow-wrap:anywhere]">{selectedCatalogProduct.name}</h4>
+                                <div className="flex flex-wrap items-center gap-2 mt-1 [overflow-wrap:anywhere]">
                                     <span className="text-metadata-ui text-muted-foreground font-mono bg-muted px-1.5 py-0.5 rounded tracking-normal">{selectedCatalogProduct.sku}</span>
                                     <span className="text-metadata-ui text-primary font-bold bg-primary/10 px-1.5 py-0.5 rounded">{selectedCatalogProduct.brand}</span>
                                 </div>
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-6">
+                        <div className="flex flex-wrap items-center gap-3">
                             <div className="text-right">
-                                <label className="text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal block mb-1">Quantidade</label>
+                                <label htmlFor={`catalog-quantity-${deal.id}`} className="text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal block mb-1">Quantidade</label>
                                 <Input
+                                    id={`catalog-quantity-${deal.id}`}
                                     type="number"
                                     min="1"
                                     value={newProductQuantity}
@@ -442,16 +437,18 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
                             </Button>
                         </div>
                     </div>
+                    {(selectedCatalogProduct.price==null||selectedCatalogProduct.cost==null)&&<p className="ds-type-body text-muted-foreground py-2">O catálogo não possui todos os valores financeiros. Defina o custo e o preço de venda na oportunidade antes de concluir a precificação.</p>}
+                    <SupplierCostReferences key={selectedCatalogProduct.id} productId={selectedCatalogProduct.id}/>
                 </div>
             )}
 
-            <div className="bg-card rounded-[32px] border border-border shadow-control-ui flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+            <div role="region" aria-label="Itens da oportunidade" tabIndex={0} className="bg-card rounded-[var(--radius-panel)] border border-border shadow-control-ui flex-none min-w-0 overflow-x-auto custom-scrollbar focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
                 <DndContext
                     sensors={sensors}
                     collisionDetection={closestCenter}
                     onDragEnd={handleDragEnd}
                 >
-                    <table className="w-full text-left table-fixed">
+                    <table className="w-full min-w-[var(--ds-deal-products-table-min-width)] text-left table-fixed">
                         <thead className="text-metadata-ui text-muted-foreground ds-case-default font-bold tracking-normal bg-muted/30">
                             <tr>
                                 <th className="w-10"></th>
@@ -525,7 +522,7 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
                                             <span className="text-body-ui font-semibold text-muted-foreground">
                                                 {formatCurrency(calculateDealTotalCost(deal.deal_products || []))}
                                             </span>
-                                            <p className="text-metadata-ui text-muted-foreground/70 font-bold ds-case-default tracking-normal">Custo Total</p>
+                                            <p className="text-metadata-ui text-muted-foreground font-bold ds-case-default tracking-normal">Custo Total</p>
                                         </div>
 
                                         <div className="flex flex-col items-end gap-2">
@@ -546,7 +543,7 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
                                                         return `${margin.toFixed(1)} % `;
                                                     })()}
                                                 </span>
-                                                <span className="text-metadata-ui font-bold text-success-readable/70 ds-case-default">Margem</span>
+                                                <span className="text-metadata-ui font-bold text-success-readable ds-case-default">Margem</span>
                                             </div>
                                         </div>
                                     </div>
