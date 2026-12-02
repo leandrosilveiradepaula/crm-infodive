@@ -1,46 +1,35 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { type Product } from '@/types/product';
-import { normalizeCasing } from '@/lib/string-utils';
+import { validateProductMutation } from '../lib/product-mutation-validation';
+import { requireCompleteCommercialRows } from '../lib/commercial-read-scope';
 
 export class ProductService {
     static async getProducts(userId: string, organizationId: string): Promise<Product[]> {
         const supabase = createAdminClient();
-        const { data, error } = await supabase
+        const { data, count, error } = await supabase
             .from('products')
-            .select('*')
+            .select('*',{count:'exact'})
             .eq('organization_id', organizationId)
-            .order('name');
-
-        if (error) {
-            console.error('[ProductService] products fetch failed');
-            return [];
-        }
-
-        return data as Product[];
+            .order('name').order('id').limit(1000);
+        const rows=requireCompleteCommercialRows(data as Product[] | null,count,error);
+        if(rows.some(row=>row.organization_id!==organizationId||typeof row.id!=='string')||new Set(rows.map(row=>row.id)).size!==rows.length)
+            throw Error('Catálogo indisponível.');
+        return rows;
     }
 
     static async createProduct(userId: string, organizationId: string, product: Partial<Product>) {
+        const payload=validateProductMutation(product,true);
+        if(!payload)return {success:false,error:'Campos do produto inválidos.'};
         const supabase = createAdminClient();
-
         try {
             const { data, error } = await supabase
                 .from('products')
-                .insert([{
-                    organization_id: organizationId,
-                    name: normalizeCasing(product.name, 'name'),
-                    category: normalizeCasing(product.category || 'Hardware', 'name'),
-                    subcategory: normalizeCasing(product.subcategory, 'name'),
-                    brand: normalizeCasing(product.brand, 'name'),
-                    description: product.description,
-                    sku: product.sku,
-                    show_sku_on_proposal: product.show_sku_on_proposal ?? true,
-                    icon: product.icon || 'Server'
-                }])
+                .insert([{...payload,organization_id:organizationId}])
                 .select()
                 .single();
 
             if (error) throw error;
-
+            if(!data||typeof data.id!=='string'||data.organization_id!==organizationId)throw Error('Gravação não confirmada.');
             return { success: true, data };
         } catch (error: any) {
             const err = error as { code?: string; message?: string };
@@ -53,22 +42,18 @@ export class ProductService {
     }
 
     static async updateProduct(userId: string, id: string, organizationId: string, updates: Partial<Product>) {
+        const payload=validateProductMutation(updates,false);
+        if(!payload)return {success:false,error:'Campos do produto inválidos.'};
         const supabase = createAdminClient();
-
         try {
-            const normalizedUpdates = { ...updates };
-            if (updates.name) normalizedUpdates.name = normalizeCasing(updates.name, 'name');
-            if (updates.brand) normalizedUpdates.brand = normalizeCasing(updates.brand, 'name');
-            if (updates.category) normalizedUpdates.category = normalizeCasing(updates.category, 'name');
-            if (updates.subcategory) normalizedUpdates.subcategory = normalizeCasing(updates.subcategory, 'name');
-
-            const { error } = await supabase
+            const { data,error } = await supabase
                 .from('products')
-                .update(normalizedUpdates)
+                .update(payload)
                 .eq('id', id)
-                .eq('organization_id', organizationId);
-
+                .eq('organization_id', organizationId)
+                .select('id,organization_id').maybeSingle();
             if (error) throw error;
+            if(!data||data.id!==id||data.organization_id!==organizationId)throw Error('Gravação não confirmada.');
 
             return { success: true };
         } catch (error: unknown) {
@@ -85,13 +70,14 @@ export class ProductService {
         const supabase = createAdminClient();
 
         try {
-            const { error } = await supabase
+            const { data,error } = await supabase
                 .from('products')
                 .delete()
                 .eq('id', id)
-                .eq('organization_id', organizationId);
-
+                .eq('organization_id', organizationId)
+                .select('id,organization_id').maybeSingle();
             if (error) throw error;
+            if(!data||data.id!==id||data.organization_id!==organizationId)throw Error('Exclusão não confirmada.');
 
             return { success: true };
         } catch {
@@ -112,7 +98,7 @@ export class ProductService {
                 .single();
 
             if (fetchError) throw fetchError;
-            if (!original) throw new Error('Produto não encontrado');
+            if (!original||original.id!==id||original.organization_id!==organizationId) throw new Error('Produto não encontrado');
 
             const newSku = `${original.sku}-COPY-${Date.now().toString().slice(-4)}`;
             const newProduct = {
@@ -136,6 +122,7 @@ export class ProductService {
                 .single();
 
             if (insertError) throw insertError;
+            if(!data||typeof data.id!=='string'||data.organization_id!==organizationId)throw Error('Gravação não confirmada.');
 
             return { success: true, data };
         } catch (error: unknown) {

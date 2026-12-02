@@ -1432,4 +1432,25 @@ finally:
     uninject("account_branches")
 legacy_saved=rpc("crm_save_account_atomic",ORG,SELLER,"update",revision_id,Jsonb({"name":"QA legacy writer"}),None,None)
 check(legacy_saved["success"] and account_revision()!=current,"prior deployed writer remains compatible and advances revision")
+# Catalog authorization must not be bypassable through the Data API.
+# Reproduce observed legacy table/column grants only in disposable PostgreSQL.
+with connect() as c:
+    c.execute("GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON public.products TO authenticated")
+    c.execute("GRANT UPDATE (name) ON public.products TO authenticated")
+    if postgres_major >= 17:
+        c.execute("GRANT MAINTAIN ON public.products TO authenticated")
+    catalog_before = c.execute("SELECT md5(coalesce(string_agg(to_jsonb(p)::text,',' ORDER BY id),'')) FROM public.products p").fetchone()[0]
+    c.execute((ROOT / "supabase/migrations/20261201232602_crm_product_catalog_acl.sql").read_text(encoding="utf-8"))
+    catalog_after = c.execute("SELECT md5(coalesce(string_agg(to_jsonb(p)::text,',' ORDER BY id),'')) FROM public.products p").fetchone()[0]
+check(catalog_before==catalog_after,"catalog ACL preserves every product field")
+for role in ("anon","authenticated"):
+    for privilege in ("INSERT","UPDATE","DELETE","TRUNCATE","REFERENCES","TRIGGER"):
+        check(not query("SELECT has_table_privilege(%s,'public.products',%s)",(role,privilege))[0],"catalog direct privilege denied "+role+" "+privilege)
+    for privilege in ("INSERT","UPDATE","REFERENCES"):
+        check(not query("SELECT has_any_column_privilege(%s,'public.products',%s)",(role,privilege))[0],"catalog column privilege denied "+role+" "+privilege)
+    if postgres_major>=17:
+        check(not query("SELECT has_table_privilege(%s,'public.products','MAINTAIN')",(role,))[0],"catalog maintain denied "+role)
+check(query("SELECT has_table_privilege('authenticated','public.products','SELECT')")[0],"existing authenticated select retained")
+for privilege in ("SELECT","INSERT","UPDATE","DELETE"):
+    check(query("SELECT has_table_privilege('service_role','public.products',%s)",(privilege,))[0],"catalog server privilege retained "+privilege)
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":postgres_major,"schema_shape":shape,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))

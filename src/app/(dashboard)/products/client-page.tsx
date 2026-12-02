@@ -6,12 +6,12 @@ import { ProductCard } from '@/components/products/ProductCard';
 import { ProductsTable } from '@/components/products/ProductsTable';
 import { Button } from '@/components/ui/button';
 import { ThemeInput, ThemeSelect } from '@/components/ui/theme/ThemeComponents';
-import { Plus, Search, Download, Package, Layers, Shield, Tag } from 'lucide-react';
+import { Plus, Search, Package, Layers, Shield, Tag } from 'lucide-react';
 import { deleteProduct, duplicateProduct } from '@/app/(dashboard)/products/actions';
 import { useRouter } from 'next/navigation';
 import { ProductFormModal } from '@/components/products/ProductFormModal';
 import { ViewToggle, type ViewMode } from '@/components/ui/ViewToggle';
-import { invalidateProductsCache } from '@/hooks/useProducts';
+import { usePermissions } from '@/hooks/usePermissions';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatsGrid, type StatItem } from '@/components/layout/StatsGrid';
 import { FilterBar } from '@/components/layout/FilterBar';
@@ -25,6 +25,8 @@ interface ProductsClientPageProps {
 
 export default function ProductsClientPage({ initialProducts, manufacturers }: ProductsClientPageProps) {
     const router = useRouter();
+    const {can}=usePermissions();
+    const [mutationError,setMutationError]=useState<string|null>(null);
     const [searchTerm, setSearchTerm] = useState('');
     const [filterBrand, setFilterBrand] = useState('all');
     const [filterCategory, setFilterCategory] = useState('all');
@@ -56,29 +58,33 @@ export default function ProductsClientPage({ initialProducts, manufacturers }: P
     });
 
     const handleDelete = async (id: string) => {
-        if (confirm('Tem certeza que deseja excluir este produto?')) {
-            await deleteProduct(id);
-            invalidateProductsCache();
+        if(!can('products:delete')||!confirm('Tem certeza que deseja excluir este produto?'))return;
+        setMutationError(null);
+        try {
+            const result=await deleteProduct(id);
+            if(result.success!==true){setMutationError(result.error||'Exclusão não confirmada.');return;}
             router.refresh();
-        }
+        } catch {setMutationError('Não foi possível excluir o produto.');}
     };
 
     const handleDuplicate = async (product: Product) => {
-        const result = await duplicateProduct(product.id);
-        if (result.success) {
-            invalidateProductsCache();
+        if(!can('products:create'))return;
+        setMutationError(null);
+        try {
+            const result=await duplicateProduct(product.id);
+            if(result.success!==true){setMutationError(result.error||'Duplicação não confirmada.');return;}
             router.refresh();
-        } else {
-            alert(result.error);
-        }
+        }catch{setMutationError('Não foi possível duplicar o produto.');}
     };
 
     const handleEdit = (product: Product) => {
+        if(!can('products:edit'))return;
         setEditingProduct(product);
         setIsModalOpen(true);
     };
 
     const handleCreate = () => {
+        if(!can('products:create'))return;
         setEditingProduct(null);
         setIsModalOpen(true);
     };
@@ -132,17 +138,14 @@ export default function ProductsClientPage({ initialProducts, manufacturers }: P
                 description="Gerencie o portfólio de hardware, software e serviços."
             >
                 <div className="flex flex-wrap gap-2">
-                    <Button variant="outline">
-                        <Download />
-                        Exportar CSV
-                    </Button>
-                    <Button size="lg" onClick={handleCreate}>
+                    {can('products:create')&&<Button size="lg" onClick={handleCreate}>
                         <Plus />
                         Novo Produto
-                    </Button>
+                    </Button>}
                 </div>
             </PageHeader>
             
+            {mutationError&&<p role="alert" className="text-body-ui text-destructive-readable">{mutationError}</p>}
             <StatsGrid items={stats} density="directory" />
             
             <FilterBar density="directory">
@@ -200,18 +203,18 @@ export default function ProductsClientPage({ initialProducts, manufacturers }: P
                         <ProductCard
                             key={product.id}
                             product={product}
-                            onEdit={handleEdit}
-                            onDelete={handleDelete}
-                            onDuplicate={handleDuplicate}
+                            onEdit={can('products:edit')?handleEdit:undefined}
+                            onDelete={can('products:delete')?handleDelete:undefined}
+                            onDuplicate={can('products:create')?handleDuplicate:undefined}
                         />
                     ))}
                 </div>
             ) : (
                 <ProductsTable
                     products={filteredProducts}
-                    onEdit={handleEdit}
-                    onDelete={handleDelete}
-                    onDuplicate={handleDuplicate}
+                    onEdit={can('products:edit')?handleEdit:undefined}
+                    onDelete={can('products:delete')?handleDelete:undefined}
+                    onDuplicate={can('products:create')?handleDuplicate:undefined}
                 />
             ))}
 

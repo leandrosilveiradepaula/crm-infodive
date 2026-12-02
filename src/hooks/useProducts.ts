@@ -1,65 +1,31 @@
-
 import { useState, useEffect } from 'react';
 import { getProducts } from '@/app/(dashboard)/products/actions';
-import { type Product } from '@/types/product';
+import type { Product } from '@/types/product';
+import { useAuth } from './useAuth';
 
-// Module-level cache so products are fetched only once per session,
-// avoiding race conditions when ProductSearch mounts while data still loads.
-let _cachedProducts: Product[] | null = null;
-let _fetchPromise: Promise<Product[]> | null = null;
+type CatalogState={scope:string;products:Product[];error:string|null};
 
-async function fetchProductsOnce(): Promise<Product[]> {
-    if (_cachedProducts !== null) return _cachedProducts;
-    if (_fetchPromise) return _fetchPromise;
-
-    _fetchPromise = (async () => {
-        try {
-            const data = await getProducts();
-            _cachedProducts = data || [];
-            return _cachedProducts;
-        } catch (error) {
-            console.error('Error fetching products via action:', error);
-            _fetchPromise = null; // Allow retry on failure
-            throw error;
-        }
-    })();
-
-    return _fetchPromise;
-}
-
-/** Call this whenever you need to force a fresh fetch (e.g. after saving a product). */
-export function invalidateProductsCache() {
-    _cachedProducts = null;
-    _fetchPromise = null;
-}
-
+/** Do not keep tenant records in an unkeyed module-level cache. An old
+ * response must never become visible after a user or organization changes. */
 export function useProducts() {
-    const [products, setProducts] = useState<Product[]>(_cachedProducts ?? []);
-    const [loading, setLoading] = useState(_cachedProducts === null);
-    const [error, setError] = useState<string | null>(null);
-
-    useEffect(() => {
-        // Already cached — nothing to do
-        if (_cachedProducts !== null) {
-            setProducts(_cachedProducts);
-            setLoading(false);
-            return;
-        }
-
-        setLoading(true);
-        fetchProductsOnce()
-            .then((data) => {
-                setProducts(data);
-                setError(null);
-            })
-            .catch((err: any) => {
-                console.error('Error fetching products:', err);
-                setError(err.message);
-            })
-            .finally(() => {
-                setLoading(false);
-            });
-    }, []);
-
-    return { products, loading, error };
+    const {user,profile,loading:authLoading}=useAuth();
+    const organizationId=profile?.organization_id;
+    const scope=!authLoading&&user?.id&&profile?.id===user.id&&organizationId?user.id+':'+organizationId:null;
+    const [result,setResult]=useState<CatalogState|null>(null);
+    const [attempt,setAttempt]=useState(0);
+    useEffect(()=>{
+        let live=true;
+        setResult(null);
+        if(!scope)return;
+        getProducts().then(products=>{
+            if(!Array.isArray(products)||products.some(p=>p.organization_id!==organizationId))throw Error('CATALOG_SCOPE');
+            if(live)setResult({scope,products,error:null});
+        }).catch(()=>{
+            if(live)setResult({scope,products:[],error:'Não foi possível confirmar o catálogo.'});
+        });
+        return ()=>{live=false;};
+    },[scope,organizationId,attempt]);
+    const current=scope&&result?.scope===scope?result:null;
+    return {products:current?.products??[],loading:authLoading||Boolean(scope&&!current),
+        error:current?.error??(!authLoading&&!scope?'Sessão comercial indisponível.':null),retry:()=>{setResult(null);setAttempt(a=>a+1);}};
 }

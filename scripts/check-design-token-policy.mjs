@@ -157,7 +157,6 @@ export const fullyMigratedModules = Object.freeze([
   'src/components/settings/RoleSelect.tsx',
   'src/app/(dashboard)/activities/client-page.tsx',
   'src/app/(dashboard)/activities/components/CalendarView.tsx',
-  'src/components/automations/AutomationBuilder.tsx',
   'src/components/automations/HistorySheet.tsx',
   'src/components/contracts/ContractViewer.tsx',
   'src/components/contracts/SignatureModal.tsx',
