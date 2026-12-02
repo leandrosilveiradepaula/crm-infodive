@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requirePermission } from '@/lib/server-authorization';
 import { requireAuditedAdminAction } from '@/lib/admin-audit';
-import { validatePriceListInput, validRequestId, type PriceListPreviewRow, type PriceListSummary, type PriceListItem } from '@/lib/price-list-import';
+import { validatePriceListInput, validRequestId, type PriceListPreviewRow, type PriceListSummary, type PriceListItem } from '../../../lib/price-list-import';
 import type { ColumnMapping, ParsedRow } from '@/utils/excelParser';
 
 export type PriceList = PriceListSummary;
