@@ -187,3 +187,28 @@ describe('Shared operational workspace composition', () => {
         expect(css).toContain('border-inline-start-color: var(--primary)');
     });
 });
+
+describe('Shared commercial detail dialogs', () => {
+    it('owns the shell and header once while retaining the opportunity drawer and account record variants', () => {
+        const shared=read('src/components/layout/DetailDialogComposition.tsx');
+        const account=read('src/components/customers/ViewAccountModal.tsx');
+        const deal=read('src/components/pipeline/ViewDealModal.tsx');
+        const css=read('src/design-system/tokens.css');
+        for(const source of [account,deal]){
+            expect(source).toContain('<DetailDialogContent');
+            expect(source).toContain('<DetailDialogHeader');
+            expect(source).toContain('<DetailDialogActions');
+            expect(source).toContain('onCloseAutoFocus=');
+        }
+        expect(shared).toContain("placement={layout === 'inspector' ? 'opportunity' : 'center'}");
+        expect(deal).toContain('layout="inspector"');
+        expect(account).toContain('layout="record"');
+        expect(account).not.toContain('w-[1200px]');
+        expect(account).toContain('<TabsList layout="workspace" aria-label="Seções da empresa">');
+        expect(account).toContain('<WorkspaceGrid>');
+        expect(account).toContain('<dl className="ds-detail-record-facts">');
+        expect(account).toContain('useDialogBackgroundInert(open && !!account)');
+        expect(css).toContain('.ds-detail-dialog-content {');
+        expect(read('test/e2e/run-authenticated-smoke.mjs')).toContain('assertAccountDetails');
+    });
+});

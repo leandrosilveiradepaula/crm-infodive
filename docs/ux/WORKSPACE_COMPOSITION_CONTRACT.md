@@ -13,7 +13,7 @@ Authority: owner feedback on 2026-12-02 and CLINIA_VISUAL_CONTRACT.md. This is t
 | --- | --- | --- |
 | Analytics / overview | frame, KPI band, grid, panel/header, charts and honest empty states | Dashboard, Reports, Sales overview candidate |
 | Commercial board / directory | shared summary, PageHeader, FilterBar, result counts, view switch, tables/cards and status semantics | Pipeline summary/frame and Leads, Empresas, Contatos, Produtos shared frame/card grid candidate; detailed forms and board patterns still require review |
-| Details / editing | common drawer/dialog, field layout, inspector, save/discard hierarchy | Leads, Contatos, Empresas, Produtos shared FormDialogComposition candidate; detail drawers and remaining dialogs still require review |
+| Details / editing | common drawer/dialog, field layout, inspector, save/discard hierarchy | FormDialogComposition for four directories and Service Desk; shared DetailDialogContent/Header/Actions for opportunity inspector and company record; full visual and nested-tab evidence still required |
 | Operational queues | predictable queue/detail, filters, empty/error/loading, real actions | Inbox, Service Desk, Knowledge shared frame, queue selection, creation form and detail-section candidate; connected mailbox requires independent evidence |
 | Administration | common contextual nav, tabs and forms | Audit Settings, Integrations and Automations |
 
