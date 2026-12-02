@@ -48,5 +48,5 @@ export const StatsWidget = ({ metrics }: StatsWidgetProps) => {
         },
     ];
 
-    return <StatsGrid items={stats} presentation="band" />;
+    return <StatsGrid items={stats} />;
 };

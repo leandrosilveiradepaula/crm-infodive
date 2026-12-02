@@ -1,5 +1,6 @@
 'use client';
 import { DashboardWidgetHeader } from './DashboardWidgetParts';
+import { WorkspacePanel } from '@/components/layout/WorkspaceComposition';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { AccessibleChart } from '@/components/charts/AccessibleChart';
 import { formatCompact } from '@/utils/analytics';
@@ -22,7 +23,7 @@ export const SalesChartWidget = ({ data }: SalesChartWidgetProps) => {
     const totalRevenue = displayData.reduce((total, point) => total + point.sales, 0);
 
     return (
-        <div className="ds-dashboard-widget">
+        <WorkspacePanel className="ds-dashboard-widget">
             <DashboardWidgetHeader title="Oportunidades ganhas"
                 description={`Por data de fechamento${periodStart && periodEnd ? ` · ${periodStart}${periodStart !== periodEnd ? ` a ${periodEnd}` : ''}` : ''}`}
                 action={<div className="text-right"><p className="ds-type-metadata text-muted-foreground">Total do período</p><p className="ds-type-emphasis text-foreground tabular-nums">{formatCompact(totalRevenue)}</p></div>} />
@@ -83,6 +84,6 @@ export const SalesChartWidget = ({ data }: SalesChartWidgetProps) => {
                 </ResponsiveContainer> : <p role="status" className="ds-dashboard-empty ds-type-body text-muted-foreground">{wonCount > 0 ? `${wonCount} ${wonCount === 1 ? 'oportunidade ganha' : 'oportunidades ganhas'}, sem valor registrado no período.` : 'Nenhuma oportunidade ganha no período selecionado.'}</p>}
                 </AccessibleChart>
             </div>
-        </div>
+        </WorkspacePanel>
     );
 };

@@ -417,18 +417,23 @@
   --ds-type-letter-spacing: 0em;
   --ds-type-transform: none;
   --ds-type-code-transform: uppercase;
-  --ds-dashboard-chart-height: 16rem;
-  --ds-dashboard-grid-gap: 1rem;
-  --ds-dashboard-widget-header-gap: 0.75rem;
-  --ds-dashboard-widget-header-margin: 0.75rem;
-  --ds-dashboard-band-separator: 1px;
+  /* One composition contract shared by operational/analytical workspaces. */
+  --ds-workspace-chart-height: 16rem;
+  --ds-workspace-grid-gap: var(--ds-workspace-gap);
+  --ds-workspace-panel-padding: var(--ds-card-padding-inline);
+  --ds-workspace-panel-header-gap: var(--ds-card-gap);
+  --ds-workspace-panel-header-margin: var(--ds-card-gap);
+  --ds-summary-separator: 1px;
+  --ds-summary-compact-padding: var(--ds-stat-compact-padding);
+  --ds-dashboard-chart-height: var(--ds-workspace-chart-height);
+  --ds-dashboard-grid-gap: var(--ds-workspace-grid-gap);
   --ds-dashboard-empty-padding: 0.875rem;
   --ds-dashboard-chart-empty-height: 5rem;
   --ds-dashboard-funnel-track-height: 0.375rem;
   --ds-kanban-card-padding: 0.625rem;
   --ds-workspace-gap: 1rem;
   --ds-workspace-bottom: 1.5rem;
-  --ds-report-chart-height: 18rem;
+  --ds-report-chart-height: var(--ds-workspace-chart-height);
   --ds-report-empty-min-height: 4.5rem;
   --ds-mail-list-width: clamp(14rem, 23vw, 22rem);
   --ds-mail-folders-width: 11.5rem;
@@ -440,7 +445,7 @@
   --ds-settings-form-max: 64rem;
   --ds-deal-drawer-height: 100dvh;
   --ds-chart-disclosure-max-height: 8rem;
-  --ds-dashboard-widget-padding: var(--ds-stat-padding);
+  --ds-dashboard-widget-padding: var(--ds-workspace-panel-padding);
   --ds-type-record-size: var(--ds-type-body-size);
   --ds-type-record-weight: var(--ds-type-label-weight);
   --ds-type-record-leading: var(--ds-type-body-leading);
@@ -618,12 +623,13 @@
   .ds-type-code {
     text-transform: var(--ds-type-code-transform);
   }
+  .ds-workspace-panel,
   .ds-dashboard-widget {
     display: flex;
     flex-direction: column;
     height: auto;
     min-width: 0;
-    padding: var(--ds-dashboard-widget-padding);
+    padding: var(--ds-workspace-panel-padding);
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
     background: var(--card);
@@ -1056,17 +1062,25 @@ select.ds-native-select-field:not([multiple]):is(:not([size]), [size="1"]) {
 select.ds-type-control.ds-select-external-indicator { appearance: none; }
 .ds-type-control.ds-control-code { font-family: var(--ds-font-family-mono); }
 
-/* Dashboard composition: aligned starts, intrinsic content heights, no
- * artificially stretched cards or nested task-list scrolling. Other modules
- * keep the default standalone StatsGrid presentation. */
+/* Dashboard selectors are compatibility hooks, not a separate layout language. */
 @layer components {
-  .ds-dashboard-grid { display: grid; align-items: start; gap: var(--ds-dashboard-grid-gap); }
+  .ds-workspace-grid { display: grid; grid-template-columns: minmax(0,1fr); align-items: start; gap: var(--ds-workspace-grid-gap); }
+  .ds-workspace-grid > * { min-width: 0; }
   .ds-dashboard-grid > [data-qa-region] { display: flex; flex-direction: column; min-width: 0; }
   .ds-dashboard-grid [data-slot="dashboard-widget-content"] { display: flex; flex-direction: column; min-width: 0; }
-  .ds-dashboard-widget-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--ds-dashboard-widget-header-gap); margin-bottom: var(--ds-dashboard-widget-header-margin); }
-  .ds-stats-band { gap: var(--ds-dashboard-band-separator); background: var(--border); border: var(--ds-dashboard-band-separator) solid var(--border); border-radius: var(--radius-panel); overflow: hidden; }
+  .ds-workspace-panel-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--ds-workspace-panel-header-gap); margin-bottom: var(--ds-workspace-panel-header-margin); }
+  .ds-stats-band { gap: var(--ds-summary-separator); background: var(--border); border: var(--ds-summary-separator) solid var(--border); border-radius: var(--radius-panel); overflow: hidden; }
   .ds-stats-band-tile { border: 0; border-radius: 0; align-self: stretch; }
+  .ds-stats-band[data-density="compact"] .ds-stats-band-tile { min-height: 0; padding: var(--ds-summary-compact-padding); }
   .ds-stats-band-tile:focus-visible { outline: 2px solid var(--ring); outline-offset: -3px; }
+  @media (min-width: 1280px) {
+    .ds-workspace-grid { grid-template-columns: repeat(12,minmax(0,1fr)); }
+    .ds-workspace-grid > [data-workspace-span="full"] { grid-column: span 12; }
+    .ds-workspace-grid > [data-workspace-span="main"] { grid-column: span 7; }
+    .ds-workspace-grid > [data-workspace-span="aside"] { grid-column: span 5; }
+    .ds-workspace-grid > [data-workspace-span="half"] { grid-column: span 6; }
+    .ds-workspace-grid > [data-workspace-span="quarter"] { grid-column: span 3; }
+  }
   .ds-dashboard-empty { padding-block: var(--ds-dashboard-empty-padding); }
   .ds-dashboard-chart-empty { min-height: var(--ds-dashboard-chart-empty-height); }
   .ds-report-empty-plot { min-height: var(--ds-report-empty-min-height); }

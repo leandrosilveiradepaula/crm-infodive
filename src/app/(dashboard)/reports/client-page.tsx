@@ -15,6 +15,7 @@ import {
 import { formatCompact, formatCurrency, formatPercentage } from '@/utils/analytics';
 import { ThemeSelect, ThemeInput } from '@/components/ui/theme/ThemeComponents';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { WorkspaceFrame, WorkspaceGrid, WorkspacePanel, WorkspacePanelHeader } from '@/components/layout/WorkspaceComposition';
 import { StatsGrid, type StatItem } from '@/components/layout/StatsGrid';
 import { FilterBar } from '@/components/layout/FilterBar';
 import { UnavailableWorkspaceState } from '@/components/layout/UnavailableWorkspaceState';
@@ -97,7 +98,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
     }
 
     return (
-        <div className="space-y-4 pb-6">
+        <WorkspaceFrame>
             {/* Header */}
             <PageHeader 
                 title="Relatórios & Insights" 
@@ -253,78 +254,45 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                 }
             ]} />
 
-            {/* Charts Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-[var(--ds-card-gap)] items-start">
-                {/* Funnel */}
-                <div className="glass-card p-4 rounded-[var(--radius-panel)] bg-card border border-border ">
-                    <h3 className="mb-3 flex items-center gap-2 ds-type-section-title text-foreground">
-                        <Filter className="h-4 w-4 text-primary" />
-                        Distribuição atual por etapa
-                    </h3>
-                    <ConversionFunnel 
-                        data={stats.funnelData} 
+            {/* Shared analytical composition: no report-specific card shell. */}
+            <WorkspaceGrid>
+                <WorkspacePanel span="half">
+                    <WorkspacePanelHeader title="Distribuição atual por etapa" />
+                    <ConversionFunnel
+                        data={stats.funnelData}
                         onBarClick={(stageCode) => {
                             setStatusFilter(prev => prev === stageCode ? 'all' : stageCode);
                         }}
                     />
-                </div>
-
-                {/* Sales Performance */}
-                <div className="glass-card p-4 rounded-[var(--radius-panel)] bg-card border border-border ">
-                    <h3 className="mb-3 flex items-center gap-2 ds-type-section-title text-foreground">
-                        <Users className="h-4 w-4 text-success-readable" />
-                        Performance por Vendedor
-                    </h3>
-                    <SalesPerformance 
-                        data={stats.salesPerformance} 
+                </WorkspacePanel>
+                <WorkspacePanel span="half">
+                    <WorkspacePanelHeader title="Desempenho por vendedor" />
+                    <SalesPerformance
+                        data={stats.salesPerformance}
                         onBarClick={(seller) => {
                             setSellerFilter(prev => prev === seller ? 'all' : seller);
                         }}
                     />
-                </div>
-
-                {/* Revenue Forecast */}
-                <div className="glass-card p-4 rounded-[var(--radius-panel)] bg-card border border-border ">
-                    <h3 className="mb-3 flex items-center gap-2 ds-type-section-title text-foreground">
-                        <TrendingUp className="h-4 w-4 text-foreground" />
-                        Previsão ponderada (mês atual + 2)
-                    </h3>
-                    <p className="ds-type-label text-muted-foreground mb-2">Valor × probabilidade de oportunidades abertas, pela data prevista. Datas anteriores ao mês atual ou ausentes não entram nesta projeção.</p>
+                </WorkspacePanel>
+                <WorkspacePanel span="half">
+                    <WorkspacePanelHeader title="Previsão ponderada (mês atual + 2)" description="Valor × probabilidade de oportunidades abertas, pela data prevista. Datas anteriores ao mês atual ou ausentes não entram nesta projeção." />
                     <RevenueForecast forecast={stats.revenueForecast} />
-                </div>
-
-                {/* Loss Reasons */}
-                <div className="glass-card p-4 rounded-[var(--radius-panel)] bg-card border border-border ">
-                    <h3 className="mb-3 flex items-center gap-2 ds-type-section-title text-foreground">
-                        <Target className="h-4 w-4 text-destructive-readable" />
-                        Motivos de Perda
-                    </h3>
-                    <LossReasonChart 
-                        data={stats.lossReasons} 
+                </WorkspacePanel>
+                <WorkspacePanel span="half">
+                    <WorkspacePanelHeader title="Motivos de perda" />
+                    <LossReasonChart
+                        data={stats.lossReasons}
                         onPieClick={(reason) => setSearchTerm(reason)}
                     />
-                </div>
-            </div>
+                </WorkspacePanel>
+            </WorkspaceGrid>
 
-            {/* Product Analysis (Full Width) */}
-            <div className="glass-card p-4 rounded-[var(--radius-panel)] bg-card border border-border">
-                {stats.incompleteWonProductCount>0?<div role="status" className="space-y-2"><h3 className="text-section-title font-semibold">Produtos em oportunidades ganhas</h3><p className="text-body-ui text-muted-foreground">Ranking indisponível: {stats.incompleteWonProductCount} item(ns) ganho(s) sem preço ou quantidade válidos. Os valores das oportunidades continuam sendo os registrados no CRM.</p></div>:<ProductAnalysis data={stats.productMetrics} />}
-            </div>
+            <WorkspacePanel>
+                {stats.incompleteWonProductCount>0?<div role="status"><WorkspacePanelHeader title="Produtos em oportunidades ganhas" /><p className="ds-type-body text-muted-foreground">Ranking indisponível: {stats.incompleteWonProductCount} item(ns) ganho(s) sem preço ou quantidade válidos. Os valores das oportunidades continuam sendo os registrados no CRM.</p></div>:<ProductAnalysis data={stats.productMetrics} />}
+            </WorkspacePanel>
 
-            {/* Drill-down Table: Oportunidades Relacionadas */}
-            <div className="glass-card p-4 rounded-[var(--radius-panel)] bg-card border border-border animate-in fade-in slide-in-from-bottom-5 duration-700">
-                <div className="flex justify-between items-center mb-6">
-                    <div>
-                        <h3 className="mb-1 flex items-center gap-2 ds-type-emphasis text-foreground">
-                            <Target className="h-4 w-4 text-primary" />
-                            Detalhamento das Oportunidades
-                        </h3>
-                        <p className="ds-type-label text-muted-foreground">
-                            {mappedDeals.length} resultados encontrados para os filtros atuais
-                        </p>
-                    </div>
-                </div>
-
+            <WorkspacePanel>
+                <WorkspacePanelHeader title="Detalhamento das oportunidades" description={mappedDeals.length + " resultados encontrados para os filtros atuais"} />
                 <div role="region" aria-label="Tabela de oportunidades nos relatórios" tabIndex={0} className="min-w-0 max-w-full overflow-x-auto focus-ring">
                     <table aria-label="Oportunidades nos relatórios" className="w-full min-w-[var(--ds-directory-table-min-width)] ds-directory-data ds-type-table text-left border-collapse">
                         <thead>
@@ -381,7 +349,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                         </tbody>
                     </table>
                 </div>
-            </div>
-        </div>
+            </WorkspacePanel>
+        </WorkspaceFrame>
     );
 }

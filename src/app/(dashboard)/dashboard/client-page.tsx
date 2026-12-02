@@ -6,6 +6,7 @@ import { reorderVisibleDashboardWidgets } from '@/lib/dashboard-layout';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import { X, Settings, RotateCcw, GripHorizontal, CalendarDays } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { WorkspaceFrame, WorkspaceGrid, WorkspacePanel, type WorkspaceSpan } from '@/components/layout/WorkspaceComposition';
 
 // Widget Imports
 import { StatsWidget } from '@/components/dashboard/StatsWidget';
@@ -23,20 +24,20 @@ import {calculateDashboardMetrics,reportingQuarter} from '@/utils/analytics';
 interface DashboardWidget {
     id: string;
     isVisible: boolean;
-    colSpan: string;
+    span: WorkspaceSpan;
 }
 
 // Keep the same widgets and explicit order for keyboard and drag navigation.
 const DEFAULT_LAYOUT: DashboardWidget[] = [
-    { id: 'stats', isVisible: true, colSpan: 'md:col-span-2 xl:col-span-12' },
-    { id: 'chart', isVisible: true, colSpan: 'md:col-span-2 xl:col-span-7' },
-    { id: 'funnel', isVisible: true, colSpan: 'md:col-span-2 xl:col-span-5' },
-    { id: 'tasks', isVisible: true, colSpan: 'xl:col-span-6' },
-    { id: 'recent_deals', isVisible: true, colSpan: 'xl:col-span-6' },
-    { id: 'performers', isVisible: true, colSpan: 'xl:col-span-6' },
-    { id: 'health', isVisible: true, colSpan: 'xl:col-span-6' },
-    { id: 'ai_actions', isVisible: true, colSpan: 'xl:col-span-6' },
-    { id: 'ai_suggestions', isVisible: true, colSpan: 'xl:col-span-6' }
+    { id: 'stats', isVisible: true, span: 'full' },
+    { id: 'chart', isVisible: true, span: 'main' },
+    { id: 'funnel', isVisible: true, span: 'aside' },
+    { id: 'tasks', isVisible: true, span: 'half' },
+    { id: 'recent_deals', isVisible: true, span: 'half' },
+    { id: 'performers', isVisible: true, span: 'half' },
+    { id: 'health', isVisible: true, span: 'half' },
+    { id: 'ai_actions', isVisible: true, span: 'half' },
+    { id: 'ai_suggestions', isVisible: true, span: 'half' }
 ];
 
 interface DashboardClientPageProps {
@@ -126,7 +127,7 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
     };
 
     return (
-        <div className="ds-workspace-stack" data-slot="sales-dashboard" data-dashboard-mode={showConfig ? "customize" : "view"}>
+        <WorkspaceFrame data-slot="sales-dashboard" data-dashboard-mode={showConfig ? "customize" : "view"}>
             {/* Header Section */}
             <PageHeader
                 title="Visão Geral"
@@ -214,7 +215,7 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
             </PageHeader>
 
             {showConfig && (
-                <section id="dashboard-layout-options" aria-label="Personalizar dashboard" className="ds-dashboard-widget">
+                <WorkspacePanel id="dashboard-layout-options" role="region" aria-label="Personalizar dashboard">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="min-w-0">
                             <h2 className="ds-type-section-title">Personalizar dashboard</h2>
@@ -239,17 +240,17 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
                             <RotateCcw aria-hidden="true" /> Restaurar Padrão
                         </Button>
                     </div>
-                </section>
+                </WorkspacePanel>
             )}
 
             {/* Draggable Dashboard Grid */}
             <DragDropContext onDragEnd={onDragEnd}>
                 <Droppable droppableId="dashboard-grid">
                     {(provided) => (
-                        <div
+                        <WorkspaceGrid
                             {...provided.droppableProps}
                             ref={provided.innerRef}
-                            className="ds-dashboard-grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12"
+                            className="ds-dashboard-grid"
                         >
                             {widgets.filter(widget => widget.isVisible).map((widget, index) => (
                                     <Draggable key={widget.id} draggableId={widget.id} index={index} isDragDisabled={!showConfig}>
@@ -258,7 +259,8 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
                                                 ref={provided.innerRef}
                                                 {...provided.draggableProps}
                                                 data-qa-region={widget.id === 'stats' ? 'dashboard-stats-widget' : widget.id}
-                                                className={`${widget.colSpan} relative min-w-0 ${snapshot.isDragging ? 'z-50 shadow-overlay-ui' : ''}`}
+                                                data-workspace-span={widget.span}
+                                                className={`relative min-w-0 ${snapshot.isDragging ? 'z-50 shadow-overlay-ui' : ''}`}
                                             >
                                                 {showConfig && <>
                                                     <span
@@ -286,10 +288,10 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
                                     </Draggable>
                             ))}
                             {provided.placeholder}
-                        </div>
+                        </WorkspaceGrid>
                     )}
                 </Droppable>
             </DragDropContext>
-        </div>
+        </WorkspaceFrame>
     );
 };

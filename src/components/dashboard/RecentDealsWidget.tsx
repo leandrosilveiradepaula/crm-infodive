@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Typography } from '@/components/ui/typography';
 import { DashboardWidgetHeader } from './DashboardWidgetParts';
+import { WorkspacePanel } from '@/components/layout/WorkspaceComposition';
 
 interface RecentDealsWidgetProps {
     deals: DashboardRecentDeal[];
@@ -14,7 +15,7 @@ interface RecentDealsWidgetProps {
 export const RecentDealsWidget = ({ deals }: RecentDealsWidgetProps) => {
     const router = useRouter();
     return (
-        <section className="ds-dashboard-widget">
+        <WorkspacePanel className="ds-dashboard-widget">
             <DashboardWidgetHeader title="Oportunidades recentes" description="Últimas oportunidades registradas"
                 action={<Button type="button" variant="link" size="sm" onClick={() => router.push('/pipeline')}>Ver pipeline</Button>} />
             <div className="divide-y divide-border min-w-0">
@@ -43,6 +44,6 @@ export const RecentDealsWidget = ({ deals }: RecentDealsWidgetProps) => {
                     );
                 })}
             </div>
-        </section>
+        </WorkspacePanel>
     );
 };

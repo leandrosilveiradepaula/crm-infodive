@@ -1,5 +1,6 @@
 'use client';
 import { DashboardWidgetHeader } from './DashboardWidgetParts';
+import { WorkspacePanel } from '@/components/layout/WorkspaceComposition';
 import { Activity } from 'lucide-react';
 import { formatCompact, stageLabel } from '@/utils/analytics';
 import type { DashboardMetrics } from '@/hooks/useDashboardMetrics';
@@ -28,7 +29,7 @@ export const FunnelWidget = ({ data }: FunnelWidgetProps) => {
         return index(a.stage) - index(b.stage);
     });
     return (
-        <div className="ds-dashboard-widget">
+        <WorkspacePanel className="ds-dashboard-widget">
             <DashboardWidgetHeader title={<><Activity className="size-4 text-muted-foreground shrink-0" aria-hidden="true" />Funil de vendas</>}
                 description="Oportunidades ativas por etapa" />
             <div role="list" aria-label="Etapas do funil" className="space-y-3">
@@ -45,6 +46,6 @@ export const FunnelWidget = ({ data }: FunnelWidgetProps) => {
                     </div>
                 ))}
             </div>
-        </div>
+        </WorkspacePanel>
     );
 };
