@@ -32,7 +32,8 @@ describe('CRM centrally themed shell and commercial workspace', () => {
     expect(pipeline).toContain("useState<ViewMode>('cards')");
     expect(pipeline).toContain('data-qa-region="pipeline-summary"');
     expect(pipeline).toContain('aria-label="Lista de oportunidades"');
-    expect(pipeline).not.toContain('<StatsGrid items={stats} />');
+    expect(pipeline).toContain('<StatsGrid items={stats} density="compact" label="Resumo do pipeline" />');
+    expect(pipeline).not.toContain('statToneClasses[stat.tone]');
     expect(pipeline).toContain('ds-type-label');
     expect(toggle).toContain('aria-pressed={view ===');
     expect(toggle).toContain('shadow-control-ui');

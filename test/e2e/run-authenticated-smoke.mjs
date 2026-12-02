@@ -265,6 +265,52 @@ async function assertDashboardVisualHierarchy(page) {
     }
 }
 
+/** Computed composition contract across real rendered workspaces, not just the
+ * existence of imports. Keep route/profile/theme matrix and axe checks intact. */
+async function assertWorkspaceComposition(page, route) {
+    const result=await page.evaluate(route=>{
+        const visible=node=>node.getClientRects().length>0;
+        const bands=Array.from(document.querySelectorAll('[data-qa-region="stats"][data-presentation="band"]')).filter(visible);
+        const grids=Array.from(document.querySelectorAll('[data-slot="workspace-grid"]')).filter(visible);
+        const panels=Array.from(document.querySelectorAll('[data-slot="workspace-panel"]')).filter(visible);
+        const requiresBand=['/dashboard','/pipeline','/reports','/sales'].includes(route);
+        const requiresGrid=['/dashboard','/reports','/sales'].includes(route);
+        const root=getComputedStyle(document.documentElement);
+        const tokenPx=name=>{
+            const raw=root.getPropertyValue(name).trim();
+            if(raw.endsWith('rem'))return parseFloat(raw)*parseFloat(root.fontSize);
+            if(raw.endsWith('px'))return parseFloat(raw);
+            return NaN;
+        };
+        const near=(actual,expected)=>Number.isFinite(expected)&&Math.abs(parseFloat(actual)-expected)<1;
+        return {
+            bandPresent:!requiresBand||bands.length>0,
+            gridPresent:!requiresGrid||grids.length>0,
+            framePresent:!requiresBand||!!document.querySelector('[data-workspace-frame]'),
+            summaries:bands.every(band=>{
+                const css=getComputedStyle(band);
+                const tiles=Array.from(band.querySelectorAll('[data-slot="stats-tile"]'));
+                return css.display==='grid'&&near(css.columnGap,tokenPx('--ds-summary-separator'))&&
+                    band.scrollWidth<=band.clientWidth+1&&tiles.length>0&&tiles.every(tile=>{
+                        const style=getComputedStyle(tile);
+                        return parseFloat(style.borderTopWidth)===0&&parseFloat(style.borderTopLeftRadius)===0&&tile.scrollWidth<=tile.clientWidth+1;
+                    });
+            }),
+            grids:grids.every(grid=>getComputedStyle(grid).alignItems==='start'&&near(getComputedStyle(grid).gap,tokenPx('--ds-workspace-grid-gap'))&&grid.scrollWidth<=grid.clientWidth+1),
+            panelGeometry:panels.every(panel=>{
+                const css=getComputedStyle(panel);
+                return near(css.paddingInlineStart,tokenPx('--ds-workspace-panel-padding'))&&near(css.paddingInlineEnd,tokenPx('--ds-workspace-panel-padding'))&&panel.scrollWidth<=panel.clientWidth+1;
+            }),
+            panelsPresent:!requiresGrid||panels.length>0,
+            headers:Array.from(document.querySelectorAll('[data-slot="workspace-panel-header"]')).filter(visible).every(header=>{
+                const title=header.querySelector('h2,h3');
+                return !!title&&near(getComputedStyle(title).fontSize,tokenPx('--ds-type-section-title-size'))&&Number(getComputedStyle(title).fontWeight)===600;
+            }),
+        };
+    },route);
+    if(Object.values(result).some(value=>!value))throw new Error('CRM_WORKSPACE_COMPOSITION '+JSON.stringify(result));
+}
+
 async function assertDashboardDragHandles(page, viewportName) {
     const toggle=page.locator('[data-slot="dashboard-layout-toggle"]');
     if(await toggle.getAttribute('aria-label')!=='Personalizar dashboard')throw Error('CRM_DASHBOARD_CUSTOMIZE_LABEL');
@@ -1513,6 +1559,7 @@ try {
                         } else await page.getByRole('heading',{name:'Novo rascunho',exact:true}).waitFor({state:'visible',timeout:8000});
                         if(await page.getByRole('alert').filter({hasText:'Acesso indisponível'}).count())throw Error('SERVICE_DESK_UNAVAILABLE');
                     }
+                    await assertWorkspaceComposition(page, route);
                     if (route === '/dashboard') {
                         await assertDashboardDragHandles(page, viewport.name);
                         await assertDashboardVisualHierarchy(page);

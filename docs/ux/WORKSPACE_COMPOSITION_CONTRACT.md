@@ -1,0 +1,29 @@
+# One CRM, one composition language
+
+Authority: owner feedback on 2026-12-02 and CLINIA_VISUAL_CONTRACT.md. This is the shared Design System composition contract, not a claim of visual acceptance.
+
+## Layers and ownership
+
+- Tokens: src/design-system/tokens.css owns colors, typography, radius, density, panel padding, chart height, grid gaps and responsive proportions.
+- Primitives: existing Button, Input, NativeSelect, Typography, Badge, Card, Table, Tabs, dialog and focus contracts.
+- Composition: WorkspaceFrame, WorkspaceGrid, WorkspacePanel, WorkspacePanelHeader and StatsGrid. Shared semantic spans full/main/aside/half/quarter; content-sized panels; responsive order follows DOM. StatsGrid has one band; density may change compact spacing only.
+- Families: routes supply real business data and functions, not new visual grammars.
+
+| Family | Required shared patterns | Current integration |
+| --- | --- | --- |
+| Analytics / overview | frame, KPI band, grid, panel/header, charts and honest empty states | Dashboard, Reports, Sales overview candidate |
+| Commercial board / directory | shared summary, PageHeader, FilterBar, result counts, view switch, tables/cards and status semantics | Pipeline summary/frame candidate; remaining directory/board patterns require review |
+| Details / editing | common drawer/dialog, field layout, inspector, save/discard hierarchy | Audit and reconcile existing patterns |
+| Operational queues | predictable queue/detail, filters, empty/error/loading, real actions | Audit Inbox and Service Desk |
+| Administration | common contextual nav, tabs and forms | Audit Settings, Integrations and Automations |
+
+No arbitrary page-local type, colors, radii, shadows, padding or analytics grid definitions for migrated families. A functional exception needs an explicitly named reusable variant in the Design System, documented reason, real responsive evidence and review. Do not force every feature into identical content or hide unavailable functionality.
+
+## Acceptance gate
+
+1. Exact SHA, approved route-family diff, source and computed component checks; no broken functional or accessibility journeys.
+2. Private reference comparison and actual authenticated synthetic screenshots, at minimum 390/768/1440, both themes. Compare modules side by side, including full/empty, long records, forms and action states; inspect 1920 where layout is relevant.
+3. Consistent typography, density, header, summaries, filters, panel and control hierarchy across families; no clipped content, hidden scroll controls, arbitrary whitespace or conflicting visual styles.
+4. All P0/P1 findings must be closed with evidence; owner approves visual result. CI success alone does not authorize merge.
+
+Candidate scope and actual migration evidence are tracked in CURRENT_TASK and UX_RECOVERY_PLAN. Keep private references and production data outside GitHub.

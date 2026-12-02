@@ -29,7 +29,7 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
             'src/components/customers/CustomerCard.tsx': ['Opções da empresa'],
             'src/app/(dashboard)/customers/client-page.tsx': ['Buscar empresas'],
             'src/app/(dashboard)/dashboard/client-page.tsx': [
-                'Selecionar ano do Dashboard', 'Configurar layout do Dashboard', 'Fechar configuração de layout',
+                'Selecionar ano do Dashboard', 'Concluir personalização',
             ],
             'src/app/(dashboard)/settings/client-page.tsx': [
                 'Selecionar cor primária da marca', 'Selecionar cor secundária da marca',
@@ -45,6 +45,13 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
             const file = source(path);
             for (const name of names) expect(file).toContain('aria-label="' + name + '"');
         }
+    });
+
+    it('names the real dashboard personalization control according to its current mode', () => {
+        const dashboard = source('src/app/(dashboard)/dashboard/client-page.tsx');
+        expect(dashboard).toContain('aria-label={showConfig ? "Concluir personalização do dashboard" : "Personalizar dashboard"}');
+        expect(dashboard).toContain('aria-expanded={showConfig}');
+        expect(dashboard).toContain('aria-controls={showConfig ? "dashboard-layout-options" : undefined}');
     });
 
     it('makes the AI suggestions panel keyboard operable with an opaque surface', () => {
