@@ -20,6 +20,14 @@ const org=profile.organization_id;
 const deal=result(await db.from('deals').insert({organization_id:org,owner_id:actor,title:'QA storage transaction',company:'Synthetic company',stage:'qualification'}).select('id').single(),'QA_DEAL');
 const unauth=await client.from('deals').update({title:'Unauthorized direct write'}).eq('id',deal.id).select('id');
 ok(!!unauth.error,'direct authenticated DML denied');
+const catalogProduct=result(await db.from('products').insert({organization_id:org,name:'QA catalog ACL',brand:'Synthetic',category:'Hardware',sku:'QA-CATALOG-ACL-'+randomUUID()}).select('id,name').single(),'QA_CATALOG_PRODUCT');
+for(const attempt of [
+    client.from('products').insert({organization_id:org,name:'Forbidden direct catalog insert',brand:'Synthetic',category:'Hardware'}).select('id'),
+    client.from('products').update({name:'Forbidden direct catalog update'}).eq('id',catalogProduct.id).select('id'),
+    client.from('products').delete().eq('id',catalogProduct.id).select('id'),
+])ok(!!(await attempt).error,'direct authenticated catalog mutation denied');
+ok(result(await db.from('products').select('name').eq('id',catalogProduct.id).single(),'QA_CATALOG_READBACK').name===catalogProduct.name,'direct denial preserves catalog');
+result(await db.from('products').delete().eq('id',catalogProduct.id),'QA_CATALOG_CLEANUP');
 const unauthorizedRpc=await client.rpc('crm_update_deal_atomic',{p_org:org,p_actor:actor,p_deal:deal.id,p_updates:{title:'Forbidden RPC'}});
 ok(!!unauthorizedRpc.error,'authenticated RPC denied');
 const updated=result(await db.rpc('crm_update_deal_atomic',{p_org:org,p_actor:actor,p_deal:deal.id,p_updates:{title:'QA storage transaction updated'}}),'QA_UPDATE_RPC');

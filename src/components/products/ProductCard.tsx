@@ -14,9 +14,9 @@ import { MoreHorizontal, Copy } from 'lucide-react';
 
 interface ProductCardProps {
     product: Product;
-    onEdit: (product: Product) => void;
-    onDelete: (id: string) => void;
-    onDuplicate: (product: Product) => void;
+    onEdit?: (product: Product) => void;
+    onDelete?: (id: string) => void;
+    onDuplicate?: (product: Product) => void;
 }
 
 const iconMap: Record<string, any> = {
@@ -45,24 +45,24 @@ export function ProductCard({ product, onEdit, onDelete, onDuplicate }: ProductC
                     <Icon className="h-5 w-5" />
                 </div>
 
-                <DropdownMenu>
+                {(onEdit||onDelete||onDuplicate)&&<DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <Button aria-label="Opções do produto" variant="ghost" className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground hover:bg-muted rounded-full outline-none">
                             <MoreHorizontal className="h-4 w-4" />
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="bg-popover border-border text-popover-foreground">
-                        <DropdownMenuItem onClick={() => onEdit(product)} className="hover:bg-muted cursor-pointer text-metadata-ui font-bold ds-case-default tracking-normal py-1.5 transition-colors focus:bg-muted outline-none">
+                        {onEdit&&<DropdownMenuItem onClick={() => onEdit(product)} className="hover:bg-muted cursor-pointer text-metadata-ui font-bold ds-case-default tracking-normal py-1.5 transition-colors focus:bg-muted outline-none">
                             <Edit className="mr-2 h-3 w-3" /> Editar
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => onDuplicate(product)} className="hover:bg-muted cursor-pointer text-metadata-ui font-bold ds-case-default tracking-normal py-1.5">
+                        </DropdownMenuItem>}
+                        {onDuplicate&&<DropdownMenuItem onClick={() => onDuplicate(product)} className="hover:bg-muted cursor-pointer text-metadata-ui font-bold ds-case-default tracking-normal py-1.5">
                             <Copy className="mr-2 h-3 w-3" /> Duplicar
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => onDelete(product.id)} className="text-destructive hover:bg-destructive/10 cursor-pointer text-metadata-ui font-bold ds-case-default tracking-normal py-1.5">
+                        </DropdownMenuItem>}
+                        {onDelete&&<DropdownMenuItem onClick={() => onDelete(product.id)} className="text-destructive hover:bg-destructive/10 cursor-pointer text-metadata-ui font-bold ds-case-default tracking-normal py-1.5">
                             <Trash2 className="mr-2 h-3 w-3" /> Excluir
-                        </DropdownMenuItem>
+                        </DropdownMenuItem>}
                     </DropdownMenuContent>
-                </DropdownMenu>
+                </DropdownMenu>}
             </div>
 
             <div className="flex-1 relative z-10">

@@ -299,6 +299,43 @@ try {
             throw error;
         }
     });
+    await scenario('catalog-form-receipts-and-role-boundaries',async()=>{
+        check(page&&org,'DEPENDENCY');
+        const sku='QA-CAT-'+suffix, name='Produto Catálogo '+suffix, changed='Produto Revisado '+suffix;
+        await go(page,'/products');
+        await page.getByRole('button',{name:'Novo Produto',exact:true}).click();
+        const modal=page.getByRole('dialog').last();
+        await modal.getByRole('textbox',{name:'Nome do Produto',exact:true}).fill(name);
+        await modal.getByRole('textbox',{name:'SKU / Part Number',exact:true}).fill(sku);
+        await modal.getByRole('button',{name:'Criar Produto',exact:true}).click();
+        await modal.getByRole('alert').filter({hasText:'Campos do produto inválidos.'}).waitFor({state:'visible'});
+        check(await modal.getByRole('textbox',{name:'Nome do Produto',exact:true}).inputValue()===name,'CATALOG_FAILED_DRAFT_PRESERVED');
+        check(read(await db.from('products').select('id').eq('organization_id',org).eq('sku',sku),'CATALOG_REJECTED_READBACK').length===0,'CATALOG_REJECTED_WRITE');
+        await capture(page,'journey-catalog-invalid-draft');
+        await modal.getByRole('combobox',{name:'Fabricante',exact:true}).click();
+        await page.getByRole('option',{name:'+ Novo Fabricante',exact:true}).click();
+        await modal.getByPlaceholder('Novo fabricante...').fill('Fabricante Sintético');
+        await modal.getByRole('button',{name:'Criar Produto',exact:true}).click();
+        const product=await persisted(()=>db.from('products').select('id,name,sku,organization_id').eq('organization_id',org).eq('sku',sku),'CATALOG_CREATED');
+        await go(page,'/products');
+        const row=page.getByRole('row').filter({hasText:sku});
+        await row.getByRole('button',{name:'Editar produto '+product.name,exact:true}).click();
+        await page.getByRole('dialog').last().getByRole('textbox',{name:'Nome do Produto',exact:true}).fill(changed);
+        await page.getByRole('dialog').last().getByRole('button',{name:'Salvar Alterações',exact:true}).click();
+        const saved=await persisted(()=>db.from('products').select('id,name').eq('organization_id',org).eq('id',product.id).ilike('name',changed),'CATALOG_EDITED');
+        await go(page,'/products');
+        await page.getByRole('row').filter({hasText:sku}).getByText(saved.name,{exact:true}).waitFor();
+        const managerAccount=findAccount('qa-manager@example.invalid');
+        check(managerAccount,'CATALOG_MANAGER_FIXTURE');
+        const manager=await newPage();await login(manager,managerAccount);await go(manager,'/products');
+        const visible=manager.getByRole('row').filter({hasText:sku});
+        await visible.waitFor();
+        check(await manager.getByRole('button',{name:'Novo Produto',exact:true}).count()===0&&
+            await visible.getByRole('button',{name:/Editar produto|Duplicar produto|Excluir produto/}).count()===0,'CATALOG_MANAGER_READ_ONLY');
+        await capture(manager,'journey-catalog-read-only');
+        await go(page,'/products');
+        await capture(page,'journey-catalog-saved');
+    });
     await scenario('create-company-through-form',async()=>{
         check(page&&org,'DEPENDENCY');
         await go(page,'/customers');

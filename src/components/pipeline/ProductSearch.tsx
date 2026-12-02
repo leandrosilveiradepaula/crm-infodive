@@ -2,13 +2,12 @@
 import { NativeSelect } from "@/components/ui/native-select";
 import { useState, useMemo, useEffect, useRef } from 'react';
 import {
-    Search, Loader2, X, Filter, Package, Database, AlertCircle, CheckCircle2, Inbox,
+    Search, Loader2, X, Filter, Package, Database, AlertCircle,
     Server, HardDrive, Cpu, Cloud, Network, Wifi, Monitor, Laptop, Smartphone, Tablet,
     Cable, Router, Shield, FileKey, FileCode, MemoryStick, Disc, Keyboard, Mouse, DatabaseBackup, Archive
 } from 'lucide-react';
 import { useProducts } from '@/hooks/useProducts';
 import type { Product } from '@/types/product';
-import { DistributorConnect, type StockCheckResult } from '@/services/distributorConnect';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const iconMap: Record<string, any> = {
@@ -21,7 +20,7 @@ interface ProductSearchProps {
 }
 
 export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
-    const { products, loading, error } = useProducts();
+    const { products, loading, error,retry } = useProducts();
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
     const [showDropdown, setShowDropdown] = useState(false);
@@ -30,23 +29,6 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
     const [showFilters, setShowFilters] = useState(false);
     const [selectedIndex, setSelectedIndex] = useState(0);
     const wrapperRef = useRef<HTMLDivElement>(null);
-    const [stockStatus, setStockStatus] = useState<Record<string, StockCheckResult>>({});
-    const [checkingStock, setCheckingStock] = useState<Record<string, boolean>>({});
-
-    const handleCheckStock = async (product: Product) => {
-        if (checkingStock[product.sku]) return;
-
-        setCheckingStock(prev => ({ ...prev, [product.sku]: true }));
-        try {
-            const result = await DistributorConnect.checkStock(product.sku, 'INGRAM');
-            setStockStatus(prev => ({ ...prev, [product.sku]: result }));
-        } catch (error) {
-            console.error('Stock check failed', error);
-        } finally {
-            setCheckingStock(prev => ({ ...prev, [product.sku]: false }));
-        }
-    };
-
     // Debounce search term
     useEffect(() => {
         const timer = setTimeout(() => {
@@ -56,16 +38,16 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
     }, [searchTerm]);
 
     const categories = useMemo(() => {
-        const unique = Array.from(new Set(products.map(p => p.category)));
+        const unique = Array.from(new Set(products.map(p => p.category).filter(Boolean)));
         return ['all', ...unique.sort()];
     }, [products]);
 
     const brands = useMemo(() => {
-        const unique = Array.from(new Set(products.map(p => p.brand)));
+        const unique = Array.from(new Set(products.map(p => p.brand).filter(Boolean)));
         return ['all', ...unique.sort()];
     }, [products]);
 
-    const filteredProducts = useMemo(() => {
+    const matchingProducts = useMemo(() => {
         let filtered = products;
 
         if (categoryFilter !== 'all') {
@@ -79,17 +61,18 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
         if (debouncedSearch.trim()) {
             const lowerTerm = debouncedSearch.toLowerCase();
             filtered = filtered.filter(p =>
-                p.name.toLowerCase().includes(lowerTerm) ||
-                p.sku.toLowerCase().includes(lowerTerm) ||
-                p.brand.toLowerCase().includes(lowerTerm) ||
-                p.category.toLowerCase().includes(lowerTerm) ||
+                (p.name || '').toLowerCase().includes(lowerTerm) ||
+                (p.sku || '').toLowerCase().includes(lowerTerm) ||
+                (p.brand || '').toLowerCase().includes(lowerTerm) ||
+                (p.category || '').toLowerCase().includes(lowerTerm) ||
                 (p.subcategory && p.subcategory.toLowerCase().includes(lowerTerm)) ||
                 (p.description && p.description.toLowerCase().includes(lowerTerm))
             );
         }
 
-        return filtered.slice(0, 10);
+        return filtered;
     }, [debouncedSearch, categoryFilter, brandFilter, products]);
+    const filteredProducts=useMemo(()=>matchingProducts.slice(0,10),[matchingProducts]);
 
     useEffect(() => {
         setSelectedIndex(0);
@@ -115,7 +98,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
 
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (!showDropdown || filteredProducts.length === 0) return;
+            if (!showDropdown || filteredProducts.length === 0 || !(e.target instanceof HTMLInputElement) || !wrapperRef.current?.contains(e.target) || e.isComposing) return;
 
             switch (e.key) {
                 case 'ArrowDown':
@@ -157,7 +140,8 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
 
     const highlightMatch = (text: string, search: string) => {
         if (!search.trim()) return text;
-        const parts = text.split(new RegExp(`(${search})`, 'gi'));
+        const literal=search.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+        const parts = text.split(new RegExp(`(${literal})`, 'gi'));
         return parts.map((part, i) =>
             part.toLowerCase() === search.toLowerCase() ?
                 <span key={i} className="bg-primary/30 text-primary font-semibold px-0.5 rounded-[var(--radius-control)]">{part}</span> : part
@@ -179,6 +163,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                 <input
                     type="text"
                     className="w-full pl-11 pr-32 py-3 bg-muted/50 border border-border rounded-[var(--radius-panel)] text-foreground placeholder-muted-foreground focus:border-primary/50 focus:ring-4 focus:ring-primary/10 outline-none transition-all shadow-card-ui ds-type-control"
+                    aria-label="Pesquisar catálogo"
                     placeholder="Pesquisar catálogo..."
                     value={searchTerm}
                     onChange={(e) => {
@@ -190,6 +175,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                 <div className="absolute inset-y-0 right-0 flex items-center gap-1.5 pr-3">
                     {hasActiveFilters && (
                         <button
+                            type="button" aria-label="Limpar busca do catálogo"
                             onClick={handleClearSearch}
                             className="p-1.5 hover:bg-muted rounded-[var(--radius-panel)] transition-colors text-muted-foreground hover:text-foreground"
                         >
@@ -197,6 +183,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                         </button>
                     )}
                     <button
+                        type="button" aria-expanded={showFilters}
                         onClick={() => setShowFilters(!showFilters)}
                         className={`
                             flex items-center gap-2 h-8 px-2.5 rounded-[var(--radius-panel)] transition-all border text-metadata-ui font-semibold ds-case-default tracking-normal
@@ -259,7 +246,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                             </div>
                             <h4 className="text-section-title font-semibold text-foreground mb-1">Erro ao carregar catálogo</h4>
                             <p className="text-metadata-ui text-destructive-readable font-bold mb-2">{error}</p>
-                            <p className="text-metadata-ui text-muted-foreground ds-case-default tracking-normal">Contate o suporte técnico.</p>
+                            <button type="button" className="text-body-ui text-primary focus-ring" onClick={retry}>Tentar novamente</button>
                         </div>
                     ) : loading ? (
                         // Show loading skeleton while products are being fetched from Supabase
@@ -272,24 +259,25 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                         <div className="flex flex-col max-h-[450px]">
                             <div className="px-5 py-3 border-b border-border bg-muted/30 flex items-center justify-between">
                                 <p className="text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">
-                                    {filteredProducts.length} {filteredProducts.length === 1 ? 'Produto' : 'Produtos'} encontrados
+                                    {filteredProducts.length} de {matchingProducts.length} produtos encontrados
                                 </p>
                                 <div className="flex items-center gap-1.5 text-metadata-ui text-muted-foreground font-bold">
                                     <Database className="h-3 w-3" />
-                                    <span>IBM Catalog</span>
+                                    <span>Catálogo do CRM</span>
                                 </div>
                             </div>
 
+                            <p className="px-5 py-2 text-metadata-ui text-muted-foreground border-b border-border">Disponibilidade e prazo: confirme com o distribuidor.</p>
                             <ul className="overflow-y-auto">
                                 {filteredProducts.map((product, index) => {
                                     // Resolve icon string to component, or default to Package
                                     const Icon = (product.icon && iconMap[product.icon]) ? iconMap[product.icon] : Package;
                                     const isSelected = index === selectedIndex;
-                                    const stock = stockStatus[product.sku];
 
                                     return (
                                         <li key={product.id}>
                                             <button
+                                                type="button"
                                                 onClick={() => handleSelect(product)}
                                                 onMouseEnter={() => setSelectedIndex(index)}
                                                 className={`w-full text-left px-5 py-4 flex items-center gap-4 transition-all border-b border-border last:border-none ${isSelected ? 'bg-primary/10' : 'hover:bg-muted/50'}`}
@@ -311,34 +299,6 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                                                             </div>
                                                         </div>
 
-                                                        {/* Stock Status UI */}
-                                                        <div
-                                                            onClick={(e) => { e.stopPropagation(); handleCheckStock(product); }}
-                                                            className="flex flex-col items-end gap-1.5 group/stock cursor-pointer"
-                                                        >
-                                                            {checkingStock[product.sku] ? (
-                                                                <div className="flex items-center gap-2 px-3 py-1.5 bg-muted/50 border border-border rounded-[var(--radius-control)]">
-                                                                    <Loader2 className="h-3 w-3 text-primary animate-spin" />
-                                                                    <span className="text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">Consultando...</span>
-                                                                </div>
-                                                            ) : stock ? (
-                                                                <div className={`
-                                                                    flex items-center gap-2 px-3 py-1.5 rounded-[var(--radius-control)] border transition-all
-                                                                    ${stock.status === 'in_stock' ? 'bg-success/10 border-success/30 text-success-readable' :
-                                                                        stock.status === 'low_stock' ? 'bg-warning/10 border-warning/30 text-warning-readable' :
-                                                                            'bg-destructive/10 border-destructive/30 text-destructive-readable'}
-                                                                `}>
-                                                                    {stock.status === 'in_stock' ? <CheckCircle2 className="h-3 w-3" /> :
-                                                                        stock.status === 'low_stock' ? <AlertCircle className="h-3 w-3" /> :
-                                                                            <Inbox className="h-3 w-3" />}
-                                                                    <span className="text-metadata-ui font-semibold">{stock.quantity} UN</span>
-                                                                </div>
-                                                            ) : (
-                                                                <div className="px-3 py-1.5 bg-muted/50 hover:bg-primary/20 hover:text-primary border border-border rounded-[var(--radius-control)] transition-all">
-                                                                    <span className="text-metadata-ui font-semibold text-muted-foreground group-hover/stock:text-primary ds-case-default tracking-normal">Ver Estoque</span>
-                                                                </div>
-                                                            )}
-                                                        </div>
                                                     </div>
                                                 </div>
                                             </button>
@@ -356,6 +316,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                             <p className="text-metadata-ui text-muted-foreground font-bold mb-6">Tente ajustar seus termos de busca ou filtros.</p>
                             {hasActiveFilters && (
                                 <button
+                                    type="button"
                                     onClick={handleClearSearch}
                                     className="px-6 py-3 bg-primary/10 text-primary hover:bg-primary/20 rounded-[var(--radius-panel)] text-metadata-ui font-semibold ds-case-default tracking-normal transition-all"
                                 >

@@ -5,6 +5,7 @@ const baseJourneys=[
     'authenticate-administrator',
     'operational-readiness-and-authorization',
     'configure-pipeline-order-and-apply-to-board',
+    'catalog-form-receipts-and-role-boundaries',
     'create-company-through-form',
     'create-contact-linked-to-company',
     'reject-stale-company-edit-and-preserve-newer-save',
