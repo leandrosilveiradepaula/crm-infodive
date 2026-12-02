@@ -367,6 +367,11 @@
   --ds-command-scrollbar-width: 6px;
   --ds-form-dialog-max-height: 90dvh;
   --ds-form-dialog-gutter: 1.5rem;
+  --ds-form-dialog-width-compact: 36rem;
+  --ds-form-dialog-width-regular: 42rem;
+  --ds-form-dialog-width-wide: 50rem;
+  --ds-form-dialog-close-space: 3.5rem;
+  --ds-form-dialog-field-gap: var(--ds-workspace-gap);
   --ds-control-height-small: 2rem;
   --ds-control-height-large: 2.5rem;
   --ds-control-height-xs: 1.5rem;
@@ -1171,4 +1176,72 @@ select.ds-type-control.ds-select-external-indicator { appearance: none; }
     max-height: var(--ds-deal-drawer-height);
     border-radius: var(--ds-deal-dialog-radius) 0 0 var(--ds-deal-dialog-radius);
   }
+}
+
+/* One native-form dialog shell across the commercial directory family.
+   Only the content width and field grouping vary with the amount of information. */
+.ds-form-dialog-content {
+  --ds-form-dialog-width: var(--ds-form-dialog-width-regular);
+  --ds-form-dialog-padding: var(--ds-card-padding-inline);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-height: 0;
+  max-height: var(--ds-form-dialog-max-height);
+  max-width: min(calc(100% - 2rem), var(--ds-form-dialog-width));
+  padding: 0;
+  overflow: hidden;
+  background: var(--card);
+  border-color: var(--border);
+  color: var(--foreground);
+}
+.ds-form-dialog-content[data-form-width="compact"] { --ds-form-dialog-width: var(--ds-form-dialog-width-compact); }
+.ds-form-dialog-content[data-form-width="wide"] { --ds-form-dialog-width: var(--ds-form-dialog-width-wide); }
+.ds-form-dialog-header {
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--ds-card-gap);
+  text-align: start;
+  padding: var(--ds-form-dialog-padding);
+  padding-inline-end: max(var(--ds-form-dialog-padding), var(--ds-form-dialog-close-space));
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+.ds-form-dialog-title-group { flex: 1 1 12rem; min-width: 0; }
+.ds-form-dialog-title-group > * + * { margin-top: var(--ds-space-unit); }
+.ds-form-dialog-title-group > * { overflow-wrap: anywhere; }
+.ds-form-dialog-header-action { min-width: 0; max-width: 100%; }
+.ds-form-dialog-header-action > button { max-width: 100%; white-space: normal; height: auto; min-height: var(--ds-control-height-small); }
+.ds-form-dialog-form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; }
+.ds-form-dialog-fields {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--ds-form-dialog-padding);
+  gap: var(--ds-form-dialog-field-gap);
+}
+.ds-form-dialog-fields > * { min-width: 0; }
+.ds-form-dialog-fields[data-form-layout="two-column"] { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-content: start; }
+.ds-form-dialog-footer {
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: var(--ds-card-gap);
+  padding: var(--ds-form-dialog-padding);
+  border-top: 1px solid var(--border);
+  background: var(--card);
+}
+.ds-form-dialog-footer > button { width: 100%; min-width: 0; }
+@media (min-width: 640px) {
+  .ds-form-dialog-content { --ds-form-dialog-padding: var(--ds-form-dialog-gutter); }
+  .ds-form-dialog-header { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .ds-form-dialog-footer { flex-direction: row; justify-content: flex-end; }
+  .ds-form-dialog-footer > button { width: auto; }
+}
+@media (max-width: 639px) {
+  .ds-form-dialog-title-group { flex-basis: auto; }
 }
