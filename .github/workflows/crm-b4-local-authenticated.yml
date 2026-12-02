@@ -195,8 +195,8 @@ jobs:
           echo "CRM_PRODUCT_CATALOG_ACL_VERSIONED_MIGRATION=PASS; version=$version; isolated only"
         env:
           PGPASSWORD: postgres
-      - name: Generate and rehearse supplier price list migration (disposable only)
-        if: hashFiles('docs/operations/price-list-import-candidate.sql') != ''
+      - name: Apply exact versioned supplier price list migration via CLI (disposable only)
+        if: hashFiles('supabase/migrations/20261202030323_crm_supplier_price_lists.sql') != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -205,14 +205,11 @@ jobs:
           test "$CRM_E2E_TEST_TARGET" = isolated
           cd "$RUNNER_TEMP/crm-b4-local-stack"
           test ! -f supabase/.temp/project-ref
-          supabase migration new --help > "$RUNNER_TEMP/crm-price-list-migration-help.txt"
-          supabase migration new crm_supplier_price_lists
-          mapfile -t migrations < <(find supabase/migrations -maxdepth 1 -type f -name '*_crm_supplier_price_lists.sql')
-          test "${#migrations[@]}" = 1
-          migration="${migrations[0]}"
-          cp "$GITHUB_WORKSPACE/docs/operations/price-list-import-candidate.sql" "$migration"
-          version="$(basename "$migration" | cut -d_ -f1)"
-          [[ "$version" =~ ^[0-9]{14}$ ]]
+          migration="supabase/migrations/20261202030323_crm_supplier_price_lists.sql"
+          version="20261202030323"
+          test -f "$GITHUB_WORKSPACE/$migration"
+          cp "$GITHUB_WORKSPACE/$migration" "$migration"
+          test "$(sha256sum "$migration" | cut -d' ' -f1)" = "78eee470ade3751ebb634ed578360cde5b6e0e54eec01f4a92aefeb031ee815f"
           supabase migration up --local
           count_version() {
             psql -X -A -t -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -c "SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version='$version'"

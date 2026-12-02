@@ -1455,7 +1455,7 @@ for privilege in ("SELECT","INSERT","UPDATE","DELETE"):
     check(query("SELECT has_table_privilege('service_role','public.products',%s)",(privilege,))[0],"catalog server privilege retained "+privilege)
 # Supplier references are independent of legacy prices and historical opportunities.
 with connect() as c:
-    c.execute((ROOT / "docs/operations/price-list-import-candidate.sql").read_text(encoding="utf-8"))
+    c.execute((ROOT / "supabase/migrations/20261202030323_crm_supplier_price_lists.sql").read_text(encoding="utf-8"))
 existing, foreign_sku = uid(), uid()
 known_sku="QA-PRICE-"+str(existing)
 mutate("INSERT INTO public.products(id,organization_id,sku,name,category,brand,price) VALUES(%s,%s,%s,'Existing product','Hardware','QA Vendor',123)",(existing,ORG,known_sku))

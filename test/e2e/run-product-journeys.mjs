@@ -364,9 +364,28 @@ try {
         await selectFile('12,50');await page.getByRole('button',{name:'Gerar prévia'}).click();
         await page.getByRole('region',{name:'Prévia da importação'}).waitFor();
         check(read(await db.from('crm_price_list_batches').select('id').eq('organization_id',org).eq('name',listName),'PRICE_LIST_PREVIEW').length===0,'PRICE_LIST_PREVIEW_NO_WRITE');
-        await audit(page,'journey-price-list-preview-desktop');
-        const previousViewport=page.viewportSize();await page.setViewportSize({width:390,height:844});
-        try{await audit(page,'journey-price-list-preview-mobile');}finally{if(previousViewport)await page.setViewportSize(previousViewport);}
+        const auditPriceListLayouts=async(label,expectedCount)=>{
+            const originalViewport=page.viewportSize();
+            const originalTheme=await page.locator('html').evaluate(n=>n.classList.contains('dark'))?'dark':'light';
+            try {
+                for(const device of [{width:390,height:844},{width:768,height:1024},{width:1440,height:960}]){
+                    await page.setViewportSize(device);
+                    for(const wanted of ['light','dark']){
+                        await theme(page,wanted,true);
+                        const mobile=device.width<1280;
+                        const visible=page.locator(mobile?'[data-slot="price-list-mobile-records"]:visible':'[data-slot="price-list-desktop-table"]:visible');
+                        const hidden=page.locator(mobile?'[data-slot="price-list-desktop-table"]:visible':'[data-slot="price-list-mobile-records"]:visible');
+                        check(await visible.count()===expectedCount&&await hidden.count()===0,'PRICE_LIST_RESPONSIVE_RECORDS');
+                        check(await visible.evaluateAll(nodes=>nodes.every(n=>n.scrollWidth<=n.clientWidth+1)),'PRICE_LIST_RECORDS_OVERFLOW');
+                        await audit(page,label+'-'+device.width+'-'+wanted);
+                    }
+                }
+            } finally {
+                if(originalViewport)await page.setViewportSize(originalViewport);
+                await theme(page,originalTheme,true);
+            }
+        };
+        await auditPriceListLayouts('journey-price-list-preview',1);
         await page.getByRole('button',{name:'Confirmar importação',exact:true}).click();
         await page.getByRole('status').filter({hasText:'Importação confirmada: 2 itens'}).waitFor();
         const batch=await persisted(()=>db.from('crm_price_list_batches').select('id,currency,total_products,created_products').eq('organization_id',org).eq('name',listName),'PRICE_LIST_BATCH');
@@ -379,7 +398,7 @@ try {
         check(created.brand==='QA Vendor'&&created.category==='Hardware','PRICE_LIST_NEW_METADATA');
         await go(page,'/price-lists');await page.getByRole('button',{name:'Ver itens '+listName,exact:true}).click();
         await page.getByRole('heading',{name:'Itens: '+listName,exact:true}).waitFor();
-        await audit(page,'journey-price-list-history');
+        await auditPriceListLayouts('journey-price-list-history',2);
         const managerAccount=findAccount('qa-manager@example.invalid');check(managerAccount,'PRICE_LIST_MANAGER_FIXTURE');
         const manager=await newPage();await login(manager,managerAccount);await go(manager,'/price-lists');
         await manager.getByRole('heading',{name:'Importação restrita'}).waitFor();
