@@ -428,6 +428,57 @@ try {
         await go(page,'/pipeline'); await page.getByText(createdDeal.title,{exact:true}).first().waitFor({state:'visible'});
         await capture(page,'journey-opportunity');
     });
+    await scenario('opportunity-explicit-currency-edit',async()=>{
+        check(page&&org&&company,'DEPENDENCY');
+        const actor=await one(db.from('profiles').select('id').eq('email',adminAccount.email),'CURRENCY_ACTOR');
+        const name='Oportunidade Câmbio '+suffix, productName='Item Câmbio '+suffix;
+        const fixture=read(await db.from('deals').insert({organization_id:org,owner_id:actor.id,account_id:company.id,title:name,company:company.name,stage:'qualification',value:500}).select('id').single(),'CURRENCY_DEAL');
+        const item=read(await db.from('deal_products').insert({organization_id:org,deal_id:fixture.id,name:productName,sku:'QA-FX-'+suffix,unit_price:500,cost:400,margin:20,quantity:1,is_usd:false,usd_cost:0,exchange_rate:null,present_in_usd:false}).select('id').single(),'CURRENCY_ITEM');
+        const readItem=()=>db.from('deal_products').select('cost,unit_price,margin,is_usd,usd_cost,exchange_rate,present_in_usd').eq('organization_id',org).eq('id',item.id);
+        const poll=async(predicate,code)=>{
+            for(let i=0;i<40;i++){
+                const p=await one(readItem(),code);
+                if(predicate(p))return p;
+                await page.waitForTimeout(300);
+            }
+            check(false,code+'_NOT_PERSISTED');
+        };
+        const stableBrl=p=>Number(p.cost)===400&&Number(p.unit_price)===500;
+        await go(page,'/pipeline');
+        await page.getByRole('button',{name:'Abrir detalhes da oportunidade '+name,exact:true}).click();
+        const modal=page.getByRole('dialog').last();
+        await modal.getByRole('tab',{name:'Produtos',exact:true}).click();
+        await modal.getByRole('button',{name:'Editar',exact:true}).first().click();
+        await modal.getByText(productName,{exact:true}).first().click();
+        const mode=modal.getByRole('checkbox',{name:'Custo em Dólar (USD)'});
+        await mode.check();
+        await poll(p=>p.is_usd&&p.exchange_rate===null&&p.usd_cost===null&&stableBrl(p)&&!p.present_in_usd,'CURRENCY_ENABLE_NO_DEFAULT');
+        const rate=modal.getByRole('spinbutton',{name:'PTAX',exact:true});
+        const usd=modal.getByRole('spinbutton',{name:'Custo USD',exact:true});
+        check(await rate.inputValue()===''&&await usd.inputValue()==='','CURRENCY_ABSENT_INPUTS');
+        check(await modal.getByRole('checkbox',{name:'Apresentar em USD',exact:true}).isDisabled(),'CURRENCY_PRESENTATION_GUARD');
+        await capture(page,'journey-currency-no-default');
+        await usd.fill('100');
+        await poll(p=>Number(p.usd_cost)===100&&p.exchange_rate===null&&stableBrl(p),'CURRENCY_COST_NO_RATE');
+        await rate.fill('5.2');
+        await poll(p=>Number(p.exchange_rate)===5.2&&Number(p.cost)===520&&Number(p.unit_price)===650,'CURRENCY_EXPLICIT_CONVERSION');
+        const present=modal.getByRole('checkbox',{name:'Apresentar em USD',exact:true});
+        await present.check();
+        await poll(p=>p.present_in_usd===true,'CURRENCY_VALID_PRESENTATION');
+        await rate.fill('');
+        await poll(p=>p.exchange_rate===null&&Number(p.cost)===520&&Number(p.unit_price)===650&&!p.present_in_usd,'CURRENCY_CLEAR_RATE');
+        check(await present.isDisabled(),'CURRENCY_CLEAR_PRESENTATION_GUARD');
+        await capture(page,'journey-currency-cleared-rate');
+        await go(page,'/pipeline');
+        await page.getByRole('button',{name:'Abrir detalhes da oportunidade '+name,exact:true}).click();
+        const reopened=page.getByRole('dialog').last();
+        await reopened.getByRole('tab',{name:'Produtos',exact:true}).click();
+        await reopened.getByText(productName,{exact:true}).first().click();
+        await reopened.getByText('Custo em Dólar (USD)',{exact:true}).waitFor();
+        const final=await one(readItem(),'CURRENCY_REOPEN');
+        check(final.exchange_rate===null&&Number(final.cost)===520&&Number(final.unit_price)===650&&!final.present_in_usd,'CURRENCY_REOPEN_SNAPSHOT');
+        await capture(page,'journey-currency-reopened');
+    });
     await scenario('create-activity-linked-to-opportunity',async()=>{
         check(company&&createdDeal,'DEPENDENCY');
         await go(page,'/activities');
