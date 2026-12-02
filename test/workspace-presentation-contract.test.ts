@@ -146,3 +146,44 @@ describe('Cross-workspace presentation contract', () => {
         expect(state).toContain('<PremiumEmptyState icon={AlertCircle}');
     });
 });
+
+describe('Shared operational workspace composition', () => {
+    it('uses the same form, filters and panel headers for actual ticket creation and queue', () => {
+        const client=read('src/app/(dashboard)/service-desk/service-desk-client.tsx');
+        expect(client).toContain('<WorkspaceFrame>');
+        expect(client).toContain('<FormDialogContent width="regular" showCloseButton={false}');
+        expect(client).toContain('<FormDialogForm onSubmit={onCreate}');
+        expect(client).toContain('<FormDialogFields>');
+        expect(client).toContain('<FormDialogFooter>');
+        expect(client).toContain('onCloseAutoFocus=');
+        expect(client).toContain('<FilterSearch aria-label="Buscar chamados"');
+        expect(client).toContain('<FilterControls>');
+        expect(client).toContain('<FilterSelect aria-label="Filtrar situação dos chamados"');
+        expect(client).toContain('<WorkspacePanelHeader title="Chamados"');
+        expect(client).toContain('aria-pressed={selected===t.id}');
+        expect(read('test/e2e/run-authenticated-smoke.mjs')).toContain('CRM_SD_SHARED_FORM_COMPOSITION');
+    });
+    it('preserves named ticket detail sections and a single responsive knowledge grid', () => {
+        const detail=read('src/app/(dashboard)/service-desk/ticket-details.tsx');
+        expect((detail.match(/<WorkspaceDetailSection aria-label=/g)||[]).length).toBe(8);
+        expect(detail).toContain('transitionServiceDeskTicket');
+        expect(detail).toContain('acknowledgeServiceDeskEscalation');
+        const knowledge=read('src/app/(dashboard)/service-desk/knowledge/knowledge-client.tsx');
+        expect(knowledge).toContain('<WorkspaceGrid>');
+        expect(knowledge).toContain('<WorkspacePanel span="half"');
+        expect(knowledge).toContain('data-workspace-span="half"');
+        expect(read('test/e2e/run-product-journeys.mjs')).toContain('SD_SHARED_DETAIL_SECTIONS');
+    });
+    it('shares queue selection styling without inventing a connected mailbox', () => {
+        const inbox=read('src/app/(dashboard)/inbox/page.tsx');
+        const mail=read('src/components/email/EmailClient.tsx');
+        const list=read('src/components/email/EmailList.tsx');
+        const css=read('src/design-system/tokens.css');
+        expect(inbox).toContain('connected?<EmailClient/>:<EmailConnectionRequired/>');
+        expect(mail).toContain('<ConnectEmailButton />');
+        expect(list).toContain('<FilterSearch');
+        expect(list).toContain('data-selected={selectedEmailId === email.id}');
+        expect(css).toContain('.ds-mail-message-row[data-selected="true"], .ds-ticket-row[data-selected="true"]');
+        expect(css).toContain('border-inline-start-color: var(--primary)');
+    });
+});

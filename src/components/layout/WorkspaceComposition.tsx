@@ -33,3 +33,11 @@ export function WorkspacePanelHeader({ title, description, action, titleSlot, as
         {action && <div className="min-w-0 max-w-full">{action}</div>}
     </header>;
 }
+
+/** A named detail section preserves a real region and one semantic heading/spacing contract. */
+export function WorkspaceDetailSection({ heading, children, ...props }: Omit<ComponentProps<'section'>, 'className' | 'title'> & { heading: ReactNode }) {
+    return <section {...props} data-slot="workspace-detail-section" className="ds-workspace-detail-section">
+        <Typography as="h3" variant="sectionTitle">{heading}</Typography>
+        <div className="ds-workspace-detail-content">{children}</div>
+    </section>;
+}

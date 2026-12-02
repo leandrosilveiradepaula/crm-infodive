@@ -1164,6 +1164,19 @@ try {
             return Boolean(queue&&detail&&queue.right<=detail.left+1&&Math.abs(queue.top-detail.top)<=2&&document.documentElement.scrollWidth<=innerWidth+1);
         });
         check(panes,'SD_DESKTOP_PANES');
+        const detailSections=await detail.locator('[data-slot="workspace-detail-section"]').evaluateAll(nodes=>nodes.map(node=>({
+            name:node.getAttribute('aria-label'),
+            heading:node.querySelector('h3')?.textContent,
+            fits:node.scrollWidth<=node.clientWidth+1
+        })));
+        check(detailSections.length===8&&detailSections.every(x=>x.name&&x.heading&&x.fits),'SD_SHARED_DETAIL_SECTIONS');
+        const selectedRow=queue.locator('.ds-ticket-row[data-selected="true"]');
+        await selectedRow.waitFor({state:'visible'});
+        check(await selectedRow.evaluate(node=>{
+            const css=getComputedStyle(node);
+            const button=node.querySelector('button[aria-pressed="true"]');
+            return !!button&&parseFloat(css.borderInlineStartWidth)>0&&css.borderInlineStartColor!=='rgba(0, 0, 0, 0)'&&node.scrollWidth<=node.clientWidth+1;
+        }),'SD_SELECTED_ROW_STATE');
         await capture(page,'service-desk-selected-workspace');
         const workspace=read(await db.rpc('crm_sd_workspace_v2',{p_actor:actor.id,p_organization:org}),'SD_WORKSPACE');
         const ticket=workspace.tickets.find(t=>t.subject===title);
