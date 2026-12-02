@@ -336,6 +336,129 @@ try {
         await go(page,'/products');
         await capture(page,'journey-catalog-saved');
     });
+    await scenario('supplier-price-list-preview-confirm-history',async()=>{
+        check(page&&org,'DEPENDENCY');
+        const sku='QA-PL-'+suffix, listName='Tabela fornecedor '+suffix;
+        const product=await one(db.from('products').insert({organization_id:org,sku,name:'Produto existente',brand:'QA Vendor',category:'Hardware',price:123}).select('id'),'PRICE_LIST_FIXTURE');
+        const newSku=sku+'-NEW';
+        await go(page,'/price-lists');
+        await page.getByRole('button',{name:'Importar tabela',exact:true}).click();
+        await page.getByLabel('Nome da tabela',{exact:true}).fill(listName);
+        await page.getByLabel('Fabricante',{exact:true}).fill('QA Vendor');
+        await page.getByLabel('Moeda dos custos').selectOption('USD');
+        await page.getByLabel('Formato dos números').selectOption('pt-BR');
+        await page.getByLabel('Criar SKUs ausentes no catálogo (sem preço de venda)').check();
+        const selectFile=async amount=>{
+            await page.getByLabel('Arquivo de preços').setInputFiles({name:'supplier.csv',mimeType:'text/csv',buffer:Buffer.from('SKU;Nome;Categoria;Custo\n'+sku+';Produto fornecedor;Hardware;'+amount+'\n'+newSku+';Novo produto;Hardware;123,45\n')});
+            await page.getByRole('button',{name:'Ler planilha'}).click();
+            await page.getByLabel('SKU / Part Number',{exact:true}).selectOption('0');
+            await page.getByLabel('Nome do produto',{exact:true}).selectOption('1');
+            await page.getByLabel('Categoria',{exact:true}).selectOption('2');
+            await page.getByLabel('Custo unitário',{exact:true}).selectOption('3');
+        };
+        await selectFile('inválido');await page.getByRole('button',{name:'Gerar prévia'}).click();
+        await page.getByRole('alert').filter({hasText:'Linha 2'}).waitFor();
+        check(await page.getByLabel('Nome da tabela',{exact:true}).inputValue()===listName,'PRICE_LIST_DRAFT_PRESERVED');
+        check(read(await db.from('crm_price_list_batches').select('id').eq('organization_id',org).eq('name',listName),'PRICE_LIST_REJECTED').length===0,'PRICE_LIST_INVALID_NO_WRITE');
+        await capture(page,'journey-price-list-invalid');
+        await selectFile('12,50');await page.getByRole('button',{name:'Gerar prévia'}).click();
+        await page.getByRole('region',{name:'Prévia da importação'}).waitFor();
+        check(read(await db.from('crm_price_list_batches').select('id').eq('organization_id',org).eq('name',listName),'PRICE_LIST_PREVIEW').length===0,'PRICE_LIST_PREVIEW_NO_WRITE');
+        const auditPriceListLayouts=async(label,expectedCount)=>{
+            const originalViewport=page.viewportSize();
+            const originalTheme=await page.locator('html').evaluate(n=>n.classList.contains('dark'))?'dark':'light';
+            try {
+                for(const device of [{width:390,height:844},{width:768,height:1024},{width:1440,height:960}]){
+                    await page.setViewportSize(device);
+                    for(const wanted of ['light','dark']){
+                        await theme(page,wanted,true);
+                        const mobile=device.width<1280;
+                        const visible=page.locator(mobile?'[data-slot="price-list-mobile-records"]:visible':'[data-slot="price-list-desktop-table"]:visible');
+                        const hidden=page.locator(mobile?'[data-slot="price-list-desktop-table"]:visible':'[data-slot="price-list-mobile-records"]:visible');
+                        check(await visible.count()===expectedCount&&await hidden.count()===0,'PRICE_LIST_RESPONSIVE_RECORDS');
+                        check(await visible.evaluateAll(nodes=>nodes.every(n=>n.scrollWidth<=n.clientWidth+1)),'PRICE_LIST_RECORDS_OVERFLOW');
+                        await audit(page,label+'-'+device.width+'-'+wanted);
+                    }
+                }
+            } finally {
+                if(originalViewport)await page.setViewportSize(originalViewport);
+                await theme(page,originalTheme,true);
+            }
+        };
+        await auditPriceListLayouts('journey-price-list-preview',1);
+        await page.getByRole('button',{name:'Confirmar importação',exact:true}).click();
+        await page.getByRole('status').filter({hasText:'Importação confirmada: 2 itens'}).waitFor();
+        const batch=await persisted(()=>db.from('crm_price_list_batches').select('id,currency,total_products,created_products').eq('organization_id',org).eq('name',listName),'PRICE_LIST_BATCH');
+        check(batch.currency==='USD'&&batch.total_products===2&&batch.created_products===1,'PRICE_LIST_BATCH_RECEIPT');
+        const items=read(await db.from('crm_price_list_items').select('sku,amount,product_id').eq('organization_id',org).eq('batch_id',batch.id),'PRICE_LIST_ITEMS');
+        check(items.length===2&&items.some(x=>x.sku===sku&&Number(x.amount)===12.5&&x.product_id===product.id),'PRICE_LIST_ITEM_RECEIPTS');
+        const existing=await one(db.from('products').select('name,price').eq('id',product.id).eq('organization_id',org),'PRICE_LIST_EXISTING_READBACK');
+        check(existing.name==='Produto existente'&&Number(existing.price)===123,'PRICE_LIST_LEGACY_PRICE_PRESERVED');
+        const created=await one(db.from('products').select('id,brand,category').eq('organization_id',org).eq('sku',newSku),'PRICE_LIST_NEW_PRODUCT');
+        check(created.brand==='QA Vendor'&&created.category==='Hardware','PRICE_LIST_NEW_METADATA');
+        await go(page,'/price-lists');await page.getByRole('button',{name:'Ver itens '+listName,exact:true}).click();
+        await page.getByRole('heading',{name:'Itens: '+listName,exact:true}).waitFor();
+        await auditPriceListLayouts('journey-price-list-history',2);
+        const managerAccount=findAccount('qa-manager@example.invalid');check(managerAccount,'PRICE_LIST_MANAGER_FIXTURE');
+        const manager=await newPage();await login(manager,managerAccount);await go(manager,'/price-lists');
+        await manager.getByRole('heading',{name:'Importação restrita'}).waitFor();
+        check(await manager.getByRole('button',{name:'Importar tabela',exact:true}).count()===0,'PRICE_LIST_MANAGER_DENIED');
+        await capture(manager,'journey-price-list-role-boundary');
+    });
+    await scenario('supplier-list-catalog-only-and-mixed-costs',async()=>{
+        check(page&&org,'DEPENDENCY');
+        const existingSku='QA-PL-'+suffix,newSku=existingSku+'-CAT';
+        const catalogName='Cadastro fornecedor '+suffix,mixedName='Tabela mista '+suffix;
+        const importFile=async(name,mode,source,withCosts)=>{
+            await go(page,'/price-lists');
+            await page.getByRole('button',{name:'Importar tabela',exact:true}).click();
+            await page.getByLabel('Nome da tabela',{exact:true}).fill(name);
+            await page.getByLabel('Fabricante',{exact:true}).fill('QA Vendor');
+            await page.getByLabel('Tipo de importação').selectOption(mode);
+            if(withCosts){
+                await page.getByLabel('Moeda dos custos').selectOption('BRL');
+                await page.getByLabel('Formato dos números').selectOption('pt-BR');
+            }else{
+                check(await page.getByLabel('Moeda dos custos').count()===0,'CATALOG_CURRENCY_NOT_REQUIRED');
+                check(await page.getByLabel('Formato dos números').count()===0,'CATALOG_LOCALE_NOT_REQUIRED');
+            }
+            await page.getByLabel('Criar SKUs ausentes no catálogo (sem preço de venda)').check();
+            await page.getByLabel('Arquivo de preços').setInputFiles({name:'catalog.csv',mimeType:'text/csv',buffer:Buffer.from(source)});
+            await page.getByRole('button',{name:'Ler planilha'}).click();
+            await page.getByLabel('SKU / Part Number',{exact:true}).selectOption('0');
+            await page.getByLabel('Nome do produto',{exact:true}).selectOption('1');
+            await page.getByLabel('Categoria',{exact:true}).selectOption('2');
+            if(withCosts)await page.getByLabel('Custo unitário',{exact:true}).selectOption('3');
+            else check(await page.getByLabel('Custo unitário',{exact:true}).count()===0,'CATALOG_COST_MAPPING_NOT_REQUIRED');
+            await page.getByRole('button',{name:'Gerar prévia'}).click();
+            const preview=page.getByRole('region',{name:'Prévia da importação'});
+            await preview.waitFor();
+            check(await preview.locator('[data-slot="price-list-mobile-records"]:visible, [data-slot="price-list-desktop-table"]:visible').getByText('Não informado',{exact:true}).first().isVisible(),'MISSING_COST_DISPLAY');
+            await audit(page,'journey-price-list-'+mode+'-preview');
+            await page.getByRole('button',{name:'Confirmar importação',exact:true}).click();
+            await page.getByRole('status').filter({hasText:'Importação confirmada: 2 itens'}).waitFor();
+            return await persisted(()=>db.from('crm_price_list_batches').select('id,currency,total_products,created_products').eq('organization_id',org).eq('name',name),'OPTIONAL_COST_BATCH');
+        };
+        const catalog=await importFile(catalogName,'catalog','SKU;Nome;Categoria\n'+existingSku+';Produto existente;Hardware\n'+newSku+';Produto cadastral;Hardware\n',false);
+        check(catalog.currency===null&&catalog.created_products===1&&catalog.total_products===2,'CATALOG_BATCH_RECEIPT');
+        const catalogRows=read(await db.from('crm_price_list_items').select('sku,amount').eq('organization_id',org).eq('batch_id',catalog.id),'CATALOG_ITEMS');
+        check(catalogRows.length===2&&catalogRows.every(r=>r.amount===null),'CATALOG_NULL_AMOUNTS');
+        const newProduct=await one(db.from('products').select('id,cost,price').eq('organization_id',org).eq('sku',newSku),'CATALOG_PRODUCT');
+        check(newProduct.cost===null&&newProduct.price===null,'CATALOG_PRODUCT_NO_FAKE_ZERO');
+        const previous=await one(db.from('products').select('price').eq('organization_id',org).eq('sku',existingSku),'CATALOG_EXISTING');
+        check(Number(previous.price)===123,'CATALOG_PRIOR_PRICE_PRESERVED');
+        const mixed=await importFile(mixedName,'cost','SKU;Nome;Categoria;Custo\n'+existingSku+';Produto existente;Hardware;12,50\n'+newSku+';Produto cadastral;Hardware;\n',true);
+        check(mixed.currency==='BRL'&&mixed.created_products===0,'MIXED_BATCH_RECEIPT');
+        const mixedRows=read(await db.from('crm_price_list_items').select('sku,amount').eq('organization_id',org).eq('batch_id',mixed.id),'MIXED_ITEMS');
+        check(mixedRows.length===2&&mixedRows.some(r=>r.sku===newSku&&r.amount===null)&&mixedRows.some(r=>r.sku===existingSku&&Number(r.amount)===12.5),'MIXED_AMOUNT_RECEIPT');
+        const priced=await one(db.from('crm_price_list_batches').select('id').eq('organization_id',org).eq('name','Tabela fornecedor '+suffix),'PRIOR_PRICED_BATCH');
+        const oldRows=read(await db.from('crm_price_list_items').select('sku,amount').eq('organization_id',org).eq('batch_id',priced.id),'PRIOR_PRICED_ITEMS');
+        check(oldRows.some(r=>r.sku===existingSku&&Number(r.amount)===12.5),'PRIOR_COST_HISTORY_PRESERVED');
+        await go(page,'/price-lists');
+        await page.getByRole('button',{name:'Ver itens '+catalogName,exact:true}).click();
+        await page.getByRole('heading',{name:'Itens: '+catalogName,exact:true}).waitFor();
+        await audit(page,'journey-price-list-catalog-history');
+    });
     await scenario('create-company-through-form',async()=>{
         check(page&&org,'DEPENDENCY');
         await go(page,'/customers');
@@ -427,6 +550,248 @@ try {
         check(Number(createdDeal.value)===expectedValue && String(createdDeal.expected_close_date).slice(0,10)===closeDate,'DEAL_FORM_VALUES');
         await go(page,'/pipeline'); await page.getByText(createdDeal.title,{exact:true}).first().waitFor({state:'visible'});
         await capture(page,'journey-opportunity');
+    });
+    await scenario('opportunity-explicit-currency-edit',async()=>{
+        check(page&&org&&company,'DEPENDENCY');
+        const actor=await one(db.from('profiles').select('id').eq('email',adminAccount.email),'CURRENCY_ACTOR');
+        const name='Oportunidade Câmbio '+suffix, productName='Item Câmbio '+suffix;
+        const fixture=read(await db.from('deals').insert({organization_id:org,owner_id:actor.id,account_id:company.id,title:name,company:company.name,stage:'qualification',value:500,expected_close_date:new Date(Date.now()+14*86400000).toISOString().slice(0,10)}).select('id').single(),'CURRENCY_DEAL');
+        const item=read(await db.from('deal_products').insert({organization_id:org,deal_id:fixture.id,name:productName,sku:'QA-FX-'+suffix,unit_price:500,cost:400,margin:20,quantity:1,is_usd:false,usd_cost:0,exchange_rate:null,present_in_usd:false}).select('id').single(),'CURRENCY_ITEM');
+        const readItem=()=>db.from('deal_products').select('cost,unit_price,margin,is_usd,usd_cost,exchange_rate,present_in_usd').eq('organization_id',org).eq('id',item.id);
+        const step=async(code,fn)=>{
+            try{
+                const value=await fn();
+                console.log('CRM_CURRENCY_QA_STEP='+code);
+                return value;
+            }catch(error){
+                await capture(page,'journey-currency-failure-'+code.toLowerCase()).catch(()=>{});
+                if(error?.name==='TimeoutError')throw Error('PRODUCT_QA_CURRENCY_'+code+'_TIMEOUT');
+                throw error;
+            }
+        };
+        const poll=async(predicate,code)=>{
+            for(let i=0;i<40;i++){
+                const p=await one(readItem(),code);
+                if(predicate(p))return p;
+                await page.waitForTimeout(300);
+            }
+            await capture(page,'journey-currency-failure-'+code.toLowerCase()).catch(()=>{});
+            check(false,code+'_NOT_PERSISTED');
+        };
+        const open=async()=>{
+            // Existing pipeline deep-link uses the same authorized deal projection
+            // as card activation and avoids relying on an off-screen draggable card.
+            await step('OPEN_ROUTE',()=>go(page,'/pipeline?dealId='+fixture.id));
+            const modal=page.getByRole('dialog',{name:'Detalhes da oportunidade: '+name,exact:true});
+            await step('OPEN_MODAL',()=>modal.waitFor({state:'visible'}));
+            await step('PRODUCT_TAB',()=>modal.getByRole('tab',{name:'Produtos',exact:true}).click());
+            const expand=modal.getByRole('button',{name:'Detalhes financeiros de '+productName,exact:true});
+            await step('PRODUCT_LOADED',()=>expand.waitFor({state:'visible'}));
+            return {modal,expand};
+        };
+        const stableBrl=p=>Number(p.cost)===400&&Number(p.unit_price)===500;
+        const {modal,expand}=await open();
+        await capture(page,'journey-currency-before-edit');
+        await step('EDIT_DEAL',()=>modal.getByRole('button',{name:'Editar',exact:true}).click());
+        await step('EXPAND_PRODUCT',()=>expand.click());
+        check(await expand.getAttribute('aria-expanded')==='true','CURRENCY_EXPANDED');
+        const mode=modal.getByRole('checkbox',{name:'Custo em Dólar (USD)'});
+        await step('USD_MODE',()=>mode.check());
+        await poll(p=>p.is_usd&&p.exchange_rate===null&&p.usd_cost===null&&stableBrl(p)&&!p.present_in_usd,'CURRENCY_ENABLE_NO_DEFAULT');
+        const rate=modal.getByRole('spinbutton',{name:'PTAX',exact:true});
+        const usd=modal.getByRole('spinbutton',{name:'Custo USD',exact:true});
+        await step('ABSENT_INPUTS',async()=>{
+            check(await rate.inputValue()===''&&await usd.inputValue()==='','CURRENCY_ABSENT_INPUTS');
+            check(await modal.getByRole('checkbox',{name:'Apresentar em USD',exact:true}).isDisabled(),'CURRENCY_PRESENTATION_GUARD');
+        });
+        await capture(page,'journey-currency-no-default');
+        await step('FILL_USD_COST',()=>usd.fill('100'));
+        await poll(p=>Number(p.usd_cost)===100&&p.exchange_rate===null&&stableBrl(p),'CURRENCY_COST_NO_RATE');
+        await step('FILL_RATE',()=>rate.fill('5.2'));
+        await poll(p=>Number(p.exchange_rate)===5.2&&Number(p.cost)===520&&Number(p.unit_price)===650,'CURRENCY_EXPLICIT_CONVERSION');
+        const present=modal.getByRole('checkbox',{name:'Apresentar em USD',exact:true});
+        await step('PRESENT_USD',()=>present.check());
+        await poll(p=>p.present_in_usd===true,'CURRENCY_VALID_PRESENTATION');
+        await step('CLEAR_RATE',()=>rate.fill(''));
+        await poll(p=>p.exchange_rate===null&&Number(p.cost)===520&&Number(p.unit_price)===650&&!p.present_in_usd,'CURRENCY_CLEAR_RATE');
+        check(await present.isDisabled(),'CURRENCY_CLEAR_PRESENTATION_GUARD');
+        await capture(page,'journey-currency-cleared-rate');
+        const reopened=await open();
+        await step('REOPEN_PRODUCT',()=>reopened.expand.click());
+        await step('REOPEN_MODE',()=>reopened.modal.getByRole('checkbox',{name:'Custo em Dólar (USD)'}).waitFor({state:'visible'}));
+        const final=await one(readItem(),'CURRENCY_REOPEN');
+        check(final.exchange_rate===null&&Number(final.cost)===520&&Number(final.unit_price)===650&&!final.present_in_usd,'CURRENCY_REOPEN_SNAPSHOT');
+        await capture(page,'journey-currency-reopened');
+    });
+    await scenario('opportunity-read-only-supplier-references',async()=>{
+        check(page&&org&&createdDeal,'DEPENDENCY');
+        const sku='QA-PL-'+suffix, catalogSku=sku+'-CAT';
+        const itemBefore=read(await db.from('deal_products').select('id,cost,unit_price').eq('organization_id',org).eq('deal_id',createdDeal.id).order('id'),'SUPPLIER_DEAL_ITEMS_BEFORE');
+        const dealBefore=await one(db.from('deals').select('value').eq('organization_id',org).eq('id',createdDeal.id),'SUPPLIER_DEAL_BEFORE');
+        const catalogBefore=read(await db.from('products').select('id,cost,price').eq('organization_id',org).in('sku',[sku,catalogSku]).order('id'),'SUPPLIER_CATALOG_BEFORE');
+        check(catalogBefore.length===2,'SUPPLIER_CATALOG_FIXTURES');
+        const originalViewport=page.viewportSize();
+        const originalTheme=await page.locator('html').evaluate(n=>n.classList.contains('dark'))?'dark':'light';
+        let phase='INITIAL';
+        const matrixFailures=[];
+        const matrixPasses=[];
+        const expectedStates=8;
+        const step=async(code,fn)=>{
+            try{
+                const value=await fn();
+                console.log('CRM_SUPPLIER_QA_STEP='+phase+'_'+code);
+                return value;
+            }catch(error){
+                await capture(page,'journey-supplier-reference-failure-'+phase.toLowerCase()+'-'+code.toLowerCase()).catch(()=>{});
+                if(error?.name==='TimeoutError')throw Error('PRODUCT_QA_SUPPLIER_'+phase+'_'+code+'_TIMEOUT');
+                throw error;
+            }
+        };
+        const shell=page.locator('[data-slot="crm-dashboard-shell"]');
+        const setShellTheme=async(wanted)=>{
+            // A controlled opportunity dialog deliberately makes the underlying
+            // dashboard inert. Never click its theme control while it is open.
+            await step('RETURN_TO_SHELL',()=>go(page,'/pipeline'));
+            await step('SHELL_INTERACTIVE',async()=>{
+                await shell.waitFor({state:'visible'});
+                check(await shell.evaluate(node=>!node.inert),'SUPPLIER_SHELL_INERT');
+            });
+            await step('THEME',async()=>{
+                const current=await page.locator('html').evaluate(n=>n.classList.contains('dark')?'dark':'light');
+                await theme(page,wanted,true);
+                if(current!==wanted){
+                    await page.waitForFunction(()=>['saved','failed'].includes(document.documentElement.dataset.themeSaveState));
+                    check(await page.locator('html').getAttribute('data-theme-save-state')==='saved','SUPPLIER_THEME_PERSISTED');
+                }
+            });
+        };
+        const openSelection=async(wanted)=>{
+            await setShellTheme(wanted);
+            await step('OPEN_ROUTE',()=>go(page,'/pipeline?dealId='+createdDeal.id));
+            await step('THEME_AFTER_REOPEN',async()=>{
+                check(await page.locator('html').evaluate(n=>n.classList.contains('dark'))===(wanted==='dark'),'SUPPLIER_THEME_AFTER_REOPEN');
+            });
+            const modal=page.getByRole('dialog',{name:'Detalhes da oportunidade: '+createdDeal.title,exact:true});
+            await step('OPEN_DIALOG',()=>modal.waitFor({state:'visible'}));
+            await step('PRODUCT_TAB',()=>modal.getByRole('tab',{name:'Produtos',exact:true}).click());
+            await step('EDIT',()=>modal.getByRole('button',{name:'Editar',exact:true}).click());
+            await step('ADD',()=>modal.getByRole('button',{name:'Adicionar Item',exact:true}).click());
+            return modal;
+        };
+        const select=async(modal,value)=>{
+            const search=modal.getByRole('textbox',{name:'Pesquisar catálogo'});
+            await step('SEARCH',()=>search.fill(value));
+            const match=modal.getByRole('button').filter({has:page.getByText(value,{exact:true})});
+            await step('SELECT',()=>match.click());
+            const panel=modal.getByRole('region',{name:'Referências de custo do fornecedor'});
+            await step('QUERY',()=>panel.getByRole('button',{name:'Consultar referências',exact:true}).click());
+            return panel;
+        };
+        const reachable=async(control,code)=>{
+            await step(code,async()=>{
+                // Playwright trial checks visibility, stability, event reception
+                // and enabled state without activating an actual write action.
+                await control.click({trial:true});
+                check(await control.evaluate(node=>{
+                    const r=node.getBoundingClientRect();
+                    return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;
+                }),code+'_IN_VIEWPORT');
+            });
+        };
+        const auditSelection=async(modal,panel,label,device,wanted)=>{
+            await step('ACCESSIBLE_CONTROLS',async()=>{
+                check(await modal.getByRole('combobox',{name:'Empresa vinculada',exact:true}).count()===1,'SUPPLIER_ACCOUNT_LABEL');
+                check(await modal.getByRole('spinbutton',{name:'Quantidade',exact:true}).inputValue()==='1','SUPPLIER_QUANTITY_LABEL');
+                const cancel=modal.getByRole('button',{name:'Cancelar',exact:true});
+                check(await cancel.getAttribute('data-variant')==='outline','SUPPLIER_CANCEL_SECONDARY');
+                check(await cancel.getAttribute('aria-expanded')==='true','SUPPLIER_CANCEL_EXPANDED');
+                const itemRegion=modal.getByRole('region',{name:'Itens da oportunidade',exact:true});
+                check(await itemRegion.getAttribute('tabindex')==='0','SUPPLIER_TABLE_FOCUSABLE');
+                await itemRegion.focus();
+                check(await itemRegion.evaluate(node=>document.activeElement===node),'SUPPLIER_TABLE_KEYBOARD_FOCUS');
+            });
+            const name=label+'-'+device.name+'-'+wanted;
+            if(device.name==='desktop'){
+                await step('DESKTOP_AUDIT',async()=>{
+                    await panel.getByRole('button',{name:'Ocultar referências',exact:true}).scrollIntoViewIfNeeded();
+                    await audit(page,name);
+                });
+            }else{
+                await reachable(modal.getByRole('textbox',{name:'Pesquisar catálogo',exact:true}),'MOBILE_SEARCH');
+                await reachable(modal.getByRole('button',{name:'Cancelar',exact:true}),'MOBILE_CANCEL');
+                await reachable(modal.getByRole('spinbutton',{name:'Quantidade',exact:true}),'MOBILE_QUANTITY');
+                await reachable(modal.getByRole('button',{name:'Incluir na Oportunidade',exact:true}),'MOBILE_INCLUDE');
+                await reachable(panel.getByRole('button',{name:'Ocultar referências',exact:true}),'MOBILE_DISCLOSURE');
+                await step('MOBILE_WIDTH_AND_CAPTURE',async()=>{
+                    check(await panel.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'SUPPLIER_MOBILE_PANEL_WIDTH');
+                    check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'SUPPLIER_MOBILE_DOCUMENT_WIDTH');
+                    await capture(page,name);
+                });
+            }
+        };
+        const recordMatrixFailure=(error,state)=>{
+            const code=error instanceof Error?error.message.match(/^PRODUCT_QA_[A-Z0-9_]+/)?.[0]:null;
+            const failure={name:'supplier-selection-'+state.toLowerCase().replaceAll('_','-'),kind:'supplier-matrix',code:code||(error?.name==='TimeoutError'?'TIMEOUT':'ASSERTION_OR_RUNTIME')};
+            matrixFailures.push(failure);
+            result.failures.push(failure);
+            console.error('CRM_SUPPLIER_QA_MATRIX_FAIL='+JSON.stringify(failure));
+        };
+        try{
+            for(const device of [{name:'desktop',width:1440,height:960},{name:'mobile',width:390,height:844}]){
+                for(const wanted of ['light','dark']){
+                    for(const state of ['priced','catalog']){
+                        phase=(device.name+'_'+wanted+'_'+state).toUpperCase();
+                        // Each state is a fresh authorized route with its theme
+                        // already persisted. A failing state cannot hide the
+                        // other seven; every failure still fails the journey.
+                        try{
+                            await step('VIEWPORT',()=>page.setViewportSize({width:device.width,height:device.height}));
+                            const modal=await openSelection(wanted);
+                            const panel=await select(modal,state==='priced'?sku:catalogSku);
+                            if(state==='priced'){
+                                await step('PRICED_REFERENCE',async()=>{
+                                    await panel.getByText('Tabela fornecedor '+suffix,{exact:true}).waitFor();
+                                    check(await panel.getByText('Tabela mista '+suffix,{exact:true}).isVisible(),'SUPPLIER_MIXED_REFERENCE_PRESENT');
+                                    check(await panel.getByText('Cadastro fornecedor '+suffix,{exact:true}).count()===0,'SUPPLIER_CATALOG_NULL_EXCLUDED');
+                                    check(await panel.getByText(/^USD 12\.5/).isVisible()&&await panel.getByText(/^BRL 12\.5/).isVisible(),'SUPPLIER_ORIGINAL_CURRENCY');
+                                });
+                            }else{
+                                await step('MISSING_REFERENCE',async()=>{
+                                    await panel.getByText('Nenhuma referência de custo nas importações consultadas. O produto continua disponível no catálogo.',{exact:true}).waitFor();
+                                    check(await modal.getByText('O catálogo não possui todos os valores financeiros. Defina o custo e o preço de venda na oportunidade antes de concluir a precificação.',{exact:true}).isVisible(),'SUPPLIER_UNPRICED_NOTICE');
+                                });
+                            }
+                            await auditSelection(modal,panel,state==='priced'?'journey-supplier-reference-priced':'journey-supplier-reference-catalog-only',device,wanted);
+                            await step('CANCEL_WITHOUT_WRITE',async()=>{
+                                await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
+                                await modal.getByRole('textbox',{name:'Pesquisar catálogo'}).waitFor({state:'hidden'});
+                                await panel.waitFor({state:'hidden'});
+                                check(await modal.getByRole('button',{name:'Adicionar Item',exact:true}).getAttribute('aria-expanded')==='false','SUPPLIER_CANCEL_RESET');
+                            });
+                            matrixPasses.push(phase);
+                            console.log('CRM_SUPPLIER_QA_MATRIX_PASS='+phase);
+                        }catch(error){
+                            recordMatrixFailure(error,phase);
+                            await capture(page,'journey-supplier-reference-matrix-failure-'+phase.toLowerCase()).catch(()=>{});
+                        }
+                    }
+                }
+            }
+        }finally{
+            phase='RESTORE';
+            try{
+                if(originalViewport)await page.setViewportSize(originalViewport);
+                await setShellTheme(originalTheme);
+            }catch(error){recordMatrixFailure(error,phase);}
+        }
+        const itemAfter=read(await db.from('deal_products').select('id,cost,unit_price').eq('organization_id',org).eq('deal_id',createdDeal.id).order('id'),'SUPPLIER_DEAL_ITEMS_AFTER');
+        const dealAfter=await one(db.from('deals').select('value').eq('organization_id',org).eq('id',createdDeal.id),'SUPPLIER_DEAL_AFTER');
+        const catalogAfter=read(await db.from('products').select('id,cost,price').eq('organization_id',org).in('sku',[sku,catalogSku]).order('id'),'SUPPLIER_CATALOG_AFTER');
+        check(JSON.stringify(itemBefore)===JSON.stringify(itemAfter)&&dealBefore.value===dealAfter.value,'SUPPLIER_DEAL_UNCHANGED');
+        check(JSON.stringify(catalogBefore)===JSON.stringify(catalogAfter),'SUPPLIER_CATALOG_UNCHANGED');
+        console.log('CRM_SUPPLIER_QA_MATRIX='+JSON.stringify({expected:expectedStates,passed:matrixPasses,failed:matrixFailures.map(f=>({name:f.name,code:f.code}))}));
+        check(matrixFailures.length===0&&matrixPasses.length===expectedStates&&new Set(matrixPasses).size===expectedStates,'SUPPLIER_MATRIX_FAILED');
+        return {supplierSelectionMatrix:{expected:expectedStates,passed:matrixPasses}};
     });
     await scenario('create-activity-linked-to-opportunity',async()=>{
         check(company&&createdDeal,'DEPENDENCY');

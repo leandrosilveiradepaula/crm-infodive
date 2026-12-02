@@ -131,8 +131,11 @@ export function ProductRowHeader({
                         </div>
                     )}
                     <button
+                        type="button"
+                        aria-label={`Detalhes financeiros de ${product.name}`}
+                        aria-expanded={expandedProducts.has(product.id)}
                         onClick={(e) => { e.stopPropagation(); toggleProductExpansion(product.id); }}
-                        className="p-1.5 rounded-[var(--radius-control)] hover:bg-muted/80 flex items-center justify-center text-muted-foreground hover:text-foreground transition-all shrink-0"
+                        className="focus-ring p-1.5 rounded-[var(--radius-control)] hover:bg-muted/80 flex items-center justify-center text-muted-foreground hover:text-foreground transition-all shrink-0"
                     >
                         {expandedProducts.has(product.id) ? (
                             <ChevronDown className="h-4 w-4 transition-transform" />
