@@ -1,5 +1,5 @@
 'use client';
-import { DashboardWidgetTitle } from './DashboardWidgetParts';
+import { DashboardWidgetHeader } from './DashboardWidgetParts';
 import { Activity } from 'lucide-react';
 import { formatCompact, stageLabel } from '@/utils/analytics';
 import type { DashboardMetrics } from '@/hooks/useDashboardMetrics';
@@ -29,10 +29,8 @@ export const FunnelWidget = ({ data }: FunnelWidgetProps) => {
     });
     return (
         <div className="ds-dashboard-widget">
-            <DashboardWidgetTitle className="mb-3 shrink-0">
-                <Activity className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                Funil de Vendas
-            </DashboardWidgetTitle>
+            <DashboardWidgetHeader title={<><Activity className="size-4 text-muted-foreground shrink-0" aria-hidden="true" />Funil de vendas</>}
+                description="Oportunidades ativas por etapa" />
             <div role="list" aria-label="Etapas do funil" className="space-y-3">
                 {stages.length === 0 && <p role="listitem" className="ds-type-body text-muted-foreground">Nenhuma etapa com dados disponíveis.</p>}
                 {stages.map(stage => (

@@ -16,6 +16,23 @@ describe('Cross-workspace presentation contract', () => {
         expect(dashboard).not.toContain('+12.5%');
         expect(read('src/app/(dashboard)/dashboard/client-page.tsx')).toContain("widget.id === 'stats' ? 'dashboard-stats-widget' : widget.id");
     });
+    it('uses a grouped KPI band and content-sized dashboard panels without changing the default shared card presentation', () => {
+        const dashboard=read('src/app/(dashboard)/dashboard/client-page.tsx');
+        const stats=read('src/components/layout/StatsGrid.tsx');
+        const css=read('src/design-system/tokens.css');
+        const tasks=read('src/components/dashboard/TasksWidget.tsx');
+        expect(dashboard).toContain('xl:grid-cols-12');
+        expect(dashboard.indexOf("id: 'chart'")).toBeLessThan(dashboard.indexOf("id: 'tasks'"));
+        expect(dashboard.indexOf("id: 'funnel'")).toBeLessThan(dashboard.indexOf("id: 'tasks'"));
+        expect(stats).toContain("presentation = 'cards'");
+        expect(read('src/components/dashboard/StatsWidget.tsx')).toContain('presentation="band"');
+        expect(css).toMatch(/\.ds-dashboard-grid\s*\{[^}]*align-items: start/);
+        expect(tasks).toContain('relevantTasks.slice(0, 4)');
+        expect(tasks).not.toContain('overflow-y-auto');
+        expect(tasks).toContain('Exibindo 4 de {relevantTasks.length}');
+        expect(tasks).toContain("router.push('/activities')");
+        expect(read('src/components/dashboard/RecentDealsWidget.tsx')).not.toContain('block truncate');
+    });
     it.each(['goals/client-page.tsx','settings/client-page.tsx','integrations/client-page.tsx','sales/SalesList.tsx'])('%s uses the shared responsive workspace navigation', route => {
         expect(read('src/app/(dashboard)/' + route)).toContain('<TabsList layout="workspace"');
         expect(read('src/components/ui/tabs.tsx')).toContain('data-layout={layout}');
