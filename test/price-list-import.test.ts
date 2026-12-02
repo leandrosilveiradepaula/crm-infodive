@@ -32,3 +32,34 @@ describe('strict supplier import',()=>{
     expect(validRequestId('bad')).toBe(false);
  });
 });
+
+describe('optional supplier costs',()=>{
+    const catalog={...input,currency:null,rows:[{...row,amount:null}]};
+    it('requires no currency or cost for catalog only',()=>{
+        expect(validatePriceListInput(catalog)).toEqual(catalog);
+        expect(validatePriceListInput({...catalog,currency:'USD'})).toBeNull();
+        expect(validatePriceListInput({...input,currency:null})).toBeNull();
+    });
+    it('accepts a mixed list and preserves null without converting zero or invalid strings',()=>{
+        const mixed={...input,rows:[row,{...row,sku:'00043',amount:null}]};
+        expect(validatePriceListInput(mixed)).toEqual(mixed);
+        for(const amount of ['',0,'0','abc'])expect(validatePriceListInput({...mixed,rows:[row,{...row,sku:'00043',amount}]})).toBeNull();
+    });
+    it('maps three columns without a cost or locale in catalog mode',()=>{
+        const table=[['SKU','Nome','Categoria'],['001','Produto','Hardware']];
+        const mapping={sku:0,name:1,category:2,amount:-1};
+        expect(mapPriceListRows(table,0,mapping,null)).toEqual({rows:[{sku:'001',name:'Produto',category:'Hardware',amount:null}],errors:[]});
+        expect(mapPriceListRows(table,0,{...mapping,amount:2},null).errors).toHaveLength(1);
+    });
+    it('allows blank and omitted cells only, rejects malformed costs',()=>{
+        const table=[['SKU','Nome','Categoria','Custo'],['001','A','Hardware','12,50'],['002','B','Hardware',' '],['003','C','Hardware'],['004','D','Hardware','abc'],['005','E','Hardware','0']];
+        const mapped=mapPriceListRows(table,0,{sku:0,name:1,category:2,amount:3},'pt-BR');
+        expect(mapped.rows.map(row=>row.amount)).toEqual(['12.50',null,null]);
+        expect(mapped.errors).toHaveLength(2);
+    });
+    it('requires explicit catalog mode for a completely blank cost column',()=>{
+        const mapped=mapPriceListRows([['SKU','Nome','Categoria','Custo'],['001','A','Hardware','']],0,{sku:0,name:1,category:2,amount:3},'pt-BR');
+        expect(mapped.rows[0].amount).toBeNull();
+        expect(mapped.errors).toHaveLength(1);
+    });
+});

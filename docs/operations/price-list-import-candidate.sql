@@ -6,7 +6,7 @@ SET LOCAL statement_timeout = '60s';
 CREATE TABLE public.crm_price_list_batches (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), organization_id uuid NOT NULL,
   actor_id uuid NOT NULL, request_id uuid NOT NULL, name text NOT NULL,
-  manufacturer text NOT NULL, file_name text NOT NULL, currency text NOT NULL CHECK (currency IN ('BRL','USD')),
+  manufacturer text NOT NULL, file_name text NOT NULL, currency text CHECK (currency IS NULL OR currency IN ('BRL','USD')),
   uploaded_at timestamptz NOT NULL DEFAULT now(), total_products integer NOT NULL CHECK (total_products BETWEEN 1 AND 500),
   created_products integer NOT NULL CHECK (created_products BETWEEN 0 AND total_products),
   request_payload jsonb NOT NULL, UNIQUE(organization_id,request_id), UNIQUE(organization_id,id)
@@ -14,7 +14,7 @@ CREATE TABLE public.crm_price_list_batches (
 CREATE INDEX crm_price_list_batches_recent ON public.crm_price_list_batches(organization_id,uploaded_at DESC,id);
 CREATE TABLE public.crm_price_list_items (
   organization_id uuid NOT NULL, batch_id uuid NOT NULL, line_no integer NOT NULL CHECK (line_no BETWEEN 1 AND 500),
-  sku text NOT NULL, name text NOT NULL, category text NOT NULL, amount numeric(14,4) NOT NULL CHECK (amount>0),
+  sku text NOT NULL, name text NOT NULL, category text NOT NULL, amount numeric(14,4) CHECK (amount IS NULL OR amount>0),
   product_id uuid NOT NULL, disposition text NOT NULL CHECK (disposition IN ('existing','create')),
   PRIMARY KEY(batch_id,line_no), UNIQUE(batch_id,sku),
   FOREIGN KEY(organization_id,batch_id) REFERENCES public.crm_price_list_batches(organization_id,id)
@@ -30,15 +30,15 @@ CREATE FUNCTION public.crm_preview_price_list(p_org uuid,p_actor uuid,p_input js
 RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
 DECLARE row_value jsonb; found_product record; matches integer; seen text[] := '{}';
   sku_key text; manufacturer text; preview jsonb := '[]'::jsonb; amount_text text; item_count integer := 0;
-  create_count integer := 0; field_name text; max_len integer;
+  create_count integer := 0; field_name text; max_len integer; has_costs boolean := false;
 BEGIN
   IF p_org IS NULL OR p_actor IS NULL OR NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id=p_actor AND p.organization_id=p_org AND p.status::text='active' AND p.role::text IN ('admin','vendedor')) THEN
     RAISE EXCEPTION 'CRM_PRICE_LIST_FORBIDDEN' USING ERRCODE='42501';
   END IF;
   IF jsonb_typeof(p_input) IS DISTINCT FROM 'object' OR length(p_input::text)>240000 THEN RAISE EXCEPTION 'CRM_PRICE_LIST_INVALID' USING ERRCODE='22023'; END IF;
   IF NOT (p_input ?& ARRAY['name','manufacturer','fileName','currency','allowNew','rows']) OR (SELECT count(*) FROM jsonb_object_keys(p_input))<>6 OR
-     jsonb_typeof(p_input->'allowNew') IS DISTINCT FROM 'boolean' OR jsonb_typeof(p_input->'currency') IS DISTINCT FROM 'string' OR
-     coalesce(p_input->>'currency','') NOT IN ('BRL','USD') OR jsonb_typeof(p_input->'rows') IS DISTINCT FROM 'array' THEN
+     jsonb_typeof(p_input->'allowNew') IS DISTINCT FROM 'boolean' OR jsonb_typeof(p_input->'currency') NOT IN ('string','null') OR
+     (p_input->>'currency' IS NOT NULL AND p_input->>'currency' NOT IN ('BRL','USD')) OR jsonb_typeof(p_input->'rows') IS DISTINCT FROM 'array' THEN
     RAISE EXCEPTION 'CRM_PRICE_LIST_INVALID' USING ERRCODE='22023';
   END IF;
   FOREACH field_name IN ARRAY ARRAY['name','manufacturer','fileName'] LOOP
@@ -56,7 +56,7 @@ BEGIN
     IF NOT (row_value ?& ARRAY['sku','name','category','amount']) OR (SELECT count(*) FROM jsonb_object_keys(row_value))<>4 THEN
       RAISE EXCEPTION 'CRM_PRICE_LIST_INVALID' USING ERRCODE='22023';
     END IF;
-    FOREACH field_name IN ARRAY ARRAY['sku','name','category','amount'] LOOP
+    FOREACH field_name IN ARRAY ARRAY['sku','name','category'] LOOP
       max_len:=CASE field_name WHEN 'sku' THEN 300 WHEN 'name' THEN 500 WHEN 'category' THEN 200 ELSE 15 END;
       IF jsonb_typeof(row_value->field_name) IS DISTINCT FROM 'string' OR length(row_value->>field_name) NOT BETWEEN 1 AND max_len OR
          row_value->>field_name<>btrim(row_value->>field_name) OR row_value->>field_name~'[[:cntrl:]]' THEN
@@ -64,8 +64,12 @@ BEGIN
       END IF;
     END LOOP;
     amount_text:=row_value->>'amount';
-    IF amount_text !~ '^(0|[1-9][0-9]{0,9})(\.[0-9]{1,4})?$' THEN RAISE EXCEPTION 'CRM_PRICE_LIST_INVALID_AMOUNT' USING ERRCODE='22023'; END IF;
+    IF jsonb_typeof(row_value->'amount') NOT IN ('null','string') THEN RAISE EXCEPTION 'CRM_PRICE_LIST_INVALID_AMOUNT' USING ERRCODE='22023'; END IF;
+    IF amount_text IS NOT NULL THEN
+      has_costs:=true;
+      IF amount_text !~ '^(0|[1-9][0-9]{0,9})(\.[0-9]{1,4})?$' THEN RAISE EXCEPTION 'CRM_PRICE_LIST_INVALID_AMOUNT' USING ERRCODE='22023'; END IF;
     IF amount_text::numeric<=0 THEN RAISE EXCEPTION 'CRM_PRICE_LIST_INVALID_AMOUNT' USING ERRCODE='22023'; END IF;
+    END IF;
     sku_key:=lower(row_value->>'sku');
     IF sku_key=ANY(seen) THEN RAISE EXCEPTION 'CRM_PRICE_LIST_DUPLICATE_SKU' USING ERRCODE='22023'; END IF;
     seen:=array_append(seen,sku_key);
@@ -81,6 +85,9 @@ BEGIN
       preview:=preview||jsonb_build_array(row_value||jsonb_build_object('product_id',NULL,'catalog_name',NULL,'disposition','create'));
     END IF;
   END LOOP;
+  IF has_costs IS DISTINCT FROM (p_input->>'currency' IS NOT NULL) THEN
+    RAISE EXCEPTION 'CRM_PRICE_LIST_CURRENCY_MISMATCH' USING ERRCODE='22023';
+  END IF;
   IF create_count>0 AND (SELECT count(*) FROM public.products WHERE organization_id=p_org)+create_count>1000 THEN
     RAISE EXCEPTION 'CRM_PRICE_LIST_CATALOG_LIMIT' USING ERRCODE='22023';
   END IF;
@@ -113,8 +120,8 @@ BEGIN
   FOR row_value IN SELECT value FROM jsonb_array_elements(preview) LOOP
     row_no:=row_no+1;
     IF row_value->>'disposition'='create' THEN
-      INSERT INTO public.products(organization_id,sku,name,category,brand,icon,show_sku_on_proposal)
-        VALUES(p_org,row_value->>'sku',row_value->>'name',row_value->>'category',manufacturer,'Server',true) RETURNING id INTO product;
+      INSERT INTO public.products(organization_id,sku,name,category,brand,icon,show_sku_on_proposal,cost,price)
+        VALUES(p_org,row_value->>'sku',row_value->>'name',row_value->>'category',manufacturer,'Server',true,NULL,NULL) RETURNING id INTO product;
     ELSE
       product:=(row_value->>'product_id')::uuid;
     END IF;

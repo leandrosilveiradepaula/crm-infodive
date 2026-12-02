@@ -1455,7 +1455,7 @@ for privilege in ("SELECT","INSERT","UPDATE","DELETE"):
     check(query("SELECT has_table_privilege('service_role','public.products',%s)",(privilege,))[0],"catalog server privilege retained "+privilege)
 # Supplier references are independent of legacy prices and historical opportunities.
 with connect() as c:
-    c.execute((ROOT / "supabase/migrations/20261202030323_crm_supplier_price_lists.sql").read_text(encoding="utf-8"))
+    c.execute((ROOT / "docs/operations/price-list-import-candidate.sql").read_text(encoding="utf-8"))
 existing, foreign_sku = uid(), uid()
 known_sku="QA-PRICE-"+str(existing)
 mutate("INSERT INTO public.products(id,organization_id,sku,name,category,brand,price) VALUES(%s,%s,%s,'Existing product','Hardware','QA Vendor',123)",(existing,ORG,known_sku))
@@ -1492,6 +1492,28 @@ check(query("SELECT name,price FROM public.products WHERE id=%s",(existing,))==(
 check(query("SELECT brand,category FROM public.products WHERE organization_id=%s AND sku=%s",(ORG,new_sku))==("QA Vendor","Hardware"),"price list new product explicit required metadata")
 check(query("SELECT price FROM public.products WHERE id=%s",(foreign_sku,))[0]==456,"price list foreign product preserved")
 check(denied("crm_import_price_list",ORG,SELLER,request,Jsonb({**raw,"name":"Modified"}),Jsonb(preview),code="22023"),"price list idempotency payload conflict rejected")
+# Catalog-only imports must preserve historical costs and explicitly persist missing values.
+catalog_sku="QA-CATALOG-"+str(uid())
+catalog={**raw,"name":"Catalog only","currency":None,"rows":[{**raw["rows"][0],"amount":None},{"sku":catalog_sku,"name":"Catalog product","category":"Hardware","amount":None}]}
+check(denied("crm_preview_price_list",ORG,SELLER,Jsonb({**catalog,"currency":"USD"}),code="22023"),"price list blank costs with currency denied")
+check(denied("crm_preview_price_list",ORG,SELLER,Jsonb({**raw,"currency":None}),code="22023"),"price list positive cost without currency denied")
+check(denied("crm_preview_price_list",ORG,SELLER,Jsonb({**catalog,"rows":[{**catalog["rows"][0],"amount":""}]}),code="22023"),"price list forged blank string rejected")
+check(denied("crm_preview_price_list",ORG,SELLER,Jsonb({**catalog,"rows":[{**catalog["rows"][0],"amount":0}]}),code="22023"),"price list forged numeric zero rejected")
+catalog_preview=rpc("crm_preview_price_list",ORG,SELLER,Jsonb(catalog))
+check(all(row["amount"] is None for row in catalog_preview),"price list catalog preview null costs")
+catalog_receipt=rpc("crm_import_price_list",ORG,SELLER,uid(),Jsonb(catalog),Jsonb(catalog_preview))
+check(catalog_receipt["total"]==2 and catalog_receipt["created"]==1,"price list catalog receipt")
+check(query("SELECT currency IS NULL FROM public.crm_price_list_batches WHERE id=%s",(catalog_receipt["id"],))[0],"price list catalog currency null")
+check(query("SELECT count(*) FROM public.crm_price_list_items WHERE batch_id=%s AND amount IS NULL",(catalog_receipt["id"],))[0]==2,"price list catalog costs null")
+check(query("SELECT cost IS NULL,price IS NULL FROM public.products WHERE sku=%s",(catalog_sku,))==(True,True),"price list catalog new product no fabricated monetary values")
+check(query("SELECT price FROM public.products WHERE id=%s",(existing,))[0]==123,"price list catalog reimport preserves existing price")
+check(query("SELECT amount::text FROM public.crm_price_list_items WHERE batch_id=%s AND sku=%s",(receipt["id"],known_sku))[0]=="123.4500","price list catalog reimport preserves old reference")
+mixed={**raw,"name":"Mixed list","rows":[raw["rows"][0],{**raw["rows"][1],"amount":None}]}
+mixed_preview=rpc("crm_preview_price_list",ORG,SELLER,Jsonb(mixed))
+mixed_receipt=rpc("crm_import_price_list",ORG,SELLER,uid(),Jsonb(mixed),Jsonb(mixed_preview))
+check(mixed_receipt["created"]==0 and mixed_receipt["total"]==2,"price list mixed receipt")
+check(query("SELECT count(*) FROM public.crm_price_list_items WHERE batch_id=%s AND amount IS NULL",(mixed_receipt["id"],))[0]==1,"price list mixed missing cost retained")
+check(query("SELECT count(*) FROM public.crm_price_list_items WHERE batch_id=%s AND amount>0",(mixed_receipt["id"],))[0]==1,"price list mixed positive cost retained")
 for role in ("anon","authenticated"):
     for table in ("crm_price_list_batches","crm_price_list_items"):
         for privilege in ("SELECT","INSERT","UPDATE","DELETE","TRUNCATE","REFERENCES","TRIGGER"):

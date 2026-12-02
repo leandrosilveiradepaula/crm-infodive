@@ -10,7 +10,7 @@ import type { ColumnMapping, ParsedRow } from '@/utils/excelParser';
 export type PriceList = PriceListSummary;
 export interface PriceListTemplate { id: string; manufacturer: string; column_mapping: ColumnMapping }
 const unavailable = 'Não foi possível consultar as tabelas de preço.';
-const legacyDisabled = 'Utilize a nova importação com prévia, moeda e confirmação.';
+const legacyDisabled = 'Utilize a nova importação com prévia e confirmação.';
 function publicError(error: unknown) {
     const value=error as {message?:string;code?:string};
     const message=value?.message;
@@ -24,6 +24,7 @@ function publicError(error: unknown) {
         CRM_PRICE_LIST_REQUEST_CONFLICT: 'A solicitação foi alterada. Gere uma nova prévia.',
         CRM_PRICE_LIST_INVALID: 'Dados da importação inválidos.',
         CRM_PRICE_LIST_INVALID_AMOUNT: 'Há custo unitário inválido.',
+        CRM_PRICE_LIST_CURRENCY_MISMATCH: 'Informe moeda apenas quando houver custos. Use Apenas cadastro para tabelas sem custos.',
         CRM_PRICE_LIST_FORBIDDEN: 'Você não tem permissão para importar tabelas de preço.',
     };
     if(message&&Object.prototype.hasOwnProperty.call(known,message))return known[message];
@@ -63,7 +64,7 @@ export async function previewPriceListAction(input: unknown) {
         if(valid.allowNew)await requirePermission('products:create');
         const {data,error}=await createAdminClient().rpc('crm_preview_price_list',{p_org:organizationId,p_actor:userId,p_input:valid});
         if(error)throw error;
-        if(!Array.isArray(data)||data.length!==valid.rows.length||data.some((v,i)=>v?.sku!==valid.rows[i].sku||!['existing','create'].includes(v?.disposition)))throw Error('CRM_PRICE_LIST_READ');
+        if(!Array.isArray(data)||data.length!==valid.rows.length||data.some((v,i)=>v?.sku!==valid.rows[i].sku||v?.amount!==valid.rows[i].amount||!['existing','create'].includes(v?.disposition)))throw Error('CRM_PRICE_LIST_READ');
         return {success:true as const,data:data as PriceListPreviewRow[]};
     }catch(error){return {success:false as const,error:publicError(error)};}
 }
