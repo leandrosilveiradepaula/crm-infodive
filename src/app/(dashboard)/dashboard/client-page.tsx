@@ -202,7 +202,8 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
                     </div>
 
                     <Button type="button" variant="outline" size="sm"
-                        aria-label="Configurar layout do Dashboard"
+                        data-slot="dashboard-layout-toggle"
+                        aria-label={showConfig ? "Concluir personalização do dashboard" : "Personalizar dashboard"}
                         aria-expanded={showConfig}
                         aria-controls={showConfig ? "dashboard-layout-options" : undefined}
                         onClick={() => setShowConfig(value => !value)}>
@@ -219,7 +220,7 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
                             <h2 className="ds-type-section-title">Personalizar dashboard</h2>
                             <p className="ds-type-body text-muted-foreground">Escolha os painéis e use os controles de mover para ajustar a ordem. Conclua para voltar à visualização.</p>
                         </div>
-                        <Button type="button" variant="outline" size="sm" onClick={() => setShowConfig(false)} aria-label="Fechar configuração de layout">
+                        <Button type="button" variant="outline" size="sm" onClick={() => setShowConfig(false)} aria-label="Concluir personalização">
                             <X aria-hidden="true" /> Concluir
                         </Button>
                     </div>
@@ -274,7 +275,7 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
                                                         title="Arrastar Widget"
                                                     >
                                                         <GripHorizontal className="h-4 w-4 shrink-0" aria-hidden="true" />
-                                                        <span className="min-w-0">Mover {getWidgetLabel(widget.id)}</span>
+                                                        <span className="min-w-0">Mover widget {getWidgetLabel(widget.id)}</span>
                                                     </div>
                                                 </>}
                                                 <div data-slot="dashboard-widget-content" className="min-w-0">
