@@ -11,6 +11,7 @@ import { TabsContent } from '@/components/ui/tabs';
 import { toast } from 'sonner';
 import { formatCurrency } from '@/utils/format';
 import { ProductSearch } from './ProductSearch';
+import { SupplierCostReferences } from './product-row/SupplierCostReferences';
 import { SortableProductRow } from './SortableProductRow';
 import { Deal } from '@/types/deal';
 import { updateDeal, reorderDealProducts, removeDealProduct, updateDealProduct, bulkAddDealProducts } from '@/app/(dashboard)/pipeline/actions';
@@ -442,6 +443,8 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
                             </Button>
                         </div>
                     </div>
+                    {(selectedCatalogProduct.price==null||selectedCatalogProduct.cost==null)&&<p className="ds-type-body text-muted-foreground py-2">O catálogo não possui todos os valores financeiros. Defina o custo e o preço de venda na oportunidade antes de concluir a precificação.</p>}
+                    <SupplierCostReferences key={selectedCatalogProduct.id} productId={selectedCatalogProduct.id}/>
                 </div>
             )}
 
