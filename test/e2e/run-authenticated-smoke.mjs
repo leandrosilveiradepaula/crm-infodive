@@ -290,13 +290,13 @@ async function assertDirectoryCardGrid(page, expected) {
 
 /** Validate the actual shared controls without changing filters or records. */
 async function assertSharedFilterComposition(page, route) {
-    if (!['/leads','/customers','/contacts','/products','/activities','/contracts','/pipeline'].includes(route)) return;
+    if (!['/leads','/customers','/contacts','/products','/activities','/contracts','/pipeline','/service-desk'].includes(route)) return;
     const bar=page.locator('[data-slot="crm-filter-bar"]').filter({has:page.locator('[data-slot="filter-search"]')});
     await bar.waitFor({state:'visible'});
     const result=await bar.evaluate(async (node, route)=>{
         const search=node.querySelector('[data-slot="filter-search"] input');
         const selectors=[...node.querySelectorAll('[data-filter-control]')].filter(e=>e.getClientRects().length);
-        const expected={'/leads':2,'/customers':3,'/contacts':2,'/products':2,'/activities':2,'/contracts':1,'/pipeline':0}[route];
+        const expected={'/leads':2,'/customers':3,'/contacts':2,'/products':2,'/activities':2,'/contracts':1,'/pipeline':0,'/service-desk':2}[route];
         if(!search||selectors.length!==expected)return false;
         const elements=[search,...selectors];
         const root=document.documentElement;
@@ -331,18 +331,20 @@ async function assertFormDialogComposition(dialog) {
         const fields = form?.querySelector('[data-slot="form-dialog-fields"]');
         const footer = form?.querySelector('[data-slot="dialog-footer"]');
         const close = node.querySelector('[data-slot="dialog-close"]');
-        if (!node.classList.contains('ds-form-dialog-content') || !header || !form || !fields || !footer || !close) return false;
+        if (!node.classList.contains('ds-form-dialog-content') || !header || !form || !fields || !footer) return false;
+        const footerClose = node.dataset.formClose === 'false';
+        if (footerClose ? (!!close || !footer.querySelector('button[type="button"]')) : !close) return false;
         if (fields.contains(footer) || footer.parentElement !== form || fields.parentElement !== form) return false;
         const rect = node.getBoundingClientRect();
         const head = header.getBoundingClientRect();
-        const closeRect = close.getBoundingClientRect();
+        const closeRect = close?.getBoundingClientRect();
         const fieldRect = fields.getBoundingClientRect();
         const foot = footer.getBoundingClientRect();
         const within = b => b.left >= rect.left - 1 && b.right <= rect.right + 1 && b.top >= rect.top - 1 && b.bottom <= rect.bottom + 1;
         const titleGroup = header.querySelector('.ds-form-dialog-title-group');
         const action = header.querySelector('.ds-form-dialog-header-action');
         const intersects = (a,b) => Math.min(a.right,b.right)-Math.max(a.left,b.left)>1 && Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
-        const headerOverlap = [titleGroup, action].filter(Boolean).some(e => intersects(e.getBoundingClientRect(),closeRect));
+        const headerOverlap = !!closeRect && [titleGroup, action].filter(Boolean).some(e => intersects(e.getBoundingClientRect(),closeRect));
         // Adjacent wrapped descriptions and auxiliary actions must not compete
         // for the same row, including the intermediate tablet breakpoint.
         const description = titleGroup?.querySelector('[data-slot="dialog-description"]');
@@ -356,7 +358,7 @@ async function assertFormDialogComposition(dialog) {
         fields.scrollTop = previous;
         return getComputedStyle(node).display === 'flex' && getComputedStyle(form).display === 'flex' &&
             getComputedStyle(fields).overflowY === 'auto' &&
-            within(head) && within(closeRect) && within(fieldRect) && within(foot) &&
+            within(head) && (!closeRect || within(closeRect)) && within(fieldRect) && within(foot) &&
             rect.top >= -1 && rect.bottom <= innerHeight + 1 && fieldRect.height > 0 &&
             head.bottom <= fieldRect.top + 1 && fieldRect.bottom <= foot.top + 1 &&
             Math.abs(foot.top - after.top) < 1 && Math.abs(foot.bottom - after.bottom) < 1 &&
@@ -1062,6 +1064,7 @@ async function assertServiceDeskCreateDialog(page,source,capture,artifactDir,scr
     });
     if(!geometry.fits)throw Error('CRM_SD_CREATE_DIALOG_CLIPPED');
     if(!geometry.description)throw Error('CRM_SD_CREATE_DESCRIPTION_SURFACE');
+    if(!await assertFormDialogComposition(dialog))throw Error('CRM_SD_SHARED_FORM_COMPOSITION');
     await assertAutomationDialogIsolation(page,dialog);
     const audit=await runAxe(page,source);
     if(capture)await page.screenshot({path:resolve(artifactDir,screenshotName),fullPage:true});

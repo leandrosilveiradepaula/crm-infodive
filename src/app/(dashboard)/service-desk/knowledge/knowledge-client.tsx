@@ -5,7 +5,7 @@ import {createServiceDeskKnowledge,transitionServiceDeskKnowledge,
   updateServiceDeskKnowledge,type KnowledgeStatus,type KnowledgeVisibility} from '../actions';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { WorkspaceFrame, WorkspaceGrid, WorkspacePanel, WorkspacePanelHeader } from '@/components/layout/WorkspaceComposition';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ThemeSelect } from '@/components/ui/theme/ThemeComponents';
@@ -45,10 +45,10 @@ export function KnowledgeClient({initialArticles}:{initialArticles:Article[]}) {
   }catch{setMessage('Transição recusada; atualize a página.');}
   finally{setBusy(false);}
  }
- return <div className="ds-workspace-stack">
+ return <WorkspaceFrame>
   <PageHeader title="Base de conhecimento" description="Artigos vinculados à organização e à autenticação existentes no CRM." />
   {message&&<p role="status" className="rounded-[var(--radius-control)] border border-border bg-muted px-3 py-2 text-body-ui text-muted-foreground">{message}</p>}
-  <div className="ds-knowledge-workspace"><Card className="min-w-0"><CardHeader><CardTitle role="heading" aria-level={2}>{editing?'Editar revisão':'Novo rascunho'}</CardTitle></CardHeader><CardContent><form onSubmit={create} className="grid gap-4">
+  <WorkspaceGrid><WorkspacePanel span="half" className="min-w-0"><WorkspacePanelHeader title={editing?'Editar revisão':'Novo rascunho'}/><form onSubmit={create} className="grid gap-[var(--ds-workspace-gap)]">
     <label className="text-body-ui font-medium">Título<Input className="mt-1" required minLength={3}
       maxLength={240} value={title} onChange={e=>setTitle(e.target.value)}/></label>
     <label className="text-body-ui font-medium">Conteúdo<Textarea className="mt-1" required
@@ -63,10 +63,11 @@ export function KnowledgeClient({initialArticles}:{initialArticles:Article[]}) {
     </label>
     <div className="flex gap-2"><Button disabled={busy} type="submit">Salvar</Button>
       {editing&&<Button type="button" variant="outline" onClick={()=>{setEditing(null);setTitle('');setContent('');}}>Cancelar</Button>}</div>
-  </form></CardContent></Card>
-  <section className="min-w-0 space-y-3" aria-label="Artigos">
+  </form></WorkspacePanel>
+  <section className="min-w-0 space-y-3" data-workspace-span="half" aria-label="Artigos">
+   <WorkspacePanelHeader title="Artigos" />
    {initialArticles.length===0?<PremiumEmptyState icon={BookOpen} title="Nenhum artigo" description="Crie um rascunho para iniciar a base de conhecimento."/>:
-   initialArticles.map(a=><article key={a.id} className="rounded-[var(--radius-panel)] border border-border bg-card p-[var(--ds-card-padding-inline)]">
+   initialArticles.map(a=><WorkspacePanel key={a.id} role="article">
     <h2 className="ds-type-record break-words">{a.title}</h2>
     <p className="text-body-ui">Estado: {a.status} · Revisão: {a.revision} · {a.visibility}</p>
     <p className="ds-type-body whitespace-pre-wrap break-words">{a.content}</p>
@@ -77,7 +78,7 @@ export function KnowledgeClient({initialArticles}:{initialArticles:Article[]}) {
       {flow[a.status].map(next=><Button type="button" size="sm" variant="outline" key={next} disabled={busy}
        onClick={()=>void move(a,next)}>Mover para {next}</Button>)}
     </div>
-   </article>)}
-  </section></div>
- </div>;
+   </WorkspacePanel>)}
+  </section></WorkspaceGrid>
+ </WorkspaceFrame>;
 }

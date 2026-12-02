@@ -6,8 +6,8 @@ import { DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFoot
 /** Width variants express the amount of form content, not module-specific styling. */
 export type FormDialogWidth = 'compact' | 'regular' | 'wide';
 
-export function FormDialogContent({ width = 'regular', ...props }: Omit<ComponentProps<typeof DialogContent>, 'className' | 'placement'> & { width?: FormDialogWidth }) {
-    return <DialogContent {...props} className="ds-form-dialog-content" data-form-width={width} placement="center" />;
+export function FormDialogContent({ width = 'regular', showCloseButton = true, ...props }: Omit<ComponentProps<typeof DialogContent>, 'className' | 'placement'> & { width?: FormDialogWidth }) {
+    return <DialogContent {...props} className="ds-form-dialog-content" data-form-width={width} data-form-close={showCloseButton} showCloseButton={showCloseButton} placement="center" />;
 }
 
 export function FormDialogHeader({ title, description, action }: { title: ReactNode; description: ReactNode; action?: ReactNode }) {
