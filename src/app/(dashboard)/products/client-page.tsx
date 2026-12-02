@@ -16,6 +16,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { StatsGrid, type StatItem } from '@/components/layout/StatsGrid';
 import { FilterBar } from '@/components/layout/FilterBar';
 import { DirectoryResults } from '@/components/layout/DirectoryResults';
+import { WorkspaceFrame, DirectoryCardGrid } from '@/components/layout/WorkspaceComposition';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 
 interface ProductsClientPageProps {
@@ -131,7 +132,7 @@ export default function ProductsClientPage({ initialProducts, manufacturers }: P
     ];
 
     return (
-        <div className="ds-workspace-stack">
+        <WorkspaceFrame>
             {/* Header */}
             <PageHeader 
                 title="Catálogo de Produtos" 
@@ -198,7 +199,7 @@ export default function ProductsClientPage({ initialProducts, manufacturers }: P
             />
 
             {filteredProducts.length > 0 && (view === 'cards' ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                <DirectoryCardGrid>
                     {filteredProducts.map(product => (
                         <ProductCard
                             key={product.id}
@@ -208,7 +209,7 @@ export default function ProductsClientPage({ initialProducts, manufacturers }: P
                             onDuplicate={can('products:create')?handleDuplicate:undefined}
                         />
                     ))}
-                </div>
+                </DirectoryCardGrid>
             ) : (
                 <ProductsTable
                     products={filteredProducts}
@@ -236,6 +237,6 @@ export default function ProductsClientPage({ initialProducts, manufacturers }: P
                 existingSubcategories={existingSubcategories}
                 registeredManufacturers={manufacturers}
             />
-        </div>
+        </WorkspaceFrame>
     );
 }

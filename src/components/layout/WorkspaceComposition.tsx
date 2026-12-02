@@ -11,6 +11,10 @@ export function WorkspaceFrame({ className, ...props }: ComponentProps<'div'>) {
 export const WorkspaceGrid = forwardRef<HTMLDivElement, ComponentProps<'div'>>(function WorkspaceGrid({ className, ...props }, ref) {
     return <div ref={ref} data-slot="workspace-grid" className={cn('ds-workspace-grid', className)} {...props} />;
 });
+/** Record cards have one responsive geometry; list mode and entity actions remain feature-owned. */
+export function DirectoryCardGrid({ className, ...props }: ComponentProps<'div'>) {
+    return <div data-slot="directory-card-grid" className={cn('ds-directory-card-grid', className)} {...props} />;
+}
 export function WorkspacePanel({ span, className, ...props }: ComponentProps<'div'> & { span?: WorkspaceSpan }) {
     return <div data-slot="workspace-panel" data-workspace-span={span} className={cn('ds-workspace-panel', className)} {...props} />;
 }

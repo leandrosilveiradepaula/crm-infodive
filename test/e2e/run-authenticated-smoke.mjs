@@ -265,6 +265,29 @@ async function assertDashboardVisualHierarchy(page) {
     }
 }
 
+/** Verify the real record-card grid in all supported viewport widths. */
+async function assertDirectoryCardGrid(page, expected) {
+    const grid=page.locator('[data-slot="directory-card-grid"]');
+    await grid.waitFor({state:'visible'});
+    const result=await grid.evaluate((node,expected)=>{
+        const css=getComputedStyle(node);
+        const root=getComputedStyle(document.documentElement);
+        const raw=root.getPropertyValue('--ds-workspace-grid-gap').trim();
+        const gap=raw.endsWith('rem')?parseFloat(raw)*parseFloat(root.fontSize):raw.endsWith('px')?parseFloat(raw):NaN;
+        const columns=innerWidth>=1280?4:innerWidth>=1024?3:innerWidth>=768?2:1;
+        const children=Array.from(node.children);
+        const bounds=node.getBoundingClientRect();
+        return css.display==='grid'&&css.gridTemplateColumns.split(' ').length===columns&&
+            Number.isFinite(gap)&&Math.abs(parseFloat(css.columnGap)-gap)<1&&
+            children.length===expected&&bounds.left>=-1&&bounds.right<=innerWidth+1&&
+            node.scrollWidth<=node.clientWidth+1&&children.every(child=>{
+                const box=child.getBoundingClientRect();
+                return box.width>0&&box.left>=bounds.left-1&&box.right<=bounds.right+1;
+            });
+    },expected);
+    if(!result)throw new Error('CRM_DIRECTORY_SHARED_GRID_LAYOUT');
+}
+
 /** Computed composition contract across real rendered workspaces, not just the
  * existence of imports. Keep route/profile/theme matrix and axe checks intact. */
 async function assertWorkspaceComposition(page, route) {
@@ -273,7 +296,7 @@ async function assertWorkspaceComposition(page, route) {
         const bands=Array.from(document.querySelectorAll('[data-qa-region="stats"][data-presentation="band"]')).filter(visible);
         const grids=Array.from(document.querySelectorAll('[data-slot="workspace-grid"]')).filter(visible);
         const panels=Array.from(document.querySelectorAll('[data-slot="workspace-panel"]')).filter(visible);
-        const requiresBand=['/dashboard','/pipeline','/reports','/sales'].includes(route);
+        const requiresBand=['/dashboard','/pipeline','/reports','/sales','/leads','/customers','/contacts','/products'].includes(route);
         const requiresGrid=['/dashboard','/reports','/sales'].includes(route);
         const root=getComputedStyle(document.documentElement);
         const tokenPx=name=>{
@@ -386,9 +409,9 @@ async function assertDesignTokenPropagation(page) {
         const title = document.querySelector('[data-slot="crm-page-header"] h1');
         const summary = document.querySelector('[data-qa-region="stats"]');
         const tile = summary?.querySelector('[data-slot="stats-tile"]');
-        const directory = summary?.dataset.density === 'directory';
+        const band = summary?.dataset.presentation === 'band';
         const primary = document.querySelector('[data-slot="button"][data-variant="default"]');
-        if (!title || !tile || !primary) {
+        if (!title || !tile || !primary || !band) {
             throw new Error('Design-token propagation lacks real header, stat tile or primary button.');
         }
         const gradient = document.createElement('div');
@@ -404,10 +427,10 @@ async function assertDesignTokenPropagation(page) {
         const specs = [
             ['primary', '--ds-base-primary', 'oklch(0.37 0.1 230)', primary, 'backgroundColor'],
             ['title-size', '--ds-type-page-title-size', '2.125rem', title, 'fontSize'],
-            ['panel-radius', '--ds-base-radius-panel', '1.625rem', directory ? summary : tile, 'borderTopLeftRadius'],
+            ['panel-radius', '--ds-base-radius-panel', '1.625rem', summary, 'borderTopLeftRadius'],
             // Segmented summaries intentionally have no individual card shadows.
             // A token change must not turn the flat cells into separate cards.
-            ['card-shadow', '--ds-shadow-card', '0 0 0 6px rgba(13, 33, 56, 0.32)', tile, 'boxShadow', directory ? 'flat' : 'change'],
+            ['card-shadow', '--ds-shadow-card', '0 0 0 6px rgba(13, 33, 56, 0.32)', tile, 'boxShadow', 'flat'],
             ['body-font', '--ds-font-family-body', 'Georgia, serif', document.body, 'fontFamily'],
             ['highlight-gradient', '--ds-highlight-start', 'oklch(0.72 0.06 210)', gradient, 'backgroundImage'],
             ['legacy-text-size', '--ds-type-body-size', '1.125rem', legacy, 'fontSize'],
@@ -542,7 +565,9 @@ async function assertWorkspaceTokenCoverage(page) {
         if (pageHeader) specs.push(['page-header-gap', '--ds-page-header-gap', '1.375rem', pageHeader, 'rowGap']);
         if (summary) {
             const directory = summary.dataset.density === 'directory';
-            specs.push(['summary-gap', directory ? '--ds-directory-summary-gap' : '--ds-stat-gap', '1.375rem', summary, 'rowGap']);
+            if (summary.dataset.presentation !== 'band') throw new Error('CRM_FINAL_SHARED_SUMMARY_MISSING');
+            specs.push(['summary-gap', '--ds-summary-separator', '1.375rem', summary, 'rowGap']);
+            specs.push(['summary-column-gap', '--ds-summary-separator', '1.375rem', summary, 'columnGap']);
             if (directory) {
                 const tile = summary.querySelector('[data-slot="stats-tile"]');
                 const input = document.querySelector('[data-slot="crm-filter-bar"][data-density="directory"] input');
@@ -1908,8 +1933,11 @@ try {
                         if (await defaultList.getAttribute('aria-pressed') !== 'true') throw new Error('CRM_DIRECTORY_DEFAULT_LIST');
                         await page.getByRole('button', { name: 'Visualização em cards', exact: true }).click();
                         if (await defaultList.getAttribute('aria-pressed') !== 'false') throw new Error('CRM_DIRECTORY_CARD_SWITCH');
+                        await assertDirectoryCardGrid(page, 2);
+                        if (capture) await page.screenshot({ path: resolve(artifactDir, account.label + '-' + route.slice(1) + '-cards-' + viewport.name + '-' + theme + '.png'), fullPage: true });
                         await search.fill(spec.term);
                         await waitCount('1 de 2 registros');
+                        await assertDirectoryCardGrid(page, 1);
                         const toggle = page.getByRole('button', { name: 'Visualização em lista', exact: true });
                         await toggle.click();
                         const table = page.getByRole('table', { name: spec.table, exact: true });
@@ -2307,6 +2335,15 @@ try {
                             if (results.failures.length < MAX_A11Y_DIAGNOSTICS) results.failures.push(finding);
                             process.stderr.write('CRM_FINAL_TABLET_AXE_DETAIL=' + JSON.stringify(finding) + '\n');
                             throw new Error('CRM_FINAL_TABLET_AXE_FINDINGS');
+                        }
+                        phase = 'tablet-workspace-composition';
+                        await assertWorkspaceComposition(page, route);
+                        if (['/leads','/customers','/contacts','/products'].includes(route)) {
+                            phase = 'tablet-directory-cards';
+                            await page.getByRole('button', {name:'Visualização em cards', exact:true}).click();
+                            await assertDirectoryCardGrid(page, 2);
+                            if(capture) await page.screenshot({path:resolve(artifactDir,account.label+'-'+route.slice(1)+'-cards-tablet-'+theme+'.png'),fullPage:true});
+                            await page.getByRole('button', {name:'Visualização em lista', exact:true}).click();
                         }
                         if (route === '/dashboard') {
                             await assertDashboardDragHandles(page, 'tablet');

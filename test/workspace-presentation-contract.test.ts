@@ -45,6 +45,23 @@ describe('Cross-workspace presentation contract', () => {
         expect(page).toContain('<WorkspacePanel');
         expect(page).not.toContain('xl:grid-cols-12');
     });
+    it('owns KPI separator geometry once for every density', () => {
+        const css=read('src/design-system/tokens.css');
+        const runner=read('test/e2e/run-authenticated-smoke.mjs');
+        expect(css).toContain('.ds-stats-band { gap: var(--ds-summary-separator)');
+        expect(css).not.toContain('gap: var(--ds-directory-summary-gap);');
+        expect(runner).toContain("['summary-gap', '--ds-summary-separator'");
+        expect(runner).toContain("['summary-column-gap', '--ds-summary-separator'");
+    });
+    it.each(['leads','customers','contacts','products'])('%s uses the shared directory frame and record grid', route => {
+        const page=read('src/app/(dashboard)/'+route+'/client-page.tsx');
+        expect(page).toContain('<WorkspaceFrame');
+        expect(page).toContain('<DirectoryCardGrid>');
+        expect(page).toContain('<FilterBar density="directory">');
+        expect(page).toContain('<DirectoryResults');
+        expect(page).not.toContain('grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4');
+        expect(page).not.toContain('gap-4 pb-20');
+    });
     it('uses the same semantic panel header in the dashboard, reports and sales', () => {
         const shared=read('src/components/layout/WorkspaceComposition.tsx');
         expect(shared).toContain('variant="sectionTitle"');
