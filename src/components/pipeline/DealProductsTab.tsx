@@ -355,6 +355,7 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
                     {selectedProducts.size > 0 && (
                         <Button
                             variant="destructive"
+                            aria-label={`Excluir ${selectedProducts.size} itens selecionados`}
                             onClick={handleBulkDelete}
                             className="h-11 px-4 rounded-[var(--radius-panel)] gap-2 animate-in fade-in"
                         >
@@ -385,13 +386,10 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
                             )}
 
                             <Button
-                                className={`
-                                    h-11 px-8 rounded-[var(--radius-panel)] font-bold text-metadata-ui ds-case-default tracking-normal transition-all shadow-card-ui
-                                    ${showProductSearch
-                                        ? "bg-destructive/10 text-destructive border border-destructive/20 hover:bg-destructive/20"
-                                        : "bg-primary text-primary-foreground hover:bg-primary/90 shadow-primary/20 hover:shadow-primary/40"
-                                    }
-                                `}
+                                type="button"
+                                variant={showProductSearch ? "outline" : "default"}
+                                aria-expanded={showProductSearch}
+                                className={showProductSearch ? "text-foreground" : undefined}
                                 onClick={handleAddProduct}
                             >
                                 {showProductSearch ? <X className="w-4 h-4 mr-2" /> : <Plus className="w-4 h-4 mr-2" />}
