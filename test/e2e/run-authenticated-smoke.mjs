@@ -266,12 +266,14 @@ async function assertDashboardVisualHierarchy(page) {
 }
 
 async function assertDashboardDragHandles(page, viewportName) {
-    const toggle=page.getByRole('button',{name:'Configurar layout do Dashboard',exact:true});
+    const toggle=page.locator('[data-slot="dashboard-layout-toggle"]');
+    if(await toggle.getAttribute('aria-label')!=='Personalizar dashboard')throw Error('CRM_DASHBOARD_CUSTOMIZE_LABEL');
     if(await page.locator('[data-rfd-drag-handle-draggable-id]').count()!==0||await toggle.getAttribute('aria-expanded')!=='false')throw Error('CRM_DASHBOARD_DEFAULT_MODE');
     await toggle.click();
     const config=page.getByRole('region',{name:'Personalizar dashboard',exact:true});
     await config.waitFor({state:'visible'});
     try {
+    if(await toggle.getAttribute('aria-label')!=='Concluir personalização do dashboard')throw Error('CRM_DASHBOARD_CUSTOMIZE_EDIT_LABEL');
     const state = await page.evaluate((isMobile) => {
         const handles = Array.from(document.querySelectorAll('[data-rfd-drag-handle-draggable-id]'));
         const counts = { handles: handles.length, invalidDescription: 0, unlabeled: 0, notKeyboardReachable: 0, invisibleMobile: 0, emptyWidget: 0, overlappingMobile: 0 };
