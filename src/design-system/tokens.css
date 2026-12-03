@@ -1089,6 +1089,14 @@ select.ds-type-control.ds-select-external-indicator { appearance: none; }
     .ds-workspace-grid > [data-workspace-span="half"] { grid-column: span 6; }
     .ds-workspace-grid > [data-workspace-span="quarter"] { grid-column: span 3; }
   }
+  /* A catalog contains equal independent choices, not main/aside panels.
+     Retain two readable cards on tablets without a horizontal carousel. */
+  @media (min-width: 640px) {
+    .ds-workspace-grid[data-workspace-layout="catalog"] { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  }
+  @media (min-width: 1280px) {
+    .ds-workspace-grid[data-workspace-layout="catalog"] { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  }
   .ds-dashboard-empty { padding-block: var(--ds-dashboard-empty-padding); }
   .ds-dashboard-chart-empty { min-height: var(--ds-dashboard-chart-empty-height); }
   .ds-report-empty-plot { min-height: var(--ds-report-empty-min-height); }

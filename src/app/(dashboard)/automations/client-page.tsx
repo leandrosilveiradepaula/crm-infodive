@@ -480,10 +480,9 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
 
             <section id="automation-modelos" tabIndex={-1} aria-label="Biblioteca de receitas" data-qa-region="automation-recipes" className="space-y-3">
                 <WorkspacePanelHeader title="Biblioteca de modelos" description={`Escolha um dos ${recipes.length} modelos e revise o gatilho e as ações antes de salvar. Os modelos são pontos de partida, sem condições específicas configuradas.`} />
-                <WorkspaceGrid>
+                <WorkspaceGrid layout="catalog">
                     {recipes.map(recipe => (
                         <button
-                            data-workspace-span="quarter"
                             key={recipe.title}
                             type="button"
                             aria-label={`Usar modelo ${recipe.title}`}
