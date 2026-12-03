@@ -115,6 +115,7 @@ function App() {
                     <div className="flex flex-wrap items-center gap-2">
                         <Badge data-qa-type="badge" className="ds-type-label text-metadata-ui font-semibold">Em andamento</Badge>
                         <Button data-qa-type="button" className="ds-type-label sm:text-metadata-ui font-bold">Confirmar</Button>
+                        <Button data-qa-outline="true" variant="outline">Cancelar</Button>
                     </div>
                 </section>
                 <section aria-label="Indicadores de desempenho sintéticos" className="min-w-0 space-y-3 rounded-xl border border-border bg-card p-3">
