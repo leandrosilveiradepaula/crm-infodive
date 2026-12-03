@@ -207,6 +207,11 @@ describe('Shared commercial detail dialogs', () => {
         expect(account).toContain('<TabsList layout="workspace" aria-label="Seções da empresa">');
         expect(account).toContain('<WorkspaceGrid>');
         expect(account).toContain('<dl className="ds-detail-record-facts">');
+        expect((account.match(/<Badge variant="secondary" data-slot="tabs-count"/g)||[]).length).toBe(2);
+        expect(account).not.toContain('bg-primary/20 px-1.5');
+        const badge=read('src/components/ui/badge.tsx');
+        expect(badge).toContain('bg-secondary text-secondary-foreground');
+        expect(read('test/e2e/run-authenticated-smoke.mjs')).toContain('CRM_ACCOUNT_TAB_COUNT_CONTRAST');
         expect(account).toContain('useDialogBackgroundInert(open && !!account)');
         expect(css).toContain('.ds-detail-dialog-content {');
         expect(read('test/e2e/run-authenticated-smoke.mjs')).toContain('assertAccountDetails');

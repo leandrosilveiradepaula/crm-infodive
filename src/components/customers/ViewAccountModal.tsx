@@ -150,10 +150,10 @@ export function ViewAccountModal({ open, onOpenChange, account, onEdit }: ViewAc
                                     <tab.icon className="w-4 h-4" aria-hidden="true" />
                                     {tab.label}
                                     {tab.id === 'contacts' && account.contacts?.length > 0 && (
-                                        <span className="ml-1 text-metadata-ui bg-primary/20 px-1.5 py-0.5 rounded-full">{account.contacts.length}</span>
+                                        <Badge variant="secondary" data-slot="tabs-count" className="tabular-nums">{account.contacts.length}</Badge>
                                     )}
                                     {tab.id === 'branches' && account.branches?.length > 0 && (
-                                        <span className="ml-1 text-metadata-ui bg-primary/20 px-1.5 py-0.5 rounded-full">{account.branches.length}</span>
+                                        <Badge variant="secondary" data-slot="tabs-count" className="tabular-nums">{account.branches.length}</Badge>
                                     )}
                                 </TabsTrigger>
                             ))}
