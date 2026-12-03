@@ -1,16 +1,20 @@
 'use client';
-import {useState,type FormEvent} from 'react';
+import {useId,useRef,useState,type FormEvent} from 'react';
 import {useWebhooks} from '@/hooks/useWebhooks';
 import {Button} from '@/components/ui/button';
 import {WorkspacePanel,WorkspacePanelHeader} from '@/components/layout/WorkspaceComposition';
 import {Input} from '@/components/ui/input';
 import {Dialog} from '@/components/ui/dialog';
+import {useDialogBackgroundInert} from '@/components/ui/useDialogBackgroundInert';
 import {FormDialogContent,FormDialogHeader,FormDialogForm,FormDialogFields,FormDialogFooter} from '@/components/layout/FormDialogComposition';
 import type {Webhook,WebhookEvent} from '@/types/integration';
 const eventOptions:{id:WebhookEvent;label:string}[]=[{id:'deal.created',label:'Oportunidade criada'},{id:'deal.updated',label:'Oportunidade atualizada'}];
 export function IntegrationWebhooks({initialWebhooks}:{initialWebhooks:Webhook[]}){
     const {webhooks,loading,error,addWebhook,pause,deleteWebhook,refetch}=useWebhooks(initialWebhooks);
     const [open,setOpen]=useState(false);
+    const draftTrigger=useRef<HTMLButtonElement>(null);
+    const urlHelpId=useId();
+    useDialogBackgroundInert(open);
     const [url,setUrl]=useState('');
     const [events,setEvents]=useState<WebhookEvent[]>(['deal.created']);
     const [busy,setBusy]=useState(false);
@@ -32,7 +36,7 @@ export function IntegrationWebhooks({initialWebhooks}:{initialWebhooks:Webhook[]
     return <section aria-label="Configuração de webhooks" className="space-y-4">
         <WorkspacePanel>
             <WorkspacePanelHeader title="Webhooks" description="Cadastre destinos e eventos em rascunho. O envio externo ainda não foi habilitado; nenhuma entrega é realizada por este módulo." />
-            <div className="flex flex-wrap gap-2"><Button disabled={busy||loading} onClick={()=>{setFeedback('');setOpen(true);}}>Novo rascunho</Button><Button variant="outline" disabled={busy||loading} onClick={refetch}>Atualizar registros</Button></div>
+            <div className="flex flex-wrap gap-2"><Button ref={draftTrigger} aria-haspopup="dialog" disabled={busy||loading} onClick={()=>{setFeedback('');setOpen(true);}}>Novo rascunho</Button><Button variant="outline" disabled={busy||loading} onClick={refetch}>Atualizar registros</Button></div>
         </WorkspacePanel>
         {error&&<p role="alert" className="text-body-ui text-destructive-readable">{error}</p>}
         {feedback&&!open&&<p role="status" className="text-body-ui">{feedback}</p>}
@@ -46,11 +50,21 @@ export function IntegrationWebhooks({initialWebhooks}:{initialWebhooks:Webhook[]
             {row.canDelete&&<Button variant="outline" disabled={busy||loading} onClick={()=>change(row,true)}>Excluir rascunho</Button>}</div>
         </WorkspacePanel>)}
         <Dialog open={open} onOpenChange={value=>{if(!busy)setOpen(value);}}>
-            <FormDialogContent width="compact" showCloseButton={!busy}>
-                <FormDialogHeader title="Novo rascunho de webhook" description="Informe um endereço HTTPS sem credenciais. O destino será registrado, não contatado." />
+            <FormDialogContent width="compact" showCloseButton={!busy}
+                onCloseAutoFocus={event=>{
+                    event.preventDefault();
+                    requestAnimationFrame(()=>{
+                        const trigger=draftTrigger.current;
+                        if(trigger?.isConnected&&!trigger.disabled&&!trigger.closest('[inert], [aria-hidden="true"]'))trigger.focus({preventScroll:true});
+                    });
+                }}>
+                <FormDialogHeader title="Novo rascunho de webhook" description="Sem envio externo." />
                 <FormDialogForm onSubmit={save}>
                     <FormDialogFields>
-                    <label className="block space-y-1 text-label-ui">Endereço HTTPS<Input type="url" required maxLength={2048} value={url} onChange={e=>setUrl(e.target.value)} disabled={busy} placeholder="https://sistema.exemplo.com/webhook"/></label>
+                    <div className="space-y-1">
+                        <label className="block space-y-1 text-label-ui">Endereço HTTPS<Input type="url" aria-describedby={urlHelpId} required maxLength={2048} value={url} onChange={e=>setUrl(e.target.value)} disabled={busy} placeholder="https://sistema.exemplo.com/webhook"/></label>
+                        <p id={urlHelpId} className="ds-type-body text-muted-foreground">Use HTTPS, sem credenciais.</p>
+                    </div>
                     <fieldset className="space-y-2"><legend className="text-label-ui font-medium">Eventos desejados</legend>{eventOptions.map(option=><label key={option.id} className="flex items-center gap-2 text-body-ui"><input type="checkbox" disabled={busy} checked={events.includes(option.id)} onChange={e=>setEvents(prev=>e.target.checked?[...prev,option.id]:prev.filter(x=>x!==option.id))}/>{option.label}</label>)}</fieldset>
                     {feedback&&<p role="alert" className="text-body-ui text-destructive-readable">{feedback}</p>}
                     </FormDialogFields>

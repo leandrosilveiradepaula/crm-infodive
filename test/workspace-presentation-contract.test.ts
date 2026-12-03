@@ -241,7 +241,13 @@ describe('Administrative workspace composition',()=>{
     expect(webhooks).toContain('<FormDialogFields>');
     expect(webhooks).toContain('<FormDialogFooter>');
     expect(webhooks).toContain("addWebhook({url,events,status:'inactive'})");
-    expect(webhooks).toContain('O destino será registrado, não contatado.');
+    expect(webhooks).toContain('description="Sem envio externo."');
+    expect(webhooks).toContain('Use HTTPS, sem credenciais.');
+    expect(webhooks).toContain('aria-describedby={urlHelpId}');
+    expect(webhooks).toContain('useDialogBackgroundInert(open)');
+    expect(webhooks).toContain('ref={draftTrigger}');
+    expect(webhooks).toContain('onCloseAutoFocus=');
+    expect(read('test/e2e/run-authenticated-smoke.mjs')).toContain('CRM_WEBHOOK_FOCUS_AND_GUIDANCE');
     expect(read('test/e2e/run-authenticated-smoke.mjs')).toContain('assertAdministrativeComposition');
   });
 });
