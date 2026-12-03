@@ -348,4 +348,3 @@ function BranchCard({ branch }: { branch: AccountBranch }) {
         </div>
     );
 }
-
