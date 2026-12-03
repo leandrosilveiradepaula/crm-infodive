@@ -212,3 +212,31 @@ describe('Shared commercial detail dialogs', () => {
         expect(read('test/e2e/run-authenticated-smoke.mjs')).toContain('assertAccountDetails');
     });
 });
+
+describe('Administrative workspace composition',()=>{
+  it.each(['settings','integrations','automations'])('%s adopts the shared page and panel roles',route=>{
+    const page=read('src/app/(dashboard)/'+route+'/client-page.tsx');
+    expect(page).toContain('<WorkspaceFrame');
+    expect(page).toContain('<WorkspacePanel');
+    expect(page).toContain('<WorkspacePanelHeader');
+  });
+  it('shares automation filters and card geometry without changing workflow mutations',()=>{
+    const page=read('src/app/(dashboard)/automations/client-page.tsx');
+    expect(page).toContain('<WorkspaceGrid>');
+    expect(page).toContain('<FilterBar density="directory">');
+    expect(page).toContain('<FilterSearch');
+    expect(page).toContain('aria-pressed={filterType === filter.id}');
+    expect(page).toContain('data-slot="automation-card"');
+    expect(page).toContain('requireConfirmedAutomationMutation');
+  });
+  it('uses shared webhook draft fields and retains existing API draft semantics',()=>{
+    const webhooks=read('src/components/integrations/IntegrationWebhooks.tsx');
+    expect(webhooks).toContain('<FormDialogContent width="compact"');
+    expect(webhooks).toContain('<FormDialogForm onSubmit={save}>');
+    expect(webhooks).toContain('<FormDialogFields>');
+    expect(webhooks).toContain('<FormDialogFooter>');
+    expect(webhooks).toContain("addWebhook({url,events,status:'inactive'})");
+    expect(webhooks).toContain('O destino será registrado, não contatado.');
+    expect(read('test/e2e/run-authenticated-smoke.mjs')).toContain('assertAdministrativeComposition');
+  });
+});
