@@ -86,11 +86,58 @@ try {
                 await page.emulateMedia({ forcedColors: 'active' });
                 const forcedColors = await select.evaluate(el => getComputedStyle(el).appearance === 'auto' && !!el.nextElementSibling && getComputedStyle(el.nextElementSibling).display === 'none');
                 await page.emulateMedia({ forcedColors: 'none' });
+                // Audit the actual shared outline primitive in normal and hover states.
+                // The surface must resolve to an opaque semantic token, not a layered
+                // alpha background; continue to require the unfiltered axe report.
+                const outline = page.locator('[data-qa-outline="true"]');
+                const inspectOutline = (element, hovered) => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = canvas.height = 1;
+                    const ctx = canvas.getContext('2d', {willReadFrequently: true});
+                    if (!ctx) return {pass: false, reason: 'CANVAS_UNAVAILABLE'};
+                    const rgba = color => {
+                        ctx.clearRect(0, 0, 1, 1);
+                        ctx.fillStyle = 'rgba(0,0,0,0)';
+                        ctx.fillStyle = color;
+                        ctx.fillRect(0, 0, 1, 1);
+                        return [...ctx.getImageData(0, 0, 1, 1).data];
+                    };
+                    const luminance = rgb => rgb.slice(0, 3).map(c => {
+                        const v = c / 255;
+                        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+                    }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+                    const css = getComputedStyle(element);
+                    const bg = rgba(css.backgroundColor), fg = rgba(css.color);
+                    const probe = document.createElement('span');
+                    probe.style.backgroundColor = hovered ? 'var(--accent)' : 'var(--surface-raised)';
+                    probe.style.color = hovered ? 'var(--accent-foreground)' : 'var(--foreground)';
+                    element.parentElement.appendChild(probe);
+                    const expected = getComputedStyle(probe);
+                    const expectedBg = rgba(expected.backgroundColor), expectedFg = rgba(expected.color);
+                    probe.remove();
+                    const a = luminance(bg), b = luminance(fg);
+                    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+                    const matches = (x, y) => x.every((v, i) => v === y[i]);
+                    return {pass: element.matches(':hover') === hovered && bg[3] === 255 && fg[3] === 255 &&
+                        Number(css.opacity) === 1 && ratio >= 4.5 && matches(bg, expectedBg) && matches(fg, expectedFg),
+                        ratio: Math.round(ratio * 100) / 100, alpha: bg[3], hovered};
+                };
+                await outline.scrollIntoViewIfNeeded();
+                await page.mouse.move(0, 0);
+                await page.waitForTimeout(200);
+                const outlineNormal = await outline.evaluate(inspectOutline, false);
+                await outline.hover();
+                await page.waitForTimeout(200);
+                const outlineHover = await outline.evaluate(inspectOutline, true);
+                await page.mouse.move(0, 0);
+                await page.waitForTimeout(200);
+                const outlinePass = outlineNormal.pass && outlineHover.pass;
                 const typePass = typography.checked === 8 && !typography.failures.length && keyboard && forcedColors;
                 const viewportName = viewport.width === 390 ? 'mobile' : viewport.width === 768 ? 'tablet' : 'desktop';
                 process.stdout.write('CRM_B4_SYNTHETIC_TYPOGRAPHY=' + JSON.stringify({
                     theme, viewport: viewportName, result: typePass ? 'PASS' : 'FAIL', ...typography, keyboard, forcedColors,
                 }) + '\n');
+                process.stdout.write('CRM_B4_SYNTHETIC_OUTLINE=' + JSON.stringify({theme, viewport: viewportName, result: outlinePass ? 'PASS' : 'FAIL', normal: outlineNormal, hover: outlineHover}) + '\n');
                 await page.addScriptTag({ path: (process.env.CRM_QA_AXE_MIN_PATH || require.resolve('axe-core/axe.min.js')) });
                 const result = await page.evaluate(async () => {
                     const report = await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] } });
@@ -131,12 +178,12 @@ try {
                     theme, viewport: viewportName,
                     result: issueCount ? 'FAIL' : 'PASS', ...result,
                 }) + '\n');
-                if (issueCount || !typePass) failingCombinations += 1;
+                if (issueCount || !typePass || !outlinePass) failingCombinations += 1;
             } finally { await page.close(); }
         }
     }
     if (failingCombinations) {
-        throw new Error('Synthetic browser typography or WCAG A/AA failed in ' + failingCombinations + ' combinations; protected approval is blocked.');
+        throw new Error('Synthetic browser typography, outline contrast or WCAG A/AA failed in ' + failingCombinations + ' combinations; protected approval is blocked.');
     }
 } finally {
     if (browser) await browser.close();

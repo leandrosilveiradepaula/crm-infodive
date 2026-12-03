@@ -181,6 +181,10 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
         expect(input).not.toContain('dark:bg-input/30');
         expect(select).not.toContain('dark:bg-input/30');
         expect(select).toContain('bg-surface-raised');
+        const button = source('src/components/ui/button.tsx');
+        expect(button).toContain('border bg-surface-raised text-foreground shadow-control-ui hover:bg-accent hover:text-accent-foreground dark:border-input');
+        expect(button).not.toContain('dark:bg-input/30');
+        expect(button).not.toContain('dark:hover:bg-input/50');
         const pipeline = source('src/app/(dashboard)/pipeline/client-page.tsx');
         expect(pipeline).toContain('flex-col gap-[var(--ds-stat-gap)] xl:flex-row');
         expect(source('src/design-system/tokens.css')).toContain('--ds-kanban-column-width:');
