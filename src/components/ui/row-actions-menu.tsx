@@ -1,0 +1,57 @@
+'use client';
+
+import { Fragment, useRef } from 'react';
+import { MoreVertical, type LucideIcon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+
+export interface RowAction {
+    label: string;
+    ariaLabel?: string;
+    icon?: LucideIcon;
+    disabled?: boolean;
+    destructive?: boolean;
+    separatorBefore?: boolean;
+    onAction: (trigger: HTMLButtonElement) => void;
+}
+
+/** The only overflow-action trigger for operational list records. Never invent actions. */
+export function RowActionsMenu({ label, actions, disabled = false }: {
+    label: string;
+    actions: readonly (RowAction | false | null | undefined)[];
+    disabled?: boolean;
+}) {
+    const trigger = useRef<HTMLButtonElement>(null);
+    const pending = useRef<RowAction | null>(null);
+    const items = actions.filter((action): action is RowAction => Boolean(action));
+    if (!items.length) return null;
+    return <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+            <Button ref={trigger} type="button" variant="ghost" size="icon" data-slot="row-actions-trigger"
+                aria-label={label} title={label} disabled={disabled || items.every(action => action.disabled)}
+                onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
+                <MoreVertical aria-hidden="true" />
+            </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" aria-label={label} onClick={event => event.stopPropagation()}
+            onPointerDown={event => event.stopPropagation()}
+            onCloseAutoFocus={event => {
+                const action = pending.current;
+                pending.current = null;
+                if (!action) return;
+                event.preventDefault();
+                const button = trigger.current;
+                // Restore the real row trigger before an action opens a dialog or changes the row.
+                if (button?.isConnected) { button.focus({ preventScroll: true }); action.onAction(button); }
+            }}>
+            {items.map((action, index) => <Fragment key={action.ariaLabel ?? action.label}>
+                {index > 0 && (action.separatorBefore || (action.destructive && !items[index - 1].destructive)) && <DropdownMenuSeparator />}
+                <DropdownMenuItem aria-label={action.ariaLabel ?? action.label} disabled={action.disabled}
+                    className={action.destructive ? 'text-destructive-readable focus:text-destructive-readable [&_svg]:text-destructive-readable' : undefined}
+                    onSelect={() => { pending.current = action; }}>
+                    {action.icon && <action.icon aria-hidden="true" />}{action.label}
+                </DropdownMenuItem>
+            </Fragment>)}
+        </DropdownMenuContent>
+    </DropdownMenu>;
+}

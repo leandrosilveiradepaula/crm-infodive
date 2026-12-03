@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { CheckCircle2, CircleAlert, Plus, Search, DollarSign, Target } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { WorkspaceFrame, WorkspaceGrid, WorkspacePanel, WorkspacePanelHeader, DirectoryCardGrid } from '@/components/layout/WorkspaceComposition';
@@ -13,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea';
 
 export default function DesignPreviewPage() {
+    const [actionExample, setActionExample] = useState('Nenhuma ação de exemplo selecionada.');
     return (
         <WorkspaceFrame>
             <PageHeader
@@ -56,6 +59,12 @@ export default function DesignPreviewPage() {
                         <Button variant="outline">Cancelar</Button>
                         <Button variant="ghost">Ver detalhes</Button>
                         <Button variant="destructive">Excluir</Button>
+                        <RowActionsMenu label="Ações do registro demonstrativo" actions={[
+                            {label:'Abrir detalhes',onAction:()=>setActionExample('Detalhes selecionados (exemplo).')},
+                            {label:'Editar',onAction:()=>setActionExample('Editar selecionado (exemplo).')},
+                            {label:'Excluir',destructive:true,onAction:()=>setActionExample('Excluir selecionado (exemplo, sem gravação).')}
+                        ]} />
+                        <p role="status" className="ds-type-body text-muted-foreground">{actionExample}</p>
                         <Badge className="bg-success text-success-foreground"><CheckCircle2 /> Concluído</Badge>
                         <Badge className="bg-warning text-warning-foreground"><CircleAlert /> Atenção</Badge>
                     </CardContent>

@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { useState, useMemo, useEffect } from 'react';
 import { DragDropContext, Droppable, DropResult } from '@hello-pangea/dnd';
 import { Plus, Filter, MoreHorizontal, TrendingUp, Loader2, X, AlertCircle, Trash2, CalendarDays } from 'lucide-react';
@@ -355,7 +356,7 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
                 <section aria-label="Lista de oportunidades" tabIndex={0} data-qa-region="pipeline-table" className="min-w-0 max-w-full overflow-x-auto focus-ring rounded-[var(--radius-panel)] border border-border bg-card shadow-[var(--shadow-card)]">
                     <table aria-label="Oportunidades" className="min-w-[var(--ds-directory-table-min-width)] w-full text-left ds-type-table">
                         <thead className="border-b border-border bg-muted/40 ds-type-label text-muted-foreground">
-                            <tr><th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]">Oportunidade</th><th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]">Empresa</th><th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]">Etapa</th><th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]">Probabilidade</th><th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-right">Valor</th></tr>
+                            <tr><th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]">Oportunidade</th><th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]">Empresa</th><th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]">Etapa</th><th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]">Probabilidade</th><th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-right">Valor</th><th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-right">Ações</th></tr>
                         </thead>
                         <tbody className="divide-y divide-border">
                             {filteredDeals.map((deal) => {
@@ -363,10 +364,10 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
                                 return <tr key={deal.id} className="ds-type-body hover:bg-muted/40">
                                     <td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] font-medium text-foreground">
                                         <button type="button" aria-label={`Abrir oportunidade ${deal.title}`} onClick={() => setViewingDeal(deal)} className="focus-ring rounded-[var(--radius-control)] text-left font-medium underline underline-offset-4">{deal.title}</button>
-                                    </td><td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-muted-foreground">{deal.company || '—'}</td><td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]"><span className="inline-flex items-center gap-2 text-muted-foreground"><span className={`size-2 rounded-full ${stage?.accent || 'bg-muted-foreground'}`} />{stage?.title || 'Qualificação'}</span></td><td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-muted-foreground">{deal.probability || 0}%</td><td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-right font-medium text-foreground">{formatCompact(Number(deal.value || 0))}</td>
+                                    </td><td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-muted-foreground">{deal.company || '—'}</td><td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]"><span className="inline-flex items-center gap-2 text-muted-foreground"><span className={`size-2 rounded-full ${stage?.accent || 'bg-muted-foreground'}`} />{stage?.title || 'Qualificação'}</span></td><td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-muted-foreground">{deal.probability || 0}%</td><td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-right font-medium text-foreground">{formatCompact(Number(deal.value || 0))}</td><td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-right"><RowActionsMenu label={`Ações da oportunidade ${deal.title}`} actions={[{label:'Abrir detalhes', ariaLabel:`Abrir oportunidade ${deal.title}`, onAction:()=>setViewingDeal(deal)}]} /></td>
                                 </tr>;
                             })}
-                            {filteredDeals.length === 0 && <tr><td colSpan={5} className="px-4 py-12 text-center ds-type-body text-muted-foreground">Nenhuma oportunidade corresponde aos filtros atuais.</td></tr>}
+                            {filteredDeals.length === 0 && <tr><td colSpan={6} className="px-4 py-12 text-center ds-type-body text-muted-foreground">Nenhuma oportunidade corresponde aos filtros atuais.</td></tr>}
                         </tbody>
                     </table>
                 </section>

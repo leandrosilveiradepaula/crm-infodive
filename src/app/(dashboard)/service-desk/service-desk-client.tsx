@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import {useState,useRef,useEffect,type FormEvent} from 'react';
 import {useRouter} from 'next/navigation';
 import Link from 'next/link';
@@ -143,7 +144,7 @@ export function ServiceDeskClient({tickets,accounts}:ServiceDeskWorkspace){
      <WorkspacePanelHeader title="Chamados" action={<p role="status" className="ds-type-metadata text-muted-foreground">{visible.length} de {tickets.length}</p>} />
      {!visible.length?<PremiumEmptyState icon={Inbox} title="Nenhum chamado" description="Nenhum chamado para os filtros atuais."/>:
        <ul className="rounded-[var(--radius-panel)] border border-border bg-card divide-y divide-border">{visible.map(t=><li key={t.id} data-selected={selected===t.id} className="ds-ticket-row min-w-0">
-         <h3 className="ds-type-record break-words"><button type="button" className="focus-ring text-left break-words hover:text-primary" onClick={event=>{ticketOpener.current=event.currentTarget;void openTicket(t.id);}} aria-label={'Abrir chamado '+t.ticket_number} aria-pressed={selected===t.id}>#{t.ticket_number} — {t.subject}</button></h3>
+         <div className="flex items-start justify-between gap-2"><h3 className="ds-type-record min-w-0 break-words"><button type="button" className="focus-ring text-left break-words hover:text-primary" onClick={event=>{ticketOpener.current=event.currentTarget;void openTicket(t.id);}} aria-label={'Abrir chamado '+t.ticket_number} aria-pressed={selected===t.id}>#{t.ticket_number} — {t.subject}</button></h3><RowActionsMenu label={'Ações do chamado '+t.ticket_number} actions={[{label:'Abrir detalhes',ariaLabel:'Abrir chamado '+t.ticket_number,onAction:trigger=>{ticketOpener.current=trigger;void openTicket(t.id);}}]}/></div>
          <p className="ds-type-metadata text-muted-foreground break-words">{t.account_name||'Cliente histórico indisponível'} · {t.contract_title||'Sem contrato identificado'}</p>
          <p className="ds-type-body">{statusLabel(t.status)} · Prioridade {priorityLabel(t.priority)}</p>
          <p className="text-body-ui text-muted-foreground">{t.sla_review===undefined?'Consulta de SLA indisponível':t.sla_review===null?'Sem SLA configurado':t.sla_review.needs_attention?'SLA requer revisão':'Sem pendência de revisão identificada'}</p>

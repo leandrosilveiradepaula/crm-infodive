@@ -35,9 +35,8 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
                 'Selecionar cor primária da marca', 'Selecionar cor secundária da marca',
                 'Alternar modo escuro',
             ],
-            'src/app/(dashboard)/activities/client-page.tsx': ['Editar atividade', 'Excluir atividade'],
             'src/app/(dashboard)/automations/client-page.tsx': [
-                'Descrever automação', 'Limpar filtro de tipo', 'Opções da automação',
+                'Descrever automação', 'Limpar filtro de tipo',
                 'Biblioteca de receitas', 'Buscar fluxos de trabalho', 'Filtrar fluxos por status', 'Habilitar automação',
             ],
         };
@@ -103,8 +102,11 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
         for (const name of ['Filtrar empresas por status', 'Filtrar empresas por segmento', 'Filtrar empresas por relacionamento'])
             expect(customers).toContain('aria-label="' + name + '"');
         const table = source('src/components/customers/CustomersTable.tsx');
-        expect(table).toContain('aria-label={`Editar empresa ${account.name}`}');
-        expect(table).toContain('aria-label={`Excluir empresa ${account.name}`}');
+        expect(table).toContain('ariaLabel:`Editar empresa ${account.name}`');
+        expect(table).toContain('ariaLabel:`Excluir empresa ${account.name}`');
+        expect(source('src/app/(dashboard)/activities/client-page.tsx')).toContain("label:'Editar atividade'");
+        expect(source('src/app/(dashboard)/activities/client-page.tsx')).toContain("label:'Excluir atividade'");
+        expect(source('src/app/(dashboard)/automations/client-page.tsx')).toContain('label={`Opções da automação ${automation.name}`}');
         expect(source('src/components/goals/GoalInput.tsx')).toContain('aria-label={label}');
         const goals = source('src/components/goals/tabs/GoalsTab.tsx');
         for (const name of ['Meta anual de', 'Meta Q1 de', 'Meta Q2 de', 'Meta Q3 de', 'Meta Q4 de'])

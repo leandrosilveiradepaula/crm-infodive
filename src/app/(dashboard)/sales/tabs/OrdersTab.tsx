@@ -13,7 +13,6 @@ import {
     CreditCard,
     DollarSign,
     ChevronRight,
-    MoreVertical,
     FileCheck,
     User,
     Loader2,
@@ -40,7 +39,7 @@ import {
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { FilterBar } from '@/components/layout/FilterBar';
 import { ThemeInput } from '@/components/ui/theme/ThemeComponents';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
@@ -280,35 +279,11 @@ export function OrdersTab({ orders, onStatusUpdate, onInstallmentUpdate, onReloa
                                             )}
                                         </td>
                                         <td className="px-5 py-3 text-right">
-                                            <div className="flex items-center justify-end gap-1 opacity-100 transition-colors">
-                                                <Button variant="ghost" size="icon" title="Ver Parcelas/Detalhes" className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-[var(--radius-panel)]" onClick={(e) => { e.stopPropagation(); setExpandedOrderId(prev => prev === order.id ? null : order.id); }}>
-                                                    <Eye className="w-4 h-4" />
-                                                </Button>
-                                                <Button variant="ghost" size="icon" title="Upload de NF" className="h-8 w-8 text-muted-foreground hover:text-success-readable hover:bg-success-subtle rounded-[var(--radius-panel)]" onClick={(e) => { e.stopPropagation(); setSelectedOrderId(order.id); setIsUploadModalOpen(true); }}>
-                                                    <FileCheck className="w-4 h-4" />
-                                                </Button>
-                                                <DropdownMenu>
-                                                    <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                                                        <Button variant="ghost" size="icon" aria-label="Ações do pedido" className="h-8 w-8 text-muted-foreground hover:bg-muted rounded-[var(--radius-panel)]">
-                                                            <MoreVertical className="w-4 h-4" />
-                                                        </Button>
-                                                    </DropdownMenuTrigger>
-                                                    <DropdownMenuContent align="end" className="w-56 bg-popover text-popover-foreground p-2 rounded-[var(--radius-panel)] border-border shadow-overlay-ui">
-                                                        <div className="px-3 py-2 text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground">Ações do Pedido</div>
-                                                        <DropdownMenuItem className="gap-2 cursor-pointer text-metadata-ui font-bold p-3 rounded-[var(--radius-panel)]" onClick={() => setExpandedOrderId(prev => prev === order.id ? null : order.id)}>
-                                                            <FileText className="w-4 h-4" /> Ver Parcelas/Detalhes
-                                                        </DropdownMenuItem>
-                                                        <DropdownMenuSeparator className="bg-border my-1" />
-                                                        <div className="px-3 py-2 text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground">Forçar Status</div>
-                                                        {Object.entries(STATUS_CONFIG).map(([key, cfg]) => (
-                                                            <DropdownMenuItem key={key} onClick={() => onStatusUpdate(order.id, key as SalesOrder['status'])} className="gap-2 cursor-pointer text-metadata-ui ds-case-default font-bold hover:bg-primary/5 hover:text-primary p-3 rounded-[var(--radius-panel)]">
-                                                                <cfg.icon className="w-3 h-3" />
-                                                                {cfg.label}
-                                                            </DropdownMenuItem>
-                                                        ))}
-                                                    </DropdownMenuContent>
-                                                </DropdownMenu>
-                                            </div>
+                                            <RowActionsMenu label={`Ações do pedido ${order.deal?.title || order.id}`} actions={[
+                                                {label:'Ver Parcelas/Detalhes', icon:Eye, onAction:()=>setExpandedOrderId(prev => prev === order.id ? null : order.id)},
+                                                {label:'Upload de NF', icon:FileCheck, onAction:()=>{setSelectedOrderId(order.id);setIsUploadModalOpen(true);}},
+                                                ...Object.entries(STATUS_CONFIG).map(([key,cfg],index)=>({label:cfg.label,icon:cfg.icon,separatorBefore:index===0,onAction:()=>void onStatusUpdate(order.id,key as SalesOrder['status'])}))
+                                            ]} />
                                         </td>
                                     </tr>
 
