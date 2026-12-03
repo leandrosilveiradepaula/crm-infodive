@@ -290,13 +290,13 @@ async function assertDirectoryCardGrid(page, expected) {
 
 /** Validate the actual shared controls without changing filters or records. */
 async function assertSharedFilterComposition(page, route) {
-    if (!['/leads','/customers','/contacts','/products','/activities','/contracts','/pipeline','/service-desk'].includes(route)) return;
+    if (!['/leads','/customers','/contacts','/products','/activities','/contracts','/pipeline','/service-desk','/automations'].includes(route)) return;
     const bar=page.locator('[data-slot="crm-filter-bar"]').filter({has:page.locator('[data-slot="filter-search"]')});
     await bar.waitFor({state:'visible'});
     const result=await bar.evaluate(async (node, route)=>{
         const search=node.querySelector('[data-slot="filter-search"] input');
         const selectors=[...node.querySelectorAll('[data-filter-control]')].filter(e=>e.getClientRects().length);
-        const expected={'/leads':2,'/customers':3,'/contacts':2,'/products':2,'/activities':2,'/contracts':1,'/pipeline':0,'/service-desk':2}[route];
+        const expected={'/leads':2,'/customers':3,'/contacts':2,'/products':2,'/activities':2,'/contracts':1,'/pipeline':0,'/service-desk':2,'/automations':0}[route];
         if(!search||selectors.length!==expected)return false;
         const elements=[search,...selectors];
         const root=document.documentElement;
@@ -367,6 +367,47 @@ async function assertFormDialogComposition(dialog) {
     });
 }
 
+/** Administrative read-only tab and modal states. Never save credentials,
+ * alter permissions, trigger a provider, or submit a webhook. */
+async function assertAdministrativeComposition(page,route,source,capture,artifactDir,prefix) {
+    const auditState=async slug=>{
+        const audit=await runAxe(page,source);
+        if(capture)await page.screenshot({path:resolve(artifactDir,prefix+'-'+slug+'.png'),fullPage:true});
+        if(audit.violationsCount+audit.incompleteCount){
+            process.stderr.write('CRM_ADMIN_COMPOSITION_AXE='+JSON.stringify({route,state:slug,violations:audit.violations,incomplete:audit.incomplete})+'\n');
+            throw new Error('CRM_ADMIN_COMPOSITION_AXE_FAILED');
+        }
+    };
+    if(route==='/settings'){
+        await page.getByRole('tab',{name:'Segurança',exact:true}).click();
+        await page.getByRole('heading',{name:'Segurança da conta',exact:true}).waitFor({state:'visible'});
+        const security=page.getByRole('tabpanel');
+        const truthful=await security.evaluate(node=>node.querySelectorAll('input[type="password"],input[type="checkbox"],button').length===0&&
+            node.textContent.includes('Esta tela não confirma o estado de segurança')&&
+            !node.textContent.includes('2FA está ativado')&&!node.textContent.includes('Windows PC - Chrome'));
+        if(!truthful)throw Error('CRM_SECURITY_SIMULATED_STATE');
+        await auditState('security');
+        await page.getByRole('tab',{name:'Geral',exact:true}).click();
+        await page.getByRole('heading',{name:'Dados da Instituição',exact:true}).waitFor({state:'visible'});
+    }else if(route==='/integrations'){
+        await page.getByRole('tab',{name:'API e Webhooks',exact:true}).click();
+        await page.getByRole('heading',{name:'Webhooks',exact:true}).waitFor({state:'visible'});
+        await assertWorkspaceComposition(page,route);
+        await auditState('api-webhooks');
+        const opener=page.getByRole('button',{name:'Novo rascunho',exact:true});
+        await opener.click();
+        const dialog=page.getByRole('dialog',{name:'Novo rascunho de webhook'});
+        await dialog.waitFor({state:'visible',timeout:8000});
+        await page.waitForTimeout(450);
+        if(!await assertFormDialogComposition(dialog))throw Error('CRM_WEBHOOK_SHARED_FORM_COMPOSITION');
+        await auditState('webhook-draft');
+        await dialog.getByRole('button',{name:'Cancelar',exact:true}).click();
+        await dialog.waitFor({state:'hidden',timeout:8000});
+        await page.getByRole('tab',{name:'Integrações',exact:true}).click();
+        await page.getByRole('heading',{name:'Microsoft 365',exact:true}).waitFor({state:'visible'});
+    }
+}
+
 /** Computed composition contract across real rendered workspaces, not just the
  * existence of imports. Keep route/profile/theme matrix and axe checks intact. */
 async function assertWorkspaceComposition(page, route) {
@@ -375,8 +416,8 @@ async function assertWorkspaceComposition(page, route) {
         const bands=Array.from(document.querySelectorAll('[data-qa-region="stats"][data-presentation="band"]')).filter(visible);
         const grids=Array.from(document.querySelectorAll('[data-slot="workspace-grid"]')).filter(visible);
         const panels=Array.from(document.querySelectorAll('[data-slot="workspace-panel"]')).filter(visible);
-        const requiresBand=['/dashboard','/pipeline','/reports','/sales','/leads','/customers','/contacts','/products'].includes(route);
-        const requiresGrid=['/dashboard','/reports','/sales'].includes(route);
+        const requiresBand=['/dashboard','/pipeline','/reports','/sales','/leads','/customers','/contacts','/products','/automations'].includes(route);
+        const requiresGrid=['/dashboard','/reports','/sales','/integrations','/automations'].includes(route);
         const root=getComputedStyle(document.documentElement);
         const tokenPx=name=>{
             const raw=root.getPropertyValue(name).trim();
@@ -388,7 +429,7 @@ async function assertWorkspaceComposition(page, route) {
         return {
             bandPresent:!requiresBand||bands.length>0,
             gridPresent:!requiresGrid||grids.length>0,
-            framePresent:!requiresBand||!!document.querySelector('[data-workspace-frame]'),
+            framePresent:!(requiresBand||['/settings','/integrations'].includes(route))||!!document.querySelector('[data-workspace-frame]'),
             summaries:bands.every(band=>{
                 const css=getComputedStyle(band);
                 const tiles=Array.from(band.querySelectorAll('[data-slot="stats-tile"]'));
@@ -1727,6 +1768,11 @@ try {
                     if (local && profileIndex === 0) {
                         phase = 'shared-filter-composition';
                         await assertSharedFilterComposition(page, route);
+                        if(['/settings','/integrations'].includes(route)){
+                            phase='administrative-composition';
+                            await assertAdministrativeComposition(page,route,source,capture,artifactDir,account.label+'-'+route.slice(1)+'-'+viewport.name+'-'+theme);
+                            profileResult.checks.push({route,state:'administrative-composition',viewport:viewport.name,theme,status:'passed'});
+                        }
                     }
                     if (route === '/dashboard') {
                         await assertDashboardDragHandles(page, viewport.name);
@@ -2492,6 +2538,11 @@ try {
                         await assertWorkspaceComposition(page, route);
                         phase = 'tablet-shared-filter-composition';
                         await assertSharedFilterComposition(page, route);
+                        if(['/settings','/integrations'].includes(route)){
+                            phase='tablet-administrative-composition';
+                            await assertAdministrativeComposition(page,route,source,capture,artifactDir,account.label+'-'+route.slice(1)+'-tablet-'+theme);
+                            profileResult.checks.push({route,state:'administrative-composition',viewport:'tablet',theme,status:'passed'});
+                        }
                         if (['/leads','/customers','/contacts','/products'].includes(route)) {
                             phase = 'tablet-directory-cards';
                             await page.getByRole('button', {name:'Visualização em cards', exact:true}).click();

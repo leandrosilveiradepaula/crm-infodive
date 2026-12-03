@@ -90,7 +90,8 @@ describe('Authenticated CRM create dialogs have real accessible semantics', () =
     const css = read('src/design-system/tokens.css');
     expect(css).toContain('.ds-form-dialog-header {');
     expect(css).toContain('flex-direction: column;');
-    expect(css).toContain('.ds-form-dialog-title-group { flex: 0 0 auto; min-width: 0; }');
+    expect(css).toMatch(/\.ds-form-dialog-title-group\s*\{[^}]*flex:\s*0 0 auto;[^}]*min-width:\s*0;/);
+    expect(css).toMatch(/\.ds-form-dialog-title-group\s*\{[^}]*background:\s*var\(--surface-subtle\);/);
     expect(css).toContain('.ds-form-dialog-header-action { align-self: flex-start; }');
     expect(css).not.toMatch(/\.ds-form-dialog-header\s*\{[^}]*flex-direction:\s*row/);
     expect(read('test/e2e/run-authenticated-smoke.mjs')).toContain('headerRowsSeparated');
