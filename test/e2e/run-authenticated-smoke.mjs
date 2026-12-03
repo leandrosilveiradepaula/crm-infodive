@@ -1074,6 +1074,49 @@ async function assertAccountDetails(page,source,capture,artifactDir,prefix) {
             })&&content.height>0&&content.bottom<=root.bottom+1&&active.scrollWidth<=active.clientWidth+1;
         });
         if(!fits||await tab.getAttribute('aria-selected')!=='true')throw new Error('CRM_ACCOUNT_DETAIL_SECTION_LAYOUT');
+        // The actual numeric badges must have a solid semantic surface and
+        // at least WCAG AA text contrast, on active and inactive tabs alike.
+        // Canvas normalizes computed CSS Color 4 values to sRGB for this check.
+        const countContrast=await dialog.evaluate(node=>{
+            const badges=[...node.querySelectorAll('[data-slot="tabs-count"]')];
+            const canvas=document.createElement('canvas');
+            canvas.width=canvas.height=1;
+            const ctx=canvas.getContext('2d',{willReadFrequently:true});
+            if(!ctx||!badges.length)return false;
+            const rgba=color=>{
+                ctx.clearRect(0,0,1,1);
+                ctx.fillStyle='rgba(0,0,0,0)';
+                ctx.fillStyle=color;
+                ctx.fillRect(0,0,1,1);
+                return [...ctx.getImageData(0,0,1,1).data];
+            };
+            const luminance=rgb=>rgb.slice(0,3).map(c=>{
+                const v=c/255;
+                return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4;
+            }).reduce((sum,v,i)=>sum+v*[0.2126,0.7152,0.0722][i],0);
+            const probe=document.createElement('span');
+            probe.style.backgroundColor='var(--secondary)';
+            probe.style.color='var(--secondary-foreground)';
+            node.appendChild(probe);
+            const expected=getComputedStyle(probe);
+            const surface=expected.backgroundColor;
+            const textColor=expected.color;
+            probe.remove();
+            return badges.every(badge=>{
+                const css=getComputedStyle(badge);
+                const bg=rgba(css.backgroundColor),fg=rgba(css.color);
+                const a=luminance(bg),b=luminance(fg);
+                const ratio=(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);
+                const bounds=badge.getBoundingClientRect();
+                const tab=badge.closest('[role="tab"]')?.getBoundingClientRect();
+                return !!tab&&bounds.width>0&&bounds.height>0&&
+                    bounds.left>=tab.left-1&&bounds.right<=tab.right+1&&
+                    css.backgroundColor===surface&&css.color===textColor&&
+                    bg[3]===255&&fg[3]===255&&ratio>=4.5&&
+                    /^\d+$/.test(badge.textContent.trim());
+            });
+        });
+        if(!countContrast)throw Error('CRM_ACCOUNT_TAB_COUNT_CONTRAST');
         const audit=await runAxe(page,source);
         if(capture)await page.screenshot({path:resolve(artifactDir,prefix+'-'+slug+'.png'),fullPage:true});
         if(audit.violationsCount+audit.incompleteCount){
