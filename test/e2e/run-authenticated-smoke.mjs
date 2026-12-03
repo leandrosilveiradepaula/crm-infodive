@@ -395,14 +395,29 @@ async function assertAdministrativeComposition(page,route,source,capture,artifac
         await assertWorkspaceComposition(page,route);
         await auditState('api-webhooks');
         const opener=page.getByRole('button',{name:'Novo rascunho',exact:true});
-        await opener.click();
+        await opener.focus();
+        await page.keyboard.press('Enter');
         const dialog=page.getByRole('dialog',{name:'Novo rascunho de webhook'});
         await dialog.waitFor({state:'visible',timeout:8000});
         await page.waitForTimeout(450);
         if(!await assertFormDialogComposition(dialog))throw Error('CRM_WEBHOOK_SHARED_FORM_COMPOSITION');
+        const actualState=await dialog.evaluate(node=>{
+            const shell=document.querySelector('[data-slot="crm-dashboard-shell"]');
+            const input=node.querySelector('input[type="url"]');
+            const help=document.getElementById(input?.getAttribute('aria-describedby')||'');
+            const description=node.querySelector('[data-slot="dialog-description"]');
+            const range=document.createRange();
+            if(!description||!help||!input||!shell?.inert||!node.contains(document.activeElement))return false;
+            range.selectNodeContents(description);
+            const bounds=description.getBoundingClientRect();
+            return help.textContent.includes('sem credenciais')&&node.contains(help)&&
+                description.textContent==='Sem envio externo.'&&[...range.getClientRects()].every(r=>r.left>=bounds.left-1&&r.right<=bounds.right+1&&r.top>=bounds.top-1&&r.bottom<=bounds.bottom+1);
+        });
+        if(!actualState)throw Error('CRM_WEBHOOK_FOCUS_AND_GUIDANCE');
         await auditState('webhook-draft');
-        await dialog.getByRole('button',{name:'Cancelar',exact:true}).click();
-        await dialog.waitFor({state:'hidden',timeout:8000});
+        // Exercise the existing focus trap and actual return-to-opener check
+        // through the Cancel action, without submitting or contacting a URL.
+        await assertOpportunityDialogKeyboard(page,opener,()=>dialog.getByRole('button',{name:'Cancelar',exact:true}).click());
         await page.getByRole('tab',{name:'Integrações',exact:true}).click();
         await page.getByRole('heading',{name:'Microsoft 365',exact:true}).waitFor({state:'visible'});
     }
@@ -1141,7 +1156,7 @@ async function assertAccountDetails(page,source,capture,artifactDir,prefix) {
     await assertOpportunityDialogKeyboard(page,opener);
 }
 
-async function assertOpportunityDialogKeyboard(page, opener) {
+async function assertOpportunityDialogKeyboard(page, opener, closeAction) {
     const dialog = page.getByRole('dialog');
     const shell = page.locator('[data-slot="crm-dashboard-shell"]');
     if (!(await shell.evaluate(element => element.inert))) {
@@ -1157,7 +1172,7 @@ async function assertOpportunityDialogKeyboard(page, opener) {
         });
         if (!isolated) throw new Error('Opportunity dialog leaked focus outside active modal.');
     }
-    await page.keyboard.press('Escape');
+    if(closeAction)await closeAction();else await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'hidden', timeout: 5000 });
     // Restoration happens on the frame following shell cleanup, so
     // wait for the actual focus state rather than racing the animation.
