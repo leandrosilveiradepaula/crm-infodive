@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { useState, useMemo } from 'react';
 import { UserGoalData } from '@/types/goal';
 import { Deal } from '@/types/deal';
@@ -169,17 +170,9 @@ export function StatementTab({ deals, users }: StatementTabProps) {
                                             </span>
                                         </td>
                                         <td className="px-5 py-3 text-center">
-                                            <button
-                                                onClick={() => handleTogglePayment(deal)}
-                                                aria-label={commissionStatus === 'paid' ? "Marcar como Pendente" : "Marcar como Pago"}
-                                                className={`p-2 rounded-[var(--radius-panel)] transition-all ${commissionStatus === 'paid'
-                                                    ? 'text-muted-foreground hover:text-warning-readable hover:bg-warning-subtle'
-                                                    : 'text-muted-foreground hover:text-primary hover:bg-info-subtle'
-                                                    }`}
-                                                title={commissionStatus === 'paid' ? "Marcar como Pendente" : "Marcar como Pago"}
-                                            >
-                                                {commissionStatus === 'paid' ? <Clock className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
-                                            </button>
+                                            <RowActionsMenu label={`Ações da comissão ${deal.title}`} actions={[
+                                                {label:commissionStatus === 'paid' ? 'Marcar como Pendente' : 'Marcar como Pago', icon:commissionStatus === 'paid' ? Clock : CheckCircle2, onAction:()=>void handleTogglePayment(deal)}
+                                            ]} />
                                         </td>
                                     </tr>
                                 );

@@ -1,7 +1,7 @@
 'use client';
 
 import { type Account } from '@/types/account';
-import { Button } from '@/components/ui/button';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { Pencil, Trash2, Building2, MapPin, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -85,14 +85,11 @@ export function CustomersTable({ accounts, onEdit, onDelete, onView }: Customers
                                 </div>
                             </td>
                             <td>
-                                <div className="flex items-center gap-1 justify-end">
-                                    <Button aria-label={`Editar empresa ${account.name}`} variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground" onClick={() => onEdit(account)}>
-                                        <Pencil className="h-3.5 w-3.5" />
-                                    </Button>
-                                    <Button aria-label={`Excluir empresa ${account.name}`} variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive-readable" onClick={() => onDelete(account.id)}>
-                                        <Trash2 className="h-3.5 w-3.5" />
-                                    </Button>
-                                </div>
+                                <div className="flex justify-end"><RowActionsMenu label={`Ações da empresa ${account.name}`} actions={[
+                                    onView && {label:'Abrir detalhes', ariaLabel:`Abrir detalhes da empresa ${account.name}`, onAction:()=>onView(account)},
+                                    {label:'Editar', ariaLabel:`Editar empresa ${account.name}`, icon:Pencil, onAction:()=>onEdit(account)},
+                                    {label:'Excluir', ariaLabel:`Excluir empresa ${account.name}`, icon:Trash2, destructive:true, onAction:()=>onDelete(account.id)}
+                                ]} /></div>
                             </td>
                         </tr>
                     ))}

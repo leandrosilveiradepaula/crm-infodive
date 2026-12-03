@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { useState, useMemo, useEffect } from 'react';
 import {
     Plus, Calendar as CalendarIcon, CheckCircle2, Clock, AlertCircle, Users, Phone, Mail, FileText, Circle, MoreHorizontal, Edit, Trash2,
@@ -465,31 +466,10 @@ export function ActivitiesClientPage() {
                                                             </div>
 
                                                             {/* Actions */}
-                                                            <div className="flex gap-2">
-                                                                <button
-                                                                    type="button"
-                                                                    aria-label="Editar atividade"
-                                                                    onClick={(e) => {
-                                                                        e.stopPropagation();
-                                                                        setEditingActivity(activity);
-                                                                        setShowNewModal(true);
-                                                                    }}
-                                                                    className="p-2 bg-muted/50 hover:bg-primary/10 rounded-[var(--radius-panel)] text-muted-foreground hover:text-primary transition-colors border border-border"
-                                                                >
-                                                                    <Edit className="h-4 w-4" />
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    aria-label="Excluir atividade"
-                                                                    onClick={(e) => {
-                                                                        e.stopPropagation();
-                                                                        handleDelete(activity.id);
-                                                                    }}
-                                                                    className="p-2 bg-card/5 hover:bg-destructive/10 rounded-[var(--radius-panel)] text-muted-foreground hover:text-destructive-readable transition-colors border border-white/5"
-                                                                >
-                                                                    <Trash2 className="h-4 w-4" />
-                                                                </button>
-                                                            </div>
+                                                            <RowActionsMenu label={`Ações da atividade ${activity.title}`} actions={[
+                                                                {label:'Editar atividade', icon:Edit, onAction:()=>{setEditingActivity(activity);setShowNewModal(true);}},
+                                                                {label:'Excluir atividade', icon:Trash2, destructive:true, onAction:()=>void handleDelete(activity.id)}
+                                                            ]} />
                                                         </div>
                                                     </div>
                                                 </div>

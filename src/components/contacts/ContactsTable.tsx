@@ -1,7 +1,7 @@
 'use client';
 
 import { Contact } from '@/types/contact';
-import { Button } from '@/components/ui/button';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { Pencil, Trash2, Mail, Phone } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -73,14 +73,10 @@ export function ContactsTable({ contacts, onEdit, onDelete }: ContactsTableProps
                                     {contact.role || '—'}
                                 </td>
                                 <td>
-                                    <div className="flex items-center gap-1 justify-end">
-                                        <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground" aria-label={`Editar contato ${contact.name}`} onClick={() => onEdit(contact)}>
-                                            <Pencil className="h-3.5 w-3.5" />
-                                        </Button>
-                                        <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive-readable" aria-label={`Excluir contato ${contact.name}`} onClick={() => onDelete(contact.id)}>
-                                            <Trash2 className="h-3.5 w-3.5" />
-                                        </Button>
-                                    </div>
+                                    <div className="flex justify-end"><RowActionsMenu label={`Ações do contato ${contact.name}`} actions={[
+                                    {label:'Editar', ariaLabel:`Editar contato ${contact.name}`, icon:Pencil, onAction:()=>onEdit(contact)},
+                                    {label:'Excluir', ariaLabel:`Excluir contato ${contact.name}`, icon:Trash2, destructive:true, onAction:()=>onDelete(contact.id)}
+                                ]} /></div>
                                 </td>
                             </tr>
                         );

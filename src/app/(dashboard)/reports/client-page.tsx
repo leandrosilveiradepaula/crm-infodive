@@ -1,4 +1,6 @@
 'use client';
+import { useRouter } from 'next/navigation';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { NativeSelect } from "@/components/ui/native-select";
 import {reportCsvCell,stageLabel} from '@/utils/analytics';
 
@@ -21,6 +23,7 @@ import { FilterBar } from '@/components/layout/FilterBar';
 import { UnavailableWorkspaceState } from '@/components/layout/UnavailableWorkspaceState';
 
 export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}={}) {
+    const router = useRouter();
     const {
         allStages,
         stats,
@@ -302,6 +305,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                                 <th scope="col" className="ds-type-table-heading text-muted-foreground">Vendedor</th>
                                 <th scope="col" className="ds-type-table-heading text-muted-foreground">Status</th>
                                 <th scope="col" className="text-right ds-type-table-heading text-muted-foreground">Valor</th>
+                                <th scope="col" className="text-right ds-type-table-heading text-muted-foreground">Ações</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border">
@@ -337,11 +341,12 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                                         <p className="font-bold text-foreground">{formatCurrency(deal.value)}</p>
                                         <p className="ds-type-label text-muted-foreground">{deal.probability}% de probabilidade</p>
                                     </td>
+                                    <td className="text-right"><RowActionsMenu label={`Ações da oportunidade ${deal.title}`} actions={[{label:'Abrir no Pipeline',onAction:()=>router.push('/pipeline?dealId='+encodeURIComponent(deal.id))}]} /></td>
                                 </tr>
                             ))}
                             {mappedDeals.length === 0 && (
                                 <tr>
-                                    <td colSpan={5} className="py-20 text-center">
+                                    <td colSpan={6} className="py-20 text-center">
                                         <p className="ds-type-body text-muted-foreground">Nenhuma oportunidade encontrada para estes filtros.</p>
                                     </td>
                                 </tr>

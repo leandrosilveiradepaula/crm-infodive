@@ -2240,9 +2240,20 @@ try {
                             profileResult.checks.push({route,state:'account-detail',viewport:viewport.name,theme,status:'passed'});
                         }
                         if (route === '/leads') {
-                            const opener = table.getByRole('button', { name: /^Pesquisar empresa do lead / }).first();
+                            const opener = table.getByRole('button', { name: /^Ações do lead / }).first();
                             const openerLabel = await opener.getAttribute('aria-label');
-                            await opener.click();
+                            await opener.focus(); await opener.press('Enter');
+                            const menu = page.getByRole('menu', { name: openerLabel, exact: true });
+                            await menu.waitFor({state:'visible'});
+                            if (await menu.getByRole('menuitem').count() !== 4) throw Error('CRM_ROW_MENU_ACTIONS');
+                            await page.waitForTimeout(250);
+                            const menuAudit = await runAxe(page, source);
+                            if (menuAudit.violationsCount + menuAudit.incompleteCount) throw Error('CRM_ROW_MENU_WCAG');
+                            if (capture) await page.screenshot({path:resolve(artifactDir,account.label+'-row-menu-'+viewport.name+'-'+theme+'.png')});
+                            await page.keyboard.press('Escape'); await menu.waitFor({state:'hidden'});
+                            await page.waitForFunction(label=>document.activeElement?.getAttribute('aria-label')===label,openerLabel);
+                            await opener.press('Enter');
+                            await menu.getByRole('menuitem',{name:/^Pesquisar empresa do lead /}).click();
                             const research = page.getByRole('dialog', { name: 'Pesquisa comercial' });
                             await research.waitFor({ state: 'visible', timeout: 8000 });
                             await research.getByText(/Nenhum dado é gravado no lead/).waitFor({ state: 'visible' });
@@ -2375,7 +2386,7 @@ try {
                         await search.fill('Servidores');
                         await page.getByRole('button', { name: 'Visualização em lista', exact: true }).click();
                         const table = page.getByRole('table', { name: 'Oportunidades', exact: true });
-                        const opener = table.getByRole('button', { name: 'Abrir oportunidade Oportunidade Fictícia Servidores', exact: true });
+                        const opener = table.getByRole('button', { name: 'Ações da oportunidade Oportunidade Fictícia Servidores', exact: true });
                         await opener.waitFor({ state: 'visible', timeout: 10000 });
                         if (await table.getByRole('row').count() !== 2) throw new Error('CRM_PIPELINE_LIST_FILTER_FAILED');
                         const listAudit = await runAxe(page, source);
@@ -2384,6 +2395,7 @@ try {
                             path: resolve(artifactDir, account.label + '-pipeline-list-' + viewport.name + '-' + theme + '.png'), fullPage: true,
                         });
                         await opener.click();
+                        await page.getByRole('menuitem',{name:'Abrir oportunidade Oportunidade Fictícia Servidores',exact:true}).click();
                         const dialog = page.getByRole('dialog');
                         await dialog.waitFor({ state: 'visible', timeout: 10000 });
                         await assertOpportunityPlacement(page, dialog);

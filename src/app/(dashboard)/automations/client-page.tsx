@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { useState, useEffect } from 'react';
 import {
     Zap,
@@ -7,7 +8,6 @@ import {
     Activity,
     Clock,
     Settings,
-    MoreHorizontal,
     Mail,
     Bell,
     RefreshCw,
@@ -30,13 +30,6 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { WorkspaceFrame, WorkspaceGrid, WorkspacePanel, WorkspacePanelHeader } from '@/components/layout/WorkspaceComposition';
 import { FilterBar, FilterSearch, FilterControls } from '@/components/layout/FilterBar';
 import { ThemeInput } from '@/components/ui/theme/ThemeComponents';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-    DropdownMenuSeparator
-} from '@/components/ui/dropdown-menu';
 import { toast } from 'sonner';
 import { StatsGrid, type StatItem } from '@/components/layout/StatsGrid';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
@@ -380,43 +373,11 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
                                             <div aria-hidden="true" className="pointer-events-none w-12 h-6.5 bg-muted peer-disabled:opacity-50 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-card after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary border border-border"></div>
                                         </label>
 
-                                        <DropdownMenu>
-                                            <DropdownMenuTrigger asChild>
-                                                <button type="button" aria-label="Opções da automação" className="focus-ring rounded-[var(--radius-control)] p-2 text-muted-foreground hover:text-foreground transition-colors">
-                                                    <MoreHorizontal className="h-5 w-5" />
-                                                </button>
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent align="end" className="w-48 bg-card border-border p-2 rounded-[var(--radius-panel)] shadow-overlay-ui">
-                                                <DropdownMenuItem
-                                                    disabled={!canManage || !!pendingId || automation.runtimeState!=='ready'}
-                                                    onClick={() => {
-                                                        setInitialModalData(automation);
-                                                        setShowNewModal(true);
-                                                    }}
-                                                    className="flex items-center gap-3 p-3 rounded-[var(--radius-panel)] cursor-pointer hover:bg-muted transition-all font-bold group"
-                                                >
-                                                    <Edit className="h-4 w-4 text-primary group-hover:scale-110 transition-transform" />
-                                                    Editar Fluxo
-                                                </DropdownMenuItem>
-                                                <DropdownMenuItem
-                                                    disabled={!canManage || !!pendingId || automation.runtimeState!=='ready'}
-                                                    onClick={() => handleDuplicate(automation)}
-                                                    className="flex items-center gap-3 p-3 rounded-[var(--radius-panel)] cursor-pointer hover:bg-muted transition-all font-bold group"
-                                                >
-                                                    <Copy className="h-4 w-4 text-success-readable group-hover:scale-110 transition-transform" />
-                                                    Duplicar
-                                                </DropdownMenuItem>
-                                                <DropdownMenuSeparator className="bg-border my-1" />
-                                                <DropdownMenuItem
-                                                    disabled={!canManage || !!pendingId || automation.runtimeState==='legacy' || automation.enabled || automation.executionCount>0}
-                                                    onClick={() => handleDelete(automation)}
-                                                    className="flex items-center gap-3 p-3 rounded-[var(--radius-panel)] cursor-pointer hover:bg-destructive-subtle text-destructive-readable transition-all font-bold group"
-                                                >
-                                                    <Trash2 className="h-4 w-4 group-hover:scale-110 transition-transform text-destructive-readable" />
-                                                    Excluir
-                                                </DropdownMenuItem>
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
+                                        <RowActionsMenu label={`Opções da automação ${automation.name}`} actions={[
+                                            {label:'Editar Fluxo',icon:Edit,disabled:!canManage || !!pendingId || automation.runtimeState!=='ready',onAction:()=>{setInitialModalData(automation);setShowNewModal(true);}},
+                                            {label:'Duplicar',icon:Copy,disabled:!canManage || !!pendingId || automation.runtimeState!=='ready',onAction:()=>void handleDuplicate(automation)},
+                                            {label:'Excluir',icon:Trash2,destructive:true,disabled:!canManage || !!pendingId || automation.runtimeState==='legacy' || automation.enabled || automation.executionCount>0,onAction:()=>void handleDelete(automation)}
+                                        ]} />
                                     </div>
                                 </div>
 

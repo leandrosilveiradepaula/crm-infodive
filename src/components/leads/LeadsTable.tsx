@@ -1,7 +1,7 @@
 'use client';
 
 import { Lead } from '@/types/lead';
-import { Button } from '@/components/ui/button';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { Pencil, Trash2, ArrowRightLeft, User, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -72,18 +72,12 @@ export function LeadsTable({ leads, onEdit, onDelete, onConvert, onEnrich }: Lea
                                 {lead.interest || '—'}
                             </td>
                             <td>
-                                <div className="flex items-center gap-1 justify-end">
-                                    {onEnrich && <Button variant="ghost" size="icon" aria-label={`Pesquisar empresa do lead ${lead.contact_name || lead.company || ''}`} onClick={() => onEnrich(lead)}><Sparkles aria-hidden="true" /></Button>}
-                                    <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-success-readable" aria-label={`Converter lead ${lead.contact_name || lead.company || ''}`} title="Converter" onClick={() => onConvert(lead)}>
-                                        <ArrowRightLeft className="h-3.5 w-3.5" />
-                                    </Button>
-                                    <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground" aria-label={`Editar lead ${lead.contact_name || lead.company || ''}`} onClick={() => onEdit(lead)}>
-                                        <Pencil className="h-3.5 w-3.5" />
-                                    </Button>
-                                    <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive-readable" aria-label={`Excluir lead ${lead.contact_name || lead.company || ''}`} onClick={() => onDelete(lead)}>
-                                        <Trash2 className="h-3.5 w-3.5" />
-                                    </Button>
-                                </div>
+                                <div className="flex justify-end"><RowActionsMenu label={`Ações do lead ${lead.contact_name || lead.company || ''}`} actions={[
+                                    onEnrich && {label:'Pesquisar empresa', ariaLabel:`Pesquisar empresa do lead ${lead.contact_name || lead.company || ''}`, icon:Sparkles, onAction:()=>onEnrich(lead)},
+                                    {label:'Converter', ariaLabel:`Converter lead ${lead.contact_name || lead.company || ''}`, icon:ArrowRightLeft, onAction:()=>onConvert(lead)},
+                                    {label:'Editar', ariaLabel:`Editar lead ${lead.contact_name || lead.company || ''}`, icon:Pencil, onAction:()=>onEdit(lead)},
+                                    {label:'Excluir', ariaLabel:`Excluir lead ${lead.contact_name || lead.company || ''}`, icon:Trash2, destructive:true, onAction:()=>onDelete(lead)}
+                                ]} /></div>
                             </td>
                         </tr>
                     ))}

@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import React from 'react';
 import { SalesOrder } from '@/hooks/useSalesOrders';
 import { formatCurrency } from '@/utils/format';
@@ -363,27 +364,11 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
                                             </div>
                                         </TableCell>
                                         <TableCell className="py-5 text-right">
-                                            <div className="flex justify-end gap-1 translate-x-2 opacity-0 group-hover:opacity-100 group-hover:translate-x-0 transition-all">
-                                                {i.status !== 'paid' ? (
-                                                    <Button
-                                                        size="sm"
-                                                        variant="ghost"
-                                                        className="h-9 w-9 p-0 text-success-readable hover:text-success-readable hover:bg-success-subtle rounded-[var(--radius-panel)]"
-                                                        onClick={() => onUpdateStatus(i.id, 'paid')}
-                                                    >
-                                                        <CheckCircle2 className="w-4 h-4" />
-                                                    </Button>
-                                                ) : (
-                                                    <Button
-                                                        size="sm"
-                                                        variant="ghost"
-                                                        className="h-9 w-9 p-0 text-muted-foreground hover:text-foreground hover:bg-muted rounded-[var(--radius-panel)]"
-                                                        onClick={() => onUpdateStatus(i.id, 'pending')}
-                                                    >
-                                                        <Undo2 className="w-4 h-4" />
-                                                    </Button>
-                                                )}
-                                            </div>
+                                            <RowActionsMenu label={`Ações da parcela ${i.dealTitle || i.customerName}`} actions={[
+                                                i.status !== 'paid'
+                                                    ? {label:'Marcar como pago', icon:CheckCircle2, onAction:()=>void onUpdateStatus(i.id,'paid')}
+                                                    : {label:'Reverter para pendente', icon:Undo2, onAction:()=>void onUpdateStatus(i.id,'pending')}
+                                            ]} />
                                         </TableCell>
                                     </TableRow>
                                 );

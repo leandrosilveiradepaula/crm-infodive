@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { useState,useEffect } from 'react';
 import { FileText, Plus, CheckCircle2, Clock, Eye, TrendingUp } from 'lucide-react';
 import type { Contract } from '@/types/contract';
@@ -96,9 +97,7 @@ export function ContractsClientPage({initialContracts,canCreateStandalone,initia
                             <td className="py-3 px-4 text-body-ui">{money(c.value)}</td>
                             <td className="py-3 px-4"><span className={'inline-flex px-2 py-1 rounded-[var(--radius-control)] border text-metadata-ui '+statusColor(c.status)}>{contractStatusLabel(c)}</span></td>
                             <td className="py-3 px-4 text-body-ui">{c.createdAt?new Date(c.createdAt).toLocaleDateString('pt-BR'):'—'}</td>
-                            <td className="py-3 px-4 text-right"><div className="flex items-center justify-end gap-2 opacity-100 transition-all md:translate-x-2 md:group-hover:translate-x-0 md:group-focus-within:translate-x-0">
-                                <Button size="icon-sm" variant="ghost" disabled={loading} aria-label={'Abrir contrato '+c.title} onClick={()=>openContract(c.id)}><Eye/></Button>
-                            </div></td>
+                            <td className="py-3 px-4 text-right"><RowActionsMenu label={'Ações do contrato '+c.title} disabled={loading} actions={[{label:'Abrir contrato', ariaLabel:'Abrir contrato '+c.title, icon:Eye, onAction:()=>void openContract(c.id)}]}/></td>
                         </tr>)}</tbody>
                     </table>
                 </div>
