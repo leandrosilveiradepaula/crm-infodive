@@ -1,3 +1,4 @@
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { NativeSelect } from "@/components/ui/native-select";
 import React from 'react';
 import {
@@ -318,16 +319,12 @@ export function ProductRowHeader({
                     </p>
                 </div>
             </td>
-            <td className="px-4 py-5 text-center">
-                <div className="h-9 flex items-center justify-center">
-                    {isEditing && (
-                        <button 
-                            onClick={(e) => { e.stopPropagation(); handleRemoveProduct(product.id); }} 
-                            className="p-2 h-9 w-9 flex items-center justify-center text-muted-foreground hover:text-destructive transition-colors bg-muted/30 rounded-[var(--radius-panel)] border border-transparent hover:border-destructive/20"
-                        >
-                            <Trash2 className="h-4 w-4" />
-                        </button>
-                    )}
+            <td className="px-2 py-5 text-center">
+                <div className="flex items-center justify-center">
+                    <RowActionsMenu label={`Ações do item ${product.name}`} actions={[
+                        {label:expandedProducts.has(product.id) ? 'Recolher detalhes' : 'Abrir detalhes financeiros',onAction:()=>toggleProductExpansion(product.id)},
+                        isEditing && {label:'Remover item',icon:Trash2,destructive:true,onAction:()=>handleRemoveProduct(product.id)}
+                    ]} />
                 </div>
             </td>
         </tr>

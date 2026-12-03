@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useRef } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { MoreVertical, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -23,9 +23,14 @@ export function RowActionsMenu({ label, actions, disabled = false }: {
 }) {
     const trigger = useRef<HTMLButtonElement>(null);
     const pending = useRef<RowAction | null>(null);
+    const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
     const items = actions.filter((action): action is RowAction => Boolean(action));
     if (!items.length) return null;
-    return <DropdownMenu modal={false}>
+    return <DropdownMenu modal={false} onOpenChange={open => {
+        // A body portal is outside a modal's focus trap. Keep nested menus in
+        // the active dialog and constrain collision handling to its bounds.
+        if (open) setPortalContainer(trigger.current?.closest<HTMLElement>('[role="dialog"]') ?? null);
+    }}>
         <DropdownMenuTrigger asChild>
             <Button ref={trigger} type="button" variant="ghost" size="icon" data-slot="row-actions-trigger"
                 aria-label={label} title={label} disabled={disabled || items.every(action => action.disabled)}
@@ -33,7 +38,7 @@ export function RowActionsMenu({ label, actions, disabled = false }: {
                 <MoreVertical aria-hidden="true" />
             </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" aria-label={label} onClick={event => event.stopPropagation()}
+        <DropdownMenuContent align="end" portalContainer={portalContainer} collisionBoundary={portalContainer ?? undefined} aria-label={label} onClick={event => event.stopPropagation()}
             onPointerDown={event => event.stopPropagation()}
             onCloseAutoFocus={event => {
                 const action = pending.current;

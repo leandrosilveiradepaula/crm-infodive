@@ -14,6 +14,8 @@ Default visual configuration is src/design-system/tokens.css. src/app/globals.cs
 
 **System-wide composition requirement (owner, 2026-12-02):** shared tokens and primitives are necessary but not sufficient. Use the shared screen-family composition contract in `docs/ux/WORKSPACE_COMPOSITION_CONTRACT.md`. Avoid page-local visual structures for migrated families; any functional variant belongs to the central Design System with a documented reason and actual cross-module responsive evidence. No module can be declared visually accepted in isolation while shared patterns diverge. Compare rendered modules side by side before release.
 
+**Row action standard (owner, 2026-12-03):** use the shared `RowActionsMenu` vertical ellipsis for actionable record lists and their card equivalents; follow `docs/ux/ROW_ACTIONS_CONTRACT.md`. Never invent an action or widen permission to populate a menu. Preserve direct primary actions, editable inputs and immutable/read-only records; validate nested dialog focus and real action callbacks.
+
 Keep PR #220 isolated as a pre-existing draft; reconcile its layout changes with the new core before merge. Do not silently merge, deploy, migrate databases or modify theme persistence. A future per-organization theme editor requires its own schema/authorization/security and WCAG validation gate.
 
 ## ChatGPT + GitHub + Codex governance

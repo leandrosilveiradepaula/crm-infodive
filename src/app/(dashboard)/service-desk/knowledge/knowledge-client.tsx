@@ -1,4 +1,5 @@
 'use client';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import {useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {createServiceDeskKnowledge,transitionServiceDeskKnowledge,
@@ -71,12 +72,11 @@ export function KnowledgeClient({initialArticles}:{initialArticles:Article[]}) {
     <h2 className="ds-type-record break-words">{a.title}</h2>
     <p className="text-body-ui">Estado: {a.status} · Revisão: {a.revision} · {a.visibility}</p>
     <p className="ds-type-body whitespace-pre-wrap break-words">{a.content}</p>
-    <div className="mt-3 flex flex-wrap gap-2">
-      {['draft','in_review'].includes(a.status)&&<Button type="button" size="sm" variant="outline"
-       onClick={()=>{setEditing(a);setTitle(a.title);setContent(a.content);setVisibility(a.visibility);}}>
-       Editar</Button>}
-      {flow[a.status].map(next=><Button type="button" size="sm" variant="outline" key={next} disabled={busy}
-       onClick={()=>void move(a,next)}>Mover para {next}</Button>)}
+    <div className="mt-3 flex justify-end">
+      <RowActionsMenu label={`Ações do artigo ${a.title}`} disabled={busy} actions={[
+        ['draft','in_review'].includes(a.status) && {label:'Editar',onAction:()=>{setEditing(a);setTitle(a.title);setContent(a.content);setVisibility(a.visibility);}},
+        ...flow[a.status].map(next=>({label:`Mover para ${next}`,onAction:()=>void move(a,next)}))
+      ]} />
     </div>
    </WorkspacePanel>)}
   </section></WorkspaceGrid>

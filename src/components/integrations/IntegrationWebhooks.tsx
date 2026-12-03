@@ -1,4 +1,5 @@
 'use client';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import {useId,useRef,useState,type FormEvent} from 'react';
 import {useWebhooks} from '@/hooks/useWebhooks';
 import {Button} from '@/components/ui/button';
@@ -46,8 +47,10 @@ export function IntegrationWebhooks({initialWebhooks}:{initialWebhooks:Webhook[]
             <p className="text-body-ui text-muted-foreground">{row.draft?'Rascunho — envio não habilitado':row.status==='inactive'?'Legado pausado':'Legado — conexão não verificada'}</p>
             <p className="text-body-ui">Eventos: {row.events.join(', ')||'Nenhum evento reconhecido'}</p>
             {row.last_triggered&&<p className="text-metadata-ui text-muted-foreground">Último registro histórico: {new Date(row.last_triggered).toLocaleString('pt-BR')} (não verificado)</p>}
-            <div className="flex flex-wrap gap-2">{row.status!=='inactive'&&<Button variant="outline" disabled={busy||loading} onClick={()=>change(row,false)}>Pausar registro</Button>}
-            {row.canDelete&&<Button variant="outline" disabled={busy||loading} onClick={()=>change(row,true)}>Excluir rascunho</Button>}</div>
+            <div className="flex justify-end"><RowActionsMenu label={`Ações do webhook ${row.destination}`} disabled={busy||loading} actions={[
+                row.status!=='inactive' && {label:'Pausar registro',onAction:()=>void change(row,false)},
+                row.canDelete && {label:'Excluir rascunho',destructive:true,onAction:()=>void change(row,true)}
+            ]} /></div>
         </WorkspacePanel>)}
         <Dialog open={open} onOpenChange={value=>{if(!busy)setOpen(value);}}>
             <FormDialogContent width="compact" showCloseButton={!busy}

@@ -20,7 +20,9 @@ describe('CRM #214 B3 module presentation', () => {
     it('does not hide contract actions solely behind hover and labels activity view controls', () => {
         const contracts = source('src/app/(dashboard)/contracts/client-page.tsx');
         const activities = source('src/app/(dashboard)/activities/client-page.tsx');
-        expect(contracts).toContain('opacity-100 transition-all md:translate-x-2');
+        expect(contracts).toContain('<RowActionsMenu');
+        expect(contracts).toContain("onAction:()=>void openContract(c.id)");
+        expect(source('src/components/ui/row-actions-menu.tsx')).not.toContain('group-hover:opacity-100');
         expect(activities).toContain('aria-label="Visualização em lista"');
         expect(activities).toContain('aria-pressed={viewMode === \'calendar\'}');
     });
