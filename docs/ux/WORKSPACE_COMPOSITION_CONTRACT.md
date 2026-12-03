@@ -7,7 +7,7 @@ Authority: owner feedback on 2026-12-02 and CLINIA_VISUAL_CONTRACT.md. This is t
 - Tokens: src/design-system/tokens.css owns colors, typography, radius, density, panel padding, chart height, grid gaps and responsive proportions.
 - Primitives: existing Button, Input, NativeSelect, Typography, Badge, Card, Table, Tabs, dialog and focus contracts.
 - Composition: WorkspaceFrame, WorkspaceGrid, WorkspacePanel, WorkspacePanelHeader, DirectoryCardGrid and StatsGrid. Shared semantic spans full/main/aside/half/quarter; content-sized panels; responsive order follows DOM. StatsGrid has one band, one --ds-summary-separator for both axes and its border; density may change tile padding only. The directory card grid has one responsive column and gap contract for all four commercial directories; the list view retains its existing table and actions.
-- Families: routes supply real business data and functions, not new visual grammars.
+- Families: routes supply real business data and functions, not new visual grammars. WorkspaceGrid's catalog variant is reserved for equal independent choices (automation recipe library): one column on mobile, two from 640px, four from 1280px, with the same gap and panel tokens and no carousel. It preserves the pre-migration responsive density without changing main/aside or analytics grids. The authenticated route checks verify all six visible recipe buttons, actual columns, rows, fit and keyboard reachability.
 
 | Family | Required shared patterns | Current integration |
 | --- | --- | --- |

@@ -8,8 +8,8 @@ export type WorkspaceSpan = 'full' | 'main' | 'aside' | 'half' | 'quarter';
 export function WorkspaceFrame({ className, ...props }: ComponentProps<'div'>) {
     return <div data-workspace-frame="" className={cn('ds-workspace-stack min-w-0', className)} {...props} />;
 }
-export const WorkspaceGrid = forwardRef<HTMLDivElement, ComponentProps<'div'>>(function WorkspaceGrid({ className, ...props }, ref) {
-    return <div ref={ref} data-slot="workspace-grid" className={cn('ds-workspace-grid', className)} {...props} />;
+export const WorkspaceGrid = forwardRef<HTMLDivElement, ComponentProps<'div'> & { layout?: 'workspace' | 'catalog' }>(function WorkspaceGrid({ className, layout = 'workspace', ...props }, ref) {
+    return <div ref={ref} data-slot="workspace-grid" data-workspace-layout={layout} className={cn('ds-workspace-grid', className)} {...props} />;
 });
 /** Record cards have one responsive geometry; list mode and entity actions remain feature-owned. */
 export function DirectoryCardGrid({ className, ...props }: ComponentProps<'div'>) {

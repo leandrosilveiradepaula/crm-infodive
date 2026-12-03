@@ -440,6 +440,20 @@ async function assertWorkspaceComposition(page, route) {
                     });
             }),
             grids:grids.every(grid=>getComputedStyle(grid).alignItems==='start'&&near(getComputedStyle(grid).gap,tokenPx('--ds-workspace-grid-gap'))&&grid.scrollWidth<=grid.clientWidth+1),
+            catalogGeometry:route!=='/automations'||(()=>{
+                const catalog=document.querySelector('[data-qa-region="automation-recipes"] [data-slot="workspace-grid"][data-workspace-layout="catalog"]');
+                if(!catalog||!visible(catalog))return false;
+                const cards=[...catalog.querySelectorAll(':scope > button')];
+                const columns=innerWidth>=1280?4:innerWidth>=640?2:1;
+                const rows=Math.ceil(cards.length/columns);
+                const bounds=catalog.getBoundingClientRect();
+                const tops=new Set(cards.map(card=>Math.round(card.getBoundingClientRect().top)));
+                return cards.length===6&&getComputedStyle(catalog).gridTemplateColumns.split(' ').length===columns&&tops.size===rows&&cards.every(card=>{
+                    const rect=card.getBoundingClientRect();
+                    return rect.width>0&&rect.height>0&&rect.left>=bounds.left-1&&rect.right<=bounds.right+1&&card.scrollWidth<=card.clientWidth+1&&
+                        !!card.getAttribute('aria-label')&&(card.disabled||card.tabIndex>=0);
+                });
+            })(),
             panelGeometry:panels.every(panel=>{
                 const css=getComputedStyle(panel);
                 return near(css.paddingInlineStart,tokenPx('--ds-workspace-panel-padding'))&&near(css.paddingInlineEnd,tokenPx('--ds-workspace-panel-padding'))&&panel.scrollWidth<=panel.clientWidth+1;
