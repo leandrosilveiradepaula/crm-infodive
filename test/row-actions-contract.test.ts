@@ -18,4 +18,27 @@ describe('shared operational row actions', () => {
         for (const callback of ['onEdit &&','onDuplicate &&','onDelete &&']) expect(products).toContain(callback);
         expect(source('src/components/settings/UsersSettings.tsx')).toContain("disabled:user.id === currentUser?.id || user.status === 'inactive'");
     });
+    it('keeps nested list menus inside the active dialog and preserves legal row actions', () => {
+        const menu=source('src/components/ui/row-actions-menu.tsx');
+        expect(menu).toContain("closest<HTMLElement>('[role=\"dialog\"]')");
+        expect(menu).toContain('collisionBoundary={portalContainer ?? undefined}');
+        expect(source('src/components/ui/dropdown-menu.tsx')).toContain('container={portalContainer ?? undefined}');
+        for(const path of [
+            'src/components/proposals/ProposalRow.tsx','src/components/shared/DocumentsTab.tsx',
+            'src/components/customers/PostSalesTab.tsx','src/components/pipeline/product-row/ProductRowHeader.tsx',
+            'src/components/pipeline/ProductDetailsTable.tsx','src/components/pipeline/TechnicalDetailsEditor.tsx',
+            'src/components/goals/tabs/CampaignsTab.tsx','src/app/(dashboard)/service-desk/knowledge/knowledge-client.tsx',
+            'src/components/integrations/IntegrationKeys.tsx','src/components/integrations/IntegrationWebhooks.tsx',
+            'src/components/leads/LeadCard.tsx','src/components/contacts/ContactCard.tsx',
+            'src/components/customers/CustomerCard.tsx','src/components/products/ProductCard.tsx',
+            'src/components/dashboard/RecentDealsWidget.tsx',
+        ]) expect(source(path)).toContain('<RowActionsMenu');
+        const products=source('src/components/pipeline/product-row/ProductRowHeader.tsx');
+        expect(products).toContain("isEditing && {label:'Remover item'");
+        const docs=source('src/components/shared/DocumentsTab.tsx');
+        expect(docs).toContain('disabled:deletingId === doc.id');
+        const hooks=source('src/components/integrations/IntegrationWebhooks.tsx');
+        expect(hooks).toContain("row.canDelete && {label:'Excluir rascunho'");
+        expect(hooks).toContain("status:'inactive'");
+    });
 });

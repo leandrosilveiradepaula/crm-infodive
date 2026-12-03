@@ -24,9 +24,10 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
     });
 
     it('provides accessible names for actual icon controls and color inputs', () => {
+        expect(source('src/components/leads/LeadCard.tsx')).toContain('label={`Ações do lead ${lead.contact_name');
+        expect(source('src/components/customers/CustomerCard.tsx')).toContain('label={`Ações da empresa ${customer.name}`}');
+        expect(source('src/components/ui/row-actions-menu.tsx')).toContain('aria-label={label}');
         const cases: Record<string, string[]> = {
-            'src/components/leads/LeadCard.tsx': ['Opções do lead'],
-            'src/components/customers/CustomerCard.tsx': ['Opções da empresa'],
             'src/app/(dashboard)/customers/client-page.tsx': ['Buscar empresas'],
             'src/app/(dashboard)/dashboard/client-page.tsx': [
                 'Selecionar ano do Dashboard', 'Concluir personalização',

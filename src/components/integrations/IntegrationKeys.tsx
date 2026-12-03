@@ -1,4 +1,5 @@
 'use client';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import {useState} from 'react';
 import {useApiKeys} from '@/hooks/useApiKeys';
 import {Button} from '@/components/ui/button';
@@ -27,7 +28,9 @@ export function IntegrationKeys({initialKeys}:{initialKeys:ApiKey[]}){
             <WorkspacePanelHeader title={key.name} as="h3" />
             <p className="text-body-ui text-muted-foreground">{key.status==='revoked'?'Registro revogado':'Registro legado — validade não verificada'}</p>
             {key.created_at&&<p className="text-metadata-ui text-muted-foreground">Criado em {new Date(key.created_at).toLocaleDateString('pt-BR')}</p>}
-            {key.status==='active'&&<Button variant="outline" disabled={!!pending||loading} onClick={()=>revoke(key.id)}>Revogar registro</Button>}
+            <div className="flex justify-end"><RowActionsMenu label={`Ações do registro ${key.name}`} disabled={!!pending||loading} actions={[
+                key.status==='active' && {label:'Revogar registro',destructive:true,onAction:()=>void revoke(key.id)}
+            ]} /></div>
         </WorkspacePanel>)}
     </section>;
 }

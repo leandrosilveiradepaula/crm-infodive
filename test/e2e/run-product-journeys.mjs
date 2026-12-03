@@ -1225,8 +1225,12 @@ try {
         await page.getByLabel('Conteúdo',{exact:true}).fill('Procedimento sintético para diagnóstico.');
         await page.getByRole('button',{name:'Salvar',exact:true}).click();
         const article=page.getByRole('article').filter({has:page.getByRole('heading',{name:articleTitle,exact:true})});
-        await article.getByRole('button',{name:'Mover para in_review',exact:true}).click();
-        await article.getByRole('button',{name:'Mover para published',exact:true}).click();
+        const articleMenu=article.getByRole('button',{name:'Ações do artigo '+articleTitle,exact:true});
+        await articleMenu.click();
+        await page.getByRole('menuitem',{name:'Mover para in_review',exact:true}).click();
+        await article.getByText(/Estado: in_review/).waitFor({state:'visible'});
+        await articleMenu.click();
+        await page.getByRole('menuitem',{name:'Mover para published',exact:true}).click();
         await article.getByText(/Estado: published/).waitFor({state:'visible'});
         await go(page,'/service-desk');
         await page.getByRole('button',{name:'Abrir chamado '+ticket.ticket_number,exact:true}).click();

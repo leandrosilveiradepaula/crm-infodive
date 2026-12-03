@@ -29,3 +29,23 @@ Baseline `707c889fac52490310adc028bbd1affc48bfb3d0`, 27 TSX files containing tab
 | ui/table.tsx | Shared structural primitive; action menu is opt-in, not forced on all tables. |
 
 This candidate intentionally does not claim complete visual acceptance. Require same-SHA TypeScript, unit tests, policy, build, authenticated smoke and all 50 product journeys; inspect menu-open captures in mobile/desktop and both themes. Keep draft PR #235, no production or DB changes. No private images in repository.
+
+## Nested and secondary pass (successor of 46aa4c6)
+
+| Surface | Decision |
+|---|---|
+| Proposal rows | Shared overflow opens the existing proposal viewer; title is now a direct keyboard-operable opener. |
+| DocumentsTab | Download/delete use the shared visible menu; same document deletion receipt and cleanup feedback, per-row pending guard. |
+| PostSalesTab | Existing edit/delete on support contracts and assets; existing confirmations retained. |
+| DealProductsTab / ProductRowHeader | Explicit Actions header; details open/close and edit-only remove; retain drag, selection and financial inputs. |
+| ProductDetailsTable / TechnicalDetailsEditor | Existing draft-local edit/conclude/remove use shared menu, no changes to parent save. |
+| StakeholdersTab | Edit-only set principal/remove link; primary indicator retained. |
+| CampaignsTab | Existing clean-state delete menu; explicit dirty-state save and status kept. |
+| Knowledge / integration registrations | Existing authorized revision transitions and confirmed local registration revocation/pause/deletion; no external activation. |
+| Directory cards | Leads, contacts, companies, products now share the same vertical menu as tables. Keep direct primary conversion and contact communication controls. |
+| Dashboard recent opportunities | Open through the actual Pipeline deep link, both title and shared menu. |
+| EmailList / dashboard tasks | Read/select or navigate to existing workspace only; no separate per-row operation supported. Do not invent reply/delete/send or record mutation. |
+| PlanningTab, bundle subitem editor, won-deal wizard, workflow editor and other in-form repeatable inputs | Local draft list controls remain candidates for a separate editor-density/focus pass; do not hide required save, reorder or field manipulation. |
+| ViewAccountModal contacts/branches and proposal version history | Read-only related facts/history unless a real existing scoped mutation is identified; no artificial delete or restore. |
+
+The optional portal container is scoped to RowActionsMenu and chosen from the trigger's closest active dialog. Normal top-level menus keep body portal. Browser coverage now checks real card menus for all four directories and a proposal menu inside the actual opportunity dialog, including geometry and Escape/focus, without suppressing axe. Evidence for this successor is still pending.

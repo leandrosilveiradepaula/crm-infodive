@@ -4,6 +4,7 @@ import { formatCompact, stageLabel } from '@/utils/analytics';
 import type { DashboardRecentDeal } from '@/types/deal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { Typography } from '@/components/ui/typography';
 import { DashboardWidgetHeader } from './DashboardWidgetParts';
 import { WorkspacePanel } from '@/components/layout/WorkspaceComposition';
@@ -26,9 +27,10 @@ export const RecentDealsWidget = ({ deals }: RecentDealsWidgetProps) => {
                     const statusColor = deal.stage === 'won' ? 'bg-success-subtle text-success-readable' :
                         deal.stage === 'lost' ? 'bg-destructive-subtle text-foreground' : 'bg-surface-subtle text-foreground';
                     return (
-                        <button key={deal.id} type="button" data-slot="dashboard-recent-deal"
-                            className="focus-ring flex w-full min-w-0 items-start justify-between gap-3 px-2 py-3 text-left hover:bg-surface-subtle"
-                            onClick={() => router.push('/pipeline?view=deal&id=' + encodeURIComponent(deal.id))}>
+                        <div key={deal.id} className="flex min-w-0 items-center gap-1">
+                        <button type="button" data-slot="dashboard-recent-deal"
+                            className="focus-ring flex flex-1 min-w-0 items-start justify-between gap-3 px-2 py-3 text-left hover:bg-surface-subtle"
+                            onClick={() => router.push('/pipeline?dealId=' + encodeURIComponent(deal.id))}>
                             <span className="flex min-w-0 flex-1 items-start gap-2">
                                 <span aria-hidden="true" className="ds-type-badge flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-surface-subtle text-foreground">{company.charAt(0)}</span>
                                 <span className="min-w-0 flex-1">
@@ -41,6 +43,10 @@ export const RecentDealsWidget = ({ deals }: RecentDealsWidgetProps) => {
                                 <Badge variant="outline" className={"max-w-full whitespace-normal break-words text-right " + statusColor}>{stageLabel(deal.stage)}</Badge>
                             </span>
                         </button>
+                        <RowActionsMenu label={`Ações da oportunidade ${name}`} actions={[
+                            {label:'Abrir no Pipeline',onAction:()=>router.push('/pipeline?dealId='+encodeURIComponent(deal.id))}
+                        ]} />
+                        </div>
                     );
                 })}
             </div>
