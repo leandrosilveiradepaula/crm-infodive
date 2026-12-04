@@ -533,7 +533,7 @@ try {
         await modal.getByRole('button',{name:'Cadastrar Lead'}).click();
         const lead=await persisted(()=>db.from('leads').select('id,company,status').eq('organization_id',org).eq('email','lead-'+suffix+'@example.invalid'),'LEAD');
         check(lead.status==='Novo','LEAD_STATUS');
-        await go(page,'/leads'); await page.getByText(lead.company,{exact:true}).first().waitFor({state:'visible'});
+        await go(page,'/leads'); await page.getByText(lead.company,{exact:true}).filter({visible:true}).first().waitFor({state:'visible'});
         await capture(page,'journey-lead');
     });
     await scenario('create-opportunity-linked-to-company',async()=>{

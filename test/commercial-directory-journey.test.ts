@@ -55,6 +55,30 @@ describe('Commercial directory usability and honest actions', () => {
         expect(companies).not.toContain('onClick={() => onView?.(account)}');
         expect(companies).toContain('Abrir empresa');
     });
+    it('preserves every desktop field in the compact native mobile table and keeps its action in view', () => {
+        const css = source('src/design-system/tokens.css');
+        expect(css).toContain('.ds-directory-responsive { min-inline-size: 0; table-layout: fixed; }');
+        expect(css).toContain('.ds-directory-responsive :is(th, td):not(:first-child):not(:last-child) { display: none; }');
+        expect(css).toContain('.ds-directory-mobile-details { display: none; }');
+        for (const [file, labels] of [
+            ['leads/LeadsTable', ['Empresa', 'E-mail', 'Status', 'Interesse']],
+            ['contacts/ContactsTable', ['E-mail', 'Telefone', 'Empresa', 'Cargo']],
+            ['customers/CustomersTable', ['CNPJ', 'Segmento', 'Cidade / UF', 'Status', 'Contatos']],
+            ['products/ProductsTable', ['SKU', 'Fabricante', 'Categoria']],
+        ] as const) {
+            const table = source('src/components/' + file + '.tsx');
+            expect(table).toContain('md:min-w-[var(--ds-directory-table-min-width)]');
+            expect(table).toContain('ds-directory-responsive');
+            expect(table).toContain('<DirectoryMobileDetails fields={[');
+            for (const label of labels) expect(table).toContain("['" + label + "',");
+        }
+        const details = source('src/components/layout/DirectoryMobileDetails.tsx');
+        expect(details).toContain('<dt>{label}</dt><dd>{value}</dd>');
+        const qa = source('test/e2e/run-authenticated-smoke.mjs');
+        expect(qa).toContain('same(values.map(text), cells.slice(1,-1).map(text))');
+        expect(qa).toContain('node.scrollWidth <= node.clientWidth + 1 && node.scrollLeft === 0');
+        expect(qa).toContain("state:'directory-row-menu'");
+    });
     it('does not simulate research persistence or call it verified internet research', () => {
         const lead = source('src/app/(dashboard)/leads/client-page.tsx');
         const modal = source('src/components/leads/LeadEnrichmentModal.tsx');

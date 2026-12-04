@@ -1017,6 +1017,44 @@ async function runAxe(page, source) {
     return report;
 }
 
+// Prove the compact list has both the identity and the action in view. Compare
+// every hidden desktop column to its visible labelled mobile equivalent.
+async function assertDirectoryRecordLayout(frame, compact) {
+    const result = await frame.evaluate((node, compact) => {
+        const table = node.querySelector('table');
+        const headers = [...table.tHead.rows[0].cells];
+        const visible = element => getComputedStyle(element).display !== 'none' && element.getClientRects().length > 0;
+        const text = element => element.textContent.replace(/\s+/g, ' ').trim();
+        const same = (a,b) => a.length === b.length && a.every((value,i) => value === b[i]);
+        const bounds = node.getBoundingClientRect();
+        const fits = element => {
+            const b = element.getBoundingClientRect();
+            return b.width > 0 && b.left >= bounds.left - 1 && b.right <= bounds.right + 1;
+        };
+        const headerPass = compact ? same(headers.filter(visible), [headers[0], headers.at(-1)]) : headers.every(visible);
+        const rowPass = [...table.tBodies[0].rows].every(row => {
+            const cells = [...row.cells];
+            const details = cells[0].querySelector('[data-slot="directory-mobile-details"]');
+            if (!details) return false;
+            if (!compact) return !visible(details) && cells.every(visible);
+            const labels = [...details.querySelectorAll('dt')];
+            const values = [...details.querySelectorAll('dd')];
+            const trigger = cells.at(-1).querySelector('[data-slot="row-actions-trigger"]');
+            return same(cells.filter(visible), [cells[0], cells.at(-1)]) && visible(details) &&
+                same(labels.map(text), headers.slice(1,-1).map(text)) &&
+                same(values.map(text), cells.slice(1,-1).map(text)) &&
+                fits(cells[0]) && fits(cells.at(-1)) && fits(details) &&
+                labels.every(fits) && values.every(fits) && (!trigger || fits(trigger)) &&
+                details.scrollWidth <= details.clientWidth + 1;
+        });
+        return {headerPass,rowPass,compactFits:!compact || (node.scrollWidth <= node.clientWidth + 1 && node.scrollLeft === 0)};
+    }, compact);
+    if (!Object.values(result).every(Boolean)) {
+        process.stderr.write('CRM_DIRECTORY_RESPONSIVE_DIAGNOSTIC='+JSON.stringify({compact,...result})+'\n');
+        throw Error('CRM_DIRECTORY_RESPONSIVE_RECORD_LAYOUT');
+    }
+}
+
 // Audit the whole document, not just the foreground menu. Keep the raw
 // sanitized result, including any page-level review request. Then verify
 // the actual keyboard interaction and the restored document; never disable
@@ -2319,6 +2357,7 @@ try {
                                 node.querySelectorAll('th[scope="col"]').length >= 5;
                         });
                         if (!frameFits) throw new Error('CRM_DIRECTORY_TABLE_CLIPPING: ' + route);
+                        await assertDirectoryRecordLayout(frame, viewport.name === 'mobile');
                         await page.waitForTimeout(250);
                         const listAxe = await runAxe(page, source);
                         const listIssues = listAxe.violationsCount + listAxe.incompleteCount;
@@ -2344,15 +2383,20 @@ try {
                             await assertAccountDetails(page,source,capture,artifactDir,account.label+'-account-detail-'+viewport.name+'-'+theme);
                             profileResult.checks.push({route,state:'account-detail',viewport:viewport.name,theme,status:'passed'});
                         }
+                        phase = 'directory-interaction';
+                        const opener = table.getByRole('button', { name: /^Ações d[oa] / }).first();
+                        const openerLabel = await opener.getAttribute('aria-label');
+                        await opener.focus(); await opener.press('Enter');
+                        const menu = page.getByRole('menu', { name: openerLabel, exact: true });
+                        await menu.waitFor({state:'visible'});
+                        const expectedActions = {'/leads':4,'/contacts':2,'/customers':3,'/products':3}[route];
+                        if (await menu.getByRole('menuitem').count() !== expectedActions) throw Error('CRM_ROW_MENU_ACTIONS');
+                        await page.waitForTimeout(250);
+                        await auditOpenRowMenu(page, menu, source, capture, artifactDir, account.label+'-'+route.slice(1)+'-row-menu-'+viewport.name+'-'+theme);
+                        await assertDirectoryRecordLayout(frame, viewport.name === 'mobile');
+                        if (capture && viewport.name === 'mobile') await page.screenshot({path:resolve(artifactDir,account.label+'-'+route.slice(1)+'-row-menu-restored-'+viewport.name+'-'+theme+'.png')});
+                        profileResult.checks.push({route,state:'directory-row-menu',viewport:viewport.name,theme,status:'passed'});
                         if (route === '/leads') {
-                            const opener = table.getByRole('button', { name: /^Ações do lead / }).first();
-                            const openerLabel = await opener.getAttribute('aria-label');
-                            await opener.focus(); await opener.press('Enter');
-                            const menu = page.getByRole('menu', { name: openerLabel, exact: true });
-                            await menu.waitFor({state:'visible'});
-                            if (await menu.getByRole('menuitem').count() !== 4) throw Error('CRM_ROW_MENU_ACTIONS');
-                            await page.waitForTimeout(250);
-                            await auditOpenRowMenu(page, menu, source, capture, artifactDir, account.label+'-row-menu-'+viewport.name+'-'+theme);
                             await opener.press('Enter');
                             await menu.getByRole('menuitem',{name:/^Pesquisar empresa do lead /}).click();
                             const research = page.getByRole('dialog', { name: 'Pesquisa comercial' });

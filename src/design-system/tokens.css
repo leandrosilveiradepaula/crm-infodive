@@ -1162,6 +1162,28 @@ select.ds-type-control.ds-select-external-indicator { appearance: none; }
 .ds-directory-data th { height: var(--ds-table-header-height); white-space: nowrap; }
 .ds-directory-data td:last-child { white-space: nowrap; }
 .ds-directory-field { max-inline-size: var(--ds-directory-field-max-width); white-space: normal; overflow-wrap: anywhere; }
+/* Native table on every viewport; narrow records expose all metadata beside a
+   permanently visible action column, instead of forcing horizontal scrolling. */
+.ds-directory-mobile-details { display: none; }
+@media (max-width: 767px) {
+  .ds-directory-responsive { min-inline-size: 0; table-layout: fixed; }
+  .ds-directory-responsive :is(th, td):not(:first-child):not(:last-child) { display: none; }
+  .ds-directory-responsive :is(th, td):last-child {
+    inline-size: calc(var(--ds-control-height-default) + 2 * var(--ds-table-cell-inline));
+    vertical-align: top;
+  }
+  .ds-directory-responsive th:last-child { vertical-align: middle; }
+  .ds-directory-responsive td:first-child { min-inline-size: 0; overflow-wrap: anywhere; }
+  .ds-directory-responsive td:first-child > div > :last-child { min-inline-size: 0; overflow-wrap: anywhere; }
+  .ds-directory-responsive .ds-directory-mobile-details {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--ds-space-unit) var(--ds-card-header-gap);
+    margin-block-start: var(--ds-card-header-gap);
+    align-items: start;
+  }
+  .ds-directory-mobile-details dd { min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }
+}
 .ds-deal-partners-grid { display: grid; align-items: start; gap: var(--ds-card-gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--ds-deal-partner-column-min)), 1fr)); }
 .ds-deal-partners-grid > * { min-width: 0; }
 .ds-deal-partner-note { padding: var(--ds-stat-compact-padding); overflow-wrap: anywhere; }
