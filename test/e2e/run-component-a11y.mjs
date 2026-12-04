@@ -212,8 +212,17 @@ try {
                 };
                 const cardLabel='Ações do lead Contato QA de teste';
                 const cardPass=await checkMenu(page.getByRole('button',{name:cardLabel,exact:true}),cardLabel,false);
-                await page.getByRole('button',{name:'Abrir editor sintético de registro',exact:true}).click();
+                const editorOpener=page.locator('[data-qa-dialog-opener="true"]');
+                const closedAssociation=await editorOpener.evaluate(button=>button.getAttribute('aria-expanded')==='false' && !button.hasAttribute('aria-controls') && button.getAttribute('aria-haspopup')==='dialog');
+                if (!closedAssociation) throw Error('CRM_DIALOG_CLOSED_CONTROL_ASSOCIATION');
+                await editorOpener.click();
                 const dialog=page.getByRole('dialog',{name:'Editor sintético de registro',exact:true});
+                await dialog.waitFor({state:'visible'});
+                const openAssociation=await editorOpener.evaluate(button=>{
+                    const id=button.getAttribute('aria-controls');
+                    return button.getAttribute('aria-expanded')==='true' && !!id && document.getElementById(id)?.getAttribute('role')==='dialog';
+                });
+                if (!openAssociation) throw Error('CRM_DIALOG_OPEN_CONTROL_ASSOCIATION');
                 const nestedLabel='Ações do registro sintético';
                 const nestedTrigger=dialog.getByRole('button',{name:nestedLabel,exact:true});
                 const nestedPass=await checkMenu(nestedTrigger,nestedLabel,true);
@@ -221,6 +230,10 @@ try {
                 await dialog.getByRole('menuitem',{name:'Selecionar registro',exact:true}).click();
                 await dialog.getByText('Seleções: 1',{exact:true}).waitFor({state:'visible'});
                 await page.keyboard.press('Escape'); await dialog.waitFor({state:'hidden'});
+                await page.waitForFunction(()=>{
+                    const button=document.activeElement;
+                    return button?.textContent?.trim()==='Abrir editor sintético de registro' && button.getAttribute('aria-expanded')==='false' && !button.hasAttribute('aria-controls');
+                });
                 if (issueCount || !typePass || !outlinePass || !cardPass || !nestedPass) failingCombinations += 1;
             } finally { await page.close(); }
         }

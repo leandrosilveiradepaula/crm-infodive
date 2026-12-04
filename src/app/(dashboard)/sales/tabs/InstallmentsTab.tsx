@@ -62,6 +62,7 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
 
     // AI Reconciliation State
     const [isAIOpen, setIsAIOpen] = React.useState(false);
+    const reconciliationDialogId = React.useId();
     const [statementText, setStatementText] = React.useState('');
     const [isAnalyzing, setIsAnalyzing] = React.useState(false);
     const [aiMatches, setAiMatches] = React.useState<any[]>([]);
@@ -219,13 +220,13 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
                 </div>
 
                 <Dialog open={isAIOpen} onOpenChange={setIsAIOpen}>
-                    <DialogTrigger asChild>
+                    <DialogTrigger asChild aria-controls={isAIOpen ? reconciliationDialogId : undefined}>
                         <Button variant="outline" className="h-10 gap-2 border-primary/20 hover:bg-primary/5 text-primary group rounded-[var(--radius-panel)]">
                             <Sparkles className="w-3.5 h-3.5 transition-transform group-hover:scale-110" />
                             <span className="text-metadata-ui font-semibold ds-case-default tracking-normal">Reconciliação IA</span>
                         </Button>
                     </DialogTrigger>
-                    <DialogContent className="max-w-2xl bg-card border-border shadow-overlay-ui rounded-[2rem]">
+                    <DialogContent id={reconciliationDialogId} className="max-w-2xl bg-card border-border shadow-overlay-ui rounded-[2rem]">
                         <DialogHeader>
                             <DialogTitle className="flex items-center gap-2 text-section-title font-semibold">
                                 <Sparkles className="w-6 h-6 text-primary" />
