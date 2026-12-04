@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { verifyVercelPreview } from './verify-vercel-preview.mjs';
 import { opportunityPlacementFailure } from './opportunity-placement.mjs';
+import { rowMenuAccessibilityDisposition } from './row-menu-accessibility.mjs';
 
 const require = createRequire(import.meta.url);
 const REQUIRED_ENV = ['CRM_E2E_BASE_URL', 'CRM_E2E_TEST_TARGET'];
@@ -165,6 +166,31 @@ async function setTheme(page, theme, verifyPersistence = false) {
     // deterministic visual stabilization; axe rules remain unchanged.
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(900);
+}
+
+const skipNavigationProofs = new WeakMap();
+
+async function assertSkipNavigation(page) {
+    const link = page.locator('[data-slot="crm-skip-navigation"]');
+    await link.focus();
+    const usable = await link.evaluate(node => {
+        const shell = node.closest('[data-slot="crm-dashboard-shell"]');
+        const bounds = node.getBoundingClientRect();
+        const visible = candidate => candidate instanceof HTMLElement && candidate.tabIndex >= 0 &&
+            !candidate.matches(':disabled') && !candidate.closest('[inert], [aria-hidden="true"]') &&
+            candidate.getClientRects().length > 0 && getComputedStyle(candidate).visibility === 'visible';
+        const first = shell && [...shell.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')].find(visible);
+        return first === node && document.activeElement === node && node.getAttribute('href') === '#crm-workspace-content' &&
+            bounds.width > 1 && bounds.height > 1 && bounds.left >= 0 && bounds.top >= 0 &&
+            bounds.right <= innerWidth && bounds.bottom <= innerHeight;
+    });
+    if (!usable) throw Error('CRM_SKIP_NAVIGATION_NOT_REACHABLE');
+    await link.press('Enter');
+    const reached = await page.locator('#crm-workspace-content').evaluate(node =>
+        document.activeElement === node && !node.closest('[inert], [aria-hidden="true"]') &&
+        !!node.closest('main') && !node.closest('header, nav'));
+    if (!reached) throw Error('CRM_SKIP_NAVIGATION_TARGET_NOT_FOCUSED');
+    skipNavigationProofs.set(page, new URL(page.url()).pathname);
 }
 
 async function assertKeyboardFocus(page) {
@@ -991,32 +1017,60 @@ async function runAxe(page, source) {
     return report;
 }
 
-// Audit the whole document, not just the foreground menu. Keep evidence even
-// when a menu fails: diagnostics contain only runAxe's sanitized fields.
+// Audit the whole document, not just the foreground menu. Keep the raw
+// sanitized result, including any page-level review request. Then verify
+// the actual keyboard interaction and the restored document; never disable
+// an axe rule or treat a violation as a successful manual review.
 async function auditOpenRowMenu(page, menu, source, capture, artifactDir, screenshotName) {
     await page.waitForTimeout(300);
-    const interaction = await menu.evaluate(element => {
-        const bounds = element.getBoundingClientRect();
-        let isolated = true;
-        for (let node = element; node && node !== document.body; node = node.parentElement) {
-            if (!node.parentElement) break;
-            for (const sibling of node.parentElement.children) {
-                if (sibling === node || !(sibling instanceof HTMLElement) || /^(SCRIPT|STYLE|LINK)$/.test(sibling.tagName)) continue;
-                if (!sibling.inert) isolated = false;
+    const trigger = await menu.evaluateHandle(element => [...document.querySelectorAll('button[data-slot="row-actions-trigger"]')]
+        .find(button => element.id && button.getAttribute('aria-controls') === element.id) ?? null);
+    try {
+        if (!(await trigger.evaluate(node => node instanceof HTMLButtonElement))) throw Error('CRM_ROW_MENU_TRIGGER_MISSING');
+        const blocked = await trigger.evaluate(node => {
+            const inert = !!node.closest('[inert]');
+            node.focus();
+            return inert && document.activeElement !== node;
+        });
+        const interaction = await menu.evaluate(element => {
+            const bounds = element.getBoundingClientRect();
+            let isolated = true;
+            for (let node = element; node && node !== document.body; node = node.parentElement) {
+                if (!node.parentElement) break;
+                for (const sibling of node.parentElement.children) {
+                    if (sibling === node || !(sibling instanceof HTMLElement) || /^(SCRIPT|STYLE|LINK)$/.test(sibling.tagName)) continue;
+                    if (!sibling.inert) isolated = false;
+                }
             }
+            const externalTabStop = [...document.querySelectorAll('a[href], button, input, select, textarea, [tabindex], [contenteditable]')].some(node =>
+                node instanceof HTMLElement && !element.contains(node) && node.tabIndex >= 0 &&
+                !node.matches(':disabled') && !node.closest('[inert]') && node.getClientRects().length > 0 &&
+                getComputedStyle(node).visibility === 'visible');
+            return {
+                isolated: isolated && !externalTabStop,
+                focus: element.contains(document.activeElement),
+                visible: bounds.width > 0 && bounds.height > 0 && bounds.left >= -1 && bounds.top >= -1 && bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight + 1,
+                noRepeatedNavigation: !element.querySelector('nav, header, [role="navigation"], [role="banner"], a[href]') &&
+                    !!element.querySelector('[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'),
+            };
+        });
+        const report = await runAxe(page, source);
+        if (capture) await page.screenshot({path:resolve(artifactDir,screenshotName+'.png')});
+        await page.keyboard.press('Escape');
+        await menu.waitFor({state:'hidden'});
+        await page.waitForFunction(button => document.activeElement === button && !button.closest('[inert], [aria-hidden="true"]'), trigger);
+        const restored = await trigger.evaluate(button => button.isConnected && document.activeElement === button && !button.closest('[inert], [aria-hidden="true"]'));
+        await page.waitForTimeout(300);
+        const closedReport = await runAxe(page, source);
+        const proof = {...interaction, backgroundBlocked:blocked, restored,
+            skipNavigation:skipNavigationProofs.get(page) === new URL(page.url()).pathname};
+        const disposition = rowMenuAccessibilityDisposition(report, closedReport, proof);
+        process.stdout.write('CRM_ROW_MENU_A11Y_REVIEW='+JSON.stringify({disposition,proof,open:report,closed:closedReport})+'\n');
+        if (disposition === 'unresolved') {
+            process.stderr.write('CRM_ROW_MENU_DIAGNOSTIC=' + JSON.stringify({interaction, ...report, proof, closedReport}) + '\n');
+            throw Error('CRM_ROW_MENU_OPEN_STATE_FAILED');
         }
-        return {
-            isolated,
-            focus: element.contains(document.activeElement),
-            visible: bounds.width > 0 && bounds.height > 0 && bounds.left >= -1 && bounds.top >= -1 && bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight + 1,
-        };
-    });
-    const report = await runAxe(page, source);
-    if (capture) await page.screenshot({path:resolve(artifactDir,screenshotName+'.png')});
-    if (!Object.values(interaction).every(Boolean) || report.violationsCount || report.incompleteCount) {
-        process.stderr.write('CRM_ROW_MENU_DIAGNOSTIC=' + JSON.stringify({interaction, ...report}) + '\n');
-        throw Error('CRM_ROW_MENU_OPEN_STATE_FAILED');
-    }
+    } finally { await trigger.dispose(); }
 }
 
 // Confirm the actual browser's inert boundary for every audited automation modal.
@@ -1619,8 +1673,6 @@ async function assertGoalsFamilyStates(page, source, capture, artifactDir, scree
             const staffMenu = page.getByRole('menu', { name: staffMenuLabel, exact: true });
             await staffMenu.waitFor({state:'visible'});
             await auditOpenRowMenu(page, staffMenu, source, capture, artifactDir, screenshotPrefix+'-staff-menu');
-            await page.keyboard.press('Escape'); await staffMenu.waitFor({state:'hidden'});
-            await page.waitForFunction(label=>document.activeElement?.getAttribute('aria-label')===label,staffMenuLabel);
             await audit('staff');
             await page.getByRole('button', { name: 'Curva de Sazonalidade', exact: true }).click();
             await page.getByText('Distribuição Sazonal (Ano)', { exact: false }).first()
@@ -1901,6 +1953,7 @@ try {
                         profileResult.checks.push({ route, state: 'short-desktop-navigation', viewport: 'desktop', theme, status: 'passed' });
                     }
                     phase = 'keyboard-focus';
+                    await assertSkipNavigation(page);
                     await assertKeyboardFocus(page);
                     phase = 'base-axe';
                     const axeReport = await runAxe(page, source);
@@ -2034,6 +2087,7 @@ try {
                                 const actionMenu = editor.getByRole('menu', { name: 'Opções da ação 2' });
                                 await actionMenu.waitFor({state:'visible'});
                                 await auditOpenRowMenu(page, actionMenu, source, capture, artifactDir, account.label+'-automation-action-menu-'+viewport.name+'-'+theme);
+                                await editor.getByRole('button', { name: 'Opções da ação 2' }).press('Enter');
                                 await actionMenu.getByRole('menuitem', { name: 'Remover ação 2' }).click();
                                 await editor.getByRole('button', { name: 'Opções da ação 2' }).waitFor({state:'hidden'});
                             }
@@ -2249,8 +2303,6 @@ try {
                         await cardMenu.waitFor({state:'visible'});
                         await page.waitForTimeout(250);
                         await auditOpenRowMenu(page, cardMenu, source, capture, artifactDir, account.label+'-'+route.slice(1)+'-card-menu-'+viewport.name+'-'+theme);
-                        await page.keyboard.press('Escape');await cardMenu.waitFor({state:'hidden'});
-                        await page.waitForFunction(label=>document.activeElement?.getAttribute('aria-label')===label,cardMenuLabel);
                         profileResult.checks.push({route,state:'directory-card-menu',viewport:viewport.name,theme,status:'passed'});
                         const toggle = page.getByRole('button', { name: 'Visualização em lista', exact: true });
                         await toggle.click();
@@ -2301,8 +2353,6 @@ try {
                             if (await menu.getByRole('menuitem').count() !== 4) throw Error('CRM_ROW_MENU_ACTIONS');
                             await page.waitForTimeout(250);
                             await auditOpenRowMenu(page, menu, source, capture, artifactDir, account.label+'-row-menu-'+viewport.name+'-'+theme);
-                            await page.keyboard.press('Escape'); await menu.waitFor({state:'hidden'});
-                            await page.waitForFunction(label=>document.activeElement?.getAttribute('aria-label')===label,openerLabel);
                             await opener.press('Enter');
                             await menu.getByRole('menuitem',{name:/^Pesquisar empresa do lead /}).click();
                             const research = page.getByRole('dialog', { name: 'Pesquisa comercial' });
@@ -2471,10 +2521,7 @@ try {
                         });
                         await auditOpenRowMenu(page, nestedMenu, source, capture, artifactDir, account.label+'-nested-proposal-menu-'+viewport.name+'-'+theme);
                         if (!nestedFits) throw Error('CRM_NESTED_ROW_MENU_LAYOUT_FOCUS');
-                        await page.keyboard.press('Escape');
-                        await nestedMenu.waitFor({state:'hidden'});
                         await dialog.waitFor({state:'visible'});
-                        await page.waitForFunction(label=>document.activeElement?.getAttribute('aria-label')===label,nestedLabel);
                         profileResult.checks.push({route,state:'nested-proposal-row-menu',viewport:viewport.name,theme,status:'passed'});
                         await page.waitForTimeout(350);
                         const proposalsAudit = await runAxe(page, source);
