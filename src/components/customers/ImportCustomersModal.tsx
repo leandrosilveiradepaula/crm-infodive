@@ -67,8 +67,7 @@ export function ImportCustomersModal({ isOpen, onClose }: ImportCustomersModalPr
                 toast.success('Arquivo analisado com sucesso!');
             };
             reader.readAsBinaryString(file);
-        } catch (error) {
-            console.error(error);
+        } catch {
             toast.error('Erro ao processar planilha.');
         } finally {
             setLoading(false);
@@ -84,7 +83,6 @@ export function ImportCustomersModal({ isOpen, onClose }: ImportCustomersModalPr
             
             if (result.errors && result.errors.length > 0) {
                 toast.warning(`Importação concluída com ${result.errors.length} erros.`);
-                console.error('Import Errors:', result.errors);
             } else {
                 toast.success(`Sucesso! ${result.created} criados, ${result.updated} atualizados.`);
             }
@@ -95,8 +93,7 @@ export function ImportCustomersModal({ isOpen, onClose }: ImportCustomersModalPr
             setFile(null);
             setParsedData([]);
             setStats(null);
-        } catch (error) {
-            console.error(error);
+        } catch {
             toast.error('Erro na importação final.');
         } finally {
             setImporting(false);

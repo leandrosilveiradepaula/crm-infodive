@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { CustomerAsset } from '@/types/postSales';
+import { logOperationalError } from '@/lib/operational-telemetry';
 
 export class AssetService {
     static async getAssets(userId: string, organizationId: string, accountId?: string): Promise<CustomerAsset[]> {
@@ -20,7 +21,7 @@ export class AssetService {
 
         const { data, error } = await query;
         if (error) {
-            console.error('[AssetService] assets fetch failed');
+            logOperationalError('service.asset.fetch', error);
             throw new Error('Falha ao carregar ativos.');
         }
 
@@ -43,6 +44,9 @@ export class AssetService {
 
     static async createAsset(userId: string, organizationId: string, payload: Partial<CustomerAsset>): Promise<CustomerAsset> {
         const supabase = createAdminClient();
+        if (!payload.account_id || !payload.manufacturer || !payload.name_model) {
+            throw new Error('Campos obrigatórios do ativo não informados.');
+        }
 
         // Whitelist fields
         const safePayload = {
@@ -66,7 +70,7 @@ export class AssetService {
             .single();
 
         if (error) {
-            console.error('[AssetService] asset creation failed');
+            logOperationalError('service.asset.create', error);
             throw new Error('Não foi possível salvar o ativo.');
         }
 
@@ -98,7 +102,7 @@ export class AssetService {
             .single();
 
         if (error) {
-            console.error('[AssetService] asset update failed');
+            logOperationalError('service.asset.update', error);
             throw new Error('Não foi possível atualizar o ativo.');
         }
 
@@ -115,7 +119,7 @@ export class AssetService {
             .select('id').maybeSingle();
 
         if (error || data?.id !== assetId) {
-            console.error('[AssetService] asset deletion failed');
+            logOperationalError('service.asset.delete', error);
             throw new Error('Falha ao excluir ativo.');
         }
 

@@ -172,7 +172,6 @@ export const ImportDealProductsModal: React.FC<ImportDealProductsModalProps> = (
 
             setStep('mapping');
         } catch (err: any) {
-            console.error('Error selecting file:', err instanceof Error ? err.stack : err);
             setError(err instanceof Error ? err.message : String(err));
             setStep('upload'); // Go back to upload step on error
         }
@@ -342,7 +341,7 @@ export const ImportDealProductsModal: React.FC<ImportDealProductsModalProps> = (
 
     const handleConfirmImport = async () => {
         if (!onImport) {
-            console.error('❌ [ImportModal] onImport callback is missing!');
+            setError('Ação de importação indisponível.');
             return;
         }
 
@@ -350,12 +349,7 @@ export const ImportDealProductsModal: React.FC<ImportDealProductsModalProps> = (
         try {
             // Await the import action (which is passed from ViewDealModal)
             await onImport(importPayload);
-            console.log('✅ [ImportModal] onImport completed successfully');
-            // onImport in parent already closes the modal on success, 
-            // but we can call onClose here just in case, or leave it to parent.
-            // Since parent now handles closure, we can just return.
-        } catch (error) {
-            console.error('❌ [ImportModal] Error confirming import:', error);
+        } catch {
             setError('Falha ao processar importação.');
             setStep('preview'); // Go back to preview on error
         }

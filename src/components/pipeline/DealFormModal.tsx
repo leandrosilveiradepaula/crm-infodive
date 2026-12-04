@@ -67,8 +67,7 @@ export function DealFormModal({ open, onOpenChange, deal }: DealFormModalProps) 
             }
             onOpenChange(false);
             router.refresh(); // Refresh server components
-        } catch (error) {
-            console.error('Error saving deal:', error);
+        } catch {
             alert('Erro ao salvar oportunidade.');
         } finally {
             setLoading(false);

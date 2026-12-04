@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/session';
+import { logOperationalError } from '@/lib/operational-telemetry';
 import { cookies } from 'next/headers';
 
 export async function POST() {
@@ -16,8 +17,8 @@ export async function POST() {
         cookieStore.delete('crm_mail_connection');
 
         return NextResponse.json({ success: true });
-    } catch {
-        console.error('[AuthLogoutRoute] logout failed');
+    } catch (error) {
+        logOperationalError('api.auth.logout', error);
         return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
     }
 }

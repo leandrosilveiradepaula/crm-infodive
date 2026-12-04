@@ -1,4 +1,4 @@
-import { observeApi } from '@/lib/operational-telemetry';
+import { observeApi, logOperationalError } from '@/lib/operational-telemetry';
 import React from 'react';
 import { NextResponse } from 'next/server';
 import { renderToBuffer } from '@react-pdf/renderer';
@@ -27,8 +27,8 @@ async function handleGET(_request:Request,{params}:{params:Promise<{id:string}>}
             'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="contrato-'+contract.id+'.pdf"',
             'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'
         }});
-    }catch{
-        console.error('[ContractPDF] render failed');
+    }catch(error){
+        logOperationalError('api.contracts.pdf', error);
         return NextResponse.json({error:'Não foi possível gerar o PDF.'},{status:500});
     }
 }

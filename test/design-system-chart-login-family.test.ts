@@ -2,8 +2,6 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 const files = [
-  "src/components/pipeline/ai/AIDealSummaryHeader.tsx",
-  "src/components/common/CalendarView.tsx",
   "src/components/charts/RevenueForecast.tsx",
   "src/components/charts/SalesPerformance.tsx",
   "src/components/charts/ConversionFunnel.tsx",

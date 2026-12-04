@@ -2,6 +2,8 @@
 
 import { requireSessionContext } from '@/lib/auth-server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { logOperationalError } from '@/lib/operational-telemetry';
+import type { Deal } from '@/types/deal';
 
 /**
  * Fetches deal with products for the proposal editor.
@@ -34,7 +36,7 @@ export async function fetchDealForEditor(dealId: string) {
         }
     }
 
-    return deal;
+    return deal as unknown as Deal;
 }
 
 /**
@@ -56,7 +58,7 @@ export async function fetchDistributorsForEditor() {
         .order('name');
 
     if (error) {
-        console.error('[ProposalEditorActions] distributors fetch failed');
+        logOperationalError('actions.proposal_editor.fetch_distributors', error);
         return [];
     }
 

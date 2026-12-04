@@ -2,6 +2,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { Contact } from '@/types/contact';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
 import { normalizeCasing, normalizePhone } from '@/lib/string-utils';
+import { logOperationalError } from '@/lib/operational-telemetry';
 
 export class ContactService {
     static async getContacts(userId: string, organizationId: string) {
@@ -13,7 +14,7 @@ export class ContactService {
             .order('name', { ascending: true });
 
         if (error) return { contacts: [], error: 'Não foi possível carregar os contatos.' };
-        return { contacts: data as Contact[], error: null };
+        return { contacts: data as unknown as Contact[], error: null };
     }
 
     /**
@@ -46,7 +47,7 @@ export class ContactService {
         const { data, error } = await query;
 
         if (error) {
-            console.error('[ContactService] account contacts fetch failed');
+            logOperationalError('service.contact.fetch_account_contacts', error);
             return [];
         }
         return data || [];

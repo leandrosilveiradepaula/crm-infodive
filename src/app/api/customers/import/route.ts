@@ -1,4 +1,5 @@
 import { externalAiDenied, readAiInput, externalAiConfig } from '../../../../lib/external-ai-policy';
+import { logOperationalError } from '@/lib/operational-telemetry';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { NextResponse } from 'next/server';
 import { requireSessionContext } from '@/lib/auth-server';
@@ -101,13 +102,13 @@ export async function POST(req: Request) {
         try {
             const data = JSON.parse(responseText);
             return NextResponse.json(data);
-        } catch {
-            console.error('[CustomersImportRoute] customer import response parse failed');
+        } catch (error) {
+            logOperationalError('api.customers.import.response_parse', error);
             return NextResponse.json({ error: 'Falha ao processar os dados com IA' }, { status: 500 });
         }
 
-    } catch {
-        console.error('[CustomersImportRoute] customer import failed');
+    } catch (error) {
+        logOperationalError('api.customers.import', error);
         return NextResponse.json({ error: 'Erro ao importar clientes' }, { status: 500 });
     }
 }

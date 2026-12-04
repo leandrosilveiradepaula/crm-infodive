@@ -111,9 +111,8 @@ export const StakeholdersTab = ({ deal, setDeal, isEditing, allContacts }: Stake
         try {
             await updateDeal(deal.id, updates);
             toast.success('Cliente Principal atualizado com sucesso!');
-        } catch (error) {
+        } catch {
             toast.error('Erro ao atualizar Cliente Principal no banco de dados.');
-            console.error(error);
         }
     };
 
@@ -130,9 +129,8 @@ export const StakeholdersTab = ({ deal, setDeal, isEditing, allContacts }: Stake
                 await updateDeal(deal.id, { custom_fields: newCustomFields });
                 toast.success('Envolvido removido da oportunidade.');
             }
-        } catch (error) {
+        } catch {
             toast.error('Erro ao remover envolvido no banco de dados.');
-            console.error(error);
         }
     };
 
@@ -175,9 +173,8 @@ export const StakeholdersTab = ({ deal, setDeal, isEditing, allContacts }: Stake
             setNewStakeholderId('');
             setNewStakeholderRole('');
             setShowAllContacts(false);
-        } catch (error) {
+        } catch {
             toast.error('Erro ao salvar stakeholder no banco de dados.');
-            console.error(error);
         }
     };
 

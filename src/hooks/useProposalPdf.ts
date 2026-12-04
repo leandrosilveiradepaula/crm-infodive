@@ -58,7 +58,6 @@ export function useProposalPdf() {
                     // Validate that domToPng actually generated a valid PNG base64 string
                     // Empty or 0x0 size elements can return "data:," which crashes jsPDF
                     if (!imgData || !imgData.startsWith('data:image/png;base64,')) {
-                        console.warn(`[useProposalPdf] Capture for ${name} returned invalid image data (likely empty). Skipping.`);
                         return;
                     }
 
@@ -68,8 +67,7 @@ export function useProposalPdf() {
 
                     pdf.addImage(imgData, 'PNG', 0, 0, width, height);
                     pageAdded = true;
-                } catch (e) {
-                    console.error(`Failed to capture ${name}`, e);
+                } catch {
                     toast.error(`Erro ao gerar página: ${name}`);
                 }
             };
@@ -88,8 +86,7 @@ export function useProposalPdf() {
             const filename = `Proposta-${(proposal.company_name || proposal.title).replace(/[^a-zA-Z0-9]/g, '-')}.pdf`;
             pdf.save(filename);
             toast.success('PDF gerado com sucesso!', { id: toastId });
-        } catch (error) {
-            console.error('Erro ao gerar PDF:', error);
+        } catch {
             toast.error('Falha ao gerar o PDF. Tente novamente.', { id: toastId });
         } finally {
             setGeneratingPdf(false);

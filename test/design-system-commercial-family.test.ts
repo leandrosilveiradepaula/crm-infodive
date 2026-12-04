@@ -3,7 +3,6 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const modules = [
-  "src/components/sales/SalesOrderList.tsx",
   "src/components/sales/SalesOrderDetails.tsx",
   "src/app/(dashboard)/sales/SalesList.tsx",
   "src/app/(dashboard)/sales/tabs/CommissionsTab.tsx",
@@ -48,6 +47,5 @@ describe('Original commercial modules consume semantic design tokens', () => {
     const productSearch = read('src/components/pipeline/ProductSearch.tsx');
     expect(deals).toContain('updateDeal(');
     expect(productSearch).toContain('ProductSearch');
-    expect(read('src/components/sales/SalesOrderList.tsx')).toContain('SalesOrderList');
   });
 });

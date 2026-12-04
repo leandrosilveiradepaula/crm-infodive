@@ -40,8 +40,7 @@ export function LeadConversionModal({ isOpen, onClose, lead }: LeadConversionMod
             await convertLeadToDeal(lead.id, formData);
             onClose();
             // Optional: trigger toast
-        } catch (error) {
-            console.error(error);
+        } catch {
             alert('Erro na conversão.');
         } finally {
             setLoading(false);

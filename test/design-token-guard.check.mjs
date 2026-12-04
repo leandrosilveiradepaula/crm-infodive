@@ -26,7 +26,7 @@ test('operational typography rejects decorative local decisions and keeps docume
   const counts = countOperationalTypographyViolations(file, 'font-black uppercase tracking-widest leading-none');
   assert.equal(Object.values(counts).reduce((sum, n) => sum+n, 0), 4);
   assert.ok(Object.values(countOperationalTypographyViolations(file, 'ds-type-record ds-case-default tracking-normal')).every(n => n === 0));
-  assert.deepEqual(countOperationalTypographyViolations('src/components/proposals/ProposalContentPage.tsx', 'uppercase font-black'), {});
+  assert.deepEqual(countOperationalTypographyViolations('src/components/proposals/ProposalCoverPage.tsx', 'uppercase font-black'), {});
   assert.ok(countOperationalTypographyViolations(file, 'text-transform: uppercase;')['type-inline-case']);
 });
 

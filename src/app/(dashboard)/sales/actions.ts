@@ -13,14 +13,15 @@ import { InvoiceExtractionError, parseInvoicePdfText, parseInvoiceXml } from '@/
 import { commercialRpcError } from '@/lib/commercial-rpc-errors';
 import { readCommercialScope, readScopedOrderRows } from '@/lib/commercial-read-scope';
 import { reserveStorageUpload, confirmedStorageLinkRejection, queueRejectedStorageUpload } from '@/lib/storage-upload-intent';
+import { logOperationalError } from '@/lib/operational-telemetry';
 
 export async function getSalesOrders(dealId?: string) {
     try {
         const { organizationId,userId } = await requireSessionContext();
         const data = await SalesService.getSalesOrders(userId,organizationId, dealId);
         return { success: true, data };
-    } catch {
-        console.error('[SalesActions] sales orders fetch failed');
+    } catch (error) {
+        logOperationalError('sales.orders.fetch', error);
         return { success: false, error: 'Não foi possível processar a operação de vendas.' };
     }
 }
@@ -31,8 +32,8 @@ export async function createSalesOrder(order: Partial<SalesOrder>, items: Partia
         const data = await SalesService.createSalesOrder(organizationId, order, items, userId, requestId);
         revalidatePath('/sales');
         return { success: true, data };
-    } catch {
-        console.error('[SalesActions] sales order creation failed');
+    } catch (error) {
+        logOperationalError('sales.orders.create', error);
         return { success: false, error: 'Não foi possível processar a operação de vendas.' };
     }
 }
@@ -57,8 +58,8 @@ export async function updateSalesOrder(id: string, updates: Partial<SalesOrder>)
         const data = await SalesService.updateSalesOrder(organizationId, id, updates, userId);
         revalidatePath('/sales');
         return { success: true, data };
-    } catch {
-        console.error('[SalesActions] sales order update failed');
+    } catch (error) {
+        logOperationalError('sales.orders.update', error);
         return { success: false, error: 'Não foi possível processar a operação de vendas.' };
     }
 }
@@ -69,8 +70,8 @@ export async function deleteSalesOrder(id: string) {
         await SalesService.deleteSalesOrder(organizationId, id, userId);
         revalidatePath('/sales');
         return { success: true };
-    } catch {
-        console.error('[SalesActions] sales order deletion failed');
+    } catch (error) {
+        logOperationalError('sales.orders.delete', error);
         return { success: false, error: 'Não foi possível processar a operação de vendas.' };
     }
 }
@@ -83,8 +84,8 @@ export async function updateInstallmentStatusAction(installmentId: string, statu
         await SalesService.updateInstallmentStatus(organizationId, installmentId, status, userId);
         revalidatePath('/sales');
         return { success: true };
-    } catch {
-        console.error('[SalesActions] installment status update failed');
+    } catch (error) {
+        logOperationalError('sales.installments.update', error);
         return { success: false, error: 'Não foi possível processar a operação de vendas.' };
     }
 }
@@ -169,7 +170,7 @@ export async function processInvoiceAction(orderId: string, formData: FormData) 
         return { success: true, extractedData, fileUrl: fileName, warning };
     } catch (error) {
         if (error instanceof InvoiceExtractionError) return { success: false, error: error.message };
-        console.error('[SalesActions] invoice processing failed');
+        logOperationalError('sales.invoice.process', error);
         return { success: false, error: 'Não foi possível processar a nota fiscal.' };
     }
 }
@@ -203,16 +204,16 @@ export async function convertDealToSalesOrdersAction(dealId: string, extraData: 
                     description: 'Pedido gerado automaticamente no fechamento.'
                 }
             );
-        } catch {
-            console.error('[SalesActions] distributor order generation failed');
+        } catch (distributorError) {
+            logOperationalError('sales.distributor_order.generate', distributorError);
             warning = 'Venda e pedidos registrados. O arquivo do distribuidor não foi salvo; use a opção de baixar novamente.';
         }
 
         revalidatePath('/sales');
         revalidatePath('/pipeline');
         return { ...result, warning };
-    } catch {
-        console.error('[SalesActions] deal conversion failed');
+    } catch (error) {
+        logOperationalError('sales.deal.convert', error);
         return { success: false, error: 'Não foi possível processar a operação de vendas.' };
     }
 }
@@ -228,7 +229,7 @@ export async function downloadDistributorOrderAction(dealId: string, extraData?:
         return { success: true, base64, fileName };
     } catch (error) {
         if(error instanceof DistributorOrderInputError)return {success:false,error:error.message};
-        console.error('[SalesActions] distributor order download failed');
+        logOperationalError('sales.distributor_order.download', error);
         return { success: false, error: 'Não foi possível processar a operação de vendas.' };
     }
 }
@@ -238,8 +239,8 @@ export async function getAllInstallmentsAction() {
         const { organizationId,userId } = await requireSessionContext();
         const data = await SalesService.getAllInstallments(userId,organizationId);
         return { success: true, data };
-    } catch {
-        console.error('[SalesActions] installments fetch failed');
+    } catch (error) {
+        logOperationalError('sales.installments.fetch', error);
         return { success: false, error: 'Não foi possível processar a operação de vendas.' };
     }
 }

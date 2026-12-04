@@ -1,4 +1,5 @@
 import {externalAiDenied,readAiInput} from '../../../../lib/external-ai-policy';
+import { logOperationalError } from '@/lib/operational-telemetry';
 import { requireSessionContext } from '@/lib/auth-server';
 import { GoogleGenAI } from '@google/genai';
 import { NextResponse } from 'next/server';
@@ -53,8 +54,6 @@ Se a descrição for um bundle JSON, analise os itens internos.
 Seja conciso. "value" deve ser direto.
 `;
 
-        console.log('__ Gerando specs curadas com Gemini...');
-
         const result = await client.models.generateContent({
             model: "gemini-2.0-flash-exp",
             contents: [{ role: "user", parts: [{ text: prompt }] }],
@@ -75,8 +74,8 @@ Seja conciso. "value" deve ser direto.
         if(!Array.isArray(specs)||specs.length>50||specs.some((s:any)=>typeof s?.label!=='string'||s.label.length>300||typeof s.value!=='string'||s.value.length>1500))throw Error('Especificações inválidas.');
         return NextResponse.json({ specs:specs.map((s:any)=>({label:s.label,value:s.value})),requiresReview:true });
 
-    } catch {
-        console.error('[GeminiSpecsRoute] specs curation failed');
+    } catch (error) {
+        logOperationalError('api.gemini.specs', error);
         // Fallback to empty array (client will handle or use local logic) or return error
         return NextResponse.json({ error: 'Não foi possível processar as especificações.' }, { status: 500 });
     }

@@ -1,4 +1,5 @@
 import { requireSessionContext } from '@/lib/auth-server';
+import { logOperationalError } from '@/lib/operational-telemetry';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { NextResponse } from 'next/server';
 
@@ -59,8 +60,8 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: 'A análise não foi gravada. Recarregue a oportunidade e tente novamente.' }, { status: 409 });
         }
         return NextResponse.json(diagnosis);
-    } catch {
-        console.error('[GeminiAnalyzeDealRoute] deal analysis failed');
+    } catch (error) {
+        logOperationalError('api.gemini.analyze_deal', error);
         return NextResponse.json({ error: 'Não foi possível analisar a oportunidade.' }, { status: 500 });
     }
 }

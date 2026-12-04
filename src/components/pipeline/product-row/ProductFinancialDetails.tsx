@@ -180,8 +180,7 @@ export function ProductFinancialDetails({
                                                 try {
                                                     await updateDeal(editedDeal.id, { commission_deduction: val });
                                                     toast.success(`Dedução atualizada para ${val}%`);
-                                                } catch (err) {
-                                                    console.error('Erro ao salvar dedução:', err);
+                                                } catch {
                                                     toast.error('Erro ao salvar dedução');
                                                 }
                                             }}

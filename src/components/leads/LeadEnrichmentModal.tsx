@@ -55,7 +55,6 @@ export const LeadEnrichmentModal = ({ isOpen, onClose, onEnrich, initialCompany 
             setResult(data);
             toast.success('Sugestões geradas.');
         } catch (error: any) {
-            console.error(error);
             toast.error(error.message);
         } finally {
             setLoading(false);

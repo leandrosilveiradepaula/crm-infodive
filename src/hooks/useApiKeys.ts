@@ -1,5 +1,5 @@
 import {useState,useEffect,useCallback} from 'react';
-import {getApiKeys,revokeApiKey} from '@/app/(dashboard)/integrations/apikey-actions';
+import {getApiKeys,revokeApiKey} from '@/app/(dashboard)/integrations/actions';
 import type {ApiKey} from '@/types/integration';
 export function useApiKeys(initial:ApiKey[]){
     const [keys,setKeys]=useState(initial);

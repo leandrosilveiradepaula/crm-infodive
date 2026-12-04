@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { Proposal } from '@/types/proposal';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
+import { logOperationalError } from '../lib/operational-telemetry';
 
 export class ProposalService {
     static async fetchProposals(userId: string, dealId: string, organizationId: string): Promise<Proposal[]> {
@@ -15,7 +16,7 @@ export class ProposalService {
             .order('created_at', { ascending: false });
 
         if (error) {
-            console.error('[ProposalService] proposals fetch failed');
+            logOperationalError('service.proposal.fetch', error);
             return [];
         }
 

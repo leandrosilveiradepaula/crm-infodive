@@ -1,4 +1,6 @@
 
+import { logOperationalError } from './operational-telemetry';
+
 /**
  * Utility to refresh Microsoft Graph API tokens.
  * Requires AZURE_CLIENT_ID and AZURE_CLIENT_SECRET in .env.local
@@ -8,7 +10,7 @@ export async function refreshMicrosoftToken(refreshToken: string) {
     const clientSecret = process.env.AZURE_CLIENT_SECRET;
 
     if (!clientId || !clientSecret) {
-        console.error('[MicrosoftAuth] token refresh configuration failed');
+        logOperationalError('lib.microsoft_auth.config_missing');
         throw new Error('Microsoft token refresh configuration missing');
     }
 
@@ -30,7 +32,7 @@ export async function refreshMicrosoftToken(refreshToken: string) {
     });
 
     if (!response.ok) {
-        console.error('[MicrosoftAuth] token refresh failed');
+        logOperationalError('lib.microsoft_auth.refresh_failed');
         throw new Error('Microsoft token refresh failed');
     }
 

@@ -7,6 +7,7 @@ import { Account } from '@/types/account';
 import { Activity } from '@/types/activity';
 import { normalizeDealProductCurrencyFields } from './dealProductCurrencyPayload';
 import { commercialRpcError } from '@/lib/commercial-rpc-errors';
+import { logOperationalError } from '@/lib/operational-telemetry';
 
 export interface PipelineData {
     deals: Deal[];
@@ -31,7 +32,7 @@ export class DealService {
             .eq('id', userId).eq('organization_id', organizationId).eq('status','active')
             .single();
 
-        const isAdminOrManager = ['admin','manager'].includes(currentUserProfile?.role);
+        const isAdminOrManager = ['admin','manager'].includes(currentUserProfile?.role ?? '');
 
         // 2. Fetch Deals with conditional filtering
         let query = supabase
@@ -51,7 +52,7 @@ export class DealService {
         const { data: deals, error } = await query.order('created_at', { ascending: false });
 
         if (error) {
-            console.error('[DealService] pipeline data fetch failed');
+            logOperationalError('service.deal.fetch_pipeline', error);
             return { deals: [], profile: null, distributors: [], allAccounts: [] };
         }
 
@@ -69,13 +70,13 @@ export class DealService {
 
         // 3. Map Data
         const finalDeals: Deal[] = (deals || []).map((d) => {
-            const ownerProfile = profilesMap[d.owner_id] || null;
+            const ownerProfile = d.owner_id ? (profilesMap[d.owner_id] || null) : null;
             return {
                 ...d,
                 owner_profile: ownerProfile,
                 owner: ownerProfile?.full_name || d.owner || 'Desconhecido',
                 company: (d as any).account_data?.name || d.company || 'Cliente',
-                deal_products: sortProductsHierarchically(d.deal_products || [])
+                deal_products: sortProductsHierarchically((d.deal_products || []) as unknown as DealProduct[])
             } as Deal;
         });
 
@@ -88,7 +89,7 @@ export class DealService {
             .order('name');
 
         if (distError) {
-            console.error('[DealService] pipeline distributors fetch failed');
+            logOperationalError('service.deal.fetch_distributors', distError);
         }
 
         // 5. Fetch all accounts (for Manufacturer mapping)
@@ -129,7 +130,7 @@ export class DealService {
         const { data: deal, error } = await query.single();
 
         if (error) {
-            console.error('[DealService] deal details fetch failed');
+            logOperationalError('service.deal.fetch_details', error);
             return null;
         }
 
@@ -181,7 +182,7 @@ export class DealService {
             ...deal,
             owner_profile,
             deal_products: products ? sortProductsHierarchically(products as DealProduct[]) : [],
-            deal_activities: (activities || []) as Activity[],
+            deal_activities: (activities || []) as unknown as Activity[],
             account: account
         } as Deal;
     }
@@ -394,7 +395,7 @@ export class DealService {
             .single();
 
         if (dealError || !deal) {
-            console.error('[DealService] deal room deal fetch failed');
+            logOperationalError('service.deal.room_deal_fetch', dealError);
             return { error: 'Acesso negado ou oportunidade não encontrada' };
         }
 
@@ -406,7 +407,7 @@ export class DealService {
             .maybeSingle();
 
         if (fetchError) {
-            console.error('[DealService] deal room fetch failed');
+            logOperationalError('service.deal.room_fetch', fetchError);
             return { error: 'Não foi possível acessar a sala da oportunidade.' };
         }
 
@@ -420,7 +421,7 @@ export class DealService {
             .single();
 
         if (insertError) {
-            console.error('[DealService] deal room creation failed');
+            logOperationalError('service.deal.room_create', insertError);
             return { error: 'Não foi possível criar a sala da oportunidade.' };
         }
 

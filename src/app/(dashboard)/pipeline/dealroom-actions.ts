@@ -2,6 +2,7 @@
 
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireSessionContext } from '@/lib/auth-server';
+import { logOperationalError } from '@/lib/operational-telemetry';
 
 export interface DealRoom {
     id: string;
@@ -38,12 +39,8 @@ export async function getOrCreateDealRoom(dealId: string) {
         if (createError) throw createError;
         return { success: true, data: newRoom };
     } catch (error: unknown) {
-        const dealRoomError = error as { code?: string; name?: string; message?: string };
-        console.error('Deal room creation failed', {
-            operation: 'dealroom.get_or_create',
-            status: 'failed',
-            errorCode: dealRoomError?.code || dealRoomError?.name || 'dealroom_get_or_create_failed',
-        });
+        const dealRoomError = error as { message?: string };
+        logOperationalError('actions.dealroom.get_or_create', error);
         return { success: false, error: dealRoomError.message };
     }
 }
@@ -58,23 +55,14 @@ export async function fetchPublicRoomData(token: string) {
         });
 
         if (error) {
-            console.error('Public deal room fetch failed', {
-                operation: 'dealroom.public.fetch',
-                provider: 'supabase',
-                status: 'failed',
-                errorCode: error.code || 'dealroom_public_fetch_failed',
-            });
+            logOperationalError('actions.dealroom.public_fetch.rpc', error);
             throw error;
         }
 
         return { success: true, data };
     } catch (error: unknown) {
-        const publicRoomError = error as { code?: string; name?: string; message?: string };
-        console.error('Public deal room fetch failed', {
-            operation: 'dealroom.public.fetch',
-            status: 'failed',
-            errorCode: publicRoomError?.code || publicRoomError?.name || 'dealroom_public_fetch_failed',
-        });
+        const publicRoomError = error as { message?: string };
+        logOperationalError('actions.dealroom.public_fetch', error);
         return { success: false, error: publicRoomError.message || 'Erro interno ao recuperar dados da sala' };
     }
 }

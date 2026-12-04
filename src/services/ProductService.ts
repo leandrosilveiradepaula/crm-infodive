@@ -2,6 +2,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { type Product } from '@/types/product';
 import { validateProductMutation } from '../lib/product-mutation-validation';
 import { requireCompleteCommercialRows } from '../lib/commercial-read-scope';
+import { logOperationalError } from '../lib/operational-telemetry';
 
 export class ProductService {
     static async getProducts(userId: string, organizationId: string): Promise<Product[]> {
@@ -33,7 +34,7 @@ export class ProductService {
             return { success: true, data };
         } catch (error: any) {
             const err = error as { code?: string; message?: string };
-            console.error('[ProductService] product creation failed');
+            logOperationalError('service.product.create', error);
             if (err.code === '23505' || err.message?.includes('products_sku_key')) {
                 return { success: false, error: 'Este SKU já está cadastrado.' };
             }
@@ -58,7 +59,7 @@ export class ProductService {
             return { success: true };
         } catch (error: unknown) {
             const err = error as { code?: string; message?: string };
-            console.error('[ProductService] product update failed');
+            logOperationalError('service.product.update', error);
             if (err.code === '23505' || err.message?.includes('products_sku_key')) {
                 return { success: false, error: 'Este SKU já está cadastrado.' };
             }
@@ -80,8 +81,8 @@ export class ProductService {
             if(!data||data.id!==id||data.organization_id!==organizationId)throw Error('Exclusão não confirmada.');
 
             return { success: true };
-        } catch {
-            console.error('[ProductService] product deletion failed');
+        } catch (error) {
+            logOperationalError('service.product.delete', error);
             return { success: false, error: 'Não foi possível excluir o produto.' };
         }
     }
@@ -127,7 +128,7 @@ export class ProductService {
             return { success: true, data };
         } catch (error: unknown) {
             const err = error as { code?: string; message?: string };
-            console.error('[ProductService] product duplication failed');
+            logOperationalError('service.product.duplicate', error);
             if (err.code === '23505' || err.message?.includes('products_sku_key')) {
                 return { success: false, error: 'Erro ao gerar SKU único para a cópia. Tente novamente.' };
             }

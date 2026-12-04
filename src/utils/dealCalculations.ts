@@ -49,28 +49,20 @@ export const calculateDealValue = (products: ProductPriceItem[]): number => {
         return sum + getTreeValue(p.id, 'unit_price');
     }, 0);
 
-    console.log('[calculateDealValue] Base Value:', baseValue);
-
     // 2. If we have a base value, that's our deal value
     if (baseValue > 0) return parseFloat(baseValue.toFixed(2));
 
     // 3. Fallback: If all root items are optional (or base value is 0),
     // find root options and calculate their scenario values.
     const rootOptions = products.filter(p => p.is_optional && !p.parent_id);
-    console.log('[calculateDealValue] Root Options Found:', rootOptions.length);
 
     if (rootOptions.length === 0) {
         return parseFloat(baseValue.toFixed(2));
     }
 
-    const scenarioValues = rootOptions.map(p => {
-        const val = getTreeValue(p.id, 'unit_price');
-        console.log(`[calculateDealValue] Scenario for ${p.id}:`, val);
-        return val;
-    });
+    const scenarioValues = rootOptions.map(p => getTreeValue(p.id, 'unit_price'));
     const maxScenario = Math.max(...scenarioValues);
 
-    console.log('[calculateDealValue] Max Scenario Value:', maxScenario);
     return parseFloat(maxScenario.toFixed(2));
 };
 

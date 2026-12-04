@@ -5,6 +5,7 @@ import { UserProfile } from '@/hooks/useUsers';
 import { requirePermission } from '@/lib/server-authorization';
 import { requireAuditedAdminAction } from '@/lib/admin-audit';
 import { UserService } from '@/services/UserService';
+import { logOperationalError } from '@/lib/operational-telemetry';
 import { revalidatePath } from 'next/cache';
 
 export async function getUsers() {
@@ -50,7 +51,7 @@ export async function getUsers() {
 
         return { success: true, data: mapped };
     } catch (error: any) {
-        console.error('Error fetching users:', error);
+        logOperationalError('actions.users.list', error);
         return { success: false, error: error.message };
     }
 }
@@ -98,7 +99,7 @@ export async function updateUserAction(updateId: string, updates: Partial<UserPr
 
         return { success: true };
     } catch (error: any) {
-        console.error('Error updating user caught in action:', error);
+        logOperationalError('actions.users.update', error);
         return { success: false, error: error.message };
     }
 }

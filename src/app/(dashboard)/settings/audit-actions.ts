@@ -2,6 +2,7 @@
 
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requirePermission } from '@/lib/server-authorization';
+import { logOperationalError } from '@/lib/operational-telemetry';
 
 export interface AuditLog {
     id: string;
@@ -36,7 +37,7 @@ export async function getAuditLogs(): Promise<AuditLog[]> {
             ip: item.ip_address || '0.0.0.0'
         }));
     } catch (error) {
-        console.error('Error fetching audit logs:', error);
+        logOperationalError('actions.audit.list', error);
         return [];
     }
 }

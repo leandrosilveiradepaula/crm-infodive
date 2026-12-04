@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { logOperationalError } from '@/lib/operational-telemetry';
 import { publicProposalContent, publicProposalProducts } from '@/lib/public-proposal-payload';
 
 export async function GET(
@@ -22,7 +23,7 @@ export async function GET(
             .rpc('get_proposal_by_public_token', { token_input: token });
 
         if (error) {
-            console.error('[PublicProposalRoute] public proposal fetch failed');
+            logOperationalError('api.proposals.public.rpc', error);
             return NextResponse.json(
                 { error: 'Erro ao buscar proposta' },
                 { status: 500 }
@@ -48,8 +49,8 @@ export async function GET(
             content: publicProposalContent(content), products,
         };
         return NextResponse.json(mappedData, { headers: { 'Cache-Control': 'private, no-store', 'Referrer-Policy':'no-referrer' } });
-    } catch {
-        console.error('[PublicProposalRoute] public proposal fetch failed');
+    } catch (error) {
+        logOperationalError('api.proposals.public', error);
         return NextResponse.json(
             { error: 'Erro interno do servidor' },
             { status: 500 }

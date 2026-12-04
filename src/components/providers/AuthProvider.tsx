@@ -37,8 +37,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                 setUser(null);
                 setProfile(null);
             }
-        } catch (error) {
-            console.error('Error fetching session:', error);
+        } catch {
             setUser(null);
             setProfile(null);
         } finally {

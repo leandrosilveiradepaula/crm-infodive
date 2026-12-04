@@ -46,7 +46,6 @@ import { ContractBuilder } from '../contracts/ContractBuilder';
 import { LostDealModal } from './LostDealModal';
 import { WonDealWizard } from './WonDealWizard';
 import { TechnicalHandoverModal } from '../handover/TechnicalHandoverModal';
-// ProposalGeneratorWizard replaced by full-screen editor route
 import { ProposalsTab } from '../proposals/ProposalsTab';
 import { ViewProposalModal } from '../proposals/ViewProposalModal';
 import type { Proposal } from '@/types/proposal';
@@ -256,9 +255,8 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
 
             toast.success('Oportunidade atualizada com sucesso!');
             setIsEditing(false);
-        } catch (error) {
+        } catch {
             toast.error('Erro ao atualizar oportunidade');
-            console.error(error);
         } finally {
             setIsLoading(false);
         }
@@ -360,8 +358,8 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
                 }));
                 setFormData(prev => ({ ...prev, value: freshDeal.value }));
             }
-        } catch (error) {
-            console.error('Error refreshing deal products:', error);
+        } catch {
+            toast.error('Erro ao atualizar produtos da oportunidade.');
         } finally {
             setIsProductsLoading(false);
         }
@@ -767,17 +765,12 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
                                         deal={deal}
                                     onClose={() => setShowDealDoctor(false)}
                                     onAnalysisComplete={(analysis) => {
-                                        console.log('[ViewDealModal-Sidebar] Analysis Completed:', analysis);
-                                        setDeal(prev => {
-                                            const newDeal = {
-                                                ...prev,
-                                                health_score: analysis.healthScore,
-                                                health_trend: analysis.trend,
-                                                risk_factors: analysis.riskFactors
-                                            };
-                                            console.log('[ViewDealModal-Sidebar] Updating Deal State:', newDeal);
-                                            return newDeal;
-                                        });
+                                        setDeal(prev => ({
+                                            ...prev,
+                                            health_score: analysis.healthScore,
+                                            health_trend: analysis.trend,
+                                            risk_factors: analysis.riskFactors
+                                        }));
                                     }}
                                     />
                                 </div>
@@ -814,14 +807,11 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
                                                     navigator.clipboard.writeText(url);
                                                     toast.success('Link do Portal copiado!');
                                                 } else if (result && 'error' in result) {
-                                                    console.error('Failed to create/get deal room:', result.error);
                                                     toast.error(`Erro: ${result.error}`);
                                                 } else {
-                                                    console.error('Failed to create/get deal room for deal:', deal.id);
-                                                    toast.error('Erro ao gerar link do portal. Verifique os logs.');
+                                                    toast.error('Erro ao gerar link do portal.');
                                                 }
-                                            } catch (err) {
-                                                console.error('Critical error creating portal link:', err);
+                                            } catch {
                                                 toast.error('Erro crítico ao gerar link do portal');
                                             }
                                         }}
@@ -897,9 +887,6 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
                     )
                 }
 
-                {/* ProposalGeneratorWizard replaced by full-screen editor route:
-                    /pipeline/proposals/editor/{dealId} */}
-
                 {
                     showLostModal && (
                         <LostDealModal
@@ -952,8 +939,7 @@ export function ViewDealModal({ deal: initialDeal, isOpen, onClose, distributors
                                     setFocusedProposal(null);
                                     // Force refresh of proposals tab
                                     setProposalsRefreshKey((prev) => prev + 1);
-                                } catch (e) {
-                                    console.error('Erro ao excluir proposta:', e);
+                                } catch {
                                     toast.error('Erro ao excluir proposta');
                                 }
                             }}

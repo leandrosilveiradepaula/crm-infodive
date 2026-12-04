@@ -5,6 +5,7 @@ import { Loader2, History, GitCommit, ArrowRight, Copy, Plus, FileText } from 'l
 import { formatCurrency } from '@/utils/format';
 import { Button } from '@/components/ui/button';
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 
 interface ProposalVersionHistoryProps {
     dealId: string;
@@ -23,8 +24,8 @@ export function ProposalVersionHistory({ dealId, currentProposalId }: ProposalVe
                 // Sort by version descending
                 const sorted = data.sort((a, b) => (b.version || 0) - (a.version || 0));
                 setProposals(sorted);
-            } catch (error) {
-                console.error('Error fetching proposal version history:', error);
+            } catch {
+                toast.error('Erro ao carregar histórico de versões.');
             } finally {
                 setLoading(false);
             }

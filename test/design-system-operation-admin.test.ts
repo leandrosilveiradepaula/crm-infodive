@@ -3,7 +3,6 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 const modules = [
   "src/components/settings/SecurityTab.tsx",
-  "src/components/settings/UsersTab.tsx",
   "src/components/settings/UsersSettings.tsx",
   "src/components/settings/PipelineSettings.tsx",
   "src/components/settings/AuditLogTab.tsx",
@@ -23,7 +22,6 @@ const modules = [
   "src/components/contracts/ContractBuilder.tsx",
   "src/components/contracts/ContractViewer.tsx",
   "src/components/contracts/SignatureModal.tsx",
-  "src/components/contracts/SignaturePad.tsx",
   "src/app/(dashboard)/service-desk/service-desk-client.tsx",
   "src/app/(dashboard)/contracts/client-page.tsx",
   "src/app/(dashboard)/service-desk/knowledge/knowledge-client.tsx"

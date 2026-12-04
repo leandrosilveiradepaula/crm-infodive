@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { Activity } from '@/types/activity';
 import { normalizeCasing } from '@/lib/string-utils';
+import { logOperationalError } from '@/lib/operational-telemetry';
 
 export class ActivityService {
     static async getActivities(userId: string, organizationId: string) {
@@ -13,7 +14,7 @@ export class ActivityService {
             .order('"dueDate"', { ascending: true });
 
         if (error) {
-            console.error('[ActivityService] activities fetch failed');
+            logOperationalError('service.activity.fetch', error);
             return [];
         }
 

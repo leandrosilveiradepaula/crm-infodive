@@ -16,7 +16,6 @@ const modules = [
   "src/components/email/EmailList.tsx",
   "src/components/email/EmailSidebar.tsx",
   "src/components/layout/CommandBar.tsx",
-  "src/components/layout/NotificationCenter.tsx",
   "src/components/handover/TechnicalHandoverModal.tsx"
 ] as const;
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');

@@ -1,4 +1,4 @@
-import { observeApi } from '@/lib/operational-telemetry';
+import { observeApi, logOperationalError } from '@/lib/operational-telemetry';
 import { externalAiDenied, readAiInput, generateExternalJson } from '../../../../lib/external-ai-policy';
 import { requirePermission } from '@/lib/server-authorization';
 import { NextRequest, NextResponse } from 'next/server';
@@ -83,8 +83,8 @@ async function handleGET(req: NextRequest) {
 
         return NextResponse.json({ success: true, alerts });
 
-    } catch {
-        console.error('[SalesAlertsRoute] risk alerts request failed');
+    } catch (error) {
+        logOperationalError('api.sales.alerts.get', error);
         return NextResponse.json({ success: false, error: 'Não foi possível carregar os alertas de vendas.' }, { status: 500 });
     }
 }

@@ -50,8 +50,7 @@ export function ThemeProvider({
             if (sequence === requestSequence.current) {
                 document.documentElement.dataset.themeSaveState = 'saved';
             }
-        } catch (error) {
-            console.error('Failed to save theme preference:', error);
+        } catch {
             // Only the latest change can roll back UI state. A stale failure
             // must never undo the latest successful user choice.
             if (sequence !== requestSequence.current) return;

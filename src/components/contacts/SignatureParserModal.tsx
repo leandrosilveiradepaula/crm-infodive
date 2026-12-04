@@ -89,8 +89,7 @@ export function SignatureParserModal({ isOpen, onClose, onDataParsed }: Signatur
 
             setParsedData(resData.data);
             toast.success('Assinatura processada com sucesso!');
-        } catch (error) {
-            console.error(error);
+        } catch {
             toast.error('Erro ao processar assinatura.');
         } finally {
             setLoading(false);

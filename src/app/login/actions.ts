@@ -7,6 +7,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { UserService } from '@/services/UserService';
+import { logOperationalError } from '@/lib/operational-telemetry';
 
 export async function login(formData: FormData) {
     const email = formData.get('email') as string;
@@ -136,7 +137,7 @@ export async function signup(formData: FormData) {
             });
 
         if (profileError) {
-            console.error('[LoginActions] profile creation during signup failed');
+            logOperationalError('actions.login.signup_profile', profileError);
         } else {
             // 4. Mark invite as accepted only if profile is created successfully
             await UserService.acceptInvitation(invite_token);

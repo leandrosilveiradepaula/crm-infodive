@@ -7,7 +7,13 @@ export const metadata = {
     description: 'Gerenciamento de pedidos e ciclo de vida de vendas.',
 };
 
-export default function SalesPage() {
+export default async function SalesPage({
+    searchParams,
+}: {
+    searchParams: Promise<{ tab?: string }>;
+}) {
+    const { tab } = await searchParams;
+
     return (
         <div className="flex-1 ds-workspace-stack">
             <PageHeader 
@@ -15,7 +21,7 @@ export default function SalesPage() {
                 description="Acompanhe o ciclo completo desde a geração do pedido até o pagamento da comissão." 
             />
 
-            <SalesList />
+            <SalesList initialTab={tab === 'orders' ? 'orders' : 'dashboard'} />
         </div>
     );
 }

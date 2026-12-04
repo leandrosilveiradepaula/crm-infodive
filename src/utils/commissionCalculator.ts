@@ -1,5 +1,6 @@
 import type { Deal } from '@/types/deal';
 import type { Profile } from '@/types/profile';
+import { logOperationalError } from '@/lib/operational-telemetry';
 import { getRecurringPricingMultiplier } from './dealCalculations';
 
 export interface CommissionResult {
@@ -27,7 +28,7 @@ export function calculateDealCommission(
         try {
             rules = JSON.parse(ownerRules);
         } catch (e) {
-            console.error('Error parsing commission rules:', e);
+            logOperationalError('utils.commission.parse_rules', e);
             rules = undefined;
         }
     } else {

@@ -95,8 +95,7 @@ export const SalesOrderDetails: React.FC<SalesOrderDetailsProps> = ({ order, onC
             if (result.warning) alert(result.warning);
             onUpdate();
 
-        } catch (err) {
-            console.error('Error uploading invoice:', err);
+        } catch {
             alert('Erro ao fazer upload da Nota Fiscal.');
         } finally {
             setUploading(false);

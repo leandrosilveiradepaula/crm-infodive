@@ -23,9 +23,7 @@ describe('DS12 final source graduation gate', () => {
   "src/components/ui/sheet.tsx",
   "src/components/ui/tabs.tsx",
   "src/components/ui/textarea.tsx",
-  "src/components/ui/tooltip.tsx",
   "src/app/(dashboard)/settings/client-page.tsx",
-  "src/components/pipeline/ai/AIDealSummaryHeader.tsx",
   "src/components/ui/PremiumEmptyState.tsx",
   "src/app/portal/[id]/page.tsx",
   "src/app/proposals/public/[token]/page.tsx",
@@ -33,23 +31,19 @@ describe('DS12 final source graduation gate', () => {
   "src/components/proposals/pdf/PdfCustomNotesPage.tsx",
   "src/components/layout/Header.tsx",
   "src/app/debug/page.tsx",
-  "src/components/proposals/ProposalContentPage.tsx",
   "src/app/(dashboard)/activities/components/ActivityModal.tsx",
   "src/app/(dashboard)/integrations/client-page.tsx",
   "src/app/(dashboard)/reports/client-page.tsx",
   "src/app/login/page.tsx",
   "src/app/(dashboard)/service-desk/page.tsx",
-  "src/components/activities/ActivityModal.tsx",
   "src/components/automations/NewAutomationModal.tsx",
   "src/components/charts/ProductAnalysis.tsx",
   "src/components/charts/RevenueForecast.tsx",
   "src/components/charts/SalesPerformance.tsx",
   "src/components/contacts/SignatureParserModal.tsx",
   "src/components/contracts/ContractBuilder.tsx",
-  "src/components/contracts/SignaturePad.tsx",
   "src/components/customers/CompanyParserModal.tsx",
   "src/components/customers/ImportCustomersModal.tsx",
-  "src/components/layout/NotificationCenter.tsx",
   "src/components/leads/LeadConversionModal.tsx",
   "src/components/leads/LeadEnrichmentModal.tsx",
   "src/components/omnichannel/SmartTimeline.tsx",
@@ -82,7 +76,6 @@ describe('DS12 final source graduation gate', () => {
     const source = (file: string) => readFileSync(file, 'utf8');
     expect(source('src/components/proposals/ProposalCoverPage.tsx')).toContain('proposalDocumentBand(accentColor, primaryColor)');
     expect(source('src/components/proposals/pdf/PdfCustomNotesPage.tsx')).toContain('proposalDocumentPrimitives.slate700');
-    expect(source('src/components/contracts/SignaturePad.tsx')).toContain('proposalDocumentPrimitives.paperWhite : proposalDocumentPrimitives.trueBlack');
     expect(source('src/components/settings/PipelineSettings.tsx')).toContain('PIPELINE_STAGE_LABELS[id]');
     expect(source('src/components/settings/PipelineSettings.tsx')).toContain('savePipelineStages(order, snapshot.revision)');
   });

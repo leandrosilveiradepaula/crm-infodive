@@ -53,8 +53,6 @@ export const useUsers = () => {
 
     const updateUser = async (userId: string, updates: Partial<UserProfile>) => {
         try {
-            console.log('Attempting to update user:', userId, updates);
-
             // Optimistic update
             setUsers(currentUsers => currentUsers.map(u =>
                 u.id === userId ? { ...u, ...updates } : u
@@ -70,7 +68,7 @@ export const useUsers = () => {
 
             return true;
         } catch (err: any) {
-            console.error('Error updating user caught in hook:', err);
+            setError(err instanceof Error ? err.message : 'Erro ao atualizar usuário');
             return false;
         }
     };

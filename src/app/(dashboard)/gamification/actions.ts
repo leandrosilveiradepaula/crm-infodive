@@ -2,6 +2,7 @@
 
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireSessionContext } from '@/lib/auth-server';
+import { logOperationalError } from '@/lib/operational-telemetry';
 
 export interface Badge {
     id: string;
@@ -67,8 +68,8 @@ export async function getLeaderboard(): Promise<UserScore[]> {
                 badges: badgesMap.get(s.user_id) || []
             };
         });
-    } catch {
-        console.error('[GamificationActions] leaderboard fetch failed');
+    } catch (error) {
+        logOperationalError('actions.gamification.leaderboard', error);
         return [];
     }
 }

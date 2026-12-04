@@ -75,8 +75,7 @@ export function CompanyParserModal({ isOpen, onClose, onDataParsed }: CompanyPar
 
             setParsedData(resData.data);
             toast.success('Dados da empresa extraídos com sucesso!');
-        } catch (error) {
-            console.error(error);
+        } catch {
             toast.error('Erro ao processar dados da empresa.');
         } finally {
             setLoading(false);

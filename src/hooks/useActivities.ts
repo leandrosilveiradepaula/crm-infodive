@@ -20,7 +20,6 @@ export const useActivities = () => {
             setActivities(data);
             setError(null);
         } catch (err: any) {
-            console.error('Error fetching activities:', err);
             setError(err.message || 'Failed to fetch activities');
             toast.error('Failed to load activities');
         } finally {
@@ -35,7 +34,6 @@ export const useActivities = () => {
             toast.success('Activity created successfully');
             return newActivity;
         } catch (err: any) {
-            console.error('Error creating activity:', err);
             toast.error(err.message || 'Failed to create activity');
             return null;
         }
@@ -48,7 +46,6 @@ export const useActivities = () => {
             toast.success('Activity updated successfully');
             return true;
         } catch (err: any) {
-            console.error('Error updating activity:', err);
             toast.error(err.message || 'Failed to update activity');
             return false;
         }
@@ -61,7 +58,6 @@ export const useActivities = () => {
             toast.success('Activity deleted successfully');
             return true;
         } catch (err: any) {
-            console.error('Error deleting activity:', err);
             toast.error(err.message || 'Failed to delete activity');
             return false;
         }

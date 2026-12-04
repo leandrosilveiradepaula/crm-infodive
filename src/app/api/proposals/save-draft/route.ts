@@ -1,4 +1,4 @@
-import { observeApi } from '@/lib/operational-telemetry';
+import { observeApi, logOperationalError } from '@/lib/operational-telemetry';
 import { NextResponse } from 'next/server';
 import { requireSessionContext } from '@/lib/auth-server';
 import { EditorProposalError, persistEditorDraft } from '@/lib/editor-proposal-draft';
@@ -12,7 +12,7 @@ async function handlePOST(request: Request) {
         return NextResponse.json({ success: true, proposalId: saved.id, version: saved.version });
     } catch (error) {
         if (error instanceof EditorProposalError) return NextResponse.json({ error: error.message }, { status: error.status });
-        console.error('[ProposalSaveDraftRoute] proposal draft save failed');
+        logOperationalError('api.proposals.save_draft', error);
         return NextResponse.json({ error: 'Não foi possível salvar o rascunho.' }, { status: 500 });
     }
 }

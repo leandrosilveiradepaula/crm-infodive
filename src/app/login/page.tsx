@@ -41,8 +41,7 @@ function LoginForm() {
                 } else {
                     setCheckingSession(false);
                 }
-            } catch (err) {
-                console.error('Session check failed:', err);
+            } catch {
                 setCheckingSession(false);
             }
         }

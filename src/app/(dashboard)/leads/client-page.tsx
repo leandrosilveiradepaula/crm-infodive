@@ -79,10 +79,8 @@ export function LeadsClientPage({ initialLeads }: LeadsClientPageProps) {
         setIsEnrichOpen(true);
     };
 
-    const onEnrichSubmit = (data: any) => {
-        // Here you would typically update the lead in the backend using the enriched data
-        console.log('Enriched Data:', data);
-        // For visual feedback, we could assume we updated it locally
+    const onEnrichSubmit = (_data: any) => {
+        // Enrichment suggestions are previewed in the modal until persisted explicitly.
     };
 
     const handleDelete = async (lead: Lead) => {

@@ -1,4 +1,5 @@
 import {externalAiDenied,readAiInput} from '../../../../lib/external-ai-policy';
+import { logOperationalError } from '@/lib/operational-telemetry';
 import { requireSessionContext } from '@/lib/auth-server';
 import { GoogleGenAI } from '@google/genai';
 import { NextResponse } from 'next/server';
@@ -23,8 +24,6 @@ export async function POST(request: Request) {
         if (typeof company!=='string'||!company.trim()||company.length>500||(website!=null&&(typeof website!=='string'||website.length>1000))) {
             return NextResponse.json({ error: "O campo 'company' é obrigatório" }, { status: 400 });
         }
-
-        console.log('[GeminiEnrichRoute] enrichment started');
 
         const prompt = `Atue como um Especialista em Pesquisa de Vendas B2B (Sales Research Analyst).
 Sua tarefa é enriquecer os dados de um lead potencial para que eu possa fazer uma abordagem comercial mais efetiva.
@@ -67,7 +66,7 @@ Formato de resposta esperado (JSON puro, sem markdown):
         return NextResponse.json({summary:enrichedData.summary,tags:enrichedData.tags,talking_points:enrichedData.talking_points});
 
     } catch (error: unknown) {
-        console.error('[GeminiEnrichRoute] enrichment failed');
+        logOperationalError('api.gemini.enrich', error);
         return NextResponse.json({
             error: 'Não foi possível confirmar as sugestões de pesquisa comercial.'
         }, { status: 500 });

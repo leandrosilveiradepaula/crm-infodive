@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Campaign } from '@/types/goal';
-import { createCampaign, updateCampaign, deleteCampaign } from '@/app/(dashboard)/goals-commissions/actions';
+import { createCampaign, updateCampaign, deleteCampaign } from '@/app/(dashboard)/goals/actions';
 import { Trash2, Plus, Save, Loader2, X, Check, Megaphone } from 'lucide-react';
 import { ThemeCurrencyInput } from '@/components/ui/theme/ThemeComponents';
 import { toast } from 'sonner';

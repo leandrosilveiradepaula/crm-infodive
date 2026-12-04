@@ -39,8 +39,7 @@ export function ActivitiesClientPage() {
             const data = await getActivities();
             setActivities(data);
             setError(null);
-        } catch (err: any) {
-            console.error(err);
+        } catch {
             setError('Failed to load activities');
         } finally {
             setLoading(false);

@@ -24,8 +24,8 @@ function destination(url:unknown){
     try{const parsed=new URL(String(url));return parsed.protocol==='https:'?parsed.origin:'Endereço legado não validado';}
     catch{return 'Endereço legado não validado';}
 }
-async function rows(table:string,columns:string,ctx:AuthorizedSessionContext){
-    const {data,error}=await createAdminClient().from(table).select(columns)
+async function rows(table:'integrations'|'api_keys'|'webhooks',columns:string,ctx:AuthorizedSessionContext){
+    const {data,error}=await (createAdminClient().from(table as 'integrations') as any).select(columns)
         .eq('organization_id',ctx.organizationId).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(501);
     if(error||!Array.isArray(data)||data.length>500||data.some((row:any)=>!uuid.test(row?.id)||row.organization_id!==ctx.organizationId))
         throw Error('Não foi possível confirmar a consulta das integrações.');

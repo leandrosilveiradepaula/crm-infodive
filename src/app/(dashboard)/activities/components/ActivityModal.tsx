@@ -3,6 +3,7 @@ import { X, Calendar, Clock, MapPin, Users, FileText, ChevronDown, Trash2 } from
 import type { Activity, ActivityType, ActivityPriority } from '@/types/activity';
 import { getAccountsDropdown, getDealsDropdown } from '../actions';
 import { ThemeInput, ThemeSelect, ThemeLabel } from '@/components/ui/theme/ThemeComponents';
+import { toast } from 'sonner';
 
 interface ActivityModalProps {
     isOpen: boolean;
@@ -52,7 +53,7 @@ export const ActivityModal = ({ isOpen, onClose, onSave, onDelete, activity }: A
             await onSave(formData);
             onClose();
         } catch (err) {
-            console.error('Error saving activity:', err);
+            toast.error(err instanceof Error ? err.message : 'Erro ao salvar atividade.');
         } finally {
             setIsSaving(false);
         }

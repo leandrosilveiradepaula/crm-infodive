@@ -16,7 +16,6 @@ const locked = [
   'src/components/pipeline/ProductDetailsTable.tsx',
   'src/components/proposals/ViewProposalModal.tsx',
   'src/components/shared/DocumentsTab.tsx',
-  'src/components/proposals/ProposalGeneratorWizard.tsx',
   'src/components/goals/FinancialSummaryCard.tsx',
   'src/components/goals/tabs/GoalsTab.tsx',
   'src/components/goals/tabs/CommissionsTab.tsx',
@@ -32,7 +31,6 @@ const locked = [
   'src/components/goals/tabs/StatementTab.tsx',
   'src/components/pipeline/CommissionWidget.tsx',
   'src/components/pipeline/DealFormModal.tsx',
-  'src/components/pipeline/KanbanBoard.tsx',
   'src/app/(dashboard)/pipeline/client-page.tsx',
   'src/components/pipeline/LostDealModal.tsx',
   'src/components/pipeline/tabs/PartnersTab.tsx',
@@ -272,25 +270,7 @@ describe('Central design system — source propagation and strict migrated famil
     expect(header).not.toContain('className="sticky top-0 z-20');
   });
 
-  it('renders typed semantic Pipeline stage colors and audits real secondary opportunity screens', () => {
-    const kanban = read('src/components/pipeline/KanbanBoard.tsx');
-    expect(kanban).toContain('STAGE_TONE_CLASSES[column.id]');
-    expect(kanban).toContain('data-qa-stage={column.id}');
-    expect(kanban).toContain('data-qa-stage-dot=""');
-    expect(kanban).not.toContain('column.color');
-    expect(kanban).not.toContain('bg-gradient-to-br');
-    for (const stage of ['qualification', 'proposal', 'negotiation', 'won', 'lost']) {
-      expect(kanban).toContain('bg-stage-' + stage);
-      expect(kanban).toContain('border-stage-' + stage);
-    }
-    const qa = read('test/e2e/run-authenticated-smoke.mjs');
-    expect(qa).toContain('COMMERCIAL_STAGE_TOKEN_RENDERING_FAILED');
-    expect(qa).toContain('COMMERCIAL_FAMILY_ACCESSIBILITY_FAILED');
-    expect(qa).toContain('CRM_B4_COMMERCIAL_A11Y_DIAGNOSTIC=');
-    expect(read('src/components/pipeline/LostDealModal.tsx')).toContain('ds-overlay-backdrop');
-  });
-
-  it('proves the real /pipeline route (not an unused KanbanBoard) uses central stage tokens and QA hooks', () => {
+  it('proves the real /pipeline route uses central stage tokens and QA hooks', () => {
     const board = read('src/app/(dashboard)/pipeline/client-page.tsx');
     const css = read('src/design-system/tokens.css');
     for (const stage of ['qualification', 'proposal', 'negotiation', 'won', 'lost']) {
@@ -308,6 +288,9 @@ describe('Central design system — source propagation and strict migrated famil
     expect(css).toContain('--ds-kanban-board-min-height:');
     const qa = read('test/e2e/run-authenticated-smoke.mjs');
     expect(qa).toContain('COMMERCIAL_STAGE_TOKEN_RENDERING_FAILED');
+    expect(qa).toContain('COMMERCIAL_FAMILY_ACCESSIBILITY_FAILED');
+    expect(qa).toContain('CRM_B4_COMMERCIAL_A11Y_DIAGNOSTIC=');
+    expect(read('src/components/pipeline/LostDealModal.tsx')).toContain('ds-overlay-backdrop');
   });
 
   it('does not present decorative manufacturer links as unnamed buttons', () => {

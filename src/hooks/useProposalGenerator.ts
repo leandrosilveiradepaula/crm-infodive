@@ -63,7 +63,6 @@ export function useProposalGenerator({ deal, config, selectedTemplate, onSuccess
             setStatus('idle');
             return true;
         } catch (error) {
-            console.error('❌ AI Analysis error:', error);
             toast.error(error instanceof Error ? error.message : 'Erro na análise da IA');
             setStatus('idle');
             return false;
@@ -83,8 +82,6 @@ export function useProposalGenerator({ deal, config, selectedTemplate, onSuccess
             if (customContent?.objectives) setObjectives(customContent.objectives);
 
             // Commit the draft and official number before capturing pages.
-            console.log('💾 Saving proposal to database...');
-
             const proposalResult = await createProposal({
                 deal_id: deal.id,
                 title: config.customTitle || `Proposta: ${deal.title}`,
@@ -128,7 +125,6 @@ export function useProposalGenerator({ deal, config, selectedTemplate, onSuccess
                 // Pre-check visibility and dimensions
                 const rect = element.getBoundingClientRect();
                 if (rect.width === 0 || rect.height === 0) {
-                    console.warn(`⚠️ Skipping capture for ${pageName}: Element has no dimensions.`);
                     return;
                 }
 
@@ -141,7 +137,6 @@ export function useProposalGenerator({ deal, config, selectedTemplate, onSuccess
                     });
 
                     if (!imgData || !imgData.startsWith('data:image/')) {
-                        console.error(`❌ Capture failed for ${pageName}: Invalid image data returned.`);
                         // Instead of throwing, we skip to avoid breaking the whole process
                         return;
                     }
@@ -149,9 +144,7 @@ export function useProposalGenerator({ deal, config, selectedTemplate, onSuccess
                     if (pageCount > 0) pdf.addPage();
                     pdf.addImage(imgData, 'JPEG', 0, 0, width, height, undefined, 'FAST');
                     pageCount++;
-                    console.log(`✅ Page added: ${pageName} (Total: ${pageCount})`);
-                } catch (captureErr) {
-                    console.error(`❌ Capture error on ${pageName}:`, captureErr);
+                } catch {
                     // Continue with next page/component
                 }
             };
@@ -161,15 +154,12 @@ export function useProposalGenerator({ deal, config, selectedTemplate, onSuccess
 
                 // Check if component actually rendered anything (to handle 'return null' in components)
                 if (ref.current.children.length === 0) {
-                    console.log(`ℹ️ Component ${name} has no content (rendered null), skipping...`);
                     return;
                 }
 
-                console.log(`📸 Processing component: ${name}...`);
                 const subPages = ref.current.querySelectorAll('[data-proposal-page="true"]');
 
                 if (subPages.length > 0) {
-                    console.log(`📄 Found ${subPages.length} sub-pages in ${name}`);
                     for (let i = 0; i < subPages.length; i++) {
                         await captureAndAddVisualPage(subPages[i] as HTMLElement, `${name}_p${i + 1}`);
                     }
@@ -198,7 +188,6 @@ export function useProposalGenerator({ deal, config, selectedTemplate, onSuccess
 
             return true;
         } catch (error) {
-            console.error('❌ PDF Generation error:', error);
             toast.error(savedDraftId ? 'O rascunho foi salvo, mas não foi possível gerar o PDF.' : error instanceof Error ? error.message : 'Erro ao gerar PDF');
             setStatus('idle');
             return false;

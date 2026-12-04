@@ -195,8 +195,7 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
         try {
             await updateDealStage(dealId, newStage, newProbability);
             toast.success('Oportunidade atualizada!');
-        } catch (error) {
-            console.error(error);
+        } catch {
             toast.error('Erro ao atualizar oportunidade.');
             setDeals(initialDeals); // Revert on error
         }

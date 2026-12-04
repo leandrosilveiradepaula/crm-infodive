@@ -104,6 +104,6 @@ export class AutomationService {
         await this.getWorkspace(userId,organizationId);
         const {data,error}=await createAdminClient().from('email_templates').select('*').eq('organization_id',organizationId).order('name');
         if(error||!data) throw new Error('Não foi possível consultar os modelos.');
-        return data;
+        return data as unknown as EmailTemplate[];
     }
 }

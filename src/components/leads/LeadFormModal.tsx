@@ -63,8 +63,7 @@ export function LeadFormModal({ isOpen, onClose, lead }: LeadFormModalProps) {
                 await createLead(formData);
             }
             onClose();
-        } catch (error) {
-            console.error('Error saving lead:', error);
+        } catch {
             alert('Erro ao salvar lead.');
         } finally {
             setLoading(false);

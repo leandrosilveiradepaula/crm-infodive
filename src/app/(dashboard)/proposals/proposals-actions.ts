@@ -4,6 +4,7 @@ import { PROPOSAL_STATUS } from '@/lib/constants';
 import type { Proposal, ProposalStatus } from '@/types/proposal';
 import { requireSessionContext } from '@/lib/auth-server';
 import { ProposalService } from '@/services/ProposalService';
+import { logOperationalError } from '@/lib/operational-telemetry';
 import { revalidatePath } from 'next/cache';
 
 export async function getProposals(dealId: string): Promise<Proposal[]> {
@@ -70,7 +71,7 @@ export async function createProposalAction(proposalData: Partial<Proposal>) {
 
         return { success: true, data: mapped };
     } catch (error: any) {
-        console.error('Error creating proposal:', error);
+        logOperationalError('actions.proposals.create', error);
         return { success: false, error: error.message };
     }
 }
@@ -87,7 +88,7 @@ export async function updateProposalAction(id: string, updates: Partial<Proposal
         revalidatePath('/pipeline');
         return { success: true, data };
     } catch (error: any) {
-        console.error('Error updating proposal:', error);
+        logOperationalError('actions.proposals.update', error);
         return { success: false, error: error.message };
     }
 }
@@ -100,7 +101,7 @@ export async function deleteProposalAction(id: string, dealId?: string) {
         if (dealId) revalidatePath(`/pipeline/${dealId}`);
         return { success: true };
     } catch (error: any) {
-        console.error('Error deleting proposal:', error);
+        logOperationalError('actions.proposals.delete', error);
         return { success: false, error: error.message };
     }
 }

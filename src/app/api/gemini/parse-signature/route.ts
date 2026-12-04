@@ -1,4 +1,5 @@
 import {externalAiDenied,readAiInput} from '../../../../lib/external-ai-policy';
+import { logOperationalError } from '@/lib/operational-telemetry';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { requireSessionContext } from '@/lib/auth-server';
 import { NextResponse } from 'next/server';
@@ -93,13 +94,13 @@ export async function POST(req: Request) {
             const fields=['name','email','mobile_phone','landline_phone','whatsapp','role','company','address','linkedin','website'];
             const data=Object.fromEntries(fields.map(k=>[k,typeof parsed[k]==='string'?parsed[k].slice(0,1000):null]));
             return NextResponse.json({data,requiresReview:true});
-        } catch {
-            console.error('[GeminiParseSignatureRoute] signature response parse failed');
+        } catch (error) {
+            logOperationalError('api.gemini.parse_signature.response_parse', error);
             return NextResponse.json({ error: 'Falha ao processar resposta da IA' }, { status: 500 });
         }
 
-    } catch {
-        console.error('[GeminiParseSignatureRoute] signature parse failed');
+    } catch (error) {
+        logOperationalError('api.gemini.parse_signature', error);
 
         return NextResponse.json({ error: 'Erro ao processar assinatura' }, { status: 500 });
     }

@@ -1,4 +1,5 @@
 import { PRODUCT_CATEGORIES, DEAL_HEALTH_STATUS } from './constants';
+import { logOperationalError } from './operational-telemetry';
 
 export interface ProductExtraction {
     sku: string;
@@ -12,8 +13,6 @@ export interface ProductExtraction {
  * Extrai produtos de uma imagem usando a API interna do Gemini
  */
 export const extractProductsFromImage = async (file: File): Promise<ProductExtraction[]> => {
-    console.log('[GeminiLib] product extraction request preparation started');
-    
     if (!file || file.size === 0) {
         throw new Error(`Arquivo vazio ou corrompido (tamanho = 0 bytes). Verifique se o arquivo não está corrompido.`);
     }
@@ -27,9 +26,6 @@ export const extractProductsFromImage = async (file: File): Promise<ProductExtra
     });
 
     const imageData = base64Data.split(',')[1]; // Remove prefixo data:image/...
-
-    console.log('[GeminiLib] product extraction payload prepared');
-    console.log('[GeminiLib] product extraction image data prepared');
 
     try {
         const payload = {
@@ -51,8 +47,8 @@ export const extractProductsFromImage = async (file: File): Promise<ProductExtra
         const { products } = await response.json();
         return products;
 
-    } catch {
-        console.error('[GeminiLib] product extraction failed');
+    } catch (error) {
+        logOperationalError('lib.gemini.extract_products', error);
         throw new Error('Não foi possível concluir a operação com IA.');
     }
 };
@@ -78,8 +74,8 @@ export const generateProposalSummary = async (request: any): Promise<string> => 
         const { summary } = await response.json();
         return summary;
 
-    } catch {
-        console.error('[GeminiLib] proposal summary generation failed');
+    } catch (error) {
+        logOperationalError('lib.gemini.proposal_summary', error);
         throw new Error('Não foi possível concluir a operação com IA.');
     }
 };
@@ -106,7 +102,7 @@ export const curateHardwareSpecs = async (request: any): Promise<any[]> => {
         return specs;
 
     } catch (error: any) {
-        console.error('[GeminiLib] hardware specs curation failed');
+        logOperationalError('lib.gemini.curate_specs', error);
         throw new Error('Não foi possível confirmar as especificações.');
     }
 };
@@ -175,8 +171,8 @@ export const parseContactSignature = async (signature: string): Promise<any> => 
         const { data } = await response.json();
         return data;
 
-    } catch {
-        console.error('[GeminiLib] signature processing failed');
+    } catch (error) {
+        logOperationalError('lib.gemini.parse_signature', error);
         throw new Error('Não foi possível concluir a operação com IA.');
     }
 };

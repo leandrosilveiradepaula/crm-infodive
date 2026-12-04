@@ -1,8 +1,7 @@
 import { Suspense } from 'react';
 import { requireSessionContext } from '@/lib/auth-server';
 import { GoalsClientPage } from './client-page';
-import { getUsersWithGoals, getCampaigns, getScenarios } from './actions';
-import { getCommissionDeals } from '@/app/(dashboard)/goals-commissions/actions';
+import { getUsersWithGoals, getCampaigns, getScenarios, getCommissionDeals } from './actions';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 
 export default async function GoalsPage() {

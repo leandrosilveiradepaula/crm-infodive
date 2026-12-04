@@ -12,7 +12,6 @@ describe('CRM #214 B3 module presentation', () => {
             'src/app/(dashboard)/products/client-page.tsx',
             'src/app/(dashboard)/reports/client-page.tsx',
             'src/app/(dashboard)/goals/client-page.tsx',
-            'src/app/(dashboard)/goals-commissions/client-page.tsx',
             'src/app/(dashboard)/integrations/client-page.tsx',
         ]) expect(source(path)).toContain("@/components/layout/PageHeader");
     });
@@ -61,9 +60,11 @@ describe('CRM #214 B3 module presentation', () => {
     });
 
     it('uses the existing live sales workspace rather than an unconditional orders empty state', () => {
-        const orders = source('src/app/(dashboard)/sales-orders/page.tsx');
-        expect(orders).toContain('<SalesList initialTab="orders"');
-        expect(orders).not.toContain('Nenhum pedido recente');
+        const salesPage = source('src/app/(dashboard)/sales/page.tsx');
+        const ordersRedirect = source('src/app/(dashboard)/sales-orders/page.tsx');
+        expect(salesPage).toContain('initialTab={tab === \'orders\' ? \'orders\' : \'dashboard\'}');
+        expect(ordersRedirect).toContain("permanentRedirect('/sales?tab=orders')");
+        expect(ordersRedirect).not.toContain('Nenhum pedido recente');
     });
 
     it('labels analytics empty states and does not present fixed trend copy as data', () => {

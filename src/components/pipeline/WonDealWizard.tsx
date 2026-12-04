@@ -119,8 +119,8 @@ export function WonDealWizard({ deal, isOpen, onClose, onSuccess }: WonDealWizar
                             unitPrice: p.unit_price || 0
                         }))
                     }));
-                } catch (error) {
-                    console.error('Error loading full deal details:', error);
+                } catch {
+                    toast.error('Erro ao carregar detalhes da oportunidade.');
                 } finally {
                     setIsLoading(false);
                 }
@@ -188,7 +188,6 @@ export function WonDealWizard({ deal, isOpen, onClose, onSuccess }: WonDealWizar
             setStep(4); // Move to success step
         } catch (error: any) {
             toast.error(error.message || 'Erro ao processar fechamento');
-            console.error(error);
         } finally {
             setIsLoading(false);
         }

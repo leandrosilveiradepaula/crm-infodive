@@ -3,12 +3,10 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const files = [
-  "src/components/activities/ActivityModal.tsx",
   "src/components/activities/AiSuggestionsPanel.tsx",
   "src/components/integrations/IntegrationKeys.tsx",
   "src/components/integrations/IntegrationWebhooks.tsx",
   "src/components/omnichannel/SmartTimeline.tsx",
-  "src/components/gamification/SalesLeaderboard.tsx",
   "src/app/(dashboard)/integrations/client-page.tsx",
   "src/components/proposals/TemplateCard.tsx",
   "src/components/customers/CustomerFormModal.tsx",
@@ -53,9 +51,7 @@ describe('Customer, CRM communication and integration families share semantic to
     }
   });
   it('does not replace real user and data actions with fake fixtures', () => {
-    const leaderboard = read('src/components/gamification/SalesLeaderboard.tsx');
-    const activities = read('src/components/activities/ActivityModal.tsx');
-    expect(leaderboard).toContain('getLeaderboard()');
+    const activities = read('src/app/(dashboard)/activities/components/ActivityModal.tsx');
     expect(activities).toContain('useState');
   });
 });

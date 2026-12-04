@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { ServiceContract } from '@/types/postSales';
+import { logOperationalError } from '@/lib/operational-telemetry';
 
 export class ServiceContractService {
     static async getContracts(userId: string, organizationId: string, accountId?: string): Promise<ServiceContract[]> {
@@ -20,7 +21,7 @@ export class ServiceContractService {
 
         const { data, error } = await query;
         if (error) {
-            console.error('[ServiceContractService] service contracts fetch failed');
+            logOperationalError('service.service_contract.fetch', error);
             throw new Error('Falha ao carregar contratos de serviço.');
         }
 
@@ -43,6 +44,9 @@ export class ServiceContractService {
 
     static async createContract(userId: string, organizationId: string, payload: Partial<ServiceContract>): Promise<ServiceContract> {
         const supabase = createAdminClient();
+        if (!payload.account_id || !payload.title) {
+            throw new Error('Campos obrigatórios do contrato de serviço não informados.');
+        }
 
         // Whitelist fields
         const safePayload = {
@@ -66,7 +70,7 @@ export class ServiceContractService {
             .single();
 
         if (error) {
-            console.error('[ServiceContractService] service contract creation failed');
+            logOperationalError('service.service_contract.create', error);
             throw new Error('Não foi possível salvar o contrato de serviço.');
         }
 
@@ -98,7 +102,7 @@ export class ServiceContractService {
             .single();
 
         if (error) {
-            console.error('[ServiceContractService] service contract update failed');
+            logOperationalError('service.service_contract.update', error);
             throw new Error('Não foi possível atualizar o contrato de serviço.');
         }
 
@@ -115,7 +119,7 @@ export class ServiceContractService {
             .select('id').maybeSingle();
 
         if (error || data?.id !== contractId) {
-            console.error('[ServiceContractService] service contract deletion failed');
+            logOperationalError('service.service_contract.delete', error);
             throw new Error('Falha ao excluir contrato.');
         }
 

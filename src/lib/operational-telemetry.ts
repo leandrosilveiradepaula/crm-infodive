@@ -32,3 +32,31 @@ export async function observeApi<T extends Response>(operation: OperationalName,
         throw error; // preserve the existing error boundary; no invented result
     }
 }
+
+function extractSafeErrorCode(error: unknown): string | null {
+    if (!error || typeof error !== 'object') return null;
+    const candidate = error as { code?: unknown; name?: unknown };
+    if (typeof candidate.code === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(candidate.code)) {
+        return candidate.code;
+    }
+    if (typeof candidate.code === 'number' && Number.isInteger(candidate.code)) {
+        return String(candidate.code);
+    }
+    if (typeof candidate.name === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(candidate.name)) {
+        return candidate.name;
+    }
+    return null;
+}
+
+export function logOperationalError(operation: string, error?: unknown): void {
+    try {
+        const safeOperation = /^[A-Za-z0-9_.:-]{1,128}$/.test(operation) ? operation : 'unknown';
+        const errorCode = extractSafeErrorCode(error);
+        console.error(JSON.stringify({
+            event: 'crm.error',
+            version: 1,
+            operation: safeOperation,
+            errorCode,
+        }));
+    } catch { /* logging availability is not a business transaction */ }
+}

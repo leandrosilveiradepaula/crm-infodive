@@ -25,7 +25,7 @@ export const useAuditLogs = () => {
             await fetchLogs();
             return true;
         } catch (err: any) {
-            console.error('Error adding log:', err);
+            setError(err instanceof Error ? err.message : 'Erro ao registrar log');
             return false;
         }
     };

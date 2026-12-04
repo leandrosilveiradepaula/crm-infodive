@@ -1,4 +1,5 @@
 import {externalAiDenied} from '../../../../lib/external-ai-policy';
+import { logOperationalError } from '@/lib/operational-telemetry';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { NextResponse } from 'next/server';
 import { requireSessionContext } from '@/lib/auth-server';
@@ -100,13 +101,13 @@ export async function POST(req: Request) {
             const fields = ['name','cnpj','ie','zip','street','number','complement','neighborhood','city','state','email','phone','website'];
             const data = Object.fromEntries(fields.map(key => [key, typeof parsed[key] === 'string' ? parsed[key].slice(0,1000) : '']));
             return NextResponse.json({ data });
-        } catch {
-            console.error('[GeminiParseCompanyRoute] company response parse failed');
+        } catch (error) {
+            logOperationalError('api.gemini.parse_company.response_parse', error);
             return NextResponse.json({ error: 'Falha ao processar resposta da IA' }, { status: 500 });
         }
 
-    } catch {
-        console.error('[GeminiParseCompanyRoute] company parse failed');
+    } catch (error) {
+        logOperationalError('api.gemini.parse_company', error);
 
         return NextResponse.json({ error: 'Erro ao processar dados da empresa' }, { status: 500 });
     }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { logOperationalError } from '@/lib/operational-telemetry';
 
 const MAX_BODY = 4200000;
 const signaturePattern = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/;
@@ -34,8 +35,8 @@ export async function POST(request: NextRequest) {
         }
         return NextResponse.json({ success:true, signatureId:data.signatureId, certificateHash:data.certificateHash,
             replayed:data.replayed===true }, { headers: { 'Cache-Control':'private, no-store' } });
-    } catch {
-        console.error('[ProposalSignRoute] proposal signing failed');
+    } catch (error) {
+        logOperationalError('api.proposals.sign', error);
         return NextResponse.json({ error:'Erro interno do servidor' }, { status:500 });
     }
 }

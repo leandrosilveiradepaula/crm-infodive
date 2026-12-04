@@ -24,17 +24,8 @@ export const DealDoctorFinal = ({ deal, onClose, onAnalysisComplete }: DealDocto
             setLoading(true);
             setError(null);
             const result = await analyzeDeal(deal);
-            console.log('[DealDoctorFinal] Analysis result:', result);
             setAnalysis(result);
-            console.log('[DealDoctorFinal] Checking onAnalysisComplete:', typeof onAnalysisComplete);
-
-            if (onAnalysisComplete) {
-                console.log('[DealDoctorFinal] Calling onAnalysisComplete...');
-                onAnalysisComplete(result);
-                console.log('[DealDoctorFinal] Called onAnalysisComplete.');
-            } else {
-                console.warn('[DealDoctorFinal] onAnalysisComplete prop is missing!');
-            }
+            onAnalysisComplete?.(result);
         } catch (err: any) {
             setError(err.message || 'Erro ao analisar deal');
         } finally {

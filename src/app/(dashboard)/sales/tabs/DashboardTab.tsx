@@ -105,8 +105,8 @@ export function DashboardTab({ orders, onNavigateToOrders }: DashboardTabProps) 
                 if (data.success) {
                     setAlerts(data.alerts);
                 }
-            } catch (err) {
-                console.error('Failed to fetch alerts', err);
+            } catch {
+                toast.error('Não foi possível carregar os alertas.');
             } finally {
                 setIsLoadingAlerts(false);
             }

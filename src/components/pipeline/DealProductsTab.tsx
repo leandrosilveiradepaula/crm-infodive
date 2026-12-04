@@ -215,8 +215,7 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
 
         try {
             await reorderDealProducts(reordered);
-        } catch (error) {
-            console.error('Error reordering products:', error);
+        } catch {
             toast.error('Erro ao reordenar produtos');
             setDeal(prev => ({ ...prev, deal_products: deal.deal_products }));
         }
@@ -284,7 +283,6 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
         });
 
         const newTotalValue = calculateDealValue(updatedProducts);
-        console.log('[DealProductsTab] Recalculated Deal Value:', newTotalValue);
         setDeal(prev => ({ ...prev, deal_products: updatedProducts, value: newTotalValue }));
 
         try {
@@ -301,8 +299,7 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
                 await updateDealProduct(id, payload);
                 await updateDeal(deal.id, { value: newTotalValue });
             }
-        } catch (error) {
-            console.error('Error updating product:', error);
+        } catch {
             toast.error('Erro ao atualizar produto');
         }
     };
@@ -631,7 +628,6 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
                                 }
                             }
                         } catch (error: any) {
-                            console.error('❌ Import error:', error);
                             toast.error(`Erro na importação: ${error.message || 'Desconhecido'}`);
                         }
                     }}

@@ -2,6 +2,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import type { EntityDocument, DocumentCategory, EntityType } from '@/types/document';
 import { commercialRpcError } from '@/lib/commercial-rpc-errors';
 import { reserveStorageUpload, confirmedStorageLinkRejection, queueRejectedStorageUpload } from '@/lib/storage-upload-intent';
+import { logOperationalError } from '@/lib/operational-telemetry';
 
 const BUCKET = 'documents';
 const MAX_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB
@@ -21,11 +22,11 @@ const ALLOWED_MIME_TYPES = [
 ];
 
 /** Maps entity types to their parent table for ownership validation */
-const ENTITY_TABLE_MAP: Record<EntityType, string> = {
+const ENTITY_TABLE_MAP = {
     deal: 'deals',
     account: 'accounts',
     contact: 'account_contacts',
-};
+} as const satisfies Record<EntityType, 'deals' | 'accounts' | 'account_contacts'>;
 
 export class DocumentService {
     /**
@@ -42,7 +43,7 @@ export class DocumentService {
         if (!table) throw new Error('Tipo de entidade inválido.');
 
         const { data } = await supabase
-            .from(table)
+            .from(table as 'deals')
             .select('id')
             .eq('id', entityId)
             .eq('organization_id', organizationId)
@@ -193,7 +194,7 @@ export class DocumentService {
             });
 
         if (storageError) {
-            console.error('[DocumentService] storage upload failed');
+            logOperationalError('service.document.storage_upload', storageError);
             throw new Error('Não foi possível enviar o documento.');
         }
 
@@ -210,7 +211,7 @@ export class DocumentService {
             if (confirmedStorageLinkRejection(dbError)) {
                 await queueRejectedStorageUpload(supabase, organizationId, userId, intent);
             }
-            console.error('[DocumentService] document metadata insert not confirmed');
+            logOperationalError('service.document.metadata_insert', dbError);
             throw new Error('Documento não confirmado. Recarregue a lista antes de repetir o envio.');
         }
 
@@ -239,7 +240,9 @@ export class DocumentService {
             throw new Error('Documento não encontrado ou acesso negado.');
         }
 
-        if (!this.validPath(organizationId, doc.entity_type, doc.entity_id, doc.file_path)) throw new Error('Vínculo do arquivo inválido.');
+        if (!doc.entity_type || !doc.entity_id || !doc.file_path || !this.validPath(organizationId, doc.entity_type, doc.entity_id, doc.file_path)) {
+            throw new Error('Vínculo do arquivo inválido.');
+        }
         await this.validateEntityOwnership(supabase, organizationId, doc.entity_type as EntityType, doc.entity_id);
         const { data, error } = await supabase.storage
             .from(BUCKET)

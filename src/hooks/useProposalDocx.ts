@@ -84,8 +84,7 @@ export function useProposalDocx() {
                     if (!response.ok) throw new Error(`Status: ${response.status}`);
                     const buffer = await response.arrayBuffer();
                     return new Uint8Array(buffer);
-                } catch (error) {
-                    console.error(`[useProposalDocx] Failed to load image from ${url}:`, error);
+                } catch {
                     return null;
                 }
             };
@@ -911,8 +910,7 @@ export function useProposalDocx() {
             saveAs(buffer, filename);
             
             toast.success('Documento Word de Alta Fidelidade gerado!', { id: toastId });
-        } catch (error) {
-            console.error('Erro ao gerar DOCX Premium:', error);
+        } catch {
             toast.error('Falha ao gerar o Word Premium.', { id: toastId });
         } finally {
             setGeneratingDocx(false);

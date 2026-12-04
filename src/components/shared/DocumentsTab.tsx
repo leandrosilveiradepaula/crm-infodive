@@ -88,8 +88,7 @@ export const DocumentsTab = ({
             setLoading(true);
             const docs = await fetchDocsFn(entityId);
             setDocuments(docs);
-        } catch (err) {
-            console.error('[DocumentsTab] fetch error:', err);
+        } catch {
             toast.error('Erro ao carregar documentos.');
         } finally {
             setLoading(false);

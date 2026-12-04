@@ -2,6 +2,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { type Account } from '@/types/account';
 import { normalizeCasing, normalizeTaxId, normalizeZip } from '../lib/string-utils';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
+import { logOperationalError } from '../lib/operational-telemetry';
 
 const PERSISTED_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const accountFields = ["name","cnpj","ie","segment","status","zip","street","number","complement","neighborhood","city","state","tags","relationship_type","logo_url","payment_terms"] as const;
@@ -48,7 +49,7 @@ export class AccountService {
             .order('name');
 
         if (error) {
-            console.error('[AccountService] accounts fetch failed');
+            logOperationalError('service.account.fetch', error);
             return [];
         }
 
@@ -77,7 +78,7 @@ export class AccountService {
             .order('name', { ascending: true });
 
         if (error) {
-            console.error('[AccountService] accounts fetch failed');
+            logOperationalError('service.account.fetch_simple', error);
             return [];
         }
 
@@ -95,7 +96,7 @@ export class AccountService {
             .order('name', { ascending: true });
 
         if (error) {
-            console.error('[AccountService] manufacturers fetch failed');
+            logOperationalError('service.account.fetch_manufacturers', error);
             return [];
         }
 
@@ -120,8 +121,8 @@ export class AccountService {
                 return { success: false as const, error: commercialRpcError(error, 'Gravação da empresa não confirmada.') };
             }
             return { success: true as const, data: data.account as Account, created: data.created === true };
-        } catch {
-            console.error('[AccountService] atomic account save failed');
+        } catch (err) {
+            logOperationalError('service.account.save', err);
             return { success: false as const, error: 'Não foi possível salvar a empresa.' };
         }
     }

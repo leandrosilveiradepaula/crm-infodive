@@ -11,7 +11,7 @@ export class SalesService {
         // The opportunity owner, not the creator of the order, owns the
         // commission context. Non-managers never retrieve other users' rules.
         const ids = [...new Set<string>(rows.map(o=>o.deal?.owner_id || (scope.viewAll ? o.created_by : null)).filter(Boolean))];
-        const profiles = new Map<string,{full_name:string;commission_rules:unknown}>();
+        const profiles = new Map<string,{full_name:string | null;commission_rules:unknown}>();
         for(let i=0;i<ids.length;i+=50){
             const batch=ids.slice(i,i+50);
             const {data,error}=await db.from('profiles').select('id,organization_id,full_name,commission_rules')

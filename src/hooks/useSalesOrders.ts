@@ -86,7 +86,7 @@ export const useSalesOrders = () => {
             return (result as any).data;
         } catch (err: any) {
             setError(err.message);
-            console.error('Error creating sales order:', err);
+            toast.error(err.message || 'Erro ao criar pedido');
             return null;
         } finally {
             setLoading(false);

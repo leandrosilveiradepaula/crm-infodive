@@ -8,6 +8,7 @@ import { ProposalRow } from './ProposalRow';
 import type { Proposal } from '@/types/proposal';
 import { PROPOSAL_STATUS } from '@/lib/constants';
 import { ShieldCheck, Send, User, Ban } from 'lucide-react';
+import { toast } from 'sonner';
 
 
 interface ProposalsTabProps {
@@ -31,8 +32,8 @@ export function ProposalsTab({ dealId, onGenerate, onView }: ProposalsTabProps) 
             setIsLoading(true);
             const data = await fetchProposals(dealId);
             setProposals(data as unknown as Proposal[]);
-        } catch (error) {
-            console.error('Error loading proposals:', error);
+        } catch {
+            toast.error('Erro ao carregar propostas.');
         } finally {
             setIsLoading(false);
         }

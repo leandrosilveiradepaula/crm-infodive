@@ -1,4 +1,4 @@
-import { observeApi } from '@/lib/operational-telemetry';
+import { observeApi, logOperationalError } from '@/lib/operational-telemetry';
 import { NextResponse } from 'next/server';
 import { requireSessionContext } from '@/lib/auth-server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -19,7 +19,7 @@ async function handlePOST(request: Request) {
             .eq('organization_id', ctx.organizationId).eq('key', 'organization').maybeSingle();
         const theme = settingData?.value || {};
         const products = saved.products_json;
-        const distributorIds = [...new Set(products.map((p: any) => p.distributor_id).filter(Boolean))];
+        const distributorIds = [...new Set<string>(products.map((p: any) => p.distributor_id).filter((id: unknown): id is string => typeof id === 'string' && id.length > 0))];
         let distributors: any[] = [];
         if (distributorIds.length) {
             const { data, error } = await admin.from('accounts').select('id, name, cnpj, payment_terms')
@@ -44,7 +44,7 @@ async function handlePOST(request: Request) {
         });
     } catch (error) {
         if (error instanceof EditorProposalError) return NextResponse.json({ error: error.message }, { status: error.status });
-        console.error('[ProposalGeneratePdfRoute] pdf generation failed');
+        logOperationalError('api.proposals.generate_pdf', error);
         return NextResponse.json(saved
             ? { error: 'O rascunho foi salvo, mas não foi possível gerar o PDF. Abra a proposta salva para tentar novamente.', proposalId: saved.id }
             : { error: 'Não foi possível gerar o PDF.' }, { status: 500 });

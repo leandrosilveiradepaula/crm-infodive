@@ -61,7 +61,6 @@ export function useProposalPpt() {
                     });
 
                     if (!imgData || !imgData.startsWith('data:image/png;base64,')) {
-                        console.warn(`[useProposalPpt] Capture for ${name} returned invalid image data.`);
                         return;
                     }
 
@@ -83,8 +82,8 @@ export function useProposalPpt() {
                     if (addOverlays) {
                         addOverlays(slide);
                     }
-                } catch (e) {
-                    console.error(`Failed to capture ${name} for PPT`, e);
+                } catch {
+                    toast.error(`Erro ao capturar slide: ${name}`);
                 }
             };
 
@@ -159,8 +158,7 @@ export function useProposalPpt() {
             await pptx.writeFile({ fileName: filename });
             
             toast.success('PowerPoint gerado com sucesso!', { id: toastId });
-        } catch (error) {
-            console.error('Erro ao gerar PPT:', error);
+        } catch {
             toast.error('Falha ao gerar o PowerPoint. Tente novamente.', { id: toastId });
         } finally {
             setGeneratingPpt(false);

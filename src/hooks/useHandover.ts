@@ -29,7 +29,6 @@ export const useHandover = () => {
             const data = await getHandover(dealId);
             return data as Handover | null;
         } catch (err: any) {
-            console.error('Error fetching handover:', err);
             setError(err.message);
             return null;
         } finally {

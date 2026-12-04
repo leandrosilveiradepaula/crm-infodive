@@ -27,8 +27,6 @@ vi.mock('next/cache',()=>({revalidatePath:vi.fn()}));
 import * as settings from '../src/app/(dashboard)/settings/actions';
 import * as users from '../src/app/(dashboard)/settings/users-actions';
 import * as integrations from '../src/app/(dashboard)/integrations/actions';
-import * as apiKeys from '../src/app/(dashboard)/integrations/apikey-actions';
-import * as webhooks from '../src/app/(dashboard)/integrations/webhook-actions';
 import * as audit from '../src/app/(dashboard)/settings/audit-actions';
 import * as priceLists from '../src/app/(dashboard)/settings/price-lists-actions';
 import { GET as authMe } from '../src/app/api/auth/me/route';
@@ -51,12 +49,8 @@ const directWrites: Array<[string,()=>Promise<unknown>]> = [
   ['revokeApiKey combined',()=>integrations.revokeApiKey(ID)],
   ['deleteApiKey combined',()=>integrations.deleteApiKey(ID)],
   ['createWebhook combined',()=>integrations.createWebhook({url:'https://example.invalid',events:[],status:'active'})],
+  ['pauseWebhook combined',()=>integrations.pauseWebhook(ID)],
   ['deleteWebhook combined',()=>integrations.deleteWebhook(ID)],
-  ['createApiKey dedicated',()=>apiKeys.createApiKey('test')],
-  ['revokeApiKey dedicated',()=>apiKeys.revokeApiKey(ID)],
-  ['removeApiKey dedicated',()=>apiKeys.removeApiKey(ID)],
-  ['createWebhook dedicated',()=>webhooks.createWebhook({url:'https://example.invalid',events:[],status:'active'} as any)],
-  ['removeWebhook dedicated',()=>webhooks.removeWebhook(ID)],
 ];
 
 const directReads: Array<[string,()=>Promise<unknown>]> = [
@@ -64,9 +58,7 @@ const directReads: Array<[string,()=>Promise<unknown>]> = [
   ['alternate getUsers',()=>users.getUsers()],
   ['integrations',()=>integrations.getIntegrations()],
   ['combined API keys',()=>integrations.getApiKeys()],
-  ['dedicated API keys',()=>apiKeys.getApiKeys()],
   ['combined webhooks',()=>integrations.getWebhooks()],
-  ['dedicated webhooks',()=>webhooks.getWebhooks()],
   ['audit log viewer',()=>audit.getAuditLogs()],
 ];
 

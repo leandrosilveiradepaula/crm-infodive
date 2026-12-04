@@ -73,8 +73,7 @@ export function Sidebar({ isMobileMenuOpen, setIsMobileMenuOpen, isCollapsed }: 
     const handleLogout = async () => {
         try {
             await signOut();
-        } catch (err) {
-            console.error('Logout falhou:', err);
+        } catch {
             window.location.href = '/login';
         }
     };

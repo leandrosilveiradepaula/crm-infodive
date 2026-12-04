@@ -4,6 +4,7 @@ import { useState, useEffect, useId, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { Loader2, Plus, X, Search, CreditCard, Sparkles } from 'lucide-react';
+import { toast } from 'sonner';
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { useDialogBackgroundInert } from '@/components/ui/useDialogBackgroundInert';
@@ -158,8 +159,8 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                     state: data.uf
                 }));
             }
-        } catch (error) {
-            console.error('CEP Error', error);
+        } catch {
+            toast.error('Não foi possível consultar o CEP.');
         } finally {
             setLoadingCep(false);
         }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Command } from 'cmdk';
+import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { useDialogBackgroundInert } from '@/components/ui/useDialogBackgroundInert';
 import { useRouter } from 'next/navigation'; // Next.js adaptation
@@ -64,8 +65,8 @@ export const CommandBar = ({ open, onOpenChange, onAskAI }: CommandBarProps) => 
                 setFoundDeals(deals);
                 setFoundCustomers(customers);
 
-            } catch (error) {
-                console.error("Global Search Error:", error);
+            } catch {
+                toast.error('Erro ao realizar busca.');
             } finally {
                 setIsSearching(false);
             }

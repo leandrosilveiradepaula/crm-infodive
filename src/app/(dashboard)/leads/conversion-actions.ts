@@ -1,6 +1,5 @@
 'use server';
 
-import { createClient } from '@/lib/supabase/server';
 import { Lead } from '@/types/lead';
 import { revalidatePath } from 'next/cache';
 import { Account } from '@/types/account';

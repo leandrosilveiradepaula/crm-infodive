@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { requireSessionContext } from '@/lib/auth-server';
 import { revalidatePath } from 'next/cache';
 import { SettingsService } from '@/services/SettingsService';
+import { logOperationalError } from '@/lib/operational-telemetry';
 
 export async function updateUserTheme(theme: 'light' | 'dark') {
     // A theme is an individual preference. Preserve trusted session identity;
@@ -68,7 +69,7 @@ export async function updateOrgTheme(theme: 'light' | 'dark') {
         revalidatePath('/');
         return { success: true };
     } catch (error) {
-        console.error('Error updating org theme:', error);
+        logOperationalError('actions.theme.update_org', error);
         throw new Error('Failed to update organization theme');
     }
 }
@@ -93,7 +94,7 @@ export async function getUserTheme() {
             // In the future, we might have a 'default_theme' in settings
             // For now, return light as default
         } catch (e) {
-            console.error('Error fetching org theme for user:', e);
+            logOperationalError('actions.theme.get_user_org_theme', e);
         }
     }
 
@@ -120,7 +121,7 @@ export async function getOrganizationTheme() {
             theme_accent: settings.secondary_color || null
         };
     } catch (error) {
-        console.error('Error fetching organization theme:', error);
+        logOperationalError('actions.theme.get_org', error);
         return { theme_primary: null, theme_accent: null };
     }
 }

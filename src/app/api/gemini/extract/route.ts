@@ -1,4 +1,5 @@
 import {externalAiDenied,readAiInput} from '../../../../lib/external-ai-policy';
+import { logOperationalError } from '@/lib/operational-telemetry';
 import { requireSessionContext } from '@/lib/auth-server';
 import { GoogleGenAI } from '@google/genai';
 import { NextResponse } from 'next/server';
@@ -42,8 +43,6 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: "Os campos 'imageData' e 'mimeType' são obrigatórios." }, { status: 400 });
         }
 
-        console.log('[GeminiExtractRoute] extraction started');
-
         const prompt = `Analise este arquivo (imagem ou PDF de planilha/lista de produtos).
 Extraia os dados dos produtos em formato JSON.
 Preciso de um array de objetos com estas chaves exatas:
@@ -68,8 +67,6 @@ REGRAS IMPORTANTES:
         if(!configuredModel||!/^gemini-[a-z0-9.-]{1,80}$/.test(configuredModel))throw Error('Modelo não configurado.');
         for (const modelName of [configuredModel]) {
             try {
-                console.log('[GeminiExtractRoute] extraction model attempt started');
-
                 const result = await client.models.generateContent({
                     model: modelName,
                     contents: [{
@@ -83,8 +80,6 @@ REGRAS IMPORTANTES:
 
                 const text = result.text;
                 if (!text) throw new Error('Resposta vazia do modelo');
-
-                console.log('[GeminiExtractRoute] extraction model succeeded');
 
                 // Match JSON array
                 let parsedData: ExtractedProduct[];
@@ -125,15 +120,15 @@ REGRAS IMPORTANTES:
                 return NextResponse.json({ products: parsedData,source:'external_draft',requiresReview:true });
 
             } catch (error: unknown) {
-                console.warn('[GeminiExtractRoute] extraction model failed');
+                logOperationalError('api.gemini.extract.model', error);
                 lastError = error;
             }
         }
 
         throw lastError || new Error('Todos os modelos falharam');
 
-    } catch {
-        console.error('[GeminiExtractRoute] extraction failed');
+    } catch (error) {
+        logOperationalError('api.gemini.extract', error);
         return NextResponse.json({ error: 'Erro ao processar imagem' }, { status: 500 });
     }
 }

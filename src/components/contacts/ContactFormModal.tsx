@@ -71,7 +71,7 @@ export function ContactFormModal({ isOpen, onClose, contact, onSuccess }: Contac
 
     useEffect(() => {
         if (isOpen) {
-            getAccounts().then(setAccounts).catch(console.error);
+            getAccounts().then(setAccounts).catch(() => toast.error('Erro ao carregar clientes.'));
         }
     }, [isOpen]);
 
@@ -93,7 +93,6 @@ export function ContactFormModal({ isOpen, onClose, contact, onSuccess }: Contac
             if (onSuccess) onSuccess();
             onClose();
         } catch (error: any) {
-            console.error('Error saving contact:', error);
             // Show specific error message from backend if available
             toast.error(error.message || 'Erro ao salvar contato.');
         } finally {

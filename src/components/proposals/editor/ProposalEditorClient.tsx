@@ -206,8 +206,7 @@ export function ProposalEditorClient({ deal, distributors = [], initialData }: P
                 if (data.benefitTiles) setBenefitTiles(data.benefitTiles);
                 toast.success('Conteúdo IA gerado com sucesso!');
             }
-        } catch (error) {
-            console.error('Error generating AI summary:', error);
+        } catch {
             toast.error('Erro ao gerar conteúdo IA');
         } finally {
             setIsGeneratingAI(false);

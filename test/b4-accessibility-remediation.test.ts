@@ -233,12 +233,15 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
     });
 
     it('reflows all five goals-and-commissions tabs without narrow-screen overlap', () => {
-        const tabs = source('src/app/(dashboard)/goals-commissions/client-page.tsx');
-        expect(tabs).not.toContain('overflow-x-auto no-scrollbar');
-        expect(tabs).toContain('flex-col items-stretch gap-1 p-2 sm:grid sm:grid-cols-2');
+        const goalsClient = source('src/app/(dashboard)/goals/client-page.tsx');
+        const tabsUi = source('src/components/ui/tabs.tsx');
+        expect(goalsClient).not.toContain('overflow-x-auto no-scrollbar');
+        expect(goalsClient).toContain('<TabsList layout="workspace"');
         for (const value of ['goals', 'commissions', 'campaigns', 'planning', 'statement']) {
-            expect(tabs).toContain('<TabsTrigger value="' + value + '" className="min-h-10');
+            expect(goalsClient).toContain('<TabsTrigger value="' + value + '"');
         }
+        expect(tabsUi).toContain('data-layout={layout}');
+        expect(tabsUi).toContain('grid w-full grid-cols-2 gap-1 sm:flex sm:flex-wrap sm:justify-start');
         expect(source('test/e2e/component-qa/main.tsx')).toContain('Abas de metas e comissões mobile');
     });
 

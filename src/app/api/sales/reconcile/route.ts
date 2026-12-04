@@ -1,4 +1,4 @@
-import { observeApi } from '@/lib/operational-telemetry';
+import { observeApi, logOperationalError } from '@/lib/operational-telemetry';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requirePermission } from '@/lib/server-authorization';
@@ -123,7 +123,7 @@ async function handlePOST(req: NextRequest) {
         // Robust JSON parsing
         const jsonMatch = aiText.match(/\{[\s\S]*\}/);
         if (!jsonMatch) {
-            console.error('[SalesReconcileRoute] reconciliation response parse failed');
+            logOperationalError('api.sales.reconcile.parse');
             throw new Error('Could not parse AI response as JSON');
         }
 
@@ -131,8 +131,8 @@ async function handlePOST(req: NextRequest) {
         if (!result) return NextResponse.json({success:false,error:'Resposta da conciliação inválida. Revise manualmente.'},{status:422});
         return NextResponse.json({ success: true, data: result });
 
-    } catch {
-        console.error('[SalesReconcileRoute] reconciliation failed');
+    } catch (error) {
+        logOperationalError('api.sales.reconcile', error);
         return NextResponse.json({ 
             success: false, 
             error: 'Erro ao reconciliar vendas'

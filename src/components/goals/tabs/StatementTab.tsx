@@ -4,7 +4,7 @@ import { useState, useMemo } from 'react';
 import { UserGoalData } from '@/types/goal';
 import { Deal } from '@/types/deal';
 import { calculateDealCommission, frozenCommissionValue } from '@/utils/commissionCalculator';
-import { updateDealCommissionStatus } from '@/app/(dashboard)/goals-commissions/actions';
+import { updateDealCommissionStatus } from '@/app/(dashboard)/goals/actions';
 import { Clock, CheckCircle2, User, Filter, Calendar } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { ThemeSelect, ThemeInput } from '@/components/ui/theme/ThemeComponents';
