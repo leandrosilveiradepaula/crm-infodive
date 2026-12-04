@@ -1,11 +1,16 @@
 import {createCipheriv,createDecipheriv,createHmac,randomBytes} from 'node:crypto';
 import type {AuthorizedSessionContext} from './auth-server';
+import {getSessionSecret} from './session-secret';
 const ttl=15*60;
 const linkLimit=8192;
 const tokenLimit=16000;
 function key(){
-    const secret=process.env.SESSION_SECRET;
-    if(!secret||secret.length<32)throw Error('Mail cursor configuration unavailable');
+    let secret:string;
+    try{
+        secret=getSessionSecret();
+    }catch{
+        throw Error('Mail cursor configuration unavailable');
+    }
     return createHmac('sha256',secret).update('crm-mail-cursor-key-v1').digest();
 }
 function associated(ctx:AuthorizedSessionContext,connectionId:string,folder:string){

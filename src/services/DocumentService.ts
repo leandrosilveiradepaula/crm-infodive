@@ -24,7 +24,7 @@ const ALLOWED_MIME_TYPES = [
 const ENTITY_TABLE_MAP: Record<EntityType, string> = {
     deal: 'deals',
     account: 'accounts',
-    contact: 'contacts',
+    contact: 'account_contacts',
 };
 
 export class DocumentService {

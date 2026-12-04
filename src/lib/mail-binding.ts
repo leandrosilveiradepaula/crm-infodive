@@ -1,12 +1,17 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { AuthorizedSessionContext } from './auth-server';
+import { getSessionSecret } from './session-secret';
 
 export const MAIL_COOKIES = { access:'crm_provider_token', refresh:'crm_refresh_token', binding:'crm_mail_binding', intent:'crm_mail_intent', connection:'crm_mail_connection' } as const;
 export const MAIL_INTENT_TTL=600;
 export const MAIL_BINDING_TTL=30*86400;
 const sign=(value:string)=>{
-    const secret=process.env.SESSION_SECRET;
-    if(!secret || secret.length<32) throw new Error('Mail security configuration unavailable');
+    let secret:string;
+    try{
+        secret=getSessionSecret();
+    }catch{
+        throw new Error('Mail security configuration unavailable');
+    }
     return createHmac('sha256',secret).update('crm-mail-v1\0'+value).digest('hex');
 };
 const subject=(ctx:AuthorizedSessionContext)=>ctx.userId+':'+ctx.organizationId;

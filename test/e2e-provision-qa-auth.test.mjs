@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { QA_ACCOUNTS, requireQaConfiguration, provisionQaAuth } from './e2e/provision-qa-auth.mjs';
+import { QA_ACCOUNTS, getApprovedQaUrl, requireQaConfiguration, provisionQaAuth } from './e2e/provision-qa-auth.mjs';
 
-const project = 'https://lwpjiufsetnpjuoyline.supabase.co';
+const project = 'https://qa-project-example.supabase.co';
 const primary = '11111111-1111-4111-8111-111111111111';
 const isolated = '22222222-2222-4222-8222-222222222222';
 
@@ -12,6 +12,7 @@ function fixtureEnvironment(dir) {
     const envFile = join(dir, 'GITHUB_ENV');
     writeFileSync(envFile, '');
     return {
+        CRM_B4_APPROVED_SUPABASE_URL: project,
         CRM_B4_SUPABASE_URL: project,
         CRM_B4_BACKEND_ISOLATED: 'true',
         CRM_B4_SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_synthetic_test_not_a_real_key',
@@ -97,9 +98,10 @@ function fakeProtectedClient() {
 }
 
 describe('protected QA-only Supabase Auth provisioner (offline)', () => {
-    it('rejects wrong projects, missing protected credentials and absent isolation before network calls', () => {
+    it('rejects wrong projects, missing approved URL, missing protected credentials and absent isolation before network calls', () => {
         const cfg = {
             CRM_B4_BACKEND_ISOLATED: 'true',
+            CRM_B4_APPROVED_SUPABASE_URL: project,
             CRM_B4_SUPABASE_URL: project,
             CRM_B4_SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_fake',
             RUNNER_TEMP: '/tmp',
@@ -107,10 +109,19 @@ describe('protected QA-only Supabase Auth provisioner (offline)', () => {
         };
         expect(() => requireQaConfiguration({ ...cfg, CRM_B4_BACKEND_ISOLATED: 'false' }))
             .toThrow('ISOLATION_NOT_APPROVED');
+        expect(() => requireQaConfiguration({ ...cfg, CRM_B4_APPROVED_SUPABASE_URL: '' }))
+            .toThrow('NOT_THE_APPROVED_QA_PROJECT');
+        expect(() => requireQaConfiguration({ ...cfg, CRM_B4_APPROVED_SUPABASE_URL: 'http://qa-project-example.supabase.co', CRM_B4_SUPABASE_URL: 'http://qa-project-example.supabase.co' }))
+            .toThrow('NOT_THE_APPROVED_QA_PROJECT');
+        expect(() => requireQaConfiguration({ ...cfg, CRM_B4_APPROVED_SUPABASE_URL: 'https://evil.example.com', CRM_B4_SUPABASE_URL: 'https://evil.example.com' }))
+            .toThrow('NOT_THE_APPROVED_QA_PROJECT');
         expect(() => requireQaConfiguration({ ...cfg, CRM_B4_SUPABASE_URL: 'https://production.supabase.co' }))
             .toThrow('NOT_THE_APPROVED_QA_PROJECT');
+        expect(getApprovedQaUrl(cfg)).toBe(project);
         expect(() => requireQaConfiguration({ ...cfg, CRM_B4_SUPABASE_SERVICE_ROLE_KEY: '' }))
             .toThrow('QA_ADMIN_SECRET_MISSING');
+        const script = readFileSync(new URL('./e2e/provision-qa-auth.mjs', import.meta.url), 'utf8');
+        expect(script).not.toContain('lwpjiufsetnpjuoyline');
         expect(QA_ACCOUNTS).toHaveLength(4);
         expect(new Set(QA_ACCOUNTS.map((a) => a.email)).size).toBe(4);
         expect(QA_ACCOUNTS.every((a) => a.email.endsWith('@example.invalid'))).toBe(true);

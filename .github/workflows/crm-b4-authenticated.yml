@@ -23,7 +23,7 @@ jobs:
   # This job finishes BEFORE GitHub presents any environment approval request.
   local-parity-preflight:
     name: Check real local CRM E2E on this exact SHA
-    if: github.event.number == 218 && github.head_ref == 'ux-ui/crm214-b4-integrated-qa' && github.event.pull_request.head.repo.full_name == github.repository
+    if: vars.CRM_B4_APPROVED_PR_NUMBER != '' && vars.CRM_B4_APPROVED_BRANCH != '' && format('{0}', github.event.number) == vars.CRM_B4_APPROVED_PR_NUMBER && github.head_ref == vars.CRM_B4_APPROVED_BRANCH && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -51,7 +51,7 @@ jobs:
   authenticated:
     needs: local-parity-preflight
     name: B4 authenticated E2E (real CRM pages)
-    if: github.event.number == 218 && github.head_ref == 'ux-ui/crm214-b4-integrated-qa' && github.event.pull_request.head.repo.full_name == github.repository
+    if: vars.CRM_B4_APPROVED_PR_NUMBER != '' && vars.CRM_B4_APPROVED_BRANCH != '' && format('{0}', github.event.number) == vars.CRM_B4_APPROVED_PR_NUMBER && github.head_ref == vars.CRM_B4_APPROVED_BRANCH && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     # GitHub requires a human reviewer to approve this exact workflow run
@@ -71,6 +71,11 @@ jobs:
       - name: Attest ready staging deployment and create ephemeral Vercel SSO bypass
         env:
           CRM_B4_BACKEND_ISOLATED: ${{ vars.CRM_B4_BACKEND_ISOLATED }}
+          CRM_B4_APPROVED_VERCEL_TEAM_ID: ${{ vars.CRM_B4_APPROVED_VERCEL_TEAM_ID }}
+          CRM_B4_APPROVED_VERCEL_PROJECT_ID: ${{ vars.CRM_B4_APPROVED_VERCEL_PROJECT_ID }}
+          CRM_B4_APPROVED_BRANCH: ${{ vars.CRM_B4_APPROVED_BRANCH }}
+          CRM_B4_APPROVED_REPOSITORY: ${{ vars.CRM_B4_APPROVED_REPOSITORY }}
+          CRM_B4_APPROVED_PR_NUMBER: ${{ vars.CRM_B4_APPROVED_PR_NUMBER }}
           CRM_B4_VERCEL_TEAM_ID: ${{ vars.CRM_B4_VERCEL_TEAM_ID }}
           CRM_B4_VERCEL_PROJECT_ID: ${{ vars.CRM_B4_VERCEL_PROJECT_ID }}
           CRM_B4_VERCEL_TOKEN: ${{ secrets.CRM_B4_VERCEL_TOKEN }}
@@ -80,7 +85,8 @@ jobs:
         run: node test/e2e/prepare-qa-preview.mjs prepare
       - name: Create and confirm fictitious QA users through protected Supabase Auth Admin
         env:
-          CRM_B4_SUPABASE_URL: https://lwpjiufsetnpjuoyline.supabase.co
+          CRM_B4_APPROVED_SUPABASE_URL: ${{ vars.CRM_B4_APPROVED_SUPABASE_URL }}
+          CRM_B4_SUPABASE_URL: ${{ vars.CRM_B4_SUPABASE_URL }}
           CRM_B4_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.CRM_B4_SUPABASE_SERVICE_ROLE_KEY }}
           CRM_B4_BACKEND_ISOLATED: ${{ vars.CRM_B4_BACKEND_ISOLATED }}
         run: node test/e2e/provision-qa-auth.mjs
@@ -114,6 +120,11 @@ jobs:
         if: always()
         env:
           CRM_B4_BACKEND_ISOLATED: ${{ vars.CRM_B4_BACKEND_ISOLATED }}
+          CRM_B4_APPROVED_VERCEL_TEAM_ID: ${{ vars.CRM_B4_APPROVED_VERCEL_TEAM_ID }}
+          CRM_B4_APPROVED_VERCEL_PROJECT_ID: ${{ vars.CRM_B4_APPROVED_VERCEL_PROJECT_ID }}
+          CRM_B4_APPROVED_BRANCH: ${{ vars.CRM_B4_APPROVED_BRANCH }}
+          CRM_B4_APPROVED_REPOSITORY: ${{ vars.CRM_B4_APPROVED_REPOSITORY }}
+          CRM_B4_APPROVED_PR_NUMBER: ${{ vars.CRM_B4_APPROVED_PR_NUMBER }}
           CRM_B4_VERCEL_TEAM_ID: ${{ vars.CRM_B4_VERCEL_TEAM_ID }}
           CRM_B4_VERCEL_PROJECT_ID: ${{ vars.CRM_B4_VERCEL_PROJECT_ID }}
           CRM_B4_VERCEL_TOKEN: ${{ secrets.CRM_B4_VERCEL_TOKEN }}

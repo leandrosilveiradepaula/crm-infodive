@@ -5,9 +5,11 @@ import { join } from 'node:path';
 import { assertProtectedQa, chooseApprovedDeployment, prepareQaPreview, revokeQaPreviewBypass } from './e2e/prepare-qa-preview.mjs';
 
 const sha = 'a'.repeat(40);
-const qaProjectId = 'prj_DhLwVxE59HpWzp2YPrWw4sZpKGXc';
-const qaTeamId = 'team_Zkee7KNuBllZCEI327veFF3d';
-const qaBranch = 'ux-ui/crm214-b4-integrated-qa';
+const qaProjectId = 'prj_QaSyntheticExample123';
+const qaTeamId = 'team_QaSyntheticExample123';
+const qaBranch = 'qa-branch-example';
+const qaRepository = 'owner-example/crm-infodive';
+const qaPrNumber = '999';
 const deployment = {
     id: 'dpl_QaExample123',
     projectId: qaProjectId,
@@ -23,14 +25,19 @@ function makeEnv(dir) {
     writeFileSync(filename, '');
     return {
         CRM_B4_BACKEND_ISOLATED: 'true',
+        CRM_B4_APPROVED_VERCEL_PROJECT_ID: qaProjectId,
+        CRM_B4_APPROVED_VERCEL_TEAM_ID: qaTeamId,
+        CRM_B4_APPROVED_BRANCH: qaBranch,
+        CRM_B4_APPROVED_REPOSITORY: qaRepository,
+        CRM_B4_APPROVED_PR_NUMBER: qaPrNumber,
         CRM_B4_VERCEL_PROJECT_ID: qaProjectId,
         CRM_B4_VERCEL_TEAM_ID: qaTeamId,
         CRM_B4_VERCEL_TOKEN: 'synthetic-unit-test-only-token',
         CRM_B4_EXPECTED_SHA: sha,
         CRM_B4_EXPECTED_BRANCH: qaBranch,
-        CRM_B4_PR_NUMBER: '218',
+        CRM_B4_PR_NUMBER: qaPrNumber,
         GITHUB_EVENT_NAME: 'pull_request',
-        GITHUB_REPOSITORY: 'leandrosilveiradepaula/crm-infodive',
+        GITHUB_REPOSITORY: qaRepository,
         GITHUB_ENV: filename,
     };
 }
@@ -75,6 +82,12 @@ describe('QA staging deployment and temporary Vercel SSO bypass (offline)', () =
         const dir = mkdtempSync(join(tmpdir(), 'crm214-qa-negative-'));
         try {
             const env = makeEnv(dir);
+            expect(() => assertProtectedQa({ ...env, CRM_B4_APPROVED_VERCEL_PROJECT_ID: '' }))
+                .toThrow('QA_VERCEL_PROJECT_OR_TEAM_MISMATCH');
+            expect(() => assertProtectedQa({ ...env, CRM_B4_APPROVED_VERCEL_TEAM_ID: '' }))
+                .toThrow('QA_VERCEL_PROJECT_OR_TEAM_MISMATCH');
+            expect(() => assertProtectedQa({ ...env, CRM_B4_APPROVED_PR_NUMBER: '' }))
+                .toThrow('QA_GITHUB_EVENT_NOT_APPROVED');
             expect(() => assertProtectedQa({ ...env, CRM_B4_VERCEL_PROJECT_ID: 'prj_original' }))
                 .toThrow('QA_VERCEL_PROJECT_OR_TEAM_MISMATCH');
             expect(() => assertProtectedQa({ ...env, CRM_B4_VERCEL_TEAM_ID: 'team_original' }))
@@ -87,23 +100,29 @@ describe('QA staging deployment and temporary Vercel SSO bypass (offline)', () =
                 .toThrow('QA_GITHUB_EVENT_NOT_APPROVED');
             expect(() => assertProtectedQa({ ...env, CRM_B4_EXPECTED_SHA: 'not-a-sha' }))
                 .toThrow('QA_REVIEWED_SHA_OR_RUNNER_MISSING');
+            const script = readFileSync(new URL('./e2e/prepare-qa-preview.mjs', import.meta.url), 'utf8');
+            expect(script).not.toContain('prj_DhLwVxE59HpWzp2YPrWw4sZpKGXc');
+            expect(script).not.toContain('team_Zkee7KNuBllZCEI327veFF3d');
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
     });
 
     it('refuses a production deployment or mismatched branch/sha instead of making a bypass', () => {
-        expect(chooseApprovedDeployment({ deployments: [deployment] }, sha).id).toBe(deployment.id);
-        expect(chooseApprovedDeployment({ deployments: [{ ...deployment, projectId: undefined }] }, sha).id)
+        const approved = { qaProjectId, qaBranch };
+        expect(chooseApprovedDeployment({ deployments: [deployment] }, sha, approved).id).toBe(deployment.id);
+        expect(chooseApprovedDeployment({ deployments: [{ ...deployment, projectId: undefined }] }, sha, approved).id)
             .toBe(deployment.id);
-        expect(() => chooseApprovedDeployment({ deployments: [{ ...deployment, projectId: 'prj_wrong' }] }, sha))
+        expect(() => chooseApprovedDeployment({ deployments: [deployment] }, sha))
+            .toThrow('QA_APPROVED_CONFIG_MISSING');
+        expect(() => chooseApprovedDeployment({ deployments: [{ ...deployment, projectId: 'prj_wrong' }] }, sha, approved))
             .toThrow('QA_STAGING_READY_FOR_REVIEWED_SHA_NOT_FOUND');
-        expect(() => chooseApprovedDeployment({ deployments: [{ ...deployment, target: 'production' }] }, sha))
+        expect(() => chooseApprovedDeployment({ deployments: [{ ...deployment, target: 'production' }] }, sha, approved))
             .toThrow('QA_STAGING_READY_FOR_REVIEWED_SHA_NOT_FOUND');
         expect(() => chooseApprovedDeployment({
             deployments: [{ ...deployment, meta: { ...deployment.meta, githubCommitSha: 'b'.repeat(40) } }],
-        }, sha)).toThrow('QA_STAGING_READY_FOR_REVIEWED_SHA_NOT_FOUND');
-        expect(() => chooseApprovedDeployment({ deployments: [{ ...deployment, readyState: 'BUILDING' }] }, sha))
+        }, sha, approved)).toThrow('QA_STAGING_READY_FOR_REVIEWED_SHA_NOT_FOUND');
+        expect(() => chooseApprovedDeployment({ deployments: [{ ...deployment, readyState: 'BUILDING' }] }, sha, approved))
             .toThrow('QA_STAGING_READY_FOR_REVIEWED_SHA_NOT_FOUND');
     });
 
@@ -132,7 +151,7 @@ describe('QA staging deployment and temporary Vercel SSO bypass (offline)', () =
     it('masks temporary bypass before calling Vercel or exporting it to Actions', () => {
         const file = readFileSync(new URL('./e2e/prepare-qa-preview.mjs', import.meta.url), 'utf8');
         const mask = file.indexOf("process.stdout.write('::add-mask::' + bypass");
-        const grant = file.indexOf('    await changeBypass(fetchFn, env, {');
+        const grant = file.indexOf('    await changeBypass(fetchFn, env, approved, {');
         const exportEnv = file.indexOf("'CRM_B4_PROTECTION_BYPASS=' + bypass");
         expect(mask).toBeGreaterThan(0);
         expect(grant).toBeGreaterThan(mask);

@@ -1,3 +1,13 @@
+## 2026-12-04 — Monorepo Split, Clean Architecture Decoupling, Security Hardening & Test Expansion (Etapas 0–5)
+
+Owner explicitly authorized (`2026-12-04T14:43:41Z`) full execution of Etapas 0–5 on branch `chore/repo-split-clean-architecture` (branched from `main` @ `4aaaa59bc463b1f1c0d5b1e8970d4a0f456efb9b`), including local per-stage verified commits on `chore/repo-split-clean-architecture`.
+
+Constraints and invariants:
+- No `git filter-repo`, no `git push --force`, no automatic merge to `main`, and no external deploy to Vercel or Supabase.
+- Never modify the SQL bytes of any existing `supabase/migrations/*.sql` file (preserve exact file hashes when moving to `back/supabase/migrations/` in Etapa 3).
+- Preserve Design System centralization (`tokens.css` as single primitive source, `localDecisions: 0`, and zero DS gate regressions).
+- Manual rotation of the exposed Supabase `service_role` key (`mpmhmjepmmpxbsmekldf`) is handled separately by the owner in Supabase.
+
 ## 2026-12-02 — Correct supplier selection cancel contrast and collect the full state matrix (#233)
 
 Baseline 60d370838140d3deec90770d46c7f2f177c457f8: CI and PG16/17 PASS; QA 46890737569: 516/516 route checks, 49/50 journeys. New stage diagnostics prove that modal-safe theme switching, labels and keyboard focus all passed in desktop light; actual artifact 15609544663 shows a single contrast violation on Cancelar (3.82:1, foreground #e7000b/background #f7e1e3), not a currency or database failure. ZIP verified, actual screenshot inspected alongside private 19-reference montage. UI/UX Pro Max search executed for neutral secondary actions/contrast/focus. Reproduced 3.82 in isolated Chromium with exact current color tokens; neutral shared outline button contrast passed 6/6 normal/hover/focus combinations, minimum 15.58:1. This is a token-level test, not actual app certification. Cancel merely clears selection; use shared outline variant + foreground instead of destructive tint; accessible expanded state and explicit bulk delete label; preserve handlers and financial logic. Supplier journey now independently visits eight states (priced/catalog x desktop/mobile x light/dark), runs existing desktop axe and mobile reachability checks, verifies neutral cancellation/reset, logs every phase failure while continuing the remaining states, then independently compares catalog/deal snapshots and fails unless all eight distinct states pass. No suppression, forced click or removal of named journeys. Prior accessibility edits are now partially evidenced, not globally accepted. Exact canonical migration unchanged. No hosted writes, deploy or automatic merge; backup remains deferred.

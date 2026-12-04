@@ -60,7 +60,7 @@ async function handlePOST(req: NextRequest) {
                         i.sales_order.deal.customer.id!==i.sales_order.deal.account_id)))))) throw new Error('Conciliação indisponível, vínculos inconsistentes ou lote acima do limite.');
 
         // 2. Call Gemini v1 API directly to avoid SDK v1beta issues
-        const genAIUrl = `https://generativelanguage.googleapis.com/v1/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
+        const genAIUrl = 'https://generativelanguage.googleapis.com/v1/models/gemini-1.5-flash:generateContent';
         
         const prompt = `
             Você é um assistente financeiro especializado em reconciliação bancária.
@@ -102,7 +102,10 @@ async function handlePOST(req: NextRequest) {
 
         const aiRes = await fetch(genAIUrl, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': apiKey,
+            },
             body: JSON.stringify({
                 contents: [{ parts: [{ text: prompt }] }]
             })

@@ -150,9 +150,14 @@ describe('authenticated E2E smoke contract', () => {
 
     it('ships a protected PR-specific E2E workflow that fails while QA is unconfigured', () => {
         const workflow = readFileSync(resolve(process.cwd(), '.github/workflows/crm-b4-authenticated.yml'), 'utf8');
-        expect(workflow).toContain("github.head_ref == 'ux-ui/crm214-b4-integrated-qa'");
+        expect(workflow).toContain('github.head_ref == vars.CRM_B4_APPROVED_BRANCH');
         expect(workflow).toContain('environment: crm-ui-qa');
-        expect(workflow).toContain('github.event.number == 218');
+        expect(workflow).toContain("format('{0}', github.event.number) == vars.CRM_B4_APPROVED_PR_NUMBER");
+        expect(workflow).toContain('CRM_B4_APPROVED_VERCEL_PROJECT_ID: ${{ vars.CRM_B4_APPROVED_VERCEL_PROJECT_ID }}');
+        expect(workflow).toContain('CRM_B4_APPROVED_VERCEL_TEAM_ID: ${{ vars.CRM_B4_APPROVED_VERCEL_TEAM_ID }}');
+        expect(workflow).toContain('CRM_B4_APPROVED_SUPABASE_URL: ${{ vars.CRM_B4_APPROVED_SUPABASE_URL }}');
+        expect(workflow).toContain('CRM_B4_SUPABASE_URL: ${{ vars.CRM_B4_SUPABASE_URL }}');
+        expect(workflow).not.toContain('lwpjiufsetnpjuoyline');
         expect(workflow).toContain('cancel-in-progress: false');
         expect(workflow).toContain('node test/e2e/prepare-qa-preview.mjs prepare');
         expect(workflow).toContain('node test/e2e/prepare-qa-preview.mjs cleanup');
@@ -213,7 +218,9 @@ describe('authenticated E2E smoke contract', () => {
 
     it('provisions synthetic QA users through Supabase Auth Admin only in a protected environment', () => {
         const bootstrap = readFileSync(resolve(process.cwd(), 'test/e2e/provision-qa-auth.mjs'), 'utf8');
-        expect(bootstrap).toContain("QA_URL = 'https://lwpjiufsetnpjuoyline.supabase.co'");
+        expect(bootstrap).toContain('CRM_B4_APPROVED_SUPABASE_URL');
+        expect(bootstrap).toContain('NOT_THE_APPROVED_QA_PROJECT');
+        expect(bootstrap).not.toContain('lwpjiufsetnpjuoyline');
         expect(bootstrap).toContain('CRM_B4_BACKEND_ISOLATED');
         expect(bootstrap).toContain('auth.admin.createUser');
         expect(bootstrap).toContain('auth.admin.updateUserById');
@@ -228,6 +235,16 @@ describe('authenticated E2E smoke contract', () => {
         });
         expect(result.status).toBe(2);
         expect(result.stderr).toContain('CRM_QA_AUTH_PROVISION=BLOCKED: ISOLATION_NOT_APPROVED');
+        const missingApproved = spawnSync(process.execPath, ['test/e2e/provision-qa-auth.mjs'], {
+            cwd: process.cwd(),
+            env: {
+                CRM_B4_BACKEND_ISOLATED: 'true',
+                CRM_B4_SUPABASE_URL: 'https://qa-example.supabase.co',
+            },
+            encoding: 'utf8',
+        });
+        expect(missingApproved.status).toBe(2);
+        expect(missingApproved.stderr).toContain('CRM_QA_AUTH_PROVISION=BLOCKED: NOT_THE_APPROVED_QA_PROJECT');
     });
 
     it('reads only a 0600 credentials file issued by the protected provisioner', () => {

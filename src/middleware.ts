@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { getIronSession } from 'iron-session'
-import { sessionOptions, SessionData } from '@/lib/session'
+import { getSessionOptions, type SessionData } from '@/lib/session-options'
 import { isPublicRoute } from '@/lib/public-routes'
 
 export async function middleware(request: NextRequest) {
@@ -10,7 +10,7 @@ export async function middleware(request: NextRequest) {
     const session = await getIronSession<SessionData>(
         request,
         response,
-        sessionOptions
+        getSessionOptions()
     )
 
     const { pathname } = request.nextUrl

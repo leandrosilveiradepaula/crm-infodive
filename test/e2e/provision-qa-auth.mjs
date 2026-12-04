@@ -8,9 +8,32 @@ import { basename, join } from 'node:path';
  * the CRM original. Uses Supabase Auth Admin API, not direct auth.users SQL.
  * Passwords rotate per protected CI run and never enter source, stdout or artifacts.
  */
-const QA_URL = 'https://lwpjiufsetnpjuoyline.supabase.co';
 const primaryName = 'Empresa QA Fictícia';
 const isolatedName = 'Empresa Controle QA';
+
+export function getApprovedQaUrl(env) {
+    const approved = env?.CRM_B4_APPROVED_SUPABASE_URL;
+    if (typeof approved !== 'string' || !approved) {
+        throw Error('NOT_THE_APPROVED_QA_PROJECT');
+    }
+    let url;
+    try {
+        url = new URL(approved);
+    } catch {
+        throw Error('NOT_THE_APPROVED_QA_PROJECT');
+    }
+    if (url.protocol !== 'https:' ||
+        !/^[a-z0-9-]+\.supabase\.co$/i.test(url.hostname) ||
+        url.username || url.password || url.search || url.hash ||
+        (url.pathname !== '/' && url.pathname !== '') ||
+        approved !== url.origin) {
+        throw Error('NOT_THE_APPROVED_QA_PROJECT');
+    }
+    if (env.CRM_B4_SUPABASE_URL !== approved) {
+        throw Error('NOT_THE_APPROVED_QA_PROJECT');
+    }
+    return approved;
+}
 
 export const QA_ACCOUNTS = Object.freeze([
     {
@@ -55,12 +78,13 @@ export const QA_ACCOUNTS = Object.freeze([
 
 export function requireQaConfiguration(env) {
     if (env.CRM_B4_BACKEND_ISOLATED !== 'true') throw Error('ISOLATION_NOT_APPROVED');
-    if (env.CRM_B4_SUPABASE_URL !== QA_URL) throw Error('NOT_THE_APPROVED_QA_PROJECT');
+    const qaUrl = getApprovedQaUrl(env);
     if (!env.CRM_B4_SUPABASE_SERVICE_ROLE_KEY ||
         !['sb_secret_', 'eyJ'].some((prefix) => env.CRM_B4_SUPABASE_SERVICE_ROLE_KEY.startsWith(prefix))) {
         throw Error('QA_ADMIN_SECRET_MISSING');
     }
     if (!env.RUNNER_TEMP || !env.GITHUB_ENV) throw Error('PROTECTED_CI_REQUIRED');
+    return qaUrl;
 }
 
 function assertNoError(value, code) {
@@ -89,8 +113,8 @@ async function assignFixture(client, table, nameColumn, name, organizationId, pa
 }
 
 export async function provisionQaAuth(env, clientFactory = createClient) {
-    requireQaConfiguration(env);
-    const client = clientFactory(QA_URL, env.CRM_B4_SUPABASE_SERVICE_ROLE_KEY, {
+    const qaUrl = requireQaConfiguration(env);
+    const client = clientFactory(qaUrl, env.CRM_B4_SUPABASE_SERVICE_ROLE_KEY, {
         auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });
 

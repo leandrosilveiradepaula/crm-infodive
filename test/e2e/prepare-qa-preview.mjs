@@ -2,25 +2,41 @@ import { randomBytes } from 'node:crypto';
 import { appendFile } from 'node:fs/promises';
 import { verifyVercelPreview } from './verify-vercel-preview.mjs';
 
-const qaProjectId = 'prj_DhLwVxE59HpWzp2YPrWw4sZpKGXc';
-const qaTeamId = 'team_Zkee7KNuBllZCEI327veFF3d';
-const qaBranch = 'ux-ui/crm214-b4-integrated-qa';
-const qaRepository = 'leandrosilveiradepaula/crm-infodive';
 const apiOrigin = 'https://api.vercel.com';
+
+export function getApprovedQaConfig(env) {
+    const qaProjectId = env?.CRM_B4_APPROVED_VERCEL_PROJECT_ID;
+    const qaTeamId = env?.CRM_B4_APPROVED_VERCEL_TEAM_ID;
+    const qaBranch = env?.CRM_B4_APPROVED_BRANCH;
+    const qaRepository = env?.CRM_B4_APPROVED_REPOSITORY;
+    const qaPrNumber = env?.CRM_B4_APPROVED_PR_NUMBER;
+    if (!qaProjectId || !/^prj_[A-Za-z0-9]+$/.test(qaProjectId) ||
+        !qaTeamId || !/^team_[A-Za-z0-9]+$/.test(qaTeamId)) {
+        throw Error('QA_VERCEL_PROJECT_OR_TEAM_MISMATCH');
+    }
+    if (!qaBranch || typeof qaBranch !== 'string' ||
+        !qaRepository || !/^[^/\s]+\/[^/\s]+$/.test(qaRepository) ||
+        !qaPrNumber || !/^[1-9][0-9]*$/.test(qaPrNumber)) {
+        throw Error('QA_GITHUB_EVENT_NOT_APPROVED');
+    }
+    return { qaProjectId, qaTeamId, qaBranch, qaRepository, qaPrNumber };
+}
 
 export function assertProtectedQa(env, needSha = true) {
     if (env.CRM_B4_BACKEND_ISOLATED !== 'true') throw Error('QA_BACKEND_ISOLATION_NOT_APPROVED');
-    if (env.CRM_B4_VERCEL_PROJECT_ID !== qaProjectId || env.CRM_B4_VERCEL_TEAM_ID !== qaTeamId) {
+    const approved = getApprovedQaConfig(env);
+    if (env.CRM_B4_VERCEL_PROJECT_ID !== approved.qaProjectId || env.CRM_B4_VERCEL_TEAM_ID !== approved.qaTeamId) {
         throw Error('QA_VERCEL_PROJECT_OR_TEAM_MISMATCH');
     }
     if (!env.CRM_B4_VERCEL_TOKEN || env.CRM_B4_VERCEL_TOKEN.length < 10) throw Error('QA_VERCEL_TOKEN_MISSING');
-    if (env.GITHUB_EVENT_NAME !== 'pull_request' || env.GITHUB_REPOSITORY !== qaRepository ||
-        env.CRM_B4_EXPECTED_BRANCH !== qaBranch || env.CRM_B4_PR_NUMBER !== '218') {
+    if (env.GITHUB_EVENT_NAME !== 'pull_request' || env.GITHUB_REPOSITORY !== approved.qaRepository ||
+        env.CRM_B4_EXPECTED_BRANCH !== approved.qaBranch || env.CRM_B4_PR_NUMBER !== approved.qaPrNumber) {
         throw Error('QA_GITHUB_EVENT_NOT_APPROVED');
     }
     if (needSha && (!/^[a-f0-9]{40}$/.test(env.CRM_B4_EXPECTED_SHA || '') || !env.GITHUB_ENV)) {
         throw Error('QA_REVIEWED_SHA_OR_RUNNER_MISSING');
     }
+    return approved;
 }
 
 async function apiFetch(fetchFn, path, options, action) {
@@ -36,7 +52,10 @@ function apiHeaders(token) {
     return { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
 }
 
-export function chooseApprovedDeployment(payload, sha) {
+export function chooseApprovedDeployment(payload, sha, approvedConfig = {}) {
+    const qaProjectId = approvedConfig.qaProjectId || approvedConfig.projectId;
+    const qaBranch = approvedConfig.qaBranch || approvedConfig.branch;
+    if (!qaProjectId || !qaBranch) throw Error('QA_APPROVED_CONFIG_MISSING');
     const items = payload.deployments;
     if (!Array.isArray(items)) throw Error('QA_DEPLOYMENT_INDEX_INVALID');
     const approved = items.filter((d) =>
@@ -55,8 +74,8 @@ export function chooseApprovedDeployment(payload, sha) {
     return approved[0];
 }
 
-async function changeBypass(fetchFn, env, body) {
-    const path = '/v1/projects/' + qaProjectId + '/protection-bypass?teamId=' + encodeURIComponent(qaTeamId);
+async function changeBypass(fetchFn, env, approved, body) {
+    const path = '/v1/projects/' + approved.qaProjectId + '/protection-bypass?teamId=' + encodeURIComponent(approved.qaTeamId);
     return apiFetch(fetchFn, path, {
         method: 'PATCH',
         headers: apiHeaders(env.CRM_B4_VERCEL_TOKEN),
@@ -65,24 +84,24 @@ async function changeBypass(fetchFn, env, body) {
 }
 
 export async function prepareQaPreview(env, fetchFn = globalThis.fetch) {
-    assertProtectedQa(env);
+    const approved = assertProtectedQa(env);
     const search = new URL('/v6/deployments', apiOrigin);
-    search.searchParams.set('projectId', qaProjectId);
-    search.searchParams.set('teamId', qaTeamId);
+    search.searchParams.set('projectId', approved.qaProjectId);
+    search.searchParams.set('teamId', approved.qaTeamId);
     search.searchParams.set('sha', env.CRM_B4_EXPECTED_SHA);
     search.searchParams.set('limit', '100');
     const response = await apiFetch(fetchFn, search.pathname + search.search, {
         headers: apiHeaders(env.CRM_B4_VERCEL_TOKEN),
     }, 'QA_DEPLOYMENT_INDEX');
-    const deployment = chooseApprovedDeployment(response, env.CRM_B4_EXPECTED_SHA);
+    const deployment = chooseApprovedDeployment(response, env.CRM_B4_EXPECTED_SHA, approved);
     const baseUrl = 'https://' + deployment.url;
     await verifyVercelPreview({
         baseUrl,
         deploymentId: deployment.id || deployment.uid,
         expectedSha: env.CRM_B4_EXPECTED_SHA,
-        expectedBranch: qaBranch,
-        projectId: qaProjectId,
-        teamId: qaTeamId,
+        expectedBranch: approved.qaBranch,
+        projectId: approved.qaProjectId,
+        teamId: approved.qaTeamId,
         token: env.CRM_B4_VERCEL_TOKEN,
         fetchFn,
     });
@@ -95,7 +114,7 @@ export async function prepareQaPreview(env, fetchFn = globalThis.fetch) {
     // token enters any API request or environment file so it is never logged.
     // A revoked bypass still must not appear unredacted in retained QA logs.
     process.stdout.write('::add-mask::' + bypass + '\n');
-    await changeBypass(fetchFn, env, {
+    await changeBypass(fetchFn, env, approved, {
         generate: { secret: bypass, note: 'CRM B4 protected E2E job - revoke on completion' },
     });
 
@@ -106,7 +125,7 @@ export async function prepareQaPreview(env, fetchFn = globalThis.fetch) {
             'CRM_B4_PROTECTION_BYPASS=' + bypass + '\n',
         );
     } catch {
-        await changeBypass(fetchFn, env, { revoke: { secret: bypass, regenerate: false } });
+        await changeBypass(fetchFn, env, approved, { revoke: { secret: bypass, regenerate: false } });
         throw Error('QA_RUNNER_ENVIRONMENT_WRITE_FAILED');
     }
     return { deploymentId: deployment.id || deployment.uid, reviewedSha: env.CRM_B4_EXPECTED_SHA, target: 'staging' };
@@ -115,9 +134,9 @@ export async function prepareQaPreview(env, fetchFn = globalThis.fetch) {
 export async function revokeQaPreviewBypass(env, fetchFn = globalThis.fetch) {
     // A failed/cancelled prepare step has nothing to revoke. No token may be logged.
     if (!env.CRM_B4_PROTECTION_BYPASS) return { skipped: true };
-    assertProtectedQa(env, false);
+    const approved = assertProtectedQa(env, false);
     if (!/^[a-f0-9]{32}$/.test(env.CRM_B4_PROTECTION_BYPASS)) throw Error('QA_BYPASS_TOKEN_INVALID');
-    await changeBypass(fetchFn, env, {
+    await changeBypass(fetchFn, env, approved, {
         revoke: { secret: env.CRM_B4_PROTECTION_BYPASS, regenerate: false },
     });
     return { revoked: true };

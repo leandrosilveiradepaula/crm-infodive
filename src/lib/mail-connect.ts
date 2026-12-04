@@ -5,10 +5,13 @@ import { createMailIntent, MAIL_COOKIES, MAIL_INTENT_TTL, mailCookieOptions } fr
 
 export async function beginMailboxConnection(){
     const ctx=await requireSessionContext();
-    const siteUrl=process.env.NEXT_PUBLIC_SITE_URL || (process.env.NODE_ENV==='production'?'':'http://localhost:3000');
+    const rawSiteUrl=process.env.SITE_URL || process.env.APP_ORIGIN || process.env.NEXT_PUBLIC_SITE_URL;
+    const isLocalDev=process.env.NODE_ENV==='development';
+    const siteUrl=rawSiteUrl || (isLocalDev?'http://localhost:3000':'');
+    if(!siteUrl)throw new Error('Endereço do CRM não configurado.');
     const site=new URL(siteUrl);
     if(site.username||site.password||site.search||site.hash||site.pathname!=='/'||
-        (site.protocol!=='https:'&&!(process.env.NODE_ENV!=='production'&&site.protocol==='http:'&&['localhost','127.0.0.1'].includes(site.hostname))))
+        (site.protocol!=='https:'&&!(isLocalDev&&site.protocol==='http:'&&['localhost','127.0.0.1'].includes(site.hostname))))
         throw new Error('Endereço do CRM inválido.');
     const client=await createClient();
     const {data,error}=await client.auth.signInWithOAuth({provider:'azure',options:{
