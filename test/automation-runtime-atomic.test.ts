@@ -4,7 +4,7 @@ vi.mock('../src/lib/supabase/admin',()=>({createAdminClient:()=>({rpc:mock.rpc})
 vi.mock('../src/lib/auth-server',()=>({requireSessionContext:mock.session}));
 vi.mock('next/cache',()=>({revalidatePath:vi.fn()}));
 import { AutomationService } from '../src/services/AutomationService';
-import { createAutomation,getAutomationWorkspace,getAutomationHistory } from '../src/app/(dashboard)/automations/actions';
+import { createAutomation,getAutomationWorkspace,getAutomationHistory } from '../src/api/automations';
 const ORG='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',ACTOR='11111111-1111-4111-8111-111111111111',ID='22222222-2222-4222-8222-222222222222';
 const revision='a'.repeat(64);
 const definition={name:'QA',description:'QA',category:'followup' as const,trigger:{type:'deal_created' as const,config:{}},conditions:[],actions:[{type:'create_task' as const,config:{title:'QA task'}}]};

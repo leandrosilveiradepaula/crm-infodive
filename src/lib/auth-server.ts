@@ -1,4 +1,4 @@
-import { headers } from 'next/headers';
+import { getRequestContext } from './request-context';
 import { getSession } from './session';
 import { createAdminClient } from './supabase/admin';
 
@@ -46,8 +46,7 @@ export async function requireSessionContext(): Promise<AuthorizedSessionContext>
 /** A middleware-injected header is an assertion, not an authority. */
 export async function requireUserId(): Promise<string> {
     const context = await requireSessionContext();
-    const requestHeaders = await headers();
-    if (requestHeaders.get('X-User-Id') !== context.userId) {
+    if (getRequestContext().getHeader('X-User-Id') !== context.userId) {
         throw new Error('Unauthorized: Invalid user header');
     }
     return context.userId;

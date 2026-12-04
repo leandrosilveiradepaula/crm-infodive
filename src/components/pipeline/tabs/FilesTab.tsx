@@ -8,7 +8,7 @@ import {
     uploadDealDocument,
     getDealDocumentSignedUrl,
     deleteDealDocument,
-} from '@/app/(dashboard)/pipeline/actions';
+} from '@/api-clients/pipeline';
 
 interface FilesTabProps {
     deal: Deal;

@@ -4,7 +4,7 @@ vi.mock('../src/lib/supabase/admin',()=>({createAdminClient:()=>({rpc:mock.rpc})
 vi.mock('../src/lib/auth-server',()=>({requireSessionContext:mock.session}));
 vi.mock('next/cache',()=>({revalidatePath:vi.fn()}));
 import { ContractService } from '../src/services/ContractService';
-import { getContracts,acceptContract } from '../src/app/(dashboard)/contracts/actions';
+import { getContracts,acceptContract } from '../src/api/contracts';
 const ORG='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', ACTOR='11111111-1111-4111-8111-111111111111', ID='22222222-2222-4222-8222-222222222222';
 const version='a'.repeat(64);
 const row={id:ID,organization_id:ORG,title:'QA',company_name:'QA',value:10,status:'draft',type:'service',

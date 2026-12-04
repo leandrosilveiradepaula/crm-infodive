@@ -7,7 +7,7 @@ import { createServiceDeskTicket,listServiceDeskTickets,
   transitionServiceDeskTicket,listServiceDeskAccounts,listServiceDeskContracts,
   addServiceDeskComment,recordServiceDeskTime,
   listServiceDeskAttachments,getServiceDeskAttachmentUrl,getServiceDeskWorkspace,getServiceDeskTicketDetail,getServiceDeskAccountContext,assignServiceDeskTicket,acknowledgeServiceDeskEscalation
-} from '../src/app/(dashboard)/service-desk/actions';
+} from '../src/services/ServiceDeskService';
 
 const USER='11111111-1111-4111-8111-111111111111';
 const ORG='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';

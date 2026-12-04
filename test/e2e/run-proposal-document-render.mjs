@@ -69,7 +69,7 @@ function assertColor(actual, hex, label) {
 }
 
 try {
-  const { ProposalPdfDocument } = await vite.ssrLoadModule('/src/components/proposals/pdf/ProposalPdfDocument.tsx');
+  const { ProposalPdfDocument } = await vite.ssrLoadModule('/src/pdf/ProposalPdfDocument.tsx');
   const { proposalDocumentColors, proposalDocumentBand } = await vite.ssrLoadModule('/src/design-system/proposal-document-colors.ts');
   const fixture = {
     dealTitle: 'Projeto QA Sintetico',

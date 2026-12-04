@@ -1,5 +1,5 @@
-import { createAdminClient } from '@/lib/supabase/admin';
-import { Handover } from '@/hooks/useHandover';
+import { createAdminClient } from '../lib/supabase/admin';
+import { Handover } from '../contracts/handover';
 
 export class HandoverService {
     static async getHandover(userId: string, dealId: string, organizationId: string) {

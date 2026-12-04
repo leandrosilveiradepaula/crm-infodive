@@ -19,9 +19,10 @@ import {
     uploadAccountDocument,
     getAccountDocumentSignedUrl,
     deleteAccountDocument,
-} from '@/app/(dashboard)/customers/actions';
+    getAccountAssets,
+    getAccountContracts,
+} from '@/api-clients/customers';
 import { PostSalesTab } from '@/components/customers/PostSalesTab';
-import { getAccountAssets, getAccountContracts } from '@/app/(dashboard)/customers/postSalesActions';
 
 interface ViewAccountModalProps {
     open: boolean;

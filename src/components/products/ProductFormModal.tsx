@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { createProduct, updateProduct } from '@/app/(dashboard)/products/actions';
+import { createProduct, updateProduct } from '@/api-clients/products';
 import { Loader2, Package, Server, Laptop, Cloud, Shield, Database, Layout, HardDrive, Cpu, DatabaseBackup, Archive, Network, Smartphone } from 'lucide-react';
 import { ThemeInput, ThemeLabel, ThemeSectionHeader, ThemeSelect } from '@/components/ui/theme/ThemeComponents';
 import { Switch } from '@/components/ui/switch';

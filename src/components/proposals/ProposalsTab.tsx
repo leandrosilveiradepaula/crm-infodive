@@ -3,7 +3,7 @@ import { FileText, Plus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
-import { fetchProposals } from '@/app/(dashboard)/pipeline/actions';
+import { fetchProposals } from '@/api-clients/pipeline';
 import { ProposalRow } from './ProposalRow';
 import type { Proposal } from '@/types/proposal';
 import { PROPOSAL_STATUS } from '@/lib/constants';

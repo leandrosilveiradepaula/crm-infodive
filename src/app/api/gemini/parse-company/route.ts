@@ -3,8 +3,9 @@ import { logOperationalError } from '@/lib/operational-telemetry';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { NextResponse } from 'next/server';
 import { requireSessionContext } from '@/lib/auth-server';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
     try { await requireSessionContext(); }
     catch { return NextResponse.json({ error: 'Unauthorized' }, { status: 401 }); }
     const denied=externalAiDenied('company-extraction');if(denied)return denied;
@@ -111,4 +112,8 @@ export async function POST(req: Request) {
 
         return NextResponse.json({ error: 'Erro ao processar dados da empresa' }, { status: 500 });
     }
+}
+
+export async function POST(req: Request) {
+    return runWithNextContext(() => handlePOST(req), req);
 }

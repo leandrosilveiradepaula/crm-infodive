@@ -7,7 +7,7 @@ import { User, Mail, Phone, Building, Loader2 } from 'lucide-react';
 import { Lead } from '@/types/lead';
 import { ThemeInput, ThemeLabel, ThemeSelect } from '@/components/ui/theme/ThemeComponents';
 import { useDialogBackgroundInert } from '@/components/ui/useDialogBackgroundInert';
-import { createLead, updateLead } from '@/app/(dashboard)/leads/actions';
+import { createLead, updateLead } from '@/api-clients/leads';
 
 interface LeadFormModalProps {
     isOpen: boolean;

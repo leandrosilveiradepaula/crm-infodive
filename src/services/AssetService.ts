@@ -1,6 +1,6 @@
-import { createAdminClient } from '@/lib/supabase/admin';
-import { CustomerAsset } from '@/types/postSales';
-import { logOperationalError } from '@/lib/operational-telemetry';
+import { createAdminClient } from '../lib/supabase/admin';
+import { CustomerAsset } from '../contracts/postSales';
+import { logOperationalError } from '../lib/operational-telemetry';
 
 export class AssetService {
     static async getAssets(userId: string, organizationId: string, accountId?: string): Promise<CustomerAsset[]> {

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { getContacts, createContact as createContactAction, updateContact as updateContactAction, deleteContact as deleteContactAction } from '@/app/(dashboard)/contacts/actions';
+import { getContacts, createContact as createContactAction, updateContact as updateContactAction, deleteContact as deleteContactAction } from '@/api-clients/contacts';
 import { Contact } from '@/types/contact';
 
 export const useContacts = () => {

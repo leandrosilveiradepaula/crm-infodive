@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { X, AlertTriangle, ChevronDown, UserMinus, ShieldCheck } from 'lucide-react';
 import { type UserProfile } from '../../hooks/useUsers';
-import { archiveUserAction } from '@/app/(dashboard)/settings/users-actions';
+import { archiveUserAction } from '@/api-clients/settings';
 import { toast } from 'sonner';
 
 interface ArchiveUserModalProps {

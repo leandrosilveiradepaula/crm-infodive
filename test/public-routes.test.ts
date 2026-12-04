@@ -5,6 +5,8 @@ describe('public route policy', () => {
   it('allows login and intentional public routes', () => {
     expect(isPublicRoute('/login')).toBe(true);
     expect(isPublicRoute('/auth/callback')).toBe(true);
+    expect(isPublicRoute('/api/auth/login')).toBe(true);
+    expect(isPublicRoute('/api/auth/signup')).toBe(true);
     expect(isPublicRoute('/api/auth/logout')).toBe(true);
     expect(isPublicRoute('/proposals/public/abcdef1234567890')).toBe(true);
     expect(isPublicRoute('/portal/abcdef1234567890abcdef1234567890')).toBe(true);

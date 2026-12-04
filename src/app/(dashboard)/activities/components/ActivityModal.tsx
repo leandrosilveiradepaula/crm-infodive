@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { X, Calendar, Clock, MapPin, Users, FileText, ChevronDown, Trash2 } from 'lucide-react';
 import type { Activity, ActivityType, ActivityPriority } from '@/types/activity';
-import { getAccountsDropdown, getDealsDropdown } from '../actions';
+import { getAccountsDropdown, getDealsDropdown } from '@/api-clients/activities';
 import { ThemeInput, ThemeSelect, ThemeLabel } from '@/components/ui/theme/ThemeComponents';
 import { toast } from 'sonner';
 

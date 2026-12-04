@@ -1,6 +1,6 @@
 import { createAdminClient } from './supabase/admin';
 import { requirePermission } from './server-authorization';
-import type { Permission } from '@/types/auth';
+import type { Permission } from '../contracts/auth';
 
 /** Only reviewed literal actions may create privileged audit intent records. */
 const ADMIN_EVENT_PERMISSIONS = {

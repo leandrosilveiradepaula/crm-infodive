@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { getAuditLogs, createAuditLog, AuditLog } from '@/app/(dashboard)/settings/audit-actions';
+import { getAuditLogs, createAuditLog, type AuditLog } from '@/api-clients/settings';
 
 export const useAuditLogs = () => {
     const [logs, setLogs] = useState<AuditLog[]>([]);

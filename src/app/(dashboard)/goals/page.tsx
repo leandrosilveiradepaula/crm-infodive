@@ -1,18 +1,23 @@
 import { Suspense } from 'react';
 import { requireSessionContext } from '@/lib/auth-server';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 import { GoalsClientPage } from './client-page';
-import { getUsersWithGoals, getCampaigns, getScenarios, getCommissionDeals } from './actions';
+import { getUsersWithGoals, getCampaigns, getScenarios, getCommissionDeals } from '@/api/goals';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 
 export default async function GoalsPage() {
-    const { userId } = await requireSessionContext();
+    const { userId, rawUsers, campaigns, scenarios, deals } = await runWithNextContext(async () => {
+        const { userId } = await requireSessionContext();
 
-    const [rawUsers, campaigns, scenarios, deals] = await Promise.all([
-        getUsersWithGoals(),
-        getCampaigns(),
-        getScenarios(userId),
-        getCommissionDeals()
-    ]);
+        const [rawUsers, campaigns, scenarios, deals] = await Promise.all([
+            getUsersWithGoals(),
+            getCampaigns(),
+            getScenarios(userId),
+            getCommissionDeals()
+        ]);
+
+        return { userId, rawUsers, campaigns, scenarios, deals };
+    });
 
     // Transform raw users to match UserGoalData
     const userData = rawUsers.map((u: any) => ({

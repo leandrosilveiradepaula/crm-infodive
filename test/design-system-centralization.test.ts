@@ -40,7 +40,7 @@ const locked = [
 describe('Design debt report distinguishes web CRM from PDF export', () => {
   it('preserves the complete inventory while separately grouping PDF renderers', () => {
     const code = read('scripts/report-design-system-debt.mjs');
-    expect(code).toContain("file.startsWith('src/components/proposals/pdf/')");
+    expect(code).toContain("file.startsWith('src/pdf/')");
     expect(code).toContain('const bySurface = {}');
     expect(code).toContain('byFamily, bySurface, highestDebtFiles');
     expect(code).toContain('localDecisions: total');
@@ -123,7 +123,7 @@ describe('Central design system — source propagation and strict migrated famil
   });
 
   it('persists individual themes by confirmed profile update without root revalidation races', () => {
-    const action = read('src/app/actions/theme-actions.ts');
+    const action = read('src/services/ThemeService.ts');
     const write = action.split('export async function updateUserTheme(')[1]
       ?.split('export async function updateOrgTheme(')[0] || '';
     expect(write).toContain('requireSessionContext()');

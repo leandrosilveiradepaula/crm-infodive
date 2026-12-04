@@ -2,9 +2,10 @@ import {externalAiDenied,readAiInput} from '../../../../lib/external-ai-policy';
 import { logOperationalError } from '@/lib/operational-telemetry';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { requireSessionContext } from '@/lib/auth-server';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 import { NextResponse } from 'next/server';
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
     try {
         await requireSessionContext();
     } catch {
@@ -104,4 +105,8 @@ export async function POST(req: Request) {
 
         return NextResponse.json({ error: 'Erro ao processar assinatura' }, { status: 500 });
     }
+}
+
+export async function POST(req: Request) {
+    return runWithNextContext(() => handlePOST(req), req);
 }

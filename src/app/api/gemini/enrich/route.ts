@@ -1,10 +1,11 @@
 import {externalAiDenied,readAiInput} from '../../../../lib/external-ai-policy';
 import { logOperationalError } from '@/lib/operational-telemetry';
 import { requireSessionContext } from '@/lib/auth-server';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 import { GoogleGenAI } from '@google/genai';
 import { NextResponse } from 'next/server';
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
     try {
         await requireSessionContext();
     } catch {
@@ -71,4 +72,8 @@ Formato de resposta esperado (JSON puro, sem markdown):
             error: 'Não foi possível confirmar as sugestões de pesquisa comercial.'
         }, { status: 500 });
     }
+}
+
+export async function POST(request: Request) {
+    return runWithNextContext(() => handlePOST(request), request);
 }

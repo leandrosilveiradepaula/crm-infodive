@@ -1,6 +1,7 @@
 import {externalAiDenied,readAiInput} from '../../../../lib/external-ai-policy';
 import { logOperationalError } from '@/lib/operational-telemetry';
 import { requireSessionContext } from '@/lib/auth-server';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 import { GoogleGenAI } from '@google/genai';
 import { NextResponse } from 'next/server';
 
@@ -19,7 +20,7 @@ type ExtractedProduct = {
     quantity?: number;
 };
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
     // 1. Auth Guard (iron-session)
     try {
         await requireSessionContext();
@@ -131,4 +132,8 @@ REGRAS IMPORTANTES:
         logOperationalError('api.gemini.extract', error);
         return NextResponse.json({ error: 'Erro ao processar imagem' }, { status: 500 });
     }
+}
+
+export async function POST(request: Request) {
+    return runWithNextContext(() => handlePOST(request), request);
 }

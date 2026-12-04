@@ -18,7 +18,7 @@ import { CompanyParserModal } from './CompanyParserModal';
 import { CustomerContactsSection } from './CustomerContactsSection';
 import { CustomerBranchesSection } from './CustomerBranchesSection';
 
-import { createAccount, updateAccount } from '@/app/(dashboard)/customers/actions';
+import { createAccount, updateAccount } from '@/api-clients/customers';
 import { CONFIG } from '@/lib/config';
 import { type Account, type AccountContact, type AccountBranch } from '@/types/account';
 

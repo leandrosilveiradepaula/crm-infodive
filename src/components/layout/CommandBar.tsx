@@ -8,7 +8,7 @@ import {
     LayoutDashboard, Briefcase, Users, Plus, Sparkles, ArrowRight, Loader2
 } from 'lucide-react';
 import { useDeals } from '../../hooks/useDeals';
-import { searchGlobal } from '@/app/(dashboard)/dashboard/actions';
+import { searchGlobal } from '@/api-clients/dashboard';
 import './CommandPalette.css';
 
 interface CommandBarProps {

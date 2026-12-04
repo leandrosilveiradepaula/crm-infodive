@@ -3,10 +3,11 @@ import { logOperationalError } from '@/lib/operational-telemetry';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { NextResponse } from 'next/server';
 import { requireSessionContext } from '@/lib/auth-server';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
     try {
         await requireSessionContext();
         const denied = externalAiDenied('customer-import');
@@ -111,4 +112,8 @@ export async function POST(req: Request) {
         logOperationalError('api.customers.import', error);
         return NextResponse.json({ error: 'Erro ao importar clientes' }, { status: 500 });
     }
+}
+
+export async function POST(req: Request) {
+    return runWithNextContext(() => handlePOST(req), req);
 }

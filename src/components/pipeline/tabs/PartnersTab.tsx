@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import { Building2, User, Globe, Mail, Phone, ChevronDown } from 'lucide-react';
-import { updateDeal } from '@/app/(dashboard)/pipeline/actions';
+import { updateDeal } from '@/api-clients/pipeline';
 import { Deal } from '@/types/deal';
 import { Account, AccountContact } from '@/types/account';
 import { Contact } from '@/types/contact';

@@ -1,6 +1,6 @@
-import { createAdminClient } from '@/lib/supabase/admin';
-import type { SalesOrder, SalesOrderItem } from '@/hooks/useSalesOrders';
-import { commercialRpcError } from '@/lib/commercial-rpc-errors';
+import { createAdminClient } from '../lib/supabase/admin';
+import type { SalesOrder, SalesOrderItem } from '../contracts/sales';
+import { commercialRpcError } from '../lib/commercial-rpc-errors';
 import { readCommercialScope, readScopedOrderRows } from '../lib/commercial-read-scope';
 
 export class SalesService {

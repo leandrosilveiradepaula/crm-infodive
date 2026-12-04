@@ -6,7 +6,7 @@ import { useDialogBackgroundInert } from '@/components/ui/useDialogBackgroundIne
 import { Button } from '@/components/ui/button';
 import { type Automation } from '@/types/automation';
 import { automationSummary, automationTriggerLabel } from './automation-presentation';
-import { getAutomationHistory } from '@/app/(dashboard)/automations/actions';
+import { getAutomationHistory } from '@/api-clients/automations';
 
 interface AutomationHistorySheetProps {
     automation: Automation | null;

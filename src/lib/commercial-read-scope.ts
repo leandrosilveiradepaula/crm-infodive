@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AuthorizedSessionContext } from './auth-server';
-import { ROLE_PERMISSIONS, roleAllowsPermission } from './permission-matrix';
+import { ROLE_PERMISSIONS, roleAllowsPermission } from '../contracts/permission-matrix';
 
 export type CommercialReadScope = AuthorizedSessionContext & { viewAll: boolean };
 

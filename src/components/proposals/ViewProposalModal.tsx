@@ -23,7 +23,7 @@ import { useProposalPpt } from '@/hooks/useProposalPpt';
 import { useProposalDocx } from '@/hooks/useProposalDocx';
 import { formatCurrency } from '@/utils/analytics';
 import { PROPOSAL_STATUS } from '@/lib/constants';
-import { getOrganizationTheme } from '@/app/actions/theme-actions';
+import { getOrganizationTheme } from '@/api-clients/theme';
 import { Zap, ShieldCheck, Download, Send, History, ExternalLink, FileText, TrendingUp, Loader2, User, Calendar } from 'lucide-react';
 import type { Proposal } from '@/types/proposal';
 import type { Deal } from '@/types/deal';

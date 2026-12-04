@@ -5,7 +5,7 @@
  * Centralized values in src/design-system/tokens.css are not UI hardcodes.
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -44,7 +44,7 @@ export const fullyMigratedModules = Object.freeze([
   'src/app/portal/[id]/page.tsx',
   'src/app/proposals/public/[token]/page.tsx',
   'src/components/charts/AccessibleChart.tsx',
-  'src/components/proposals/pdf/PdfCustomNotesPage.tsx',
+  'src/pdf/PdfCustomNotesPage.tsx',
   'src/components/layout/Header.tsx',
   'src/app/debug/page.tsx',
   'src/app/(dashboard)/activities/components/ActivityModal.tsx',
@@ -192,7 +192,7 @@ export function countViolations(source) {
 }
 
 /** Same complete source scope as the historical migration inventory, without exemptions. */
-export function listVisualSourceFiles(roots = ['src/app', 'src/components']) {
+export function listVisualSourceFiles(roots = ['src/app', 'src/components', 'src/pdf']) {
   function walk(folder) {
     return readdirSync(folder, { withFileTypes: true }).flatMap(item => {
       const path = join(folder, item.name);
@@ -229,6 +229,7 @@ export function countSemanticTypographyOverrides(source) {
 }
 
 export function countOperationalTypographyViolations(file, source) {
+  if (/^src\/pdf\//.test(file)) return {};
   if (/^src\/components\/proposals\/(?:pdf\/|Proposal(?:Confidentiality|Content|Cover|CustomNotes|Differentials|Hardware|Investment|Overview|Software)Page\.tsx$|Proposal(?:HardwareProduct|InvestmentComponents|SoftwareComponents)\.tsx$)/.test(file)) return {};
   const rules = {
     'type-heavy-local': /(?<![\w-])(?:font-black|font-extrabold)(?=$|[\s"'\x60])/g,
@@ -277,7 +278,7 @@ function main() {
     }
   }
   const files = git('diff', '--name-only', '--diff-filter=ACMR', base, 'HEAD', '--', 'src/app', 'src/components')
-    .split('\n').filter(Boolean).filter(scoped);
+    .split('\n').filter(Boolean).filter(scoped).filter(existsSync);
   const failures = [];
   for (const path of files) {
     let before = '';

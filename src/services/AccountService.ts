@@ -1,6 +1,6 @@
-import { createAdminClient } from '@/lib/supabase/admin';
-import { type Account } from '@/types/account';
-import { normalizeCasing, normalizeTaxId, normalizeZip } from '../lib/string-utils';
+import { createAdminClient } from '../lib/supabase/admin';
+import { type Account } from '../contracts/account';
+import { normalizeCasing, normalizeTaxId, normalizeZip } from '../contracts/string-utils';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
 import { logOperationalError } from '../lib/operational-telemetry';
 

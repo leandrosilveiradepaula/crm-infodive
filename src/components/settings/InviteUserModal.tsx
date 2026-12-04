@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { X, Copy, Check, Mail, UserPlus, Loader2 } from 'lucide-react';
 import { RoleSelect } from './RoleSelect';
-import { createInvitationAction } from '@/app/(dashboard)/settings/actions';
+import { createInvitationAction } from '@/api-clients/settings';
 import { toast } from 'sonner';
 
 interface InviteUserModalProps {

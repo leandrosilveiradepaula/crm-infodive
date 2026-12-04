@@ -7,7 +7,7 @@ import { Plus, Shield, Laptop, RefreshCw, Trash2, Edit2, Loader2 } from 'lucide-
 import { toast } from 'sonner';
 import { CustomerAssetModal } from './CustomerAssetModal';
 import { ServiceContractModal } from './ServiceContractModal';
-import { createAccountAsset, updateAccountAsset, deleteAccountAsset, createAccountContract, updateAccountContract, deleteAccountContract } from '@/app/(dashboard)/customers/postSalesActions';
+import { createAccountAsset, updateAccountAsset, deleteAccountAsset, createAccountContract, updateAccountContract, deleteAccountContract } from '@/api-clients/customers';
 
 interface PostSalesTabProps {
     accountId: string;

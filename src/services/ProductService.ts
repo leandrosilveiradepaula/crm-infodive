@@ -1,6 +1,6 @@
-import { createAdminClient } from '@/lib/supabase/admin';
-import { type Product } from '@/types/product';
-import { validateProductMutation } from '../lib/product-mutation-validation';
+import { createAdminClient } from '../lib/supabase/admin';
+import { type Product } from '../contracts/product';
+import { validateProductMutation } from '../contracts/product-mutation-validation';
 import { requireCompleteCommercialRows } from '../lib/commercial-read-scope';
 import { logOperationalError } from '../lib/operational-telemetry';
 

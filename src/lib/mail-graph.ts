@@ -1,9 +1,32 @@
-import { NextRequest,NextResponse } from 'next/server';
 import { requireSessionContext,type AuthorizedSessionContext } from './auth-server';
+import { tryGetRequestContext } from './request-context';
 import { refreshMicrosoftToken } from './microsoft-auth';
 import { bindMailTokens,validMailTokens,MAIL_COOKIES,MAIL_BINDING_TTL,mailCookieOptions } from './mail-binding';
 import {sealMailCursor,openMailCursor,mailContinuationPath} from './mail-cursor';
-import type {MailProfile} from '../types/mail';
+import type {MailProfile} from '../contracts/mail';
+
+function readRequestCookie(request:Request,name:string):string|undefined{
+    const header=request.headers.get('cookie');
+    if(header){
+        for(const part of header.split(';')){
+            const eq=part.indexOf('=');
+            if(eq===-1)continue;
+            const key=part.slice(0,eq).trim();
+            if(key!==name)continue;
+            const raw=part.slice(eq+1).trim();
+            try{return decodeURIComponent(raw);}catch{return raw;}
+        }
+    }
+    return tryGetRequestContext()?.getCookie(name);
+}
+export function serializeMailCookie(name:string,value:string,options:ReturnType<typeof mailCookieOptions>):string{
+    const parts=[`${name}=${encodeURIComponent(value)}`,`Path=${options.path}`];
+    if(Number.isFinite(options.maxAge))parts.push(`Max-Age=${Math.floor(options.maxAge)}`);
+    if(options.httpOnly)parts.push('HttpOnly');
+    if(options.secure)parts.push('Secure');
+    if(options.sameSite)parts.push(`SameSite=${options.sameSite.charAt(0).toUpperCase()+options.sameSite.slice(1)}`);
+    return parts.join('; ');
+}
 
 const GRAPH='https://graph.microsoft.com/v1.0';
 export const MAIL_FOLDERS={inbox:'inbox',sent:'sentitems',drafts:'drafts',spam:'junkemail',trash:'deleteditems'} as const;
@@ -11,22 +34,22 @@ export type MailFolder=keyof typeof MAIL_FOLDERS;
 export const isMailFolder=(s:string):s is MailFolder=>Object.prototype.hasOwnProperty.call(MAIL_FOLDERS,s);
 export class MailError extends Error{constructor(readonly status:number,message:string){super(message);}}
 export type MailConnection={ctx:AuthorizedSessionContext;connectionId:string;access?:string;refresh?:string;changed:boolean;expiresIn?:number};
-export function requireSameOriginMailRequest(request:NextRequest){
+export function requireSameOriginMailRequest(request:Request){
     const origin=request.headers.get('origin');
     const fetchSite=request.headers.get('sec-fetch-site');
-    let expected=request.nextUrl.origin;
+    let expected=new URL(request.url).origin;
     if(process.env.NEXT_PUBLIC_SITE_URL){
         try{expected=new URL(process.env.NEXT_PUBLIC_SITE_URL).origin;}catch{throw new MailError(503,'Configuração do CRM indisponível.');}
     }
     if(!origin||origin!==expected||(fetchSite!==null&&fetchSite!=='same-origin'))throw new MailError(403,'Origem da solicitação não autorizada.');
 }
-export async function requireMailbox(request:NextRequest):Promise<MailConnection>{
+export async function requireMailbox(request:Request):Promise<MailConnection>{
     let ctx;
     try{ctx=await requireSessionContext();}catch{throw new MailError(401,'Sessão do CRM indisponível.');}
-    const access=request.cookies.get(MAIL_COOKIES.access)?.value;
-    const refresh=request.cookies.get(MAIL_COOKIES.refresh)?.value;
-    const connectionId=request.cookies.get(MAIL_COOKIES.connection)?.value;
-    if(!connectionId||!validMailTokens(ctx,request.cookies.get(MAIL_COOKIES.binding)?.value,access,refresh,connectionId))
+    const access=readRequestCookie(request,MAIL_COOKIES.access);
+    const refresh=readRequestCookie(request,MAIL_COOKIES.refresh);
+    const connectionId=readRequestCookie(request,MAIL_COOKIES.connection);
+    if(!connectionId||!validMailTokens(ctx,readRequestCookie(request,MAIL_COOKIES.binding),access,refresh,connectionId))
         throw new MailError(401,'Reconecte sua conta Office 365.');
     return {ctx,connectionId,access,refresh,changed:false};
 }
@@ -56,14 +79,14 @@ export async function graphRequest(mail:MailConnection,path:string,init:RequestI
     return response;
 }
 export function mailboxResponse(mail:MailConnection|undefined,payload:unknown,status=200){
-    const response=NextResponse.json(payload,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+    const headers=new Headers({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
     if(mail?.changed&&mail.access){
-        response.cookies.set(MAIL_COOKIES.access,mail.access,mailCookieOptions(Math.max(1,Math.min(3600,Math.floor(mail.expiresIn||3600)-30))));
-        if(mail.refresh)response.cookies.set(MAIL_COOKIES.refresh,mail.refresh,mailCookieOptions(MAIL_BINDING_TTL));
-        else response.cookies.delete(MAIL_COOKIES.refresh);
-        response.cookies.set(MAIL_COOKIES.binding,bindMailTokens(mail.ctx,mail.access,mail.refresh,mail.connectionId),mailCookieOptions(MAIL_BINDING_TTL));
+        headers.append('Set-Cookie',serializeMailCookie(MAIL_COOKIES.access,mail.access,mailCookieOptions(Math.max(1,Math.min(3600,Math.floor(mail.expiresIn||3600)-30)))));
+        if(mail.refresh)headers.append('Set-Cookie',serializeMailCookie(MAIL_COOKIES.refresh,mail.refresh,mailCookieOptions(MAIL_BINDING_TTL)));
+        else headers.append('Set-Cookie',serializeMailCookie(MAIL_COOKIES.refresh,'',mailCookieOptions(0)));
+        headers.append('Set-Cookie',serializeMailCookie(MAIL_COOKIES.binding,bindMailTokens(mail.ctx,mail.access,mail.refresh,mail.connectionId),mailCookieOptions(MAIL_BINDING_TTL)));
     }
-    return response;
+    return Response.json(payload,{status,headers});
 }
 export function mailboxFailure(mail:MailConnection|undefined,error:unknown,fallback:string){
     return mailboxResponse(mail,{error:error instanceof MailError?error.message:fallback},error instanceof MailError?error.status:502);

@@ -1,8 +1,8 @@
-import { createAdminClient } from '@/lib/supabase/admin';
-import { Contact } from '@/types/contact';
+import { createAdminClient } from '../lib/supabase/admin';
+import { Contact } from '../contracts/contact';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
-import { normalizeCasing, normalizePhone } from '@/lib/string-utils';
-import { logOperationalError } from '@/lib/operational-telemetry';
+import { normalizeCasing, normalizePhone } from '../contracts/string-utils';
+import { logOperationalError } from '../lib/operational-telemetry';
 
 export class ContactService {
     static async getContacts(userId: string, organizationId: string) {

@@ -1,4 +1,5 @@
 import { observeApi, logOperationalError } from '@/lib/operational-telemetry';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requirePermission } from '@/lib/server-authorization';
@@ -141,5 +142,5 @@ async function handlePOST(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-    return observeApi('sales.reconcile', () => handlePOST(req));
+    return runWithNextContext(() => observeApi('sales.reconcile', () => handlePOST(req)), req);
 }

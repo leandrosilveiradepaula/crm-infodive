@@ -2,8 +2,9 @@ import { requireSessionContext } from '@/lib/auth-server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { NextResponse } from 'next/server';
 import { externalAiDenied, readAiInput, generateExternalJson } from '../../../../lib/external-ai-policy';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
     try {
         const { organizationId, userId } = await requireSessionContext();
         const denied = externalAiDenied('proposal-content');
@@ -24,4 +25,8 @@ export async function POST(request: Request) {
     } catch {
         return NextResponse.json({error:'Não foi possível gerar o rascunho. A edição manual continua disponível.'},{status:503});
     }
+}
+
+export async function POST(request: Request) {
+    return runWithNextContext(() => handlePOST(request), request);
 }

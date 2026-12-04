@@ -1,4 +1,5 @@
 import { observeApi } from '@/lib/operational-telemetry';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 import { NextRequest } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMailbox,loadMailboxFolder,loadMailboxProfile,isMailFolder,mailboxResponse,mailboxFailure,MailError,requireSameOriginMailRequest,type MailConnection } from '@/lib/mail-graph';
@@ -34,9 +35,9 @@ async function handlePOST(request:NextRequest){
 }
 
 export async function GET(request:NextRequest) {
-    return observeApi('mail.sync.read', () => handleGET(request));
+    return runWithNextContext(() => observeApi('mail.sync.read', () => handleGET(request)), request);
 }
 
 export async function POST(request:NextRequest) {
-    return observeApi('mail.sync.contacts', () => handlePOST(request));
+    return runWithNextContext(() => observeApi('mail.sync.contacts', () => handlePOST(request)), request);
 }

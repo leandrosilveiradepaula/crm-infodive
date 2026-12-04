@@ -1,7 +1,7 @@
 import { createAdminClient } from './supabase/admin';
 import { requireSessionContext, type AuthorizedSessionContext } from './auth-server';
-import { roleAllowsPermission } from './permission-matrix';
-import type { Permission } from '@/types/auth';
+import { roleAllowsPermission } from '../contracts/permission-matrix';
+import type { Permission } from '../contracts/auth';
 
 /**
  * The service_role bypasses RLS: no privileged server mutation may rely on

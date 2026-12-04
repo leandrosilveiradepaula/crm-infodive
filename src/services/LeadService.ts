@@ -1,7 +1,7 @@
-import { createAdminClient } from '@/lib/supabase/admin';
-import { Lead } from '@/types/lead';
-import { commercialRpcError } from '@/lib/commercial-rpc-errors';
-import { normalizeCasing, normalizeTaxId, normalizePhone, normalizeZip } from '@/lib/string-utils';
+import { createAdminClient } from '../lib/supabase/admin';
+import { Lead } from '../contracts/lead';
+import { commercialRpcError } from '../lib/commercial-rpc-errors';
+import { normalizeCasing, normalizeTaxId, normalizePhone, normalizeZip } from '../contracts/string-utils';
 
 export class LeadService {
     static async getLeads(userId: string, organizationId: string) {

@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { UserGoalData } from '@/types/goal';
 import { Deal } from '@/types/deal';
-import { updateUserGoals } from '@/app/(dashboard)/goals/actions';
+import { updateUserGoals } from '@/api-clients/goals';
 import { GoalInput } from '../GoalInput';
 import { StatsCard } from '../StatsCard';
 import { EnhancedProgressBar } from '../EnhancedProgressBar';
@@ -20,6 +21,7 @@ interface GoalsTabProps {
 }
 
 export function GoalsTab({ users: initialUsers, deals = [] }: GoalsTabProps) {
+    const router = useRouter();
     const [users, setUsers] = useState(initialUsers);
     const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
     const [selectedPeriod, setSelectedPeriod] = useState<'all' | 'q1' | 'q2' | 'q3' | 'q4'>('all');
@@ -101,6 +103,7 @@ export function GoalsTab({ users: initialUsers, deals = [] }: GoalsTabProps) {
             const result = await updateUserGoals(userId, payload);
             if (!result.success) throw new Error(result.error);
             setUsers(prev => prev.map(u => u.user_id === userId ? { ...u, ...payload } : u));
+            router.refresh();
         } catch {
             toast.error('Meta não gravada. Atualize a página antes de tentar novamente.');
         }

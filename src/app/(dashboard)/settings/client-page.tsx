@@ -3,6 +3,7 @@
 
 import { organizationBrandDefaults } from '@/design-system/domain-visual-defaults';
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { PipelineSettings } from '@/components/settings/PipelineSettings';
 import { OrganizationThemeSettings } from '@/components/settings/OrganizationThemeSettings';
 import { ProfileSettings } from '@/components/settings/ProfileSettings';
@@ -22,13 +23,14 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTheme } from 'next-themes';
-import { saveOrgSettings } from '@/app/(dashboard)/settings/actions';
+import { saveOrgSettings } from '@/api-clients/settings';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useAuth } from '@/hooks/useAuth';
-import type { OrgSettings } from '@/services/SettingsService';
+import type { OrgSettings } from '@/contracts/settings';
 import { PageHeader } from '@/components/layout/PageHeader';
 
 function BrandingSettings({ initial }: { initial: OrgSettings }) {
+    const router = useRouter();
     const [form, setForm] = useState<OrgSettings>(initial);
     const [saving, setSaving] = useState(false);
 
@@ -36,8 +38,10 @@ function BrandingSettings({ initial }: { initial: OrgSettings }) {
         setSaving(true);
         const result = await saveOrgSettings(form);
         setSaving(false);
-        if (result.success) toast.success('Identidade visual atualizada!');
-        else toast.error('Erro ao salvar: ' + result.error);
+        if (result.success) {
+            toast.success('Identidade visual atualizada!');
+            router.refresh();
+        } else toast.error('Erro ao salvar: ' + result.error);
     };
 
     return (
@@ -122,6 +126,7 @@ function BrandingSettings({ initial }: { initial: OrgSettings }) {
 }
 
 function GeneralSettings({ initial }: { initial: OrgSettings }) {
+    const router = useRouter();
     const { theme, setTheme } = useTheme();
     const [mounted, setMounted] = useState(false);
     const [form, setForm] = useState<OrgSettings>(initial);
@@ -133,8 +138,10 @@ function GeneralSettings({ initial }: { initial: OrgSettings }) {
         setSaving(true);
         const result = await saveOrgSettings(form);
         setSaving(false);
-        if (result.success) toast.success('Configurações da organização salvas!');
-        else toast.error('Erro ao salvar: ' + result.error);
+        if (result.success) {
+            toast.success('Configurações da organização salvas!');
+            router.refresh();
+        } else toast.error('Erro ao salvar: ' + result.error);
     };
 
     return (

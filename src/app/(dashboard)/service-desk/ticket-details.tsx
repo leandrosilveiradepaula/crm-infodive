@@ -6,7 +6,7 @@ import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
 import {ThemeSelect} from '@/components/ui/theme/ThemeComponents';
 import type {ServiceDeskDetail,ServiceDeskAccountContext,ServiceDeskSlaState,ServiceDeskMilestone} from '@/types/serviceDesk';
-import {getServiceDeskTicketDetail,getServiceDeskAccountContext,assignServiceDeskTicket,transitionServiceDeskTicket,addServiceDeskComment,recordServiceDeskTime,linkServiceDeskKnowledge,requestServiceDeskAttachmentUpload,completeServiceDeskAttachmentUpload,getServiceDeskAttachmentUrl,acknowledgeServiceDeskEscalation} from './actions';
+import {getServiceDeskTicketDetail,getServiceDeskAccountContext,assignServiceDeskTicket,transitionServiceDeskTicket,addServiceDeskComment,recordServiceDeskTime,linkServiceDeskKnowledge,requestServiceDeskAttachmentUpload,completeServiceDeskAttachmentUpload,getServiceDeskAttachmentUrl,acknowledgeServiceDeskEscalation} from '@/api-clients/service-desk';
 
 const statuses:Record<string,string>={new:'Novo',open:'Aberto',in_progress:'Em andamento',waiting_customer:'Aguardando cliente',waiting_third_party:'Aguardando terceiro',resolved:'Resolvido',closed:'Fechado',reopened:'Reaberto'};
 const priorities:Record<string,string>={low:'Baixa',normal:'Normal',high:'Alta',urgent:'Urgente'};
@@ -98,10 +98,15 @@ export function TicketDetails({initial,onChanged,onClose}:{initial:ServiceDeskDe
    await execute(async()=>{
      const request={ticketId:ticket.id,filename:selected.name,mimeType:selected.type,size:selected.size};
      const signed=await requestServiceDeskAttachmentUpload(request);
-     const {createClient}=await import('@supabase/supabase-js');
-     const client=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
-     const result=await client.storage.from('documents').uploadToSignedUrl(signed.path,signed.token,selected,{contentType:selected.type,upsert:false});
-     if(result.error)throw Error('Upload não confirmado');
+     const form=new FormData();
+     form.append('cacheControl','3600');
+     form.append('',new Blob([selected],{type:selected.type}),selected.name);
+     const uploadRes=await fetch(signed.signedUrl,{
+       method:'PUT',
+       headers:{'x-upsert':'false'},
+       body:form,
+     });
+     if(!uploadRes.ok)throw new Error('Upload não confirmado');
      return completeServiceDeskAttachmentUpload({...request,path:signed.path});
    },'Anexo registrado.',()=>{setFile(null);setFileKey(k=>k+1);});
  }

@@ -246,7 +246,8 @@ describe('Global visual contract in real Pipeline and reporting states', () => {
     const button = read('src/components/ui/button.tsx');
     expect(connect).toContain('size="lg"');
     expect(connect).toContain('onClick={handleConnect}');
-    expect(connect).toContain('await connectEmailAction()');
+    expect(connect).toContain("fetch('/api/emails/connect'");
+    expect(connect).toContain('window.location.assign(payload.url)');
     expect(connect).not.toContain('#0078D4');
     expect(connect).not.toContain('#005a9e');
     expect(connect).not.toContain('text-white');

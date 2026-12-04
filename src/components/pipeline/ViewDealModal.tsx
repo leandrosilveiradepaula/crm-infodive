@@ -30,7 +30,7 @@ import {
     deleteProposal,
     getAccounts,
     getAccountContacts
-} from '@/app/(dashboard)/pipeline/actions';
+} from '@/api-clients/pipeline';
 import { ProductDetailsTable } from './ProductDetailsTable';
 import { DealProductsTab } from './DealProductsTab';
 import { PartnersTab } from './tabs/PartnersTab';

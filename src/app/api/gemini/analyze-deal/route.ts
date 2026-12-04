@@ -1,6 +1,7 @@
 import { requireSessionContext } from '@/lib/auth-server';
 import { logOperationalError } from '@/lib/operational-telemetry';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 import { NextResponse } from 'next/server';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -8,7 +9,7 @@ const statuses = ['healthy', 'at_risk', 'urgent'];
 const trends = ['stable', 'improving', 'declining'];
 const listKeys = ['riskFactors', 'insights', 'recommendations', 'nextSteps'] as const;
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
     let ctx;
     try { ctx = await requireSessionContext(); }
     catch { return NextResponse.json({ error: 'Unauthorized' }, { status: 401 }); }
@@ -64,4 +65,8 @@ export async function POST(request: Request) {
         logOperationalError('api.gemini.analyze_deal', error);
         return NextResponse.json({ error: 'Não foi possível analisar a oportunidade.' }, { status: 500 });
     }
+}
+
+export async function POST(request: Request) {
+    return runWithNextContext(() => handlePOST(request), request);
 }

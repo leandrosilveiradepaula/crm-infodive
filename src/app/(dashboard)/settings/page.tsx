@@ -1,11 +1,12 @@
 import { SettingsClientPage } from './client-page';
-import { getOrgSettings } from './actions';
+import { getOrgSettings } from '@/api/settings';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 
 export const metadata = {
     title: 'Configurações | Infodive CRM',
 };
 
 export default async function SettingsPage() {
-    const orgSettings = await getOrgSettings().catch(() => ({ name: '', support_email: '' }));
+    const orgSettings = await runWithNextContext(() => getOrgSettings()).catch(() => ({ name: '', support_email: '' }));
     return <SettingsClientPage initialOrgSettings={orgSettings} />;
 }

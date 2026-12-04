@@ -1,8 +1,8 @@
-import { createAdminClient } from '@/lib/supabase/admin';
-import type { EntityDocument, DocumentCategory, EntityType } from '@/types/document';
-import { commercialRpcError } from '@/lib/commercial-rpc-errors';
-import { reserveStorageUpload, confirmedStorageLinkRejection, queueRejectedStorageUpload } from '@/lib/storage-upload-intent';
-import { logOperationalError } from '@/lib/operational-telemetry';
+import { createAdminClient } from '../lib/supabase/admin';
+import type { EntityDocument, DocumentCategory, EntityType } from '../contracts/document';
+import { commercialRpcError } from '../lib/commercial-rpc-errors';
+import { reserveStorageUpload, confirmedStorageLinkRejection, queueRejectedStorageUpload } from '../lib/storage-upload-intent';
+import { logOperationalError } from '../lib/operational-telemetry';
 
 const BUCKET = 'documents';
 const MAX_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB

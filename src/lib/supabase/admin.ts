@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import type { Database } from '@/types/database';
+import type { Database } from '../../contracts/database';
 
 /**
  * Creates a Supabase client with the service role key.

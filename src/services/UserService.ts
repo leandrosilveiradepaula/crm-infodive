@@ -1,6 +1,6 @@
-import { createAdminClient } from '@/lib/supabase/admin';
-import { USER_ROLES } from '@/lib/constants';
-import type { Profile } from '@/types/profile';
+import { createAdminClient } from '../lib/supabase/admin';
+import { USER_ROLES } from '../contracts/constants';
+import type { Profile } from '../contracts/profile';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
 
 export class UserService {

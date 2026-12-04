@@ -10,25 +10,28 @@ const renderedDocuments = [
   'src/components/proposals/ProposalInvestmentPage.tsx',
   'src/components/proposals/ProposalCoverPage.tsx',
   'src/components/proposals/ProposalHardwarePage.tsx',
-  'src/components/proposals/pdf/pdfStyles.ts',
-  'src/components/proposals/pdf/PdfInvestmentPage.tsx',
+  'src/pdf/pdfStyles.ts',
+  'src/pdf/PdfInvestmentPage.tsx',
   'src/components/proposals/ProposalConfidentialityPage.tsx',
   'src/components/proposals/ProposalCustomNotesPage.tsx',
   'src/components/proposals/ProposalDifferentialsPage.tsx',
   'src/components/proposals/ProposalOverviewPage.tsx',
   'src/components/proposals/ProposalSoftwareComponents.tsx',
   'src/components/proposals/ProposalSoftwarePage.tsx',
-  'src/components/proposals/pdf/PdfCoverPage.tsx',
-  'src/components/proposals/pdf/PdfDifferentialsPage.tsx',
-  'src/components/proposals/pdf/PdfHardwarePage.tsx',
-  'src/components/proposals/pdf/PdfOverviewPage.tsx',
-  'src/components/proposals/pdf/PdfSoftwarePage.tsx',
+  'src/pdf/PdfCoverPage.tsx',
+  'src/pdf/PdfDifferentialsPage.tsx',
+  'src/pdf/PdfHardwarePage.tsx',
+  'src/pdf/PdfOverviewPage.tsx',
+  'src/pdf/PdfSoftwarePage.tsx',
 ] as const;
 
 describe('Commercial proposal paper and React PDF palette stays centrally configurable', () => {
   it.each(renderedDocuments)('%s imports one print-safe palette and does not redefine hex colors', path => {
     const code = source(path);
-    expect(code).toContain("from '@/design-system/proposal-document-colors'");
+    const expectedImport = path.startsWith('src/pdf/')
+      ? "from '../contracts/proposal-document-colors'"
+      : "from '@/design-system/proposal-document-colors'";
+    expect(code).toContain(expectedImport);
     expect(code).toContain('proposalDocumentPrimitives');
     expect(code).not.toMatch(/#[0-9a-fA-F]{6}\b/);
   });
@@ -58,7 +61,7 @@ describe('Commercial proposal paper and React PDF palette stays centrally config
   });
 
   it('retains organization primary/accent overrides in both preview and PDF export', () => {
-    const pdf = source('src/components/proposals/pdf/pdfStyles.ts');
+    const pdf = source('src/pdf/pdfStyles.ts');
     expect(pdf).toContain('export const defaultColors = proposalDocumentColors;');
     expect(pdf).toContain('primary: themePrimary || defaultColors.primary');
     expect(pdf).toContain('accent: themeAccent || themePrimary || defaultColors.accent');
@@ -70,7 +73,7 @@ describe('Commercial proposal paper and React PDF palette stays centrally config
   it('retains printed software/scope classification and PDF color-theme contracts', () => {
     const web = source('src/components/proposals/ProposalSoftwarePage.tsx');
     const software = source('src/components/proposals/ProposalSoftwareComponents.tsx');
-    const pdf = source('src/components/proposals/pdf/PdfSoftwarePage.tsx');
+    const pdf = source('src/pdf/PdfSoftwarePage.tsx');
     expect(web).toContain('themePrimary || proposalDocumentPrimitives.defaultPrimary');
     expect(software).toContain('themeAccent || proposalDocumentPrimitives.defaultAccent');
     expect(pdf).toContain('proposalDocumentPrimitives');
@@ -80,7 +83,7 @@ describe('Commercial proposal paper and React PDF palette stays centrally config
     const preview = source('src/components/proposals/ProposalInvestmentComponents.tsx');
     expect(preview).toContain('buildProposalDisplayItem');
     expect(preview).toContain('formatProposalDisplayCurrency');
-    const pdf = source('src/components/proposals/pdf/PdfInvestmentPage.tsx');
+    const pdf = source('src/pdf/PdfInvestmentPage.tsx');
     expect(pdf).toContain('buildProposalDisplayGroups');
     expect(pdf).toContain('formatProposalDisplayCurrency');
   });

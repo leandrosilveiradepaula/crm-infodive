@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import { Mail, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { connectEmailAction } from '@/app/api/emails/connect/actions';
 
 export function ConnectEmailButton() {
     const [loading, setLoading] = useState(false);
@@ -12,13 +11,24 @@ export function ConnectEmailButton() {
     const handleConnect = async () => {
         setLoading(true);
         try {
-            // Using the Server Action to initiate OAuth flow (solves PKCE error)
-            await connectEmailAction();
-        } catch (error: unknown) {
-            if (!(error instanceof Error&&error.message==='NEXT_REDIRECT')) {
-                toast.error('Não foi possível iniciar a conexão Microsoft.');
-                setLoading(false);
+            const response = await fetch('/api/emails/connect', {
+                credentials: 'same-origin',
+            });
+            const payload = (await response.json().catch(() => ({}))) as {
+                url?: string;
+                error?: string;
+            };
+            if (!response.ok || !payload.url) {
+                throw new Error(payload.error || 'Não foi possível iniciar a conexão Microsoft.');
             }
+            window.location.assign(payload.url);
+        } catch (error: unknown) {
+            toast.error(
+                error instanceof Error && error.message
+                    ? error.message
+                    : 'Não foi possível iniciar a conexão Microsoft.',
+            );
+            setLoading(false);
         }
     };
 

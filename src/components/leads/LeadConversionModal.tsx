@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Button } from '@/components/ui/button';
 import { ThemeInput, ThemeLabel } from '@/components/ui/theme/ThemeComponents';
 import { Lead } from '@/types/lead';
-import { convertLeadToDeal } from '@/app/(dashboard)/leads/conversion-actions';
+import { convertLeadToDeal } from '@/api-clients/leads';
 import { Loader2, CheckCircle, FileText, Building, Hash } from 'lucide-react';
 
 interface LeadConversionModalProps {

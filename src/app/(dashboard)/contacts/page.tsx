@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
-import { getContacts } from './actions';
+import { getContacts } from '@/api/contacts';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 import { ContactsClientPage } from './client-page';
 import { LoadingSpinner } from '@/components/ui/loading-spinner'; // Ensure this exists or use standard loader
 
@@ -8,7 +9,7 @@ export const metadata = {
 };
 
 export default async function ContactsPage() {
-    const response = await getContacts();
+    const response = await runWithNextContext(() => getContacts());
     const contacts = response.contacts || [];
 
     return (

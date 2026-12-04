@@ -3,7 +3,8 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
 import { AuthProvider } from "@/components/providers/AuthProvider";
-import { getUserTheme } from "@/app/actions/theme-actions";
+import { getUserTheme } from "@/services/ThemeService";
+import { runWithNextContext } from "@/lib/next-request-adapter";
 import { Toaster } from "@/components/ui/sonner";
 
 const inter = Inter({ subsets: ["latin"], variable: "--ds-font-inter" });
@@ -18,7 +19,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const theme = await getUserTheme();
+  const theme = await runWithNextContext(() => getUserTheme());
 
   return (
     <html lang="pt-BR" suppressHydrationWarning className={inter.variable}>

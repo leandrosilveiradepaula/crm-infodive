@@ -2,7 +2,7 @@
 import {useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {createServiceDeskKnowledge,transitionServiceDeskKnowledge,
-  updateServiceDeskKnowledge,type KnowledgeStatus,type KnowledgeVisibility} from '../actions';
+  updateServiceDeskKnowledge,type KnowledgeStatus,type KnowledgeVisibility} from '@/api-clients/service-desk';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';

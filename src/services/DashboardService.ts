@@ -1,6 +1,6 @@
-import type { DashboardRecentDeal } from '@/types/deal';
-import {createAdminClient} from '@/lib/supabase/admin';
-import {calculateDashboardMetrics,type ReportingDeal} from '@/utils/analytics';
+import type { DashboardRecentDeal } from '../contracts/deal';
+import {createAdminClient} from '../lib/supabase/admin';
+import {calculateDashboardMetrics,type ReportingDeal} from '../contracts/analytics';
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const finite=(v:unknown)=>typeof v==='number'&&Number.isFinite(v);

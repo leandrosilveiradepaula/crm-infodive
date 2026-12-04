@@ -8,7 +8,7 @@ vi.mock('@/lib/auth-server',()=>({requireSessionContext:m.session}));
 vi.mock('@/services/ProductService',()=>({ProductService:m.products}));
 vi.mock('@/services/AccountService',()=>({AccountService:{getManufacturers:vi.fn()}}));
 vi.mock('next/cache',()=>({revalidatePath:vi.fn()}));
-import * as actions from '../src/app/(dashboard)/products/actions';
+import * as actions from '../src/api/products';
 const id='11111111-1111-4111-8111-111111111111',org='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const valid={name:'Produto',brand:'Marca',category:'Hardware',sku:'QA-CAT-001'};
 describe('catalog form and server permission boundary',()=>{

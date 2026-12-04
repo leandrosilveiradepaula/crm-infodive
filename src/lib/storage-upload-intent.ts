@@ -1,5 +1,5 @@
-import type { createAdminClient } from '@/lib/supabase/admin';
-import { commercialRpcError } from '@/lib/commercial-rpc-errors';
+import type { createAdminClient } from './supabase/admin';
+import { commercialRpcError } from './commercial-rpc-errors';
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 type Scope = { organizationId: string; userId: string; entityType: 'deal' | 'account' | 'invoice'; entityId: string; path: string };

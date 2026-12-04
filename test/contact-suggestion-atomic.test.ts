@@ -5,7 +5,7 @@ vi.mock('@/lib/auth-server',()=>({requireSessionContext:mocked.requireSessionCon
 vi.mock('@/lib/supabase/admin',()=>({createAdminClient:()=>({rpc:mocked.rpc,from:mocked.from})}));
 vi.mock('next/cache',()=>({revalidatePath:mocked.revalidate}));
 
-import { approveContactSuggestion, rejectContactSuggestion, ignoreContactForever } from '../src/app/(dashboard)/contacts/suggestions-actions';
+import { approveContactSuggestion, rejectContactSuggestion, ignoreContactForever } from '../src/api/contacts';
 
 const ORG='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const ACTOR='11111111-1111-4111-8111-111111111111';

@@ -1,6 +1,6 @@
-import { createAdminClient } from '@/lib/supabase/admin';
-import { ServiceContract } from '@/types/postSales';
-import { logOperationalError } from '@/lib/operational-telemetry';
+import { createAdminClient } from '../lib/supabase/admin';
+import { ServiceContract } from '../contracts/postSales';
+import { logOperationalError } from '../lib/operational-telemetry';
 
 export class ServiceContractService {
     static async getContracts(userId: string, organizationId: string, accountId?: string): Promise<ServiceContract[]> {

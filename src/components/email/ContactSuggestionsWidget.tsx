@@ -18,7 +18,7 @@ import {
     ignoreContactForever,
     approveContactSuggestion,
     getAccountsForSelect
-} from '@/app/(dashboard)/contacts/suggestions-actions';
+} from '@/api-clients/contacts';
 
 interface Suggestion {
     id: string;

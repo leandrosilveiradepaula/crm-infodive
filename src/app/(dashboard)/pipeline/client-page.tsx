@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { DealCard } from '@/components/pipeline/DealCard';
 import { CommissionWidget } from '@/components/pipeline/CommissionWidget';
 import { calculateDealCommission } from '@/utils/commissionCalculator';
-import { updateDealStage, createDeal } from './actions';
+import { updateDealStage, createDeal } from '@/api-clients/pipeline';
 import { toast } from 'sonner';
 import { ViewDealModal } from '@/components/pipeline/ViewDealModal';
 import { DealFormModal } from '@/components/pipeline/DealFormModal';

@@ -1,4 +1,5 @@
 import { observeApi } from '@/lib/operational-telemetry';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 import {NextRequest} from 'next/server';
 import {requireMailbox,loadMailboxFolder,isMailFolder,mailboxResponse,mailboxFailure,requireSameOriginMailRequest,MailError,type MailConnection} from '../../../../lib/mail-graph';
 
@@ -19,5 +20,5 @@ async function handlePOST(request:NextRequest){
 }
 
 export async function POST(request:NextRequest) {
-    return observeApi('mail.page', () => handlePOST(request));
+    return runWithNextContext(() => observeApi('mail.page', () => handlePOST(request)), request);
 }

@@ -1,6 +1,6 @@
 import type { AuthorizedSessionContext } from './auth-server';
 import { createAdminClient } from './supabase/admin';
-import { parsePipelineOrderReceipt } from './pipeline-order';
+import { parsePipelineOrderReceipt } from '../contracts/pipeline-order';
 
 type Check = 'ok' | 'unavailable';
 export type OperationalReadiness = {

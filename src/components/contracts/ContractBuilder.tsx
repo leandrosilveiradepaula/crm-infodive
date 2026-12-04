@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import type { Deal } from '@/types/deal';
 import type { Contract } from '@/types/contract';
-import { createContract, updateContract } from '@/app/(dashboard)/contracts/actions';
+import { createContract, updateContract } from '@/api-clients/contracts';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';

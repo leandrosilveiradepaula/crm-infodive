@@ -12,7 +12,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useAuth } from '@/hooks/useAuth';
-import { getPriceLists, getPriceListItems, previewPriceListAction, confirmPriceListAction } from '../settings/price-lists-actions';
+import { getPriceLists, getPriceListItems, previewPriceListAction, confirmPriceListAction } from '@/api-clients/price-lists';
 import { mapPriceListRows, validatePriceListInput, type ColumnSelection, type NumberLocale, type PriceListCurrency, type PriceListInput, type PriceListItem, type PriceListPreviewRow, type PriceListSummary } from '@/lib/price-list-import';
 import { readPriceListFile } from '@/lib/price-list-file';
 

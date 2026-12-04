@@ -28,7 +28,7 @@ describe('DS12 final source graduation gate', () => {
   "src/app/portal/[id]/page.tsx",
   "src/app/proposals/public/[token]/page.tsx",
   "src/components/charts/AccessibleChart.tsx",
-  "src/components/proposals/pdf/PdfCustomNotesPage.tsx",
+  "src/pdf/PdfCustomNotesPage.tsx",
   "src/components/layout/Header.tsx",
   "src/app/debug/page.tsx",
   "src/app/(dashboard)/activities/components/ActivityModal.tsx",
@@ -75,7 +75,7 @@ describe('DS12 final source graduation gate', () => {
     expect(proposalDocumentBand('#E31837', '#1e3a5f')).toBe('linear-gradient(90deg, #E31837 0%, #1e3a5f 100%)');
     const source = (file: string) => readFileSync(file, 'utf8');
     expect(source('src/components/proposals/ProposalCoverPage.tsx')).toContain('proposalDocumentBand(accentColor, primaryColor)');
-    expect(source('src/components/proposals/pdf/PdfCustomNotesPage.tsx')).toContain('proposalDocumentPrimitives.slate700');
+    expect(source('src/pdf/PdfCustomNotesPage.tsx')).toContain('proposalDocumentPrimitives.slate700');
     expect(source('src/components/settings/PipelineSettings.tsx')).toContain('PIPELINE_STAGE_LABELS[id]');
     expect(source('src/components/settings/PipelineSettings.tsx')).toContain('savePipelineStages(order, snapshot.revision)');
   });

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Upload, FileSpreadsheet, Loader2, Sparkles, CheckCircle2, AlertTriangle, X, ArrowRight, Table } from 'lucide-react';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
-import { bulkCreateAccounts } from '@/app/(dashboard)/customers/actions';
+import { bulkCreateAccounts } from '@/api-clients/customers';
 import { useRouter } from 'next/navigation';
 
 interface ImportCustomersModalProps {

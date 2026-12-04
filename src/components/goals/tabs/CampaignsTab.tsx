@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Campaign } from '@/types/goal';
-import { createCampaign, updateCampaign, deleteCampaign } from '@/app/(dashboard)/goals/actions';
+import { createCampaign, updateCampaign, deleteCampaign } from '@/api-clients/goals';
 import { Trash2, Plus, Save, Loader2, X, Check, Megaphone } from 'lucide-react';
 import { ThemeCurrencyInput } from '@/components/ui/theme/ThemeComponents';
 import { toast } from 'sonner';
@@ -13,6 +14,7 @@ interface CampaignsTabProps {
 }
 
 function CampaignRow({ campaign }: { campaign: Campaign }) {
+    const router = useRouter();
     const [name, setName] = useState(campaign.name);
     const [percent, setPercent] = useState<string | number>(campaign.commission_percent || 0);
     const [absolute, setAbsolute] = useState<string | number>(campaign.commission_absolute || 0);
@@ -39,6 +41,7 @@ function CampaignRow({ campaign }: { campaign: Campaign }) {
 
         if (result.success) {
             toast.success('Campanha salva com sucesso!');
+            router.refresh();
         } else {
             toast.error('Erro ao salvar: ' + result.error);
         }
@@ -55,6 +58,7 @@ function CampaignRow({ campaign }: { campaign: Campaign }) {
         const result = await updateCampaign(campaign.id, { active: newStatus });
         if (result.success) {
             toast.success(`Campanha ${newStatus ? 'ativada' : 'desativada'}`);
+            router.refresh();
         } else {
             toast.error('Erro ao atualizar status');
         }
@@ -65,6 +69,7 @@ function CampaignRow({ campaign }: { campaign: Campaign }) {
             const result = await deleteCampaign(campaign.id);
             if (result.success) {
                 toast.success('Campanha excluída');
+                router.refresh();
             } else {
                 toast.error('Erro ao excluir: ' + result.error);
             }
@@ -142,6 +147,7 @@ function CampaignRow({ campaign }: { campaign: Campaign }) {
 }
 
 export function CampaignsTab({ campaigns }: CampaignsTabProps) {
+    const router = useRouter();
     const [newCampaignName, setNewCampaignName] = useState('');
     const [newCampaignPercent, setNewCampaignPercent] = useState<string | number>(0);
     const [newCampaignAbsolute, setNewCampaignAbsolute] = useState<string | number>(0);
@@ -171,6 +177,7 @@ export function CampaignsTab({ campaigns }: CampaignsTabProps) {
                 setNewCampaignName('');
                 setNewCampaignPercent(0);
                 setNewCampaignAbsolute(0);
+                router.refresh();
             } else {
                 toast.error('Erro ao criar campanha: ' + result.error);
             }

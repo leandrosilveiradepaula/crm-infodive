@@ -1,4 +1,3 @@
-import {NextResponse} from 'next/server';
 export const AI_FEATURES=['assistant','lead-enrichment','product-extraction','proposal-content','hardware-specs','company-extraction','signature-extraction','customer-import','model-list','sales-analysis'] as const;
 export type AiFeature=typeof AI_FEATURES[number];
 export function externalAiEnabled(feature:AiFeature){
@@ -6,7 +5,7 @@ export function externalAiEnabled(feature:AiFeature){
     return entries.includes(feature);
 }
 export function externalAiDenied(feature:AiFeature){
-    return externalAiEnabled(feature)?null:NextResponse.json({error:'Este recurso de IA externa ainda não foi autorizado. Use o fluxo manual.'},{status:503,headers:{'Cache-Control':'private, no-store'}});
+    return externalAiEnabled(feature)?null:Response.json({error:'Este recurso de IA externa ainda não foi autorizado. Use o fluxo manual.'},{status:503,headers:{'Cache-Control':'private, no-store'}});
 }
 // Read bounded JSON without trusting Content-Length alone.
 export async function readAiInput(request:Request,maxBytes:number){

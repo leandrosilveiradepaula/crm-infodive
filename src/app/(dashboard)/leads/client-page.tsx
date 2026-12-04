@@ -7,7 +7,7 @@ import { LeadsTable } from '@/components/leads/LeadsTable';
 import { LeadFormModal } from '@/components/leads/LeadFormModal';
 import { LeadConversionModal } from '@/components/leads/LeadConversionModal';
 import { LeadEnrichmentModal } from '@/components/leads/LeadEnrichmentModal';
-import { deleteLead } from '@/app/(dashboard)/leads/actions';
+import { deleteLead } from '@/api-clients/leads';
 import { Plus, Search, Users, Target, TrendingUp, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ThemeInput, ThemeSelect } from '@/components/ui/theme/ThemeComponents';

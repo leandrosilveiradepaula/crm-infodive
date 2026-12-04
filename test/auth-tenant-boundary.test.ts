@@ -3,18 +3,28 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocked = vi.hoisted(() => ({
   getSession: vi.fn(),
   createAdminClient: vi.fn(),
-  headers: vi.fn(),
 }));
 
 vi.mock('../src/lib/session', () => ({ getSession: mocked.getSession }));
 vi.mock('../src/lib/supabase/admin', () => ({ createAdminClient: mocked.createAdminClient }));
-vi.mock('next/headers', () => ({ headers: mocked.headers }));
 
 import { requireSessionContext, requireUserId } from '../src/lib/auth-server';
+import { runWithRequestContext, type BackendRequestContext } from '../src/lib/request-context';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const ORG = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const OTHER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+function withUserHeader<T>(userIdHeader: string | undefined, fn: () => T): T {
+  const ctx: BackendRequestContext = {
+    getCookie: () => undefined,
+    setCookie: () => {},
+    deleteCookie: () => {},
+    getAllCookies: () => [],
+    getHeader: (name: string) => (name === 'X-User-Id' ? userIdHeader : undefined),
+  };
+  return runWithRequestContext(ctx, fn);
+}
 
 function profileResult(profile: unknown, error: unknown = null) {
   const maybeSingle = vi.fn().mockResolvedValue({ data: profile, error });
@@ -33,7 +43,6 @@ describe('server-side CRM tenant boundary', () => {
       organizationId: OTHER, // stale or hostile session tenant
     });
     profileResult({ status: 'active', organization_id: ORG });
-    mocked.headers.mockResolvedValue({ get: (name: string) => name === 'X-User-Id' ? USER : null });
   });
 
   it('always resolves from the server profile, not cached session organization', async () => {
@@ -60,18 +69,16 @@ describe('server-side CRM tenant boundary', () => {
   });
 
   it('denies a forged middleware identity even with a valid profile', async () => {
-    mocked.headers.mockResolvedValue({ get: () => OTHER });
-    await expect(requireUserId()).rejects.toThrow('Invalid user header');
+    await expect(withUserHeader(OTHER, () => requireUserId())).rejects.toThrow('Invalid user header');
   });
 
   it('denies missing middleware identity; does not accept client-supplied organization', async () => {
-    mocked.headers.mockResolvedValue({ get: () => null });
-    await expect(requireUserId()).rejects.toThrow('Invalid user header');
+    await expect(withUserHeader(undefined, () => requireUserId())).rejects.toThrow('Invalid user header');
   });
 
   it('requires a matching middleware identity AND an active profile', async () => {
-    expect(await requireUserId()).toBe(USER);
+    expect(await withUserHeader(USER, () => requireUserId())).toBe(USER);
     profileResult({ status: 'inactive', organization_id: ORG });
-    await expect(requireUserId()).rejects.toThrow('Unauthorized');
+    await expect(withUserHeader(USER, () => requireUserId())).rejects.toThrow('Unauthorized');
   });
 });

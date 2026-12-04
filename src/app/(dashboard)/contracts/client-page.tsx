@@ -3,7 +3,7 @@
 import { useState,useEffect } from 'react';
 import { FileText, Plus, Search, CheckCircle2, Clock, Eye, TrendingUp } from 'lucide-react';
 import type { Contract } from '@/types/contract';
-import { getContract, acceptContract, deleteContract } from '@/app/(dashboard)/contracts/actions';
+import { getContract, acceptContract, deleteContract } from '@/api-clients/contracts';
 import { ContractBuilder } from '@/components/contracts/ContractBuilder';
 import { ContractViewer, contractStatusLabel } from '@/components/contracts/ContractViewer';
 import { SignatureModal } from '@/components/contracts/SignatureModal';

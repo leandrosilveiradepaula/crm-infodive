@@ -1,7 +1,8 @@
 
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
-import { fetchPublicRoomData } from '@/app/(dashboard)/pipeline/dealroom-actions';
+import { fetchPublicRoomData } from '@/services/DealRoomService';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 import { DealRoomPortal } from '@/components/portal/DealRoomPortal';
 import { ShieldAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -13,7 +14,7 @@ interface PageProps {
 
 export default async function DealRoomPortalPage({ params }: PageProps) {
     const { id: token } = await params;
-    const result = await fetchPublicRoomData(token);
+    const result = await runWithNextContext(() => fetchPublicRoomData(token));
 
     if (!result.success || !result.data) {
         return (

@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { logOperationalError } from '@/lib/operational-telemetry';
 import { publicProposalContent, publicProposalProducts } from '@/lib/public-proposal-payload';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 
-export async function GET(
+async function handleGET(
     request: NextRequest,
     { params }: { params: Promise<{ token: string }> }
 ) {
@@ -56,4 +57,11 @@ export async function GET(
             { status: 500 }
         );
     }
+}
+
+export async function GET(
+    request: NextRequest,
+    context: { params: Promise<{ token: string }> }
+) {
+    return runWithNextContext(() => handleGET(request, context), request);
 }

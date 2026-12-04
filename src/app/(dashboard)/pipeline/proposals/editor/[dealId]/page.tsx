@@ -1,7 +1,8 @@
 import React from 'react';
-import { fetchDealForEditor, fetchDistributorsForEditor } from '../actions';
+import { fetchDealForEditor, fetchDistributorsForEditor } from '@/api/pipeline';
 import { ProposalEditorClient } from '@/components/proposals/editor/ProposalEditorClient';
-import { getProposals } from '@/app/(dashboard)/proposals/proposals-actions';
+import { getProposals } from '@/api/proposals';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 
 interface PageProps {
     params: Promise<{ dealId: string }>;
@@ -13,13 +14,16 @@ export default async function ProposalEditorPage({ params, searchParams }: PageP
     const resolvedSearchParams = await searchParams;
     const sourceProposalId = resolvedSearchParams?.sourceProposalId as string | undefined;
 
-    const [deal, distributors] = await Promise.all([
-        fetchDealForEditor(dealId),
-        fetchDistributorsForEditor(),
-    ]);
+    const { deal, distributors, proposals } = await runWithNextContext(async () => {
+        const [dealData, distributorsData] = await Promise.all([
+            fetchDealForEditor(dealId),
+            fetchDistributorsForEditor(),
+        ]);
+        const proposalsData = await getProposals(dealId);
+        return { deal: dealData, distributors: distributorsData, proposals: proposalsData };
+    });
 
     let initialData = null;
-    const proposals = await getProposals(dealId);
 
     if (sourceProposalId) {
         const sourceProp = proposals.find(p => p.id === sourceProposalId);

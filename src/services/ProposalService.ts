@@ -1,5 +1,5 @@
-import { createAdminClient } from '@/lib/supabase/admin';
-import type { Proposal } from '@/types/proposal';
+import { createAdminClient } from '../lib/supabase/admin';
+import type { Proposal } from '../contracts/proposal';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
 import { logOperationalError } from '../lib/operational-telemetry';
 

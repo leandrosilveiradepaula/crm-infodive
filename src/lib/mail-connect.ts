@@ -1,4 +1,4 @@
-import { cookies } from 'next/headers';
+import { getRequestContext } from './request-context';
 import { createClient } from '../utils/supabase/server';
 import { requireSessionContext } from './auth-server';
 import { createMailIntent, MAIL_COOKIES, MAIL_INTENT_TTL, mailCookieOptions } from './mail-binding';
@@ -19,7 +19,6 @@ export async function beginMailboxConnection(){
         queryParams:{prompt:'select_account'}
     }});
     if(error||!data.url)throw new Error('Não foi possível iniciar a conexão Microsoft.');
-    const store=await cookies();
-    store.set(MAIL_COOKIES.intent,createMailIntent(ctx),mailCookieOptions(MAIL_INTENT_TTL));
+    getRequestContext().setCookie(MAIL_COOKIES.intent,createMailIntent(ctx),mailCookieOptions(MAIL_INTENT_TTL));
     return data.url;
 }

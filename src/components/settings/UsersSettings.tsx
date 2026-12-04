@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
-import { getUsers, updateUserRole, archiveUserAction } from '@/app/(dashboard)/settings/actions';
+import { getUsers, updateUserProfile } from '@/api-clients/settings';
 import { InviteUserModal } from './InviteUserModal';
 import { ArchiveUserModal } from './ArchiveUserModal';
 import { Button } from '@/components/ui/button';
@@ -13,7 +13,6 @@ import { Badge } from '@/components/ui/badge';
 import { Loader2, RefreshCw, Shield, Clock, AlertCircle, UserPlus, Users, UserMinus, Edit2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { EditUserModal } from './EditUserModal';
-import { updateUserProfile } from '@/app/(dashboard)/settings/actions';
 
 interface UserRow {
     id: string;

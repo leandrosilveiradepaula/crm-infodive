@@ -1,13 +1,13 @@
-import { createAdminClient } from '@/lib/supabase/admin';
-import { sortProductsHierarchically } from '@/utils/productSorting';
-import { normalizeCasing } from '@/lib/string-utils';
-import { Deal, DealProduct } from '@/types/deal';
-import { Profile } from '@/types/profile';
-import { Account } from '@/types/account';
-import { Activity } from '@/types/activity';
-import { normalizeDealProductCurrencyFields } from './dealProductCurrencyPayload';
-import { commercialRpcError } from '@/lib/commercial-rpc-errors';
-import { logOperationalError } from '@/lib/operational-telemetry';
+import { createAdminClient } from '../lib/supabase/admin';
+import { sortProductsHierarchically } from '../contracts/productSorting';
+import { normalizeCasing } from '../contracts/string-utils';
+import { Deal, DealProduct } from '../contracts/deal';
+import { Profile } from '../contracts/profile';
+import { Account } from '../contracts/account';
+import { Activity } from '../contracts/activity';
+import { normalizeDealProductCurrencyFields } from '../contracts/dealProductCurrencyPayload';
+import { commercialRpcError } from '../lib/commercial-rpc-errors';
+import { logOperationalError } from '../lib/operational-telemetry';
 
 export interface PipelineData {
     deals: Deal[];

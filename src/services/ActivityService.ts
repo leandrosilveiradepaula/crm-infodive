@@ -1,7 +1,7 @@
-import { createAdminClient } from '@/lib/supabase/admin';
-import { Activity } from '@/types/activity';
-import { normalizeCasing } from '@/lib/string-utils';
-import { logOperationalError } from '@/lib/operational-telemetry';
+import { createAdminClient } from '../lib/supabase/admin';
+import { Activity } from '../contracts/activity';
+import { normalizeCasing } from '../contracts/string-utils';
+import { logOperationalError } from '../lib/operational-telemetry';
 
 export class ActivityService {
     static async getActivities(userId: string, organizationId: string) {

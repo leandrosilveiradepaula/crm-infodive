@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
 import { UserGoalData } from '@/types/goal';
-import { updateUserGoals } from '@/app/(dashboard)/goals/actions';
+import { updateUserGoals } from '@/api-clients/goals';
 import { DollarSign, TrendingUp, Calculator, Cpu, Code, Wrench } from 'lucide-react';
 import { CommissionSimulator } from '../CommissionSimulator';
 

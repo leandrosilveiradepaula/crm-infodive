@@ -1,4 +1,4 @@
-import { parsePriceListCsv, PRICE_LIST_LIMIT } from './price-list-import';
+import { parsePriceListCsv, PRICE_LIST_LIMIT } from '../contracts/price-list-import';
 
 /** Only read the first worksheet and never accept formula/cached formula values. */
 export async function readPriceListFile(file: File, delimiter: ',' | ';'): Promise<unknown[][]> {

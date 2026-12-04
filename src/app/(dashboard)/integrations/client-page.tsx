@@ -6,7 +6,7 @@ import {Tabs,TabsContent,TabsList,TabsTrigger} from '@/components/ui/tabs';
 import {Button} from '@/components/ui/button';
 import {IntegrationKeys} from '@/components/integrations/IntegrationKeys';
 import {IntegrationWebhooks} from '@/components/integrations/IntegrationWebhooks';
-import {toggleIntegrationStatus} from './actions';
+import {toggleIntegrationStatus} from '@/api-clients/integrations';
 import {ConnectEmailButton} from '@/components/settings/ConnectEmailButton';
 import type {Integration,ApiKey,Webhook} from '@/types/integration';
 interface Props {initialIntegrations:Integration[];initialKeys:ApiKey[];initialWebhooks:Webhook[];}

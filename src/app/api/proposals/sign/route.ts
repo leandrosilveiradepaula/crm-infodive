@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { logOperationalError } from '@/lib/operational-telemetry';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 
 const MAX_BODY = 4200000;
 const signaturePattern = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/;
@@ -8,7 +9,7 @@ function text(value: unknown, max: number, required = false): value is string {
     return typeof value === 'string' && value.length <= max && (!required || !!value.trim());
 }
 const invalid = () => NextResponse.json({ error: 'Dados de assinatura inválidos ou termos não aceitos.' }, { status: 400 });
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
     try {
         if (Number(request.headers.get('content-length')) > MAX_BODY) return invalid();
         const raw = await request.text();
@@ -39,4 +40,8 @@ export async function POST(request: NextRequest) {
         logOperationalError('api.proposals.sign', error);
         return NextResponse.json({ error:'Erro interno do servidor' }, { status:500 });
     }
+}
+
+export async function POST(request: NextRequest) {
+    return runWithNextContext(() => handlePOST(request), request);
 }

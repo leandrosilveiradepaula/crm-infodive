@@ -11,8 +11,8 @@ import { ThemeInput, ThemeLabel, ThemeSectionHeader } from '@/components/ui/them
 import { useDialogBackgroundInert } from '@/components/ui/useDialogBackgroundInert';
 import { SignatureParserModal } from './SignatureParserModal';
 import { Sparkles, Loader2, CheckCircle2, User, Mail, Linkedin, Phone } from 'lucide-react';
-import { getAccounts } from '@/app/(dashboard)/customers/actions';
-import { createContact, updateContact } from '@/app/(dashboard)/contacts/actions';
+import { getAccounts } from '@/api-clients/customers';
+import { createContact, updateContact } from '@/api-clients/contacts';
 import { toast } from 'sonner';
 import { type Account } from '@/types/account';
 import { type Contact } from '@/types/contact';

@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import jsPDF from 'jspdf';
 import { domToJpeg } from 'modern-screenshot';
 import { toast } from 'sonner';
-import { createProposal } from '@/app/(dashboard)/pipeline/actions';
+import { createProposal } from '@/api-clients/pipeline';
 import type { Deal } from '@/types/deal';
 import type { ProposalConfig } from '@/hooks/useProposalIntelligence';
 

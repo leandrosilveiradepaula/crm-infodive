@@ -3,7 +3,7 @@
 import { Suspense, useEffect } from 'react';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { login, signup, logout, getSessionData } from './actions';
+import { login, signup, logout, getSessionData } from '@/api-clients/auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -53,10 +53,16 @@ function LoginForm() {
         setError(null);
         setSuccess(null);
 
+        let navigating = false;
         try {
             if (isLogin) {
                 const res = await login(formData);
-                if (res?.error) setError(res.error);
+                if (res?.error) {
+                    setError(res.error);
+                } else if (res?.ok || res?.redirectTo) {
+                    navigating = true;
+                    window.location.assign(res.redirectTo || '/dashboard');
+                }
             } else {
                 const res = await signup(formData);
                 if (res?.error) setError(res.error);
@@ -68,7 +74,7 @@ function LoginForm() {
         } catch (err: any) {
             setError(err.message || 'Ocorreu um erro.');
         } finally {
-            setLoading(false);
+            if (!navigating) setLoading(false);
         }
     }
 

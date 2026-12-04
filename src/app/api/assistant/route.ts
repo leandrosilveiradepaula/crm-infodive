@@ -1,4 +1,5 @@
 import { observeApi } from '@/lib/operational-telemetry';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 import {NextResponse} from 'next/server';
 import {requireSessionContext} from '@/lib/auth-server';
 import {DashboardService} from '@/services/DashboardService';
@@ -33,9 +34,9 @@ async function handlePOST(request:Request){
 }
 
 export async function GET() {
-    return observeApi('assistant.summary', () => handleGET());
+    return runWithNextContext(() => observeApi('assistant.summary', () => handleGET()));
 }
 
 export async function POST(request:Request) {
-    return observeApi('assistant.ask', () => handlePOST(request));
+    return runWithNextContext(() => observeApi('assistant.ask', () => handlePOST(request)), request);
 }

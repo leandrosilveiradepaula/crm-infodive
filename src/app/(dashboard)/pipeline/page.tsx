@@ -1,12 +1,15 @@
 import { Suspense } from 'react';
-import { getPipelineData } from './actions';
-import { getPipelineStages } from '../settings/actions';
+import { getPipelineData } from '@/api/pipeline';
+import { getPipelineStages } from '@/api/settings';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 import { PipelineClientPage } from './client-page';
 
 export default async function PipelinePage() {
-    const [{ deals, profile, distributors, allAccounts }, pipelineOrder] = await Promise.all([
-        getPipelineData(), getPipelineStages().catch(() => null),
-    ]);
+    const [{ deals, profile, distributors, allAccounts }, pipelineOrder] = await runWithNextContext(() =>
+        Promise.all([
+            getPipelineData(), getPipelineStages().catch(() => null),
+        ]),
+    );
 
     return (
         <Suspense fallback={<div className="text-white p-8">Carregando pipeline...</div>}>

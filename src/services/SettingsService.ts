@@ -1,23 +1,8 @@
-import { createAdminClient } from '@/lib/supabase/admin';
+import { createAdminClient } from '../lib/supabase/admin';
+import type { OrgSettings } from '../contracts/settings';
+import { isPipelineOrder, isPipelineRevision, parsePipelineOrderReceipt, samePipelineOrder, type PipelineOrderSnapshot } from '../contracts/pipeline-order';
 
-import { isPipelineOrder, isPipelineRevision, parsePipelineOrderReceipt, samePipelineOrder, type PipelineOrderSnapshot } from '../lib/pipeline-order';
-
-export interface OrgSettings {
-    name: string;
-    support_email: string;
-    cnpj?: string;
-    ie?: string;
-    street?: string;
-    number?: string;
-    complement?: string;
-    neighborhood?: string;
-    city?: string;
-    state?: string;
-    zip?: string;
-    logo_url?: string;
-    primary_color?: string;
-    secondary_color?: string;
-}
+export type { OrgSettings };
 
 export class SettingsService {
     static async getOrgSettings(organizationId: string): Promise<OrgSettings> {

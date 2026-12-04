@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useAuth } from '@/hooks/useAuth';
-import { getSupplierCostReferences } from '@/app/(dashboard)/settings/price-lists-actions';
+import { getSupplierCostReferences } from '@/api-clients/price-lists';
 import type { SupplierCostReference } from '@/lib/supplier-cost-references';
 
 type State = {scope:string;productId:string;status:'loading'|'error'|'ready';data:SupplierCostReference[];matched:number;scanned:number;total:number};

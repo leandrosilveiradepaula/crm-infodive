@@ -1,5 +1,5 @@
 import {useState,useEffect,useMemo} from 'react';
-import {getDealsForReports} from '@/app/(dashboard)/reports/actions';
+import {getDealsForReports} from '@/api-clients/reports';
 import {calculateDealMetrics,calculateConversionFunnel,calculateSalesPerformance,calculateProductMetrics,incompleteWonProductCount,calculateRevenueForecast,calculateLossReasonMetrics,reportingQuarter,stageLabel,ownerKey,type ReportingDeal} from '@/utils/analytics';
 export type ReportPeriod='7d'|'30d'|'90d'|'all';
 export const useReports=(initialDeals?:ReportingDeal[])=>{

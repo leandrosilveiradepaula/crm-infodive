@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
-import { getLeads } from './actions';
+import { getLeads } from '@/api/leads';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 import { LeadsClientPage } from './client-page';
 
 export const metadata = {
@@ -7,7 +8,7 @@ export const metadata = {
 };
 
 export default async function LeadsPage() {
-    const leads = await getLeads();
+    const leads = await runWithNextContext(() => getLeads());
 
     return (
         <Suspense fallback={<div className="text-white p-8">Carregando leads...</div>}>

@@ -48,7 +48,7 @@ import {
 import { ClientLogoUpload } from './ClientLogoUpload';
 import { useProposalPpt } from '@/hooks/useProposalPpt';
 import { useProposalDocx } from '@/hooks/useProposalDocx';
-import { getOrganizationTheme } from '@/app/actions/theme-actions';
+import { getOrganizationTheme } from '@/api-clients/theme';
 
 // ── Preview Page Components ──────────────────────────────────────────
 import { ProposalCoverPage } from '@/components/proposals/ProposalCoverPage';

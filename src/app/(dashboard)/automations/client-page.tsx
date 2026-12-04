@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import { NewAutomationModal } from '@/components/automations/NewAutomationModal';
 import { AutomationHistorySheet } from '@/components/automations/HistorySheet';
-import { toggleAutomation, createAutomation, deleteAutomation, updateAutomation } from '@/app/(dashboard)/automations/actions';
+import { toggleAutomation, createAutomation, deleteAutomation, updateAutomation } from '@/api-clients/automations';
 import { type Automation } from '@/types/automation';
 import { useRouter } from 'next/navigation';
 import { PageHeader } from '@/components/layout/PageHeader';

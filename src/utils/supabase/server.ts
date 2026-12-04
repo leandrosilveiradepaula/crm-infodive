@@ -1,9 +1,9 @@
 import { createServerClient } from '@supabase/ssr';
-import { cookies } from 'next/headers';
-import type { Database } from '@/types/database';
+import { getRequestContext } from '../../lib/request-context';
+import type { Database } from '../../contracts/database';
 
 export async function createClient() {
-    const cookieStore = await cookies();
+    const ctx = getRequestContext();
 
     return createServerClient<Database>(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -11,20 +11,16 @@ export async function createClient() {
         {
             cookies: {
                 getAll() {
-                    return cookieStore.getAll();
+                    return ctx.getAllCookies();
                 },
                 setAll(cookiesToSet) {
-                    try {
-                        cookiesToSet.forEach(({ name, value, options }) =>
-                            cookieStore.set(name, value, {
-                                ...options,
-                                path: options.path || '/',
-                                secure: process.env.NODE_ENV === 'production',
-                            })
-                        );
-                    } catch {
-                        // The `setAll` method was called from a Server Component.
-                    }
+                    cookiesToSet.forEach(({ name, value, options }) =>
+                        ctx.setCookie(name, value, {
+                            ...options,
+                            path: options.path || '/',
+                            secure: process.env.NODE_ENV === 'production',
+                        })
+                    );
                 },
             },
         }

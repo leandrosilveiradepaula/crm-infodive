@@ -10,7 +10,7 @@ import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { updateDeal } from '@/app/(dashboard)/pipeline/actions';
+import { updateDeal } from '@/api-clients/pipeline';
 
 interface StakeholdersTabProps {
     deal: Deal;

@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { Scenario, UserGoalData } from '@/types/goal';
-import { saveScenario, deleteScenario, applyScenarioToGoals } from '@/app/(dashboard)/goals/actions';
+import { saveScenario, deleteScenario, applyScenarioToGoals } from '@/api-clients/goals';
 import { ProfitabilityChart } from '../ProfitabilityChart';
 import { SeasonalityChart } from '../SeasonalityChart';
 import { FinancialSummaryCard } from '../FinancialSummaryCard';
@@ -19,6 +20,7 @@ interface PlanningTabProps {
 }
 
 export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProps) {
+    const router = useRouter();
     const [distributionModal, setDistributionModal] = useState<{ isOpen: boolean; scenario: Scenario | null }>({
         isOpen: false,
         scenario: null
@@ -180,6 +182,7 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
         if (result.success) {
             setScenarioName('');
             toast.success('Cenário salvo com sucesso!');
+            router.refresh();
         } else {
             toast.error('Erro ao salvar: ' + result.error);
         }
@@ -229,6 +232,7 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
             const result = await applyScenarioToGoals(distributionModal.scenario.id, weights);
             if (result.success) {
                 toast.success('Metas distribuídas com sucesso!', { id: toastId });
+                router.refresh();
             } else {
                 toast.error('Erro: ' + result.error, { id: toastId });
             }
@@ -788,9 +792,14 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
                                     {scenarios.map(scenario => (
                                         <div key={scenario.id} className="bg-card hover:border-primary/50 border border-border rounded-[var(--radius-panel)] p-5 transition-all group relative shadow-control-ui">
                                             <button
-                                                onClick={(e) => {
+                                                onClick={async (e) => {
                                                     e.stopPropagation();
-                                                    deleteScenario(scenario.id);
+                                                    const result = await deleteScenario(scenario.id);
+                                                    if (result.success) {
+                                                        router.refresh();
+                                                    } else {
+                                                        toast.error(result.error || 'Erro ao excluir cenário.');
+                                                    }
                                                 }}
                                                 className="absolute top-3 right-3 text-muted-foreground hover:text-destructive-readable opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-[var(--radius-control)] hover:bg-destructive-subtle"
                                                 title="Excluir cenário"

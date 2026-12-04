@@ -1,7 +1,7 @@
 import {isIP} from 'node:net';
-import {createAdminClient} from '@/lib/supabase/admin';
-import type {AuthorizedSessionContext} from '@/lib/auth-server';
-import type {Integration,ApiKey,Webhook,WebhookDraftInput} from '@/types/integration';
+import {createAdminClient} from './supabase/admin';
+import type {AuthorizedSessionContext} from './auth-server';
+import type {Integration,ApiKey,Webhook,WebhookDraftInput} from '../contracts/integration';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const knownEvents=['deal.created','deal.updated'];
 export function normalizeWebhookDraft(input:WebhookDraftInput){

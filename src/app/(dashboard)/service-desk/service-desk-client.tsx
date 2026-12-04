@@ -3,7 +3,7 @@
 import {useState,useRef,useEffect,type FormEvent} from 'react';
 import {useRouter} from 'next/navigation';
 import Link from 'next/link';
-import {createServiceDeskTicket,getServiceDeskAccountContext,getServiceDeskTicketDetail} from './actions';
+import {createServiceDeskTicket,getServiceDeskAccountContext,getServiceDeskTicketDetail} from '@/api-clients/service-desk';
 import {PageHeader} from '@/components/layout/PageHeader';
 import {StatsGrid} from '@/components/layout/StatsGrid';
 import {FilterBar} from '@/components/layout/FilterBar';

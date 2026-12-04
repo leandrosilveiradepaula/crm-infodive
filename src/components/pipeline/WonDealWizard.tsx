@@ -35,11 +35,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from 'sonner';
 import { formatCurrency } from '@/utils/format';
 import type { Deal } from '@/types/deal';
-import { convertDealToSalesOrdersAction, downloadDistributorOrderAction } from '@/app/(dashboard)/sales/actions';
-import { uploadDealDocument, getDealDetails } from '@/app/(dashboard)/pipeline/actions';
-import { getOrgSettings as fetchOrgSettings } from '@/app/(dashboard)/settings/actions';
+import { convertDealToSalesOrdersAction, downloadDistributorOrderAction } from '@/api-clients/sales';
+import { uploadDealDocument, getDealDetails } from '@/api-clients/pipeline';
+import { getOrgSettings as fetchOrgSettings } from '@/api-clients/settings';
 import { useAuth } from '@/hooks/useAuth';
-import { type OrgSettings } from '@/services/SettingsService';
+import { type OrgSettings } from '@/contracts/settings';
 
 interface WonDealWizardProps {
     deal: Deal;
@@ -205,7 +205,7 @@ export function WonDealWizard({ deal, isOpen, onClose, onSuccess }: WonDealWizar
                 link.click();
                 toast.success('Pedido baixado com sucesso!');
             } else {
-                throw new Error(result.error || 'Erro ao gerar arquivo');
+                throw new Error((!result.success ? result.error : null) || 'Erro ao gerar arquivo');
             }
         } catch (error: any) {
             toast.error('Erro no download: ' + error.message);

@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { SalesOrder } from '@/hooks/useSalesOrders';
 import { formatCurrency } from '@/utils/format';
-import { processInvoiceAction, getSalesOrderDocuments, uploadSalesOrderDocument, getSalesDocumentSignedUrl, deleteSalesDocument } from '../actions';
+import { processInvoiceAction, getSalesOrderDocuments, uploadSalesOrderDocument, getSalesDocumentSignedUrl, deleteSalesDocument } from '@/api-clients/sales';
 import { DocumentsTab } from '@/components/shared/DocumentsTab';
 import { toast } from 'sonner';
 import {

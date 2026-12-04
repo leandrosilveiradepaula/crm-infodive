@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { type SalesOrder } from '../../hooks/useSalesOrders';
-import { updateSalesOrder } from '@/app/(dashboard)/sales/actions';
+import { updateSalesOrder, processInvoiceAction, getSalesDocumentSignedUrl, getSignedUrlForRawPath } from '@/api-clients/sales';
 import {
     X,
     Package,
@@ -16,7 +16,6 @@ import {
     Building2,
     Save
 } from 'lucide-react';
-import { processInvoiceAction, getSalesDocumentSignedUrl, getSignedUrlForRawPath } from '@/app/(dashboard)/sales/actions';
 
 interface SalesOrderDetailsProps {
     order: SalesOrder;
@@ -82,7 +81,8 @@ export const SalesOrderDetails: React.FC<SalesOrderDetailsProps> = ({ order, onC
             formData.append('file', file);
             formData.append('confirmSave', 'false');
             const preview = await processInvoiceAction(order.id, formData);
-            if (!preview.success || !preview.extractedData) throw new Error(preview.error || 'Não foi possível analisar a nota.');
+            if (!preview.success) throw new Error(preview.error || 'Não foi possível analisar a nota.');
+            if (!preview.extractedData) throw new Error('Não foi possível analisar a nota.');
             const extracted = preview.extractedData;
             if (!window.confirm('Confirme a importação da NF ' + extracted.number + ', emitida em ' + extracted.date + ', valor R$ ' + extracted.total.toFixed(2) + '.')) return;
             formData.set('confirmSave', 'true');

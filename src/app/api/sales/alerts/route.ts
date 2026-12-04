@@ -1,4 +1,5 @@
 import { observeApi, logOperationalError } from '@/lib/operational-telemetry';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 import { externalAiDenied, readAiInput, generateExternalJson } from '../../../../lib/external-ai-policy';
 import { requirePermission } from '@/lib/server-authorization';
 import { NextRequest, NextResponse } from 'next/server';
@@ -114,9 +115,9 @@ async function handlePOST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-    return observeApi('sales.alerts.read', () => handleGET(req));
+    return runWithNextContext(() => observeApi('sales.alerts.read', () => handleGET(req)), req);
 }
 
 export async function POST(req: NextRequest) {
-    return observeApi('sales.alerts.refresh', () => handlePOST(req));
+    return runWithNextContext(() => observeApi('sales.alerts.refresh', () => handlePOST(req)), req);
 }

@@ -7,7 +7,7 @@ import { CustomersTable } from '@/components/customers/CustomersTable';
 import { Button } from '@/components/ui/button';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 import { Plus, Search, Download, Building, Briefcase, MapPin, User, X, FileSpreadsheet } from 'lucide-react';
-import { deleteAccount } from '@/app/(dashboard)/customers/actions';
+import { deleteAccount } from '@/api-clients/customers';
 import { useRouter } from 'next/navigation';
 import { ViewToggle, type ViewMode } from '@/components/ui/ViewToggle';
 

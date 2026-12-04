@@ -8,7 +8,7 @@ import {
     ChevronDown, ChevronUp, Zap, ArrowRight, RefreshCw
 } from 'lucide-react';
 import type { AiActivitySuggestion } from '@/types/ai-suggestion';
-import { getSuggestions, acceptSuggestion, dismissSuggestion } from '@/app/(dashboard)/activities/actions';
+import { getSuggestions, acceptSuggestion, dismissSuggestion } from '@/api-clients/activities';
 import { toast } from 'sonner';
 
 interface AiSuggestionsPanelProps {

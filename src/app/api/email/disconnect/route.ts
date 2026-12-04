@@ -1,15 +1,16 @@
 import { observeApi } from '@/lib/operational-telemetry';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 import {NextRequest} from 'next/server';
 import {requireSessionContext} from '../../../../lib/auth-server';
 import {MAIL_COOKIES,mailCookieOptions} from '../../../../lib/mail-binding';
-import {requireSameOriginMailRequest,mailboxResponse,mailboxFailure,MailError} from '../../../../lib/mail-graph';
+import {requireSameOriginMailRequest,mailboxResponse,mailboxFailure,MailError,serializeMailCookie} from '../../../../lib/mail-graph';
 
 async function handlePOST(request:NextRequest){
     try{
         requireSameOriginMailRequest(request);
         try{await requireSessionContext();}catch{throw new MailError(401,'Sessão do CRM indisponível.');}
         const response=mailboxResponse(undefined,{success:true,disconnected:true,providerRevoked:false});
-        for(const name of Object.values(MAIL_COOKIES))response.cookies.set(name,'',mailCookieOptions(0));
+        for(const name of Object.values(MAIL_COOKIES))response.headers.append('Set-Cookie',serializeMailCookie(name,'',mailCookieOptions(0)));
         // The connection nonce is issued only by a successful OAuth callback.
         // A late Graph refresh cannot restore a disconnected browser mailbox.
         return response;
@@ -17,5 +18,5 @@ async function handlePOST(request:NextRequest){
 }
 
 export async function POST(request:NextRequest) {
-    return observeApi('mail.disconnect', () => handlePOST(request));
+    return runWithNextContext(() => observeApi('mail.disconnect', () => handlePOST(request)), request);
 }

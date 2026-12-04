@@ -61,8 +61,9 @@ describe('bounded Graph mailbox integration',()=>{
         expect(()=>requireSameOriginMailRequest(req('https://crm.example.invalid'))).not.toThrow();
         expect(()=>requireSameOriginMailRequest(req('https://untrusted.invalid','cross-site'))).toThrow();
         const response=mailboxResponse({...mail(),changed:true,access:'new'},{success:true});
-        expect(response.cookies.get('crm_mail_binding')).toBeDefined();
-        expect(response.cookies.get('crm_mail_connection')).toBeUndefined();
+        const setCookies=response.headers.getSetCookie();
+        expect(setCookies.some(cookie=>cookie.startsWith('crm_mail_binding='))).toBe(true);
+        expect(setCookies.some(cookie=>cookie.startsWith('crm_mail_connection='))).toBe(false);
     });
     it('loads actual plain text by encoded id and refuses unexpected HTML',async()=>{
         vi.mocked(fetch).mockResolvedValueOnce(Response.json({...message,body:{contentType:'text',content:'Actual body'}}));

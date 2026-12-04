@@ -3,8 +3,9 @@ import { cookies } from 'next/headers';
 import { createClient } from '@/utils/supabase/server';
 import { requireSessionContext } from '@/lib/auth-server';
 import { bindMailTokens, MAIL_COOKIES, MAIL_BINDING_TTL, mailCookieOptions, validMailIntent, newMailConnectionId } from '@/lib/mail-binding';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 
-export async function GET(request:Request){
+async function handleGET(request:Request){
     const origin=new URL(request.url).origin;
     const result=(ok:boolean)=>{
         const response=NextResponse.redirect(origin+(ok?'/inbox':'/inbox?mail_error=connection'));
@@ -42,4 +43,8 @@ export async function GET(request:Request){
         console.error('[MailCallback] connection failed');
         return result(false);
     }
+}
+
+export async function GET(request:Request){
+    return runWithNextContext(() => handleGET(request), request);
 }

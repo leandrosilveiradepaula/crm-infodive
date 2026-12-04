@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/session';
 import { logOperationalError } from '@/lib/operational-telemetry';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 import { cookies } from 'next/headers';
 
-export async function POST() {
+async function handlePOST() {
     try {
         const session = await getSession();
         session.destroy();
@@ -21,4 +22,8 @@ export async function POST() {
         logOperationalError('api.auth.logout', error);
         return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
     }
+}
+
+export async function POST() {
+    return runWithNextContext(() => handlePOST());
 }

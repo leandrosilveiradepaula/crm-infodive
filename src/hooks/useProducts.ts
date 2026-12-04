@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { getProducts } from '@/app/(dashboard)/products/actions';
+import { getProducts } from '@/api-clients/products';
 import type { Product } from '@/types/product';
 import { useAuth } from './useAuth';
 

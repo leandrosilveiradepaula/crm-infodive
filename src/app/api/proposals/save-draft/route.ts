@@ -1,4 +1,5 @@
 import { observeApi, logOperationalError } from '@/lib/operational-telemetry';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 import { NextResponse } from 'next/server';
 import { requireSessionContext } from '@/lib/auth-server';
 import { EditorProposalError, persistEditorDraft } from '@/lib/editor-proposal-draft';
@@ -18,5 +19,5 @@ async function handlePOST(request: Request) {
 }
 
 export async function POST(request: Request) {
-    return observeApi('proposal.draft.save', () => handlePOST(request));
+    return runWithNextContext(() => observeApi('proposal.draft.save', () => handlePOST(request)), request);
 }

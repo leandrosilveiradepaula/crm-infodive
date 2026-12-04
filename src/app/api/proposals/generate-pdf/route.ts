@@ -1,11 +1,12 @@
 import { observeApi, logOperationalError } from '@/lib/operational-telemetry';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 import { NextResponse } from 'next/server';
 import { requireSessionContext } from '@/lib/auth-server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { EditorProposalError, persistEditorDraft } from '@/lib/editor-proposal-draft';
 import { renderToBuffer } from '@react-pdf/renderer';
 import React from 'react';
-import { ProposalPdfDocument } from '@/components/proposals/pdf/ProposalPdfDocument';
+import { ProposalPdfDocument } from '@/pdf/ProposalPdfDocument';
 
 async function handlePOST(request: Request) {
     let ctx;
@@ -52,5 +53,5 @@ async function handlePOST(request: Request) {
 }
 
 export async function POST(request: Request) {
-    return observeApi('proposal.pdf.generate', () => handlePOST(request));
+    return runWithNextContext(() => observeApi('proposal.pdf.generate', () => handlePOST(request)), request);
 }

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { getPipelineData, updateDealStage as updateDealStageAction, createDeal as createDealAction, updateDeal as updateDealAction, duplicateDealEntry, deleteDealEntry } from '@/app/(dashboard)/pipeline/actions';
+import { getPipelineData, updateDealStage as updateDealStageAction, createDeal as createDealAction, updateDeal as updateDealAction, duplicateDealEntry, deleteDealEntry } from '@/api-clients/pipeline';
 import { PRODUCT_CATEGORIES } from '@/lib/constants';
 
 import type { Deal, DealProduct as ProductItem } from '@/types/deal';

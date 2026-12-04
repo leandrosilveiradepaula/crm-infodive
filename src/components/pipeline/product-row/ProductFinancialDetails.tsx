@@ -12,7 +12,7 @@ import { TechnicalDetailsEditor } from '../TechnicalDetailsEditor';
 import { ThemeCurrencyInput } from '@/components/ui/theme/ThemeComponents';
 
 import { calculateDealCommission } from '@/utils/commissionCalculator';
-import { updateDeal } from '@/app/(dashboard)/pipeline/actions';
+import { updateDeal } from '@/api-clients/pipeline';
 import type { ProductItem } from '../SortableProductRow';
 import { hasValidPresentInUsdExchangeRate } from './presentInUsd';
 

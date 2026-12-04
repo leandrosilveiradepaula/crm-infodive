@@ -12,7 +12,7 @@ function surfaceKind(file) {
   // @react-pdf/renderer uses JS style objects, not browser CSS variables.
   // Retain all counted debt but report those documents separately instead of
   // implying the main web theme alone can propagate to exported PDF pages.
-  return file.startsWith('src/components/proposals/pdf/')
+  return file.startsWith('src/pdf/')
     ? 'PDF export renderer'
     : 'Web CRM and preview';
 }

@@ -1,7 +1,8 @@
 import {requireSessionContext} from '@/lib/auth-server';
 import {ActivityAiService} from '@/services/ActivityAiService';
+import {runWithNextContext} from '@/lib/next-request-adapter';
 import {NextResponse} from 'next/server';
-export async function POST(request:Request){
+async function handlePOST(request:Request){
     let ctx;
     try{ctx=await requireSessionContext();}catch{return NextResponse.json({error:'Unauthorized'},{status:401});}
     try{
@@ -14,4 +15,8 @@ export async function POST(request:Request){
         const result=await ActivityAiService.workspace(ctx.userId,ctx.organizationId,input.dealId,true);
         return NextResponse.json({success:true,...result},{headers:{'Cache-Control':'private, no-store'}});
     }catch{return NextResponse.json({error:'Não foi possível gerar as recomendações comerciais.'},{status:409});}
+}
+
+export async function POST(request:Request){
+    return runWithNextContext(() => handlePOST(request), request);
 }

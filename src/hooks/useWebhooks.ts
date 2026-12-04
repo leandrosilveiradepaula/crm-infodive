@@ -1,5 +1,5 @@
 import {useState,useEffect,useCallback} from 'react';
-import {getWebhooks,createWebhook,pauseWebhook,deleteWebhook as removeWebhook} from '@/app/(dashboard)/integrations/actions';
+import {getWebhooks,createWebhook,pauseWebhook,deleteWebhook as removeWebhook} from '@/api-clients/integrations';
 import type {Webhook,WebhookDraftInput} from '@/types/integration';
 export type {Webhook} from '@/types/integration';
 export function useWebhooks(initial:Webhook[]){

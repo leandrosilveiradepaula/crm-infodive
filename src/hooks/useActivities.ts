@@ -5,7 +5,7 @@ import {
     createActivity,
     updateActivity as updateActivityAction,
     deleteActivity as deleteActivityAction
-} from '@/app/(dashboard)/activities/actions';
+} from '@/api-clients/activities';
 import { toast } from 'sonner';
 
 export const useActivities = () => {

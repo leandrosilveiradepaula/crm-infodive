@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import type { Activity, ActivityType, ActivityStatus, ActivityPriority } from '@/types/activity';
 // import { useActivities } from '../hooks/useActivities'; // Replaced by inline logic
-import { getActivities, createActivity, updateActivity, deleteActivity } from './actions';
+import { getActivities, createActivity, updateActivity, deleteActivity } from '@/api-clients/activities';
 import { CalendarView } from './components/CalendarView';
 import { ActivityModal } from './components/ActivityModal';
 import { AiSuggestionsPanel } from '@/components/activities/AiSuggestionsPanel';

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, RefreshCw, Save } from 'lucide-react';
-import { getPipelineStages, savePipelineStages } from '@/app/(dashboard)/settings/actions';
+import { getPipelineStages, savePipelineStages } from '@/api-clients/settings';
 import { PIPELINE_STAGE_LABELS, samePipelineOrder, type PipelineOrderSnapshot, type PipelineStageId } from '@/lib/pipeline-order';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';

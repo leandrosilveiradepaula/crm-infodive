@@ -24,11 +24,11 @@ vi.mock('@/services/UserService',()=>({UserService:mocked.userService}));
 vi.mock('@/services/SettingsService',()=>({SettingsService:mocked.settingsService}));
 vi.mock('next/cache',()=>({revalidatePath:vi.fn()}));
 
-import * as settings from '../src/app/(dashboard)/settings/actions';
-import * as users from '../src/app/(dashboard)/settings/users-actions';
-import * as integrations from '../src/app/(dashboard)/integrations/actions';
-import * as audit from '../src/app/(dashboard)/settings/audit-actions';
-import * as priceLists from '../src/app/(dashboard)/settings/price-lists-actions';
+import * as settings from '../src/api/settings';
+import * as users from '../src/api/settings';
+import * as integrations from '../src/api/integrations';
+import * as audit from '../src/services/AuditService';
+import * as priceLists from '../src/services/PriceListService';
 import { GET as authMe } from '../src/app/api/auth/me/route';
 
 const ID='11111111-1111-4111-8111-111111111111';

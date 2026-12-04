@@ -4,16 +4,19 @@ import {PageHeader} from '@/components/layout/PageHeader';
 import {UnavailableWorkspaceState} from '@/components/layout/UnavailableWorkspaceState';
 import {requireSessionContext} from '@/lib/auth-server';
 import {MAIL_COOKIES,validMailTokens} from '@/lib/mail-binding';
+import {runWithNextContext} from '@/lib/next-request-adapter';
 export const dynamic='force-dynamic';
 
 export default async function InboxPage({searchParams}:{searchParams:Promise<{mail_error?:string|string[]}>}){
     const query=await searchParams;
     let connected:boolean;
     try{
-        const ctx=await requireSessionContext();
-        const store=await cookies();
-        connected=validMailTokens(ctx,store.get(MAIL_COOKIES.binding)?.value,
-            store.get(MAIL_COOKIES.access)?.value,store.get(MAIL_COOKIES.refresh)?.value,store.get(MAIL_COOKIES.connection)?.value);
+        connected=await runWithNextContext(async()=>{
+            const ctx=await requireSessionContext();
+            const store=await cookies();
+            return validMailTokens(ctx,store.get(MAIL_COOKIES.binding)?.value,
+                store.get(MAIL_COOKIES.access)?.value,store.get(MAIL_COOKIES.refresh)?.value,store.get(MAIL_COOKIES.connection)?.value);
+        });
     }catch{
         return <div className="space-y-6"><PageHeader title="Caixa de Entrada"/>
             <UnavailableWorkspaceState description="Não foi possível verificar a sessão e a conexão de e-mail."/></div>;

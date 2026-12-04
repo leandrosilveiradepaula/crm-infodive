@@ -7,7 +7,7 @@ import { ProductsTable } from '@/components/products/ProductsTable';
 import { Button } from '@/components/ui/button';
 import { ThemeInput, ThemeSelect } from '@/components/ui/theme/ThemeComponents';
 import { Plus, Search, Package, Layers, Shield, Tag } from 'lucide-react';
-import { deleteProduct, duplicateProduct } from '@/app/(dashboard)/products/actions';
+import { deleteProduct, duplicateProduct } from '@/api-clients/products';
 import { useRouter } from 'next/navigation';
 import { ProductFormModal } from '@/components/products/ProductFormModal';
 import { ViewToggle, type ViewMode } from '@/components/ui/ViewToggle';

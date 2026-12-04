@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { updateUserTheme } from '@/app/actions/theme-actions';
+import { updateUserTheme } from '@/api-clients/theme';
 import { toast } from 'sonner';
 
 type Theme = 'light' | 'dark';

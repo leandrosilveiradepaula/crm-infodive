@@ -6,7 +6,7 @@ import { Contact } from '@/types/contact';
 import { ContactCard } from '@/components/contacts/ContactCard';
 import { ContactsTable } from '@/components/contacts/ContactsTable';
 import { ContactFormModal } from '@/components/contacts/ContactFormModal';
-import { deleteContact } from '@/app/(dashboard)/contacts/actions';
+import { deleteContact } from '@/api-clients/contacts';
 import { Plus, Search, Users, UserCheck, Building2, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ThemeInput, ThemeSelect } from '@/components/ui/theme/ThemeComponents';

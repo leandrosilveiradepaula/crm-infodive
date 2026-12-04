@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { requireSessionContext } from '@/lib/auth-server';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 import { UserService } from '@/services/UserService';
 
 /** The session's cached organizationId is NOT a source of authority. */
-export async function GET() {
+async function handleGET() {
     try {
         const { userId, organizationId } = await requireSessionContext();
         const profileRes = await UserService.getUserProfile(userId, organizationId);
@@ -15,4 +16,8 @@ export async function GET() {
         // Revoked/invalid profiles and unavailable backends always fail closed.
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+}
+
+export async function GET() {
+    return runWithNextContext(() => handleGET());
 }

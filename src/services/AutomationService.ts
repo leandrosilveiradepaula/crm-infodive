@@ -1,5 +1,5 @@
 import { createAdminClient } from '../lib/supabase/admin';
-import type { Automation, AutomationExecution, EmailTemplate } from '../types/automation';
+import type { Automation, AutomationExecution, EmailTemplate } from '../contracts/automation';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -1,10 +1,11 @@
 import { observeApi, logOperationalError } from '@/lib/operational-telemetry';
+import { runWithNextContext } from '@/lib/next-request-adapter';
 import React from 'react';
 import { NextResponse } from 'next/server';
 import { renderToBuffer } from '@react-pdf/renderer';
 import { requireSessionContext } from '@/lib/auth-server';
 import { ContractService } from '@/services/ContractService';
-import { ContractPdfDocument } from '@/components/contracts/ContractPdfDocument';
+import { ContractPdfDocument } from '@/pdf/ContractPdfDocument';
 
 export const dynamic='force-dynamic';
 async function handleGET(_request:Request,{params}:{params:Promise<{id:string}>}) {
@@ -34,5 +35,5 @@ async function handleGET(_request:Request,{params}:{params:Promise<{id:string}>}
 }
 
 export async function GET(_request:Request,{params}:{params:Promise<{id:string}>}) {
-    return observeApi('contract.pdf.read', () => handleGET(_request,{params}));
+    return runWithNextContext(() => observeApi('contract.pdf.read', () => handleGET(_request,{params})), _request);
 }

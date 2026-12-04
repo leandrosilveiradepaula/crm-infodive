@@ -13,13 +13,13 @@ import { formatCurrency } from '@/utils/format';
 import { ProductSearch } from './ProductSearch';
 import { SupplierCostReferences } from './product-row/SupplierCostReferences';
 import { SortableProductRow } from './SortableProductRow';
-import { Deal } from '@/types/deal';
-import { updateDeal, reorderDealProducts, removeDealProduct, updateDealProduct, bulkAddDealProducts } from '@/app/(dashboard)/pipeline/actions';
+import { Deal, type DealProduct } from '@/types/deal';
+import { updateDeal, reorderDealProducts, removeDealProduct, updateDealProduct, bulkAddDealProducts } from '@/api-clients/pipeline';
 import { ImportDealProductsModal } from './ImportDealProductsModal';
 import { calculateDealValue, calculateDealTotalCost } from '@/utils/dealCalculations';
 import { sortProductsHierarchically } from '@/utils/productSorting';
 import { normalizePricingModel } from './product-row/pricingModel';
-import { normalizeDealProductCurrencyFields } from '@/services/dealProductCurrencyPayload';
+import { normalizeDealProductCurrencyFields } from '@/contracts/dealProductCurrencyPayload';
 import { normalizePresentInUsdState } from './product-row/presentInUsd';
 import { applyCurrencyPricingEdit, isCurrencyPricingField } from './product-row/currencyPricingEdit';
 
@@ -583,7 +583,7 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
                                     present_in_usd: currencyPayload.present_in_usd,
                                 };
 
-                                await updateDealProduct(targetImportProductId, updatePayload);
+                                await updateDealProduct(targetImportProductId, updatePayload as Partial<DealProduct>);
                                 toast.success('Produto atualizado com sucesso!');
 
                                 // Function to refresh deal - we can re-fetch or optimistically update.
