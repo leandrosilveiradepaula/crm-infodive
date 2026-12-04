@@ -52,7 +52,7 @@ const SubItemEditor = ({
 
     return (
         <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-            <div className="bg-card border border-border rounded-[var(--radius-panel)] w-full max-w-2xl shadow-overlay-ui overflow-hidden flex flex-col max-h-[80vh]">
+            <div data-row-menu-scope="" className="bg-card border border-border rounded-[var(--radius-panel)] w-full max-w-2xl shadow-overlay-ui overflow-hidden flex flex-col max-h-[80vh]">
                 <div className="p-5 border-b border-border flex items-center justify-between">
                     <div className="flex items-center gap-2">
                         <Settings className="h-4 w-4 text-primary" />
@@ -105,14 +105,11 @@ const SubItemEditor = ({
                                     />
                                 </div>
                             </div>
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => handleRemoveItem(idx)}
-                                className="mt-6 h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                            >
-                                <Trash2 className="h-4 w-4" />
-                            </Button>
+                            <div className="mt-6 shrink-0">
+                                <RowActionsMenu label={`Ações do subitem ${item.sku || item.description || idx + 1}`} actions={[
+                                    {label:'Remover subitem',icon:Trash2,destructive:true,onAction:()=>handleRemoveItem(idx)}
+                                ]} />
+                            </div>
                         </div>
                     ))}
 

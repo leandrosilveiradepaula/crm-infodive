@@ -178,12 +178,55 @@ try {
                     theme, viewport: viewportName,
                     result: issueCount ? 'FAIL' : 'PASS', ...result,
                 }) + '\n');
-                if (issueCount || !typePass || !outlinePass) failingCombinations += 1;
+                // Open the actual card menu and a real nested shared dialog.
+                // The previous closed-state audit did not exercise this focus boundary.
+                const checkMenu = async (trigger, label, nested) => {
+                    await trigger.scrollIntoViewIfNeeded();
+                    await trigger.focus(); await trigger.press('Enter');
+                    const menu=page.getByRole('menu',{name:label,exact:true});
+                    await menu.waitFor({state:'visible'});
+                    await page.waitForTimeout(300);
+                    const interaction=await menu.evaluate(node=>{
+                        const r=node.getBoundingClientRect();
+                        let isolated=true;
+                        for(let current=node;current&&current!==document.body;current=current.parentElement){
+                            if(!current.parentElement)break;
+                            for(const sibling of current.parentElement.children){
+                                if(sibling===current||!(sibling instanceof HTMLElement)||/^(SCRIPT|STYLE|LINK)$/.test(sibling.tagName))continue;
+                                if(!sibling.inert)isolated=false;
+                            }
+                        }
+                        return {isolated,focus:node.contains(document.activeElement),fits:r.width>0&&r.height>0&&r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1,insideDialog:!!node.closest('[role="dialog"]')};
+                    });
+                    const audit=await page.evaluate(async()=>{
+                        window.axe.reset();
+                        const report=await window.axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa']}});
+                        return {violations:report.violations.map(rule=>({id:rule.id,count:rule.nodes.length})),incomplete:report.incomplete.map(rule=>({id:rule.id,count:rule.nodes.length}))};
+                    });
+                    await page.keyboard.press('Escape'); await menu.waitFor({state:'hidden'});
+                    await page.waitForFunction(name=>document.activeElement?.getAttribute('aria-label')===name,label);
+                    const restored=await trigger.evaluate(node=>!node.closest('[inert]'));
+                    const pass=interaction.isolated&&interaction.focus&&interaction.fits&&interaction.insideDialog===nested&&restored&&!audit.violations.length&&!audit.incomplete.length;
+                    process.stdout.write('CRM_B4_SYNTHETIC_ROW_MENU='+JSON.stringify({theme,viewport:viewportName,nested,result:pass?'PASS':'FAIL',interaction,restored,...audit})+'\n');
+                    return pass;
+                };
+                const cardLabel='Ações do lead Contato QA de teste';
+                const cardPass=await checkMenu(page.getByRole('button',{name:cardLabel,exact:true}),cardLabel,false);
+                await page.getByRole('button',{name:'Abrir editor sintético de registro',exact:true}).click();
+                const dialog=page.getByRole('dialog',{name:'Editor sintético de registro',exact:true});
+                const nestedLabel='Ações do registro sintético';
+                const nestedTrigger=dialog.getByRole('button',{name:nestedLabel,exact:true});
+                const nestedPass=await checkMenu(nestedTrigger,nestedLabel,true);
+                await nestedTrigger.press('Enter');
+                await dialog.getByRole('menuitem',{name:'Selecionar registro',exact:true}).click();
+                await dialog.getByText('Seleções: 1',{exact:true}).waitFor({state:'visible'});
+                await page.keyboard.press('Escape'); await dialog.waitFor({state:'hidden'});
+                if (issueCount || !typePass || !outlinePass || !cardPass || !nestedPass) failingCombinations += 1;
             } finally { await page.close(); }
         }
     }
     if (failingCombinations) {
-        throw new Error('Synthetic browser typography, outline contrast or WCAG A/AA failed in ' + failingCombinations + ' combinations; protected approval is blocked.');
+        throw new Error('Synthetic browser typography, outline contrast, row menu or WCAG A/AA failed in ' + failingCombinations + ' combinations; protected approval is blocked.');
     }
 } finally {
     if (browser) await browser.close();
