@@ -52,9 +52,11 @@ function SyntheticMailbox() {
 
 function SyntheticNestedRowMenu() {
     const [selected, setSelected] = React.useState(0);
-    return <Dialog>
-        <DialogTrigger asChild><Button variant="outline">Abrir editor sintético de registro</Button></DialogTrigger>
-        <DialogContent>
+    const [open, setOpen] = React.useState(false);
+    const dialogId = React.useId();
+    return <Dialog open={open} onOpenChange={setOpen}>
+        <DialogTrigger asChild aria-controls={open ? dialogId : undefined}><Button variant="outline" data-qa-dialog-opener="true">Abrir editor sintético de registro</Button></DialogTrigger>
+        <DialogContent id={dialogId}>
             <DialogTitle>Editor sintético de registro</DialogTitle>
             <DialogDescription>Apenas dados locais de teste.</DialogDescription>
             <div className="flex items-center justify-between gap-2">

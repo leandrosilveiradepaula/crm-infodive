@@ -49,6 +49,17 @@ describe('shared operational row actions', () => {
         expect(qa).toContain("screenshotName+'.png'");
         expect(qa).toContain('element.contains(document.activeElement)');
     });
+    it('associates mounted dialogs with their controlled triggers without dangling ID references', () => {
+        const fixture=source('test/e2e/component-qa/main.tsx');
+        const installments=source('src/app/(dashboard)/sales/tabs/InstallmentsTab.tsx');
+        expect(fixture).toContain('aria-controls={open ? dialogId : undefined}');
+        expect(fixture).toContain('<DialogContent id={dialogId}>');
+        expect(installments).toContain('aria-controls={isAIOpen ? reconciliationDialogId : undefined}');
+        expect(installments).toContain('<DialogContent id={reconciliationDialogId}');
+        const qa=source('test/e2e/run-component-a11y.mjs');
+        expect(qa).toContain('CRM_DIALOG_CLOSED_CONTROL_ASSOCIATION');
+        expect(qa).toContain('CRM_DIALOG_OPEN_CONTROL_ASSOCIATION');
+    });
     it('uses the same menu for draft editors without replacing field editing or save', () => {
         const contracts = [
             ['src/components/goals/tabs/PlanningTab.tsx', 'Remover cargo', 'Excluir cenário'],
