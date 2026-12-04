@@ -78,6 +78,11 @@ describe('Commercial directory usability and honest actions', () => {
         expect(qa).toContain('same(values.map(text), cells.slice(1,-1).map(text))');
         expect(qa).toContain('node.scrollWidth <= node.clientWidth + 1 && node.scrollLeft === 0');
         expect(qa).toContain("state:'directory-row-menu'");
+        // The exact seeded SKU must be visible in the actual catalog table at
+        // either breakpoint; a hidden duplicate cannot satisfy the assertion.
+        expect(qa).toContain("page.getByRole('table', { name: 'Produtos', exact: true })");
+        expect(qa).toContain(".getByText(expectedSku, { exact: true }).and(page.locator(':visible'))");
+        expect(qa).not.toContain('getByText(expectedSku, { exact: true }).first()');
     });
     it('does not simulate research persistence or call it verified internet research', () => {
         const lead = source('src/app/(dashboard)/leads/client-page.tsx');

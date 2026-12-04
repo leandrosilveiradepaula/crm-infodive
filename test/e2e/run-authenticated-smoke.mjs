@@ -1923,9 +1923,12 @@ try {
                     if (local && route === '/products') {
                         const expectedSku = profileIndex === 3 ? 'QA-ISOLATED-003' : 'QA-SRV-001';
                         try {
-                            await page.getByText(expectedSku, { exact: true }).first().waitFor({
-                                state: 'visible', timeout: 12_000,
-                            });
+                            // The responsive table retains both the desktop cell and
+                            // compact metadata in the DOM. Match the visible exact SKU
+                            // inside the real catalog table, not the first DOM match.
+                            await page.getByRole('table', { name: 'Produtos', exact: true })
+                                .getByText(expectedSku, { exact: true }).and(page.locator(':visible'))
+                                .waitFor({ state: 'visible', timeout: 12_000 });
                         } catch {
                             throw new Error('LOCAL_QA_FIXTURE_NOT_RENDERED: products; profile=' + profileIndex);
                         }
