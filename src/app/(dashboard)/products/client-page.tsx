@@ -5,8 +5,7 @@ import { type Product } from '@/types/product';
 import { ProductCard } from '@/components/products/ProductCard';
 import { ProductsTable } from '@/components/products/ProductsTable';
 import { Button } from '@/components/ui/button';
-import { ThemeInput, ThemeSelect } from '@/components/ui/theme/ThemeComponents';
-import { Plus, Search, Package, Layers, Shield, Tag } from 'lucide-react';
+import { Plus, Package, Layers, Shield, Tag } from 'lucide-react';
 import { deleteProduct, duplicateProduct } from '@/app/(dashboard)/products/actions';
 import { useRouter } from 'next/navigation';
 import { ProductFormModal } from '@/components/products/ProductFormModal';
@@ -14,8 +13,9 @@ import { ViewToggle, type ViewMode } from '@/components/ui/ViewToggle';
 import { usePermissions } from '@/hooks/usePermissions';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatsGrid, type StatItem } from '@/components/layout/StatsGrid';
-import { FilterBar } from '@/components/layout/FilterBar';
+import { FilterBar, FilterSearch, FilterControls, FilterSelect } from '@/components/layout/FilterBar';
 import { DirectoryResults } from '@/components/layout/DirectoryResults';
+import { WorkspaceFrame, DirectoryCardGrid } from '@/components/layout/WorkspaceComposition';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 
 interface ProductsClientPageProps {
@@ -131,7 +131,7 @@ export default function ProductsClientPage({ initialProducts, manufacturers }: P
     ];
 
     return (
-        <div className="ds-workspace-stack">
+        <WorkspaceFrame>
             {/* Header */}
             <PageHeader 
                 title="Catálogo de Produtos" 
@@ -149,43 +149,37 @@ export default function ProductsClientPage({ initialProducts, manufacturers }: P
             <StatsGrid items={stats} density="directory" />
             
             <FilterBar density="directory">
-                <div className="ds-directory-search relative group">
-                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
-                    <ThemeInput
+                <FilterSearch
                         aria-label="Buscar produtos"
                         placeholder="Buscar por nome, SKU ou fabricante..."
-                        className="h-10 w-full pl-11"
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                     />
-                </div>
-                <div className="ds-directory-filter-controls">
-                    <ThemeSelect
+                <FilterControls>
+                    <FilterSelect
                         aria-label="Filtrar produtos por marca"
                         value={filterBrand}
                         onChange={e => setFilterBrand(e.target.value)}
-                        className="h-10 min-w-0 flex-1 basis-[8rem] md:w-auto md:flex-none"
                     >
                         <option value="all">Marca: Todas</option>
                         {existingBrands.map(brand => (
                             <option key={brand} value={brand || ''}>{brand}</option>
                         ))}
-                    </ThemeSelect>
+                    </FilterSelect>
 
-                    <ThemeSelect
+                    <FilterSelect
                         aria-label="Filtrar produtos por categoria"
                         value={filterCategory}
                         onChange={e => setFilterCategory(e.target.value)}
-                        className="h-10 min-w-0 flex-1 basis-[8rem] md:w-auto md:flex-none"
                     >
                         <option value="all">Categoria: Todas</option>
                         {existingCategories.map(cat => (
                             <option key={cat} value={cat || ''}>{cat}</option>
                         ))}
-                    </ThemeSelect>
+                    </FilterSelect>
 
                     <ViewToggle view={view} onViewChange={setView} />
-                </div>
+                </FilterControls>
             </FilterBar>
 
             {/* Grid / Table */}
@@ -198,7 +192,7 @@ export default function ProductsClientPage({ initialProducts, manufacturers }: P
             />
 
             {filteredProducts.length > 0 && (view === 'cards' ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                <DirectoryCardGrid>
                     {filteredProducts.map(product => (
                         <ProductCard
                             key={product.id}
@@ -208,7 +202,7 @@ export default function ProductsClientPage({ initialProducts, manufacturers }: P
                             onDuplicate={can('products:create')?handleDuplicate:undefined}
                         />
                     ))}
-                </div>
+                </DirectoryCardGrid>
             ) : (
                 <ProductsTable
                     products={filteredProducts}
@@ -236,6 +230,6 @@ export default function ProductsClientPage({ initialProducts, manufacturers }: P
                 existingSubcategories={existingSubcategories}
                 registeredManufacturers={manufacturers}
             />
-        </div>
+        </WorkspaceFrame>
     );
 }

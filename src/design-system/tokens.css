@@ -285,6 +285,9 @@
   --ds-toggle-container-padding: 0.25rem;
   --ds-filter-gap: 0.5rem;
   --ds-filter-padding: 0.5rem;
+  --ds-filter-search-icon-offset: 1rem;
+  --ds-filter-search-text-offset: 2.75rem;
+  --ds-filter-control-height: var(--ds-control-height-large);
   /* Opportunity inspector: responsive layout configured only in the DS. */
   --ds-deal-dialog-width: 78rem;
   --ds-deal-dialog-responsive-width: min(96vw, var(--ds-deal-dialog-width));
@@ -334,7 +337,7 @@
   --ds-stat-compact-padding: 0.625rem;
   --ds-directory-table-min-width: 48rem;
   --ds-directory-field-max-width: 15rem;
-  --ds-directory-summary-gap: 1px;
+  --ds-directory-summary-gap: var(--ds-summary-separator); /* legacy alias */
   --ds-directory-search-basis: 15rem;
   --ds-directory-filter-basis: 9rem;
   --ds-deal-partner-column-min: 22rem;
@@ -367,6 +370,11 @@
   --ds-command-scrollbar-width: 6px;
   --ds-form-dialog-max-height: 90dvh;
   --ds-form-dialog-gutter: 1.5rem;
+  --ds-form-dialog-width-compact: 36rem;
+  --ds-form-dialog-width-regular: 42rem;
+  --ds-form-dialog-width-wide: 50rem;
+  --ds-form-dialog-close-space: 3.5rem;
+  --ds-form-dialog-field-gap: var(--ds-workspace-gap);
   --ds-control-height-small: 2rem;
   --ds-control-height-large: 2.5rem;
   --ds-control-height-xs: 1.5rem;
@@ -417,15 +425,23 @@
   --ds-type-letter-spacing: 0em;
   --ds-type-transform: none;
   --ds-type-code-transform: uppercase;
-  --ds-dashboard-chart-height: 16rem;
-  --ds-dashboard-grid-gap: 0.875rem;
+  /* One composition contract shared by operational/analytical workspaces. */
+  --ds-workspace-chart-height: 16rem;
+  --ds-workspace-grid-gap: var(--ds-workspace-gap);
+  --ds-workspace-panel-padding: var(--ds-card-padding-inline);
+  --ds-workspace-panel-header-gap: var(--ds-card-gap);
+  --ds-workspace-panel-header-margin: var(--ds-card-gap);
+  --ds-summary-separator: 1px;
+  --ds-summary-compact-padding: var(--ds-stat-compact-padding);
+  --ds-dashboard-chart-height: var(--ds-workspace-chart-height);
+  --ds-dashboard-grid-gap: var(--ds-workspace-grid-gap);
   --ds-dashboard-empty-padding: 0.875rem;
   --ds-dashboard-chart-empty-height: 5rem;
   --ds-dashboard-funnel-track-height: 0.375rem;
   --ds-kanban-card-padding: 0.625rem;
   --ds-workspace-gap: 1rem;
   --ds-workspace-bottom: 1.5rem;
-  --ds-report-chart-height: 18rem;
+  --ds-report-chart-height: var(--ds-workspace-chart-height);
   --ds-report-empty-min-height: 4.5rem;
   --ds-mail-list-width: clamp(14rem, 23vw, 22rem);
   --ds-mail-folders-width: 11.5rem;
@@ -437,7 +453,7 @@
   --ds-settings-form-max: 64rem;
   --ds-deal-drawer-height: 100dvh;
   --ds-chart-disclosure-max-height: 8rem;
-  --ds-dashboard-widget-padding: var(--ds-stat-padding);
+  --ds-dashboard-widget-padding: var(--ds-workspace-panel-padding);
   --ds-type-record-size: var(--ds-type-body-size);
   --ds-type-record-weight: var(--ds-type-label-weight);
   --ds-type-record-leading: var(--ds-type-body-leading);
@@ -615,12 +631,13 @@
   .ds-type-code {
     text-transform: var(--ds-type-code-transform);
   }
+  .ds-workspace-panel,
   .ds-dashboard-widget {
     display: flex;
     flex-direction: column;
     height: auto;
     min-width: 0;
-    padding: var(--ds-dashboard-widget-padding);
+    padding: var(--ds-workspace-panel-padding);
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
     background: var(--card);
@@ -1053,13 +1070,33 @@ select.ds-native-select-field:not([multiple]):is(:not([size]), [size="1"]) {
 select.ds-type-control.ds-select-external-indicator { appearance: none; }
 .ds-type-control.ds-control-code { font-family: var(--ds-font-family-mono); }
 
-/* Operational density: content determines row height; panels align within each row. The board retains
- * its DOM reading order and all existing widget configuration and drag behavior. */
+/* Dashboard selectors are compatibility hooks, not a separate layout language. */
 @layer components {
-  .ds-dashboard-grid { display: grid; align-items: stretch; gap: var(--ds-dashboard-grid-gap); }
+  .ds-workspace-grid { display: grid; grid-template-columns: minmax(0,1fr); align-items: start; gap: var(--ds-workspace-grid-gap); }
+  .ds-workspace-grid > * { min-width: 0; }
   .ds-dashboard-grid > [data-qa-region] { display: flex; flex-direction: column; min-width: 0; }
-  .ds-dashboard-grid [data-slot="dashboard-widget-content"] { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
-  .ds-dashboard-grid [data-slot="dashboard-widget-content"] > .ds-dashboard-widget { flex: 1 1 auto; }
+  .ds-dashboard-grid [data-slot="dashboard-widget-content"] { display: flex; flex-direction: column; min-width: 0; }
+  .ds-workspace-panel-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--ds-workspace-panel-header-gap); margin-bottom: var(--ds-workspace-panel-header-margin); }
+  .ds-stats-band { gap: var(--ds-summary-separator); background: var(--border); border: var(--ds-summary-separator) solid var(--border); border-radius: var(--radius-panel); overflow: hidden; }
+  .ds-stats-band-tile { border: 0; border-radius: 0; align-self: stretch; }
+  .ds-stats-band[data-density="compact"] .ds-stats-band-tile { min-height: 0; padding: var(--ds-summary-compact-padding); }
+  .ds-stats-band-tile:focus-visible { outline: 2px solid var(--ring); outline-offset: -3px; }
+  @media (min-width: 1280px) {
+    .ds-workspace-grid { grid-template-columns: repeat(12,minmax(0,1fr)); }
+    .ds-workspace-grid > [data-workspace-span="full"] { grid-column: span 12; }
+    .ds-workspace-grid > [data-workspace-span="main"] { grid-column: span 7; }
+    .ds-workspace-grid > [data-workspace-span="aside"] { grid-column: span 5; }
+    .ds-workspace-grid > [data-workspace-span="half"] { grid-column: span 6; }
+    .ds-workspace-grid > [data-workspace-span="quarter"] { grid-column: span 3; }
+  }
+  /* A catalog contains equal independent choices, not main/aside panels.
+     Retain two readable cards on tablets without a horizontal carousel. */
+  @media (min-width: 640px) {
+    .ds-workspace-grid[data-workspace-layout="catalog"] { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  }
+  @media (min-width: 1280px) {
+    .ds-workspace-grid[data-workspace-layout="catalog"] { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  }
   .ds-dashboard-empty { padding-block: var(--ds-dashboard-empty-padding); }
   .ds-dashboard-chart-empty { min-height: var(--ds-dashboard-chart-empty-height); }
   .ds-report-empty-plot { min-height: var(--ds-report-empty-min-height); }
@@ -1071,12 +1108,16 @@ select.ds-type-control.ds-select-external-indicator { appearance: none; }
 }
 
 /* Shared commercial directories: compact overview, coherent filters and readable data. */
-[data-qa-region="stats"][data-density="directory"] {
-  gap: var(--ds-directory-summary-gap);
-  background: var(--border);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  overflow: hidden;
+.ds-directory-card-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--ds-workspace-grid-gap); }
+.ds-directory-card-grid > * { min-width: 0; }
+@media (min-width: 768px) {
+  .ds-directory-card-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (min-width: 1024px) {
+  .ds-directory-card-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media (min-width: 1280px) {
+  .ds-directory-card-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
 }
 [data-qa-region="stats"][data-density="directory"] > [data-slot="stats-tile"] {
   min-height: 0;
@@ -1098,16 +1139,51 @@ select.ds-type-control.ds-select-external-indicator { appearance: none; }
 .ds-directory-filter-controls > [role="group"] { flex: 0 0 auto; margin-inline-start: auto; }
 [data-slot="crm-filter-bar"][data-density="directory"] [data-slot="select-trigger"],
 [data-slot="crm-filter-bar"][data-density="directory"] input,
-[data-slot="crm-filter-bar"][data-density="directory"] select { height: var(--ds-control-height-large); }
+[data-slot="crm-filter-bar"][data-density="directory"] select { height: var(--ds-filter-control-height); }
+[data-slot="filter-search"] input,
+[data-slot="crm-filter-bar"] [data-filter-control] {
+  height: var(--ds-filter-control-height);
+  min-width: 0;
+  max-width: 100%;
+}
+[data-slot="filter-search"] input { padding-inline-start: var(--ds-filter-search-text-offset); }
+.ds-filter-search-icon { inset-inline-start: var(--ds-filter-search-icon-offset); pointer-events: none; }
+[data-slot="crm-filter-bar"] [data-filter-control="radix"] { width: 100%; }
+[data-slot="crm-filter-bar"] [data-filter-control="radix"] > [data-slot="select-value"] { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+[data-slot="crm-filter-bar"] [data-filter-control="native"] { width: 100%; }
+
 @media (min-width: 768px) {
   [data-slot="crm-filter-bar"][data-density="directory"] { align-items: center; }
   .ds-directory-search { flex: 1 1 var(--ds-directory-search-basis); }
   .ds-directory-filter-controls { width: auto; flex: 2 1 auto; }
+  .ds-directory-filter-controls[data-filter-layout="single"] { flex: 0 1 var(--ds-directory-filter-basis); }
 }
 .ds-directory-data th, .ds-directory-data td { padding: var(--ds-table-cell-padding) var(--ds-table-cell-inline); vertical-align: middle; }
 .ds-directory-data th { height: var(--ds-table-header-height); white-space: nowrap; }
 .ds-directory-data td:last-child { white-space: nowrap; }
 .ds-directory-field { max-inline-size: var(--ds-directory-field-max-width); white-space: normal; overflow-wrap: anywhere; }
+/* Native table on every viewport; narrow records expose all metadata beside a
+   permanently visible action column, instead of forcing horizontal scrolling. */
+.ds-directory-mobile-details { display: none; }
+@media (max-width: 767px) {
+  .ds-directory-responsive { min-inline-size: 0; table-layout: fixed; }
+  .ds-directory-responsive :is(th, td):not(:first-child):not(:last-child) { display: none; }
+  .ds-directory-responsive :is(th, td):last-child {
+    inline-size: calc(var(--ds-control-height-default) + 2 * var(--ds-table-cell-inline));
+    vertical-align: top;
+  }
+  .ds-directory-responsive th:last-child { vertical-align: middle; }
+  .ds-directory-responsive td:first-child { min-inline-size: 0; overflow-wrap: anywhere; }
+  .ds-directory-responsive td:first-child > div > :last-child { min-inline-size: 0; overflow-wrap: anywhere; }
+  .ds-directory-responsive .ds-directory-mobile-details {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--ds-space-unit) var(--ds-card-header-gap);
+    margin-block-start: var(--ds-card-header-gap);
+    align-items: start;
+  }
+  .ds-directory-mobile-details dd { min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }
+}
 .ds-deal-partners-grid { display: grid; align-items: start; gap: var(--ds-card-gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--ds-deal-partner-column-min)), 1fr)); }
 .ds-deal-partners-grid > * { min-width: 0; }
 .ds-deal-partner-note { padding: var(--ds-stat-compact-padding); overflow-wrap: anywhere; }
@@ -1119,10 +1195,28 @@ select.ds-type-control.ds-select-external-indicator { appearance: none; }
 .ds-mail-list-pane { inline-size: 100%; }
 .ds-mail-reading-pane { overflow: hidden; }
 .ds-mail-list-tools { flex: 0 1 auto; min-height: 0; max-height: 45%; overflow-y: auto; }
-.ds-mail-message-row { padding: var(--ds-table-cell-padding) var(--ds-card-padding-inline); overflow-wrap: anywhere; }
+.ds-mail-message-row, .ds-ticket-row {
+  padding: var(--ds-table-cell-padding) var(--ds-card-padding-inline);
+  border-inline-start: var(--ds-space-unit) solid transparent;
+  overflow-wrap: anywhere;
+  background: var(--card);
+  color: var(--foreground);
+}
+.ds-mail-message-row[data-selected="true"], .ds-ticket-row[data-selected="true"] {
+  border-inline-start-color: var(--primary);
+  background: var(--surface-subtle);
+  color: var(--foreground);
+}
+.ds-mail-message-row:hover, .ds-ticket-row:hover { background: var(--surface-subtle); }
+.ds-workspace-detail-section {
+  min-width: 0;
+  border-top: 1px solid var(--border);
+  padding-block-start: var(--ds-workspace-gap);
+}
+.ds-workspace-detail-content { display: grid; min-width: 0; gap: var(--ds-card-gap); margin-block-start: var(--ds-card-gap); }
+.ds-workspace-detail-content > * { min-width: 0; overflow-wrap: anywhere; }
+.ds-workspace-panel-header [data-slot="workspace-panel-title"] { overflow-wrap: anywhere; }
 .ds-ticket-workspace, .ds-knowledge-workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--ds-card-gap); }
-.ds-ticket-row { padding: var(--ds-table-cell-padding) var(--ds-card-padding-inline); overflow-wrap: anywhere; }
-.ds-ticket-row[data-selected="true"] { background: var(--sidebar-primary); color: var(--sidebar-primary-foreground); }
 .ds-settings-form { max-inline-size: var(--ds-settings-form-max); }
 @media (min-width: 1024px) {
   .ds-mail-list-pane { inline-size: var(--ds-mail-list-width); border-inline-end-width: 1px; }
@@ -1130,6 +1224,34 @@ select.ds-type-control.ds-select-external-indicator { appearance: none; }
 @media (min-width: 1280px) {
   .ds-ticket-workspace[data-selected="true"] { grid-template-columns: var(--ds-ticket-queue-width) var(--ds-ticket-detail-width); }
   .ds-knowledge-workspace { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Shared detail shell is unlayered so the dialog's generic utility defaults cannot override its geometry. */
+.ds-detail-dialog-content {
+  display: flex;
+  flex-direction: column;
+  width: var(--ds-deal-dialog-responsive-width);
+  max-width: var(--ds-deal-dialog-responsive-width);
+  height: var(--ds-deal-dialog-height);
+  max-height: 100dvh;
+  border-radius: var(--ds-deal-dialog-radius);
+  padding: 0;
+  gap: 0;
+  background: var(--card);
+  border-color: var(--border);
+  color: var(--foreground);
+  overflow: hidden;
+}
+
+.ds-detail-record-tabs { gap: 0; }
+.ds-detail-record-tabbar { flex: 0 0 auto; padding: var(--ds-deal-tabs-padding); border-bottom: 1px solid var(--border); background: var(--surface); }
+.ds-detail-record-body { min-height: 0; min-width: 0; padding: var(--ds-deal-content-padding); overflow-y: auto; }
+.ds-detail-record-facts { display: grid; gap: var(--ds-card-gap); min-width: 0; }
+.ds-detail-record-fact { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: var(--ds-card-gap); align-items: start; min-width: 0; }
+.ds-detail-record-fact > * { min-width: 0; overflow-wrap: anywhere; }
+.ds-detail-dialog-content[data-detail-layout="record"] [data-slot="detail-dialog-actions"] { justify-content: flex-end; }
+@media (max-width: 640px) {
+  .ds-detail-record-fact { grid-template-columns: minmax(0, 1fr); gap: var(--ds-space-unit); }
 }
 
 /* Opportunity placement never inherits the centered dialog's translation or zoom.
@@ -1146,4 +1268,71 @@ select.ds-type-control.ds-select-external-indicator { appearance: none; }
     max-height: var(--ds-deal-drawer-height);
     border-radius: var(--ds-deal-dialog-radius) 0 0 var(--ds-deal-dialog-radius);
   }
+}
+
+/* One native-form dialog shell across the commercial directory family.
+   Only the content width and field grouping vary with the amount of information. */
+.ds-form-dialog-content {
+  --ds-form-dialog-width: var(--ds-form-dialog-width-regular);
+  --ds-form-dialog-padding: var(--ds-card-padding-inline);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-height: 0;
+  max-height: var(--ds-form-dialog-max-height);
+  max-width: min(calc(100% - 2rem), var(--ds-form-dialog-width));
+  padding: 0;
+  overflow: hidden;
+  background: var(--card);
+  border-color: var(--border);
+  color: var(--foreground);
+}
+.ds-form-dialog-content[data-form-width="compact"] { --ds-form-dialog-width: var(--ds-form-dialog-width-compact); }
+.ds-form-dialog-content[data-form-width="wide"] { --ds-form-dialog-width: var(--ds-form-dialog-width-wide); }
+.ds-form-dialog-header {
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--ds-card-gap);
+  text-align: start;
+  padding: var(--ds-form-dialog-padding);
+  padding-inline-end: max(var(--ds-form-dialog-padding), var(--ds-form-dialog-close-space));
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+.ds-form-dialog-content[data-form-close="false"] .ds-form-dialog-header { padding-inline-end: var(--ds-form-dialog-padding); }
+.ds-form-dialog-title-group { flex: 0 0 auto; min-width: 0; background: var(--surface-subtle); }
+.ds-form-dialog-title-group > [data-slot="dialog-description"] { background: var(--surface-subtle); }
+.ds-form-dialog-title-group > * + * { margin-top: var(--ds-space-unit); }
+.ds-form-dialog-title-group > * { overflow-wrap: anywhere; }
+.ds-form-dialog-header-action { min-width: 0; max-width: 100%; }
+.ds-form-dialog-header-action > button { max-width: 100%; white-space: normal; height: auto; min-height: var(--ds-control-height-small); }
+.ds-form-dialog-form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; }
+.ds-form-dialog-fields {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--ds-form-dialog-padding);
+  gap: var(--ds-form-dialog-field-gap);
+}
+.ds-form-dialog-fields > * { min-width: 0; }
+.ds-form-dialog-fields[data-form-layout="two-column"] { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-content: start; }
+.ds-form-dialog-footer {
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: var(--ds-card-gap);
+  padding: var(--ds-form-dialog-padding);
+  border-top: 1px solid var(--border);
+  background: var(--card);
+}
+.ds-form-dialog-footer > button { width: 100%; min-width: 0; }
+@media (min-width: 640px) {
+  .ds-form-dialog-content { --ds-form-dialog-padding: var(--ds-form-dialog-gutter); }
+  .ds-form-dialog-header-action { align-self: flex-start; }
+  .ds-form-dialog-footer { flex-direction: row; justify-content: flex-end; }
+  .ds-form-dialog-footer > button { width: auto; }
 }

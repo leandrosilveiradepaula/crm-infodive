@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { useState, useEffect } from 'react';
 import {
     Zap,
@@ -7,7 +8,6 @@ import {
     Activity,
     Clock,
     Settings,
-    MoreHorizontal,
     Mail,
     Bell,
     RefreshCw,
@@ -15,7 +15,6 @@ import {
     CheckCircle2,
     History,
     ArrowUpRight,
-    Search,
     Trash2,
     Copy,
     Edit,
@@ -28,14 +27,9 @@ import { toggleAutomation, createAutomation, deleteAutomation, updateAutomation 
 import { type Automation } from '@/types/automation';
 import { useRouter } from 'next/navigation';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { WorkspaceFrame, WorkspaceGrid, WorkspacePanel, WorkspacePanelHeader } from '@/components/layout/WorkspaceComposition';
+import { FilterBar, FilterSearch, FilterControls } from '@/components/layout/FilterBar';
 import { ThemeInput } from '@/components/ui/theme/ThemeComponents';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-    DropdownMenuSeparator
-} from '@/components/ui/dropdown-menu';
 import { toast } from 'sonner';
 import { StatsGrid, type StatItem } from '@/components/layout/StatsGrid';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
@@ -214,11 +208,11 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
         }
     };
 
-    if(initialError) return <div className="space-y-4"><PageHeader title="Automações" description="Consulta indisponível."/>
+    if(initialError) return <WorkspaceFrame><PageHeader title="Automações" description="Consulta indisponível."/>
         <p role="alert" className="text-body-ui text-destructive-readable">{initialError}</p>
-        <Button variant="outline" onClick={()=>router.refresh()}>Tentar novamente</Button></div>;
+        <Button variant="outline" onClick={()=>router.refresh()}>Tentar novamente</Button></WorkspaceFrame>;
     return (
-        <div className="ds-workspace-stack">
+        <WorkspaceFrame>
             {/* Top Bar / Header */}
             <PageHeader
                 title="Automações"
@@ -241,7 +235,7 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
                 </div>
             </PageHeader>
 
-            <section aria-label="Preparar fluxo" className="rounded-[var(--radius-panel)] border border-border bg-card p-4 shadow-control-ui">
+            <WorkspacePanel role="region" aria-label="Preparar fluxo">
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
                     <div className="flex min-w-0 flex-1 items-start gap-3">
                         <span className="grid size-10 shrink-0 place-items-center rounded-[var(--radius-control)] bg-primary text-primary-foreground">
@@ -266,7 +260,7 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
                         </Button>
                     </div>
                 </div>
-            </section>
+            </WorkspacePanel>
 
             <div role="note" className="flex items-start gap-3 rounded-[var(--radius-panel)] border border-border bg-surface-subtle p-3">
                 <AlertCircle className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -278,9 +272,9 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
             <StatsGrid items={stats} />
 
             {/* Automation Grid Section */}
-            <div className="space-y-6">
+            <WorkspaceFrame>
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="text-section-title font-semibold flex flex-wrap items-center gap-3 text-foreground">
+                    <h2 className="ds-type-section-title flex flex-wrap items-center gap-[var(--ds-card-gap)] text-foreground">
                         Fluxos de trabalho
                         {filterType && (
                             <span className="text-metadata-ui font-semibold bg-primary/20 text-primary px-3 py-1 rounded-full flex items-center gap-2">
@@ -294,18 +288,14 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
                     </h2>
                 </div>
 
-                <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-                    <div className="relative w-full sm:max-w-[24rem]">
-                        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                        <ThemeInput
+                <FilterBar density="directory">
+                    <FilterSearch
                             aria-label="Buscar fluxos de trabalho"
                             placeholder="Buscar fluxos"
-                            className="pl-9"
                             value={searchTerm}
                             onChange={(event: React.ChangeEvent<HTMLInputElement>) => setSearchTerm(event.target.value)}
                         />
-                    </div>
-                    <div role="group" aria-label="Filtrar fluxos por status" className="flex flex-wrap gap-2">
+                    <FilterControls><div role="group" aria-label="Filtrar fluxos por status" className="flex flex-wrap gap-[var(--ds-filter-gap)]">
                         {([{ id: null, label: 'Todos' }, { id: 'active', label: 'Ativos' }, { id: 'inactive', label: 'Pausados' }, { id: 'failed', label: 'Com falhas' }] as const).map(filter => (
                             <Button
                                 key={filter.label}
@@ -318,8 +308,8 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
                                 {filter.label}
                             </Button>
                         ))}
-                    </div>
-                </div>
+                    </div></FilterControls>
+                </FilterBar>
 
                 {filteredAutomations.length === 0 ? (
                     <div className="py-12">
@@ -342,12 +332,12 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
                         />
                     </div>
                 ) : (
-                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                    <WorkspaceGrid>
                         {filteredAutomations.map(automation => (
-                            <div
+                            <WorkspacePanel span="half"
                                 key={automation.id}
                                 data-slot="automation-card"
-                                className={`group relative min-w-0 bg-card p-4 rounded-[var(--radius-panel)] border shadow-card-ui transition-colors ${automation.enabled
+                                className={`group relative min-w-0 transition-colors ${automation.enabled
                                     ? 'border-border hover:border-primary/30'
                                     : 'border-border border-dashed'
                                     }`}
@@ -383,43 +373,11 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
                                             <div aria-hidden="true" className="pointer-events-none w-12 h-6.5 bg-muted peer-disabled:opacity-50 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-card after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary border border-border"></div>
                                         </label>
 
-                                        <DropdownMenu>
-                                            <DropdownMenuTrigger asChild>
-                                                <button type="button" aria-label="Opções da automação" className="focus-ring rounded-[var(--radius-control)] p-2 text-muted-foreground hover:text-foreground transition-colors">
-                                                    <MoreHorizontal className="h-5 w-5" />
-                                                </button>
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent align="end" className="w-48 bg-card border-border p-2 rounded-[var(--radius-panel)] shadow-overlay-ui">
-                                                <DropdownMenuItem
-                                                    disabled={!canManage || !!pendingId || automation.runtimeState!=='ready'}
-                                                    onClick={() => {
-                                                        setInitialModalData(automation);
-                                                        setShowNewModal(true);
-                                                    }}
-                                                    className="flex items-center gap-3 p-3 rounded-[var(--radius-panel)] cursor-pointer hover:bg-muted transition-all font-bold group"
-                                                >
-                                                    <Edit className="h-4 w-4 text-primary group-hover:scale-110 transition-transform" />
-                                                    Editar Fluxo
-                                                </DropdownMenuItem>
-                                                <DropdownMenuItem
-                                                    disabled={!canManage || !!pendingId || automation.runtimeState!=='ready'}
-                                                    onClick={() => handleDuplicate(automation)}
-                                                    className="flex items-center gap-3 p-3 rounded-[var(--radius-panel)] cursor-pointer hover:bg-muted transition-all font-bold group"
-                                                >
-                                                    <Copy className="h-4 w-4 text-success-readable group-hover:scale-110 transition-transform" />
-                                                    Duplicar
-                                                </DropdownMenuItem>
-                                                <DropdownMenuSeparator className="bg-border my-1" />
-                                                <DropdownMenuItem
-                                                    disabled={!canManage || !!pendingId || automation.runtimeState==='legacy' || automation.enabled || automation.executionCount>0}
-                                                    onClick={() => handleDelete(automation)}
-                                                    className="flex items-center gap-3 p-3 rounded-[var(--radius-panel)] cursor-pointer hover:bg-destructive-subtle text-destructive-readable transition-all font-bold group"
-                                                >
-                                                    <Trash2 className="h-4 w-4 group-hover:scale-110 transition-transform text-destructive-readable" />
-                                                    Excluir
-                                                </DropdownMenuItem>
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
+                                        <RowActionsMenu label={`Opções da automação ${automation.name}`} actions={[
+                                            {label:'Editar Fluxo',icon:Edit,disabled:!canManage || !!pendingId || automation.runtimeState!=='ready',onAction:()=>{setInitialModalData(automation);setShowNewModal(true);}},
+                                            {label:'Duplicar',icon:Copy,disabled:!canManage || !!pendingId || automation.runtimeState!=='ready',onAction:()=>void handleDuplicate(automation)},
+                                            {label:'Excluir',icon:Trash2,destructive:true,disabled:!canManage || !!pendingId || automation.runtimeState==='legacy' || automation.enabled || automation.executionCount>0,onAction:()=>void handleDelete(automation)}
+                                        ]} />
                                     </div>
                                 </div>
 
@@ -475,18 +433,15 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
                                         <ArrowUpRight className="h-3 w-3 opacity-0 -translate-y-1 group-hover/btn:opacity-100 group-hover/btn:translate-y-0 transition-all" />
                                     </button>
                                 </div>
-                            </div>
+                            </WorkspacePanel>
                         ))}
-                    </div>
+                    </WorkspaceGrid>
                 )}
-            </div>
+            </WorkspaceFrame>
 
             <section id="automation-modelos" tabIndex={-1} aria-label="Biblioteca de receitas" data-qa-region="automation-recipes" className="space-y-3">
-                <div>
-                    <h2 className="text-section-title font-semibold text-foreground">Biblioteca de modelos</h2>
-                    <p className="mt-1 text-body-ui text-muted-foreground">Escolha um dos {recipes.length} modelos e revise o gatilho e as ações antes de salvar. Os modelos são pontos de partida, sem condições específicas configuradas.</p>
-                </div>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <WorkspacePanelHeader title="Biblioteca de modelos" description={`Escolha um dos ${recipes.length} modelos e revise o gatilho e as ações antes de salvar. Os modelos são pontos de partida, sem condições específicas configuradas.`} />
+                <WorkspaceGrid layout="catalog">
                     {recipes.map(recipe => (
                         <button
                             key={recipe.title}
@@ -494,7 +449,7 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
                             aria-label={`Usar modelo ${recipe.title}`}
                             disabled={!canManage}
                             onClick={() => handleUseRecipe(recipe)}
-                            className="flex min-w-0 flex-col justify-between gap-3 rounded-[var(--radius-panel)] border border-border bg-card p-4 text-left shadow-control-ui transition-colors hover:border-primary/40 focus-ring"
+                            className="ds-workspace-panel justify-between gap-[var(--ds-card-gap)] text-left transition-colors hover:border-primary/40 focus-ring"
                         >
                             <div className="flex items-start gap-3">
                                 <span className={`grid size-10 shrink-0 place-items-center rounded-[var(--radius-control)] ${recipe.bg}`}>
@@ -513,7 +468,7 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
                             </div>
                         </button>
                     ))}
-                </div>
+                </WorkspaceGrid>
             </section>
 
             {/* Modais e Sheets */}
@@ -536,6 +491,6 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
                 />
             )}
 
-        </div>
+        </WorkspaceFrame>
     );
 }

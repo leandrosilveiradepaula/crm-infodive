@@ -20,7 +20,9 @@ describe('CRM #214 B3 module presentation', () => {
     it('does not hide contract actions solely behind hover and labels activity view controls', () => {
         const contracts = source('src/app/(dashboard)/contracts/client-page.tsx');
         const activities = source('src/app/(dashboard)/activities/client-page.tsx');
-        expect(contracts).toContain('opacity-100 transition-all md:translate-x-2');
+        expect(contracts).toContain('<RowActionsMenu');
+        expect(contracts).toContain("onAction:()=>void openContract(c.id)");
+        expect(source('src/components/ui/row-actions-menu.tsx')).not.toContain('group-hover:opacity-100');
         expect(activities).toContain('aria-label="Visualização em lista"');
         expect(activities).toContain('aria-pressed={viewMode === \'calendar\'}');
     });
@@ -39,10 +41,16 @@ describe('CRM #214 B3 module presentation', () => {
         }
         expect(automations).toContain('<Button');
         expect(automations).not.toContain('text-white px-8 py-3.5 rounded-2xl');
-        expect(settings).toContain('className="ds-workspace-stack"');
+        const composition = source('src/components/layout/WorkspaceComposition.tsx');
+        const tokens = source('src/design-system/tokens.css');
+        expect(settings).toContain('<WorkspaceFrame>');
+        expect(composition).toContain("cn('ds-workspace-stack min-w-0', className)");
+        expect(tokens).toMatch(/\.ds-workspace-stack\s*\{[^}]*padding-block-end:\s*var\(--ds-workspace-bottom\)/);
         expect(settings).toContain('<PageHeader');
         expect(settings).toContain('<TabsList layout="workspace"');
-        expect(settings).toContain('rounded-[var(--radius-panel)] border border-border bg-card p-[var(--ds-card-padding-inline)]');
+        expect(settings).toContain('<WorkspacePanel>');
+        expect(composition).toContain("cn('ds-workspace-panel', className)");
+        expect(tokens).toMatch(/\.ds-workspace-panel,\s*\.ds-dashboard-widget\s*\{[^}]*padding:\s*var\(--ds-workspace-panel-padding\);[^}]*border-radius:\s*var\(--radius-panel\);[^}]*background:\s*var\(--card\);/);
         for (const section of ['general', 'branding', 'profile', 'pipeline', 'users', 'security', 'audit']) {
             expect(settings).toContain(`<TabsTrigger value="${section}"`);
             expect(settings).toContain(`<TabsContent value="${section}"`);
@@ -83,7 +91,14 @@ describe('CRM #214 B3 module presentation', () => {
 
         expect(reports).toContain('md:min-w-[18rem]');
         expect(reports).toContain('md:flex-[1_1_34rem]');
-        expect(automations).toContain('grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4');
+        const composition = source('src/components/layout/WorkspaceComposition.tsx');
+        const tokens = source('src/design-system/tokens.css');
+        expect(automations).toContain('<WorkspaceGrid layout="catalog">');
+        expect(composition).toContain('data-workspace-layout={layout}');
+        expect(tokens).toMatch(/\.ds-workspace-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,1fr\)/);
+        expect(tokens).toMatch(/@media \(min-width: 640px\)\s*\{\s*\.ds-workspace-grid\[data-workspace-layout="catalog"\]\s*\{\s*grid-template-columns:\s*repeat\(2,minmax\(0,1fr\)\)/);
+        expect(tokens).toMatch(/@media \(min-width: 1280px\)\s*\{\s*\.ds-workspace-grid\[data-workspace-layout="catalog"\]\s*\{\s*grid-template-columns:\s*repeat\(4,minmax\(0,1fr\)\)/);
+        expect(source('test/e2e/run-authenticated-smoke.mjs')).toContain('catalogGeometry');
         expect(automations).not.toContain('overflow-x-auto pb-6 -mx-4 px-4 no-scrollbar');
     });
 

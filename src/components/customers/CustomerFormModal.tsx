@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 
 import { Loader2, Plus, X, Search, CreditCard, Sparkles } from 'lucide-react';
 
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { Dialog } from '@/components/ui/dialog';
+import { FormDialogContent, FormDialogHeader, FormDialogForm, FormDialogFields, FormDialogFooter } from '@/components/layout/FormDialogComposition';
 import { useDialogBackgroundInert } from '@/components/ui/useDialogBackgroundInert';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -268,31 +269,25 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
 
     return (
         <Dialog open={open} onOpenChange={next => { if (!saveInFlight.current) onOpenChange(next); }}>
-            <DialogContent className="sm:max-w-[800px] bg-card border-border text-foreground rounded-[var(--radius-panel)] max-h-[var(--ds-form-dialog-max-height)] overflow-y-auto p-0">
-                <DialogHeader className="flex flex-col items-stretch gap-3 border-b border-border bg-surface-subtle px-6 py-4 pr-14 sm:flex-row sm:items-center sm:justify-between">
-                    <DialogTitle className="text-section-title font-bold text-foreground tracking-normal">
-                        {customer ? 'Editar Empresa' : 'Nova Empresa'}
-                    </DialogTitle>
-                    <DialogDescription className="sr-only">Gerenciar informações, contatos e endereço da empresa.</DialogDescription>
-                    {!customer && (
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setIsParserOpen(true)}
-                            className="w-full gap-2 text-primary border-primary/20 hover:bg-primary/10 hover:text-primary sm:w-auto"
-                        >
-                            <Sparkles className="h-4 w-4" />
+            <FormDialogContent width="wide">
+                <FormDialogHeader
+                    title={customer ? 'Editar Empresa' : 'Nova Empresa'}
+                    description="Gerenciar informações, contatos e endereço da empresa."
+                    action={!customer && (
+                        <Button variant="outline" size="sm" type="button" onClick={() => setIsParserOpen(true)} className="w-full sm:w-auto">
+                            <Sparkles aria-hidden="true" />
                             Preencher com IA (CNPJ/Print)
                         </Button>
                     )}
-                </DialogHeader>
+                />
 
-                <form onSubmit={handleSubmit} className="space-y-6 p-6">
+                <FormDialogForm onSubmit={handleSubmit}>
+                    <FormDialogFields layout="stack">
                     {saveError && <div ref={saveErrorRef} tabIndex={-1} role="alert" className="rounded-[var(--radius-panel)] border border-destructive/30 bg-destructive-subtle p-3 text-body-ui text-destructive-readable">{saveError}</div>}
                     {/* Basic Info */}
                     <div className="space-y-4">
                         <ThemeSectionHeader title="Informações Básicas" />
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-[var(--ds-form-dialog-field-gap)]">
                             <div className="space-y-1">
                                 <ThemeLabel htmlFor={`${formId}-name`}>Razão Social / Nome</ThemeLabel>
                                 <ThemeInput id={`${formId}-name`}
@@ -302,7 +297,7 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                                     placeholder="Ex: Minha Empresa Ltda"
                                 />
                             </div>
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-[var(--ds-form-dialog-field-gap)]">
                                 <div className="space-y-1">
                                     <ThemeLabel htmlFor={`${formId}-cnpj`}>CNPJ</ThemeLabel>
                                     <ThemeInput id={`${formId}-cnpj`}
@@ -322,14 +317,14 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-3 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-[var(--ds-form-dialog-field-gap)]">
                             <div className="space-y-1">
                                 <ThemeLabel htmlFor={`${formId}-segment`}>Segmento</ThemeLabel>
                                 <Select
                                     value={formData.segment}
                                     onValueChange={(val) => setFormData({ ...formData, segment: val })}
                                 >
-                                    <SelectTrigger id={`${formId}-segment`} aria-label="Segmento" className="bg-background border-border text-foreground h-[34px] rounded-[var(--radius-panel)] text-metadata-ui font-bold focus:ring-1 focus:ring-primary border">
+                                    <SelectTrigger id={`${formId}-segment`} aria-label="Segmento" className="w-full h-[var(--ds-control-height-default)]">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent className="bg-popover border-border text-popover-foreground">
@@ -347,7 +342,7 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                                     value={formData.relationship_type}
                                     onValueChange={(val) => setFormData({ ...formData, relationship_type: val })}
                                 >
-                                    <SelectTrigger id={`${formId}-type`} aria-label="Tipo" className="bg-background border-border text-foreground h-[34px] rounded-[var(--radius-panel)] text-metadata-ui font-bold focus:ring-1 focus:ring-primary border">
+                                    <SelectTrigger id={`${formId}-type`} aria-label="Tipo" className="w-full h-[var(--ds-control-height-default)]">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent className="bg-popover border-border text-popover-foreground">
@@ -365,7 +360,7 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                                     value={formData.status}
                                     onValueChange={(val) => setFormData({ ...formData, status: val as Account['status'] })}
                                 >
-                                    <SelectTrigger id={`${formId}-status`} aria-label="Status" className="bg-background border-border text-foreground h-[34px] rounded-[var(--radius-panel)] text-metadata-ui font-bold focus:ring-1 focus:ring-primary border">
+                                    <SelectTrigger id={`${formId}-status`} aria-label="Status" className="w-full h-[var(--ds-control-height-default)]">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent className="bg-popover border-border text-popover-foreground">
@@ -427,7 +422,7 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                     {/* Address */}
                     <div className="space-y-4 pt-6 border-t border-border">
                         <ThemeSectionHeader title="Endereço" iconColor="bg-stage-proposal" />
-                        <div className="grid grid-cols-4 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-[var(--ds-form-dialog-field-gap)]">
                             <div className="space-y-1">
                                 <ThemeLabel htmlFor={`${formId}-zip`}>CEP</ThemeLabel>
                                 <div className="flex gap-2 relative">
@@ -442,7 +437,7 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                                     </div>
                                 </div>
                             </div>
-                            <div className="col-span-2 space-y-1">
+                            <div className="sm:col-span-2 space-y-1">
                                 <ThemeLabel htmlFor={`${formId}-street`}>Logradouro</ThemeLabel>
                                 <ThemeInput id={`${formId}-street`}
                                     value={formData.street || ''}
@@ -457,7 +452,7 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                                 />
                             </div>
                         </div>
-                        <div className="grid grid-cols-3 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-[var(--ds-form-dialog-field-gap)]">
                             <div className="space-y-1">
                                 <ThemeLabel htmlFor={`${formId}-neighborhood`}>Bairro</ThemeLabel>
                                 <ThemeInput id={`${formId}-neighborhood`}
@@ -510,17 +505,18 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                     />
 
 
-                    <DialogFooter className="sticky bottom-0 z-10 border-t border-border bg-card px-4 py-3 sm:px-6">
-                        <Button type="button" variant="ghost" disabled={loading} onClick={() => onOpenChange(false)} className="text-muted-foreground">
+                    </FormDialogFields>
+                    <FormDialogFooter>
+                        <Button type="button" variant="ghost" size="lg" disabled={loading} onClick={() => onOpenChange(false)}>
                             Cancelar
                         </Button>
                         <Button type="submit" disabled={loading} size="lg" className="w-full sm:w-auto">
                             {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                             {customer ? 'Salvar Alterações' : 'Cadastrar Empresa'}
                         </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
+                    </FormDialogFooter>
+                </FormDialogForm>
+            </FormDialogContent>
 
             <CompanyParserModal
                 isOpen={isParserOpen}

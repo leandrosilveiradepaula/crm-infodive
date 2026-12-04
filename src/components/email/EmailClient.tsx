@@ -8,18 +8,19 @@ import { ComposeEmailModal } from './ComposeEmailModal';
 import { cn } from '@/lib/utils';
 import { ConnectEmailButton } from '@/components/settings/ConnectEmailButton';
 import { Button } from '@/components/ui/button';
+import { WorkspacePanel, WorkspacePanelHeader } from '@/components/layout/WorkspaceComposition';
 import { ThemeSelect } from '@/components/ui/theme/ThemeComponents';
 import { AlertCircle } from 'lucide-react';
 import type { MailFolder,MailSummary,MailMessage,MailProfile } from '@/types/mail';
 import { toast } from 'sonner';
 
 export function EmailConnectionRequired(){
-    return <div className="ds-mail-connection bg-card border border-border rounded-[var(--radius-panel)] p-[var(--ds-card-padding-inline)] space-y-3">
+    return <WorkspacePanel className="ds-mail-connection space-y-3">
         <div className="grid size-12 place-items-center rounded-[var(--radius-control)] bg-info-subtle"><AlertCircle className="size-6 text-foreground" aria-hidden="true"/></div>
-        <h2 className="text-section-title font-semibold">Conecte sua conta Office 365</h2>
-        <p className="text-muted-foreground max-w-md">Conecte a identidade Microsoft vinculada ao seu usuário do CRM. Conexões anteriores precisam ser renovadas.</p>
+        <WorkspacePanelHeader title="Conecte sua conta Office 365" />
+        <p className="ds-type-body text-muted-foreground max-w-md">Conecte a identidade Microsoft vinculada ao seu usuário do CRM. Conexões anteriores precisam ser renovadas.</p>
         <ConnectEmailButton />
-    </div>;
+    </WorkspacePanel>;
 }
 
 export function EmailClient(){
@@ -110,25 +111,25 @@ export function EmailClient(){
     }
     if(error==='needs_auth')return <div className="space-y-3"><EmailConnectionRequired/><Button variant="outline" disabled={disconnecting} onClick={disconnectMailbox}>Remover conexão deste navegador</Button></div>;
     return <div className="space-y-3">
-        <div className="ds-mail-account flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-panel)] border border-border bg-card p-3">
+        <WorkspacePanel className="ds-mail-account flex flex-wrap items-center justify-between gap-[var(--ds-card-gap)]">
             <div className="min-w-0 break-words">
-                <p className="text-label-ui font-medium">Conta Microsoft</p>
+                <h2 className="ds-type-section-title">Conta Microsoft</h2>
                 {profile?<><p className="text-body-ui">{profile.displayName}{profile.email?' · '+profile.email:''}</p>
                     {!profile.email&&profile.userPrincipalName&&<p className="text-metadata-ui text-muted-foreground">Identidade: {profile.userPrincipalName}</p>}</>:
                     <p className="text-body-ui text-muted-foreground">Identidade ainda não confirmada nesta consulta.</p>}
                 <p className="text-metadata-ui text-muted-foreground">Desconectar remove a conexão deste navegador, sem revogar a autorização na Microsoft.</p>
             </div>
             <Button variant="outline" disabled={disconnecting} onClick={disconnectMailbox}>{disconnecting?'Desconectando...':'Desconectar conta'}</Button>
-        </div>
+        </WorkspacePanel>
         <div className="flex flex-wrap items-center gap-2 xl:hidden">
             <ThemeSelect aria-label="Pasta de e-mail" value={folder} onChange={e=>chooseFolder(e.target.value as MailFolder)}>
                 <option value="inbox">Entrada</option><option value="sent">Enviados</option><option value="drafts">Rascunhos</option><option value="spam">Spam</option><option value="trash">Lixeira</option>
             </ThemeSelect>
             <Button disabled={loading||!!error} onClick={()=>setCompose(true)}>Nova Mensagem</Button>
         </div>
-        <div data-qa-region="mail-workspace" className="ds-mail-workspace flex bg-card rounded-[var(--radius-panel)] border border-border overflow-hidden">
+        <div data-slot="operational-split" data-qa-region="mail-workspace" className="ds-mail-workspace flex bg-card rounded-[var(--radius-panel)] border border-border overflow-hidden">
             <div className="hidden xl:block shrink-0"><EmailSidebar selectedFolder={folder} onSelectFolder={chooseFolder} onCompose={()=>{if(!loading&&!error)setCompose(true);}}/></div>
-            <div className={cn('ds-mail-list-pane flex flex-col shrink-0 min-w-0 min-h-0 border-border',selected?'hidden lg:flex':'flex')}>
+            <div role="region" aria-label="Lista de mensagens" data-slot="operational-queue" className={cn('ds-mail-list-pane flex flex-col shrink-0 min-w-0 min-h-0 border-border',selected?'hidden lg:flex':'flex')}>
                 <div className="ds-mail-list-tools p-2 space-y-2 border-b border-border">
                     <Button variant="outline" size="sm" disabled={loading||disconnecting} onClick={refreshMessages}>Atualizar mensagens</Button>
                     {folder==='inbox'&&<Button variant="outline" size="sm" disabled={syncing||loading||!!error} onClick={refreshSuggestions}>{syncing?'Atualizando sugestões...':'Atualizar sugestões de contatos'}</Button>}

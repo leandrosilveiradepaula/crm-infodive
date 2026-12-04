@@ -7,14 +7,14 @@ import { ContactCard } from '@/components/contacts/ContactCard';
 import { ContactsTable } from '@/components/contacts/ContactsTable';
 import { ContactFormModal } from '@/components/contacts/ContactFormModal';
 import { deleteContact } from '@/app/(dashboard)/contacts/actions';
-import { Plus, Search, Users, UserCheck, Building2, Sparkles } from 'lucide-react';
+import { Plus, Users, UserCheck, Building2, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { ThemeInput, ThemeSelect } from '@/components/ui/theme/ThemeComponents';
 import { ViewToggle, type ViewMode } from '@/components/ui/ViewToggle';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatsGrid, type StatItem } from '@/components/layout/StatsGrid';
-import { FilterBar } from '@/components/layout/FilterBar';
+import { FilterBar, FilterSearch, FilterControls, FilterSelect } from '@/components/layout/FilterBar';
 import { DirectoryResults } from '@/components/layout/DirectoryResults';
+import { WorkspaceFrame, DirectoryCardGrid } from '@/components/layout/WorkspaceComposition';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 
 interface ContactsClientPageProps {
@@ -68,7 +68,7 @@ export function ContactsClientPage({ initialContacts }: ContactsClientPageProps)
     const hasFilters = searchTerm !== '' || filterAccount !== 'all' || filterRole !== 'all';
 
     return (
-        <div className="flex-1 ds-workspace-stack">
+        <WorkspaceFrame className="flex-1">
             <PageHeader
                 title="Contatos"
                 description="Gerencie todos os contatos da sua base."
@@ -117,49 +117,43 @@ export function ContactsClientPage({ initialContacts }: ContactsClientPageProps)
 
             {/* Filter Bar */}
             <FilterBar density="directory">
-                <div className="ds-directory-search relative group">
-                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
-                    <ThemeInput
+                <FilterSearch
                         aria-label="Buscar contatos"
                         placeholder="Buscar por nome, email ou empresa..."
-                        className="h-10 w-full pl-11"
                         value={searchTerm}
                         onChange={e => setSearchTerm(e.target.value)}
                     />
-                </div>
-                <div className="ds-directory-filter-controls">
-                    <ThemeSelect
+                <FilterControls>
+                    <FilterSelect
                         aria-label="Filtrar contatos por empresa"
                         value={filterAccount}
                         onChange={e => setFilterAccount(e.target.value)}
-                        className="h-10 min-w-0 flex-1 basis-[8rem] md:w-auto md:flex-none"
                     >
                         <option value="all">Empresa: Todas</option>
                         {uniqueAccounts.map(acc => (
                             <option key={acc} value={acc || ''}>{acc}</option>
                         ))}
-                    </ThemeSelect>
+                    </FilterSelect>
 
-                    <ThemeSelect
+                    <FilterSelect
                         aria-label="Filtrar contatos por cargo"
                         value={filterRole}
                         onChange={e => setFilterRole(e.target.value)}
-                        className="h-10 min-w-0 flex-1 basis-[8rem] md:w-auto md:flex-none"
                     >
                         <option value="all">Cargo: Todos</option>
                         {uniqueRoles.map(role => (
                             <option key={role} value={role || ''}>{role}</option>
                         ))}
-                    </ThemeSelect>
+                    </FilterSelect>
 
                     <ViewToggle view={view} onViewChange={setView} />
-                </div>
+                </FilterControls>
             </FilterBar>
 
             <DirectoryResults shown={filteredContacts.length} total={contacts.length} hasFilters={hasFilters} onReset={clearFilters} resetLabel="Limpar filtros de contatos" />
 
             {filteredContacts.length > 0 && (view === 'cards' ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 pb-20">
+                <DirectoryCardGrid>
                     {filteredContacts.map(contact => (
                         <ContactCard
                             key={contact.id}
@@ -168,7 +162,7 @@ export function ContactsClientPage({ initialContacts }: ContactsClientPageProps)
                             onDelete={handleDelete}
                         />
                     ))}
-                </div>
+                </DirectoryCardGrid>
             ) : (
                 <ContactsTable
                     contacts={filteredContacts}
@@ -193,6 +187,6 @@ export function ContactsClientPage({ initialContacts }: ContactsClientPageProps)
                 onSuccess={() => router.refresh()}
                 contact={selectedContact}
             />
-        </div>
+        </WorkspaceFrame>
     );
 }

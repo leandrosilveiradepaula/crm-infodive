@@ -86,6 +86,8 @@ export const fullyMigratedModules = Object.freeze([
   'src/components/settings/SecurityTab.tsx',
   'src/app/(dashboard)/inbox/page.tsx',
   'src/components/ui/dropdown-menu.tsx',
+  'src/components/ui/row-actions-menu.tsx',
+  'src/components/layout/DirectoryMobileDetails.tsx',
   'src/components/ui/select.tsx',
   'src/components/proposals/ConfigToggle.tsx',
   'src/components/proposals/ProposalProductsTable.tsx',

@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FileSpreadsheet, Plus } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -66,12 +67,12 @@ function HistoryRecords({history,onDetails}:{history:PriceListSummary[];onDetail
                     <PriceListField label="Criados" value={batch.created_products}/>
                     <PriceListField label="Importação" value={date(batch)}/>
                 </dl>
-                <Button variant="outline" size="sm" aria-label={'Ver itens '+batch.name} onClick={()=>onDetails(batch)}>Ver itens</Button>
+                <div className="flex justify-end"><RowActionsMenu label={'Ações da tabela '+batch.name} actions={[{label:'Ver itens',ariaLabel:'Ver itens '+batch.name,onAction:()=>onDetails(batch)}]}/></div>
             </li>)}
         </ul>
         <div data-slot="price-list-desktop-table" className="hidden min-w-0 xl:block">
             <Table aria-label="Histórico de tabelas de preço" className="table-fixed">
-                <TableHeader><TableRow>{['Tabela','Fabricante','Tipo / moeda','Itens','Criados','Importação','Detalhes'].map(v=><TableHead className={cellWrap} key={v}>{v}</TableHead>)}</TableRow></TableHeader>
+                <TableHeader><TableRow>{['Tabela','Fabricante','Tipo / moeda','Itens','Criados','Importação','Ações'].map(v=><TableHead className={cellWrap} key={v}>{v}</TableHead>)}</TableRow></TableHeader>
                 <TableBody>{history.map(batch=><TableRow key={batch.id}>
                     <TableCell className={cellWrap}>{batch.name}</TableCell>
                     <TableCell className={cellWrap}>{batch.manufacturer}</TableCell>
@@ -79,7 +80,7 @@ function HistoryRecords({history,onDetails}:{history:PriceListSummary[];onDetail
                     <TableCell className={cellWrap}>{batch.total_products}</TableCell>
                     <TableCell className={cellWrap}>{batch.created_products}</TableCell>
                     <TableCell className={cellWrap}>{date(batch)}</TableCell>
-                    <TableCell className={cellWrap}><Button variant="ghost" size="sm" aria-label={'Ver itens '+batch.name} onClick={()=>onDetails(batch)}>Ver itens</Button></TableCell>
+                    <TableCell className={cellWrap+' text-right'}><RowActionsMenu label={'Ações da tabela '+batch.name} actions={[{label:'Ver itens',ariaLabel:'Ver itens '+batch.name,onAction:()=>onDetails(batch)}]}/></TableCell>
                 </TableRow>)}</TableBody>
             </Table>
         </div>

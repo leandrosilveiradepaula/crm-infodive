@@ -319,7 +319,8 @@ try {
         const product=await persisted(()=>db.from('products').select('id,name,sku,organization_id').eq('organization_id',org).eq('sku',sku),'CATALOG_CREATED');
         await go(page,'/products');
         const row=page.getByRole('row').filter({hasText:sku});
-        await row.getByRole('button',{name:'Editar produto '+product.name,exact:true}).click();
+        await row.getByRole('button',{name:'Ações do produto '+product.name,exact:true}).click();
+        await page.getByRole('menuitem',{name:'Editar produto '+product.name,exact:true}).click();
         await page.getByRole('dialog').last().getByRole('textbox',{name:'Nome do Produto',exact:true}).fill(changed);
         await page.getByRole('dialog').last().getByRole('button',{name:'Salvar Alterações',exact:true}).click();
         const saved=await persisted(()=>db.from('products').select('id,name').eq('organization_id',org).eq('id',product.id).ilike('name',changed),'CATALOG_EDITED');
@@ -331,7 +332,7 @@ try {
         const visible=manager.getByRole('row').filter({hasText:sku});
         await visible.waitFor();
         check(await manager.getByRole('button',{name:'Novo Produto',exact:true}).count()===0&&
-            await visible.getByRole('button',{name:/Editar produto|Duplicar produto|Excluir produto/}).count()===0,'CATALOG_MANAGER_READ_ONLY');
+            await visible.getByRole('button',{name:'Ações do produto '+saved.name,exact:true}).count()===0,'CATALOG_MANAGER_READ_ONLY');
         await capture(manager,'journey-catalog-read-only');
         await go(page,'/products');
         await capture(page,'journey-catalog-saved');
@@ -396,7 +397,8 @@ try {
         check(existing.name==='Produto existente'&&Number(existing.price)===123,'PRICE_LIST_LEGACY_PRICE_PRESERVED');
         const created=await one(db.from('products').select('id,brand,category').eq('organization_id',org).eq('sku',newSku),'PRICE_LIST_NEW_PRODUCT');
         check(created.brand==='QA Vendor'&&created.category==='Hardware','PRICE_LIST_NEW_METADATA');
-        await go(page,'/price-lists');await page.getByRole('button',{name:'Ver itens '+listName,exact:true}).click();
+        await go(page,'/price-lists');await page.getByRole('button',{name:'Ações da tabela '+listName,exact:true}).click();
+        await page.getByRole('menuitem',{name:'Ver itens '+listName,exact:true}).click();
         await page.getByRole('heading',{name:'Itens: '+listName,exact:true}).waitFor();
         await auditPriceListLayouts('journey-price-list-history',2);
         const managerAccount=findAccount('qa-manager@example.invalid');check(managerAccount,'PRICE_LIST_MANAGER_FIXTURE');
@@ -455,7 +457,8 @@ try {
         const oldRows=read(await db.from('crm_price_list_items').select('sku,amount').eq('organization_id',org).eq('batch_id',priced.id),'PRIOR_PRICED_ITEMS');
         check(oldRows.some(r=>r.sku===existingSku&&Number(r.amount)===12.5),'PRIOR_COST_HISTORY_PRESERVED');
         await go(page,'/price-lists');
-        await page.getByRole('button',{name:'Ver itens '+catalogName,exact:true}).click();
+        await page.getByRole('button',{name:'Ações da tabela '+catalogName,exact:true}).click();
+        await page.getByRole('menuitem',{name:'Ver itens '+catalogName,exact:true}).click();
         await page.getByRole('heading',{name:'Itens: '+catalogName,exact:true}).waitFor();
         await audit(page,'journey-price-list-catalog-history');
     });
@@ -490,7 +493,8 @@ try {
         const readAccount=()=>one(db.from('accounts').select('id,ie,aggregate_revision').eq('organization_id',org).eq('id',company.id),'ACCOUNT_REVISION');
         const openEditor=async(p)=>{
             await go(p,'/customers');
-            await p.getByRole('button',{name:'Editar empresa '+company.name,exact:true}).click();
+            await p.getByRole('button',{name:'Ações da empresa '+company.name,exact:true}).click();
+            await p.getByRole('menuitem',{name:'Editar empresa '+company.name,exact:true}).click();
             const modal=p.getByRole('dialog',{name:'Editar Empresa'});
             await modal.waitFor(); return modal;
         };
@@ -529,7 +533,7 @@ try {
         await modal.getByRole('button',{name:'Cadastrar Lead'}).click();
         const lead=await persisted(()=>db.from('leads').select('id,company,status').eq('organization_id',org).eq('email','lead-'+suffix+'@example.invalid'),'LEAD');
         check(lead.status==='Novo','LEAD_STATUS');
-        await go(page,'/leads'); await page.getByText(lead.company,{exact:true}).first().waitFor({state:'visible'});
+        await go(page,'/leads'); await page.getByText(lead.company,{exact:true}).filter({visible:true}).first().waitFor({state:'visible'});
         await capture(page,'journey-lead');
     });
     await scenario('create-opportunity-linked-to-company',async()=>{
@@ -1164,6 +1168,19 @@ try {
             return Boolean(queue&&detail&&queue.right<=detail.left+1&&Math.abs(queue.top-detail.top)<=2&&document.documentElement.scrollWidth<=innerWidth+1);
         });
         check(panes,'SD_DESKTOP_PANES');
+        const detailSections=await detail.locator('[data-slot="workspace-detail-section"]').evaluateAll(nodes=>nodes.map(node=>({
+            name:node.getAttribute('aria-label'),
+            heading:node.querySelector('h3')?.textContent,
+            fits:node.scrollWidth<=node.clientWidth+1
+        })));
+        check(detailSections.length===8&&detailSections.every(x=>x.name&&x.heading&&x.fits),'SD_SHARED_DETAIL_SECTIONS');
+        const selectedRow=queue.locator('.ds-ticket-row[data-selected="true"]');
+        await selectedRow.waitFor({state:'visible'});
+        check(await selectedRow.evaluate(node=>{
+            const css=getComputedStyle(node);
+            const button=node.querySelector('button[aria-pressed="true"]');
+            return !!button&&parseFloat(css.borderInlineStartWidth)>0&&css.borderInlineStartColor!=='rgba(0, 0, 0, 0)'&&node.scrollWidth<=node.clientWidth+1;
+        }),'SD_SELECTED_ROW_STATE');
         await capture(page,'service-desk-selected-workspace');
         const workspace=read(await db.rpc('crm_sd_workspace_v2',{p_actor:actor.id,p_organization:org}),'SD_WORKSPACE');
         const ticket=workspace.tickets.find(t=>t.subject===title);
@@ -1208,8 +1225,12 @@ try {
         await page.getByLabel('Conteúdo',{exact:true}).fill('Procedimento sintético para diagnóstico.');
         await page.getByRole('button',{name:'Salvar',exact:true}).click();
         const article=page.getByRole('article').filter({has:page.getByRole('heading',{name:articleTitle,exact:true})});
-        await article.getByRole('button',{name:'Mover para in_review',exact:true}).click();
-        await article.getByRole('button',{name:'Mover para published',exact:true}).click();
+        const articleMenu=article.getByRole('button',{name:'Ações do artigo '+articleTitle,exact:true});
+        await articleMenu.click();
+        await page.getByRole('menuitem',{name:'Mover para in_review',exact:true}).click();
+        await article.getByText(/Estado: in_review/).waitFor({state:'visible'});
+        await articleMenu.click();
+        await page.getByRole('menuitem',{name:'Mover para published',exact:true}).click();
         await article.getByText(/Estado: published/).waitFor({state:'visible'});
         await go(page,'/service-desk');
         await page.getByRole('button',{name:'Abrir chamado '+ticket.ticket_number,exact:true}).click();
