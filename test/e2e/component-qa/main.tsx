@@ -11,6 +11,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
+import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { ThemeSelect } from '@/components/ui/theme/ThemeComponents';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -46,6 +48,24 @@ function SyntheticMailbox() {
             </div>
         </div>
     </section>;
+}
+
+function SyntheticNestedRowMenu() {
+    const [selected, setSelected] = React.useState(0);
+    return <Dialog>
+        <DialogTrigger asChild><Button variant="outline">Abrir editor sintético de registro</Button></DialogTrigger>
+        <DialogContent>
+            <DialogTitle>Editor sintético de registro</DialogTitle>
+            <DialogDescription>Apenas dados locais de teste.</DialogDescription>
+            <div className="flex items-center justify-between gap-2">
+                <span className="text-body-ui" role="status">Seleções: {selected}</span>
+                <RowActionsMenu label="Ações do registro sintético" actions={[
+                    {label:'Selecionar registro',onAction:()=>setSelected(value=>value+1)},
+                    {label:'Excluir registro',destructive:true,disabled:true,onAction:()=>{throw Error('Disabled action invoked');}}
+                ]} />
+            </div>
+        </DialogContent>
+    </Dialog>;
 }
 
 function App() {
@@ -182,6 +202,9 @@ function App() {
                 </section>
                 <section aria-label="Metas reais com dados sintéticos" className="min-w-0 lg:col-span-2 rounded-xl border border-border bg-card p-3">
                     <GoalsTab users={syntheticGoals} deals={[]} />
+                </section>
+                <section aria-label="Menu aninhado sintético" className="min-w-0 lg:col-span-2">
+                    <SyntheticNestedRowMenu />
                 </section>
                 <SyntheticMailbox />
                 <section aria-label="Automações reais com dados sintéticos" className="min-w-0 lg:col-span-2 rounded-xl border border-border bg-card p-3">

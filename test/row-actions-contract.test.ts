@@ -20,7 +20,7 @@ describe('shared operational row actions', () => {
     });
     it('keeps nested list menus inside the active dialog and preserves legal row actions', () => {
         const menu=source('src/components/ui/row-actions-menu.tsx');
-        expect(menu).toContain("closest<HTMLElement>('[role=\"dialog\"]')");
+        expect(menu).toContain("closest<HTMLElement>('[data-row-menu-scope], [role=\"dialog\"]')");
         expect(menu).toContain('collisionBoundary={portalContainer ?? undefined}');
         expect(source('src/components/ui/dropdown-menu.tsx')).toContain('container={portalContainer ?? undefined}');
         for(const path of [
@@ -40,5 +40,25 @@ describe('shared operational row actions', () => {
         const hooks=source('src/components/integrations/IntegrationWebhooks.tsx');
         expect(hooks).toContain("row.canDelete && {label:'Excluir rascunho'");
         expect(hooks).toContain("status:'inactive'");
+    });
+    it('isolates the actual modal menu and restores original inert state and focus', () => {
+        const menu=source('src/components/ui/row-actions-menu.tsx');
+        for(const term of ['modal={true}','sibling.inert = true','previous.set(sibling, sibling.inert)','element.inert = wasInert','observer.disconnect()','restoreIsolation();','ref={bindMenu}']) expect(menu).toContain(term);
+        const qa=source('test/e2e/run-authenticated-smoke.mjs');
+        expect(qa).toContain('CRM_ROW_MENU_DIAGNOSTIC=');
+        expect(qa).toContain("screenshotName+'.png'");
+        expect(qa).toContain('element.contains(document.activeElement)');
+    });
+    it('uses the same menu for draft editors without replacing field editing or save', () => {
+        const contracts = [
+            ['src/components/goals/tabs/PlanningTab.tsx', 'Remover cargo', 'Excluir cenário'],
+            ['src/components/pipeline/ProductDetailsTable.tsx', 'Remover subitem', 'handleRemoveItem(idx)'],
+            ['src/components/pipeline/WonDealWizard.tsx', 'Remover produto', 'formData.products.filter'],
+            ['src/components/automations/NewAutomationModal.tsx', 'Remover condição', 'Remover ação'],
+        ];
+        for(const [path, ...terms] of contracts) {
+            const text=source(path);expect(text).toContain('<RowActionsMenu');
+            for(const term of terms) expect(text).toContain(term);
+        }
     });
 });

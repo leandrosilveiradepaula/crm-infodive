@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useCallback, useRef, useState } from 'react';
 import { MoreVertical, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -15,6 +15,33 @@ export interface RowAction {
     onAction: (trigger: HTMLButtonElement) => void;
 }
 
+/** Match the modal menu's interaction boundary with native keyboard isolation.
+ * Inert siblings, never an ancestor of the actual menu. Preserve earlier inert
+ * states (including an enclosing dialog), and include late-mounted siblings.
+ */
+function isolateMenuSiblings(menu: HTMLElement) {
+    const previous = new Map<HTMLElement, boolean>();
+    const observer = new MutationObserver(() => isolate());
+    function isolate() {
+        for (let node: HTMLElement | null = menu; node && node !== document.body;) {
+            const parent: HTMLElement | null = node.parentElement;
+            if (!parent) break;
+            observer.observe(parent, { childList: true });
+            for (const sibling of parent.children) {
+                if (sibling === node || !(sibling instanceof HTMLElement) || /^(SCRIPT|STYLE|LINK)$/.test(sibling.tagName)) continue;
+                if (!previous.has(sibling)) previous.set(sibling, sibling.inert);
+                sibling.inert = true;
+            }
+            node = parent;
+        }
+    }
+    isolate();
+    return () => {
+        observer.disconnect();
+        previous.forEach((wasInert, element) => { element.inert = wasInert; });
+    };
+}
+
 /** The only overflow-action trigger for operational list records. Never invent actions. */
 export function RowActionsMenu({ label, actions, disabled = false }: {
     label: string;
@@ -24,12 +51,21 @@ export function RowActionsMenu({ label, actions, disabled = false }: {
     const trigger = useRef<HTMLButtonElement>(null);
     const pending = useRef<RowAction | null>(null);
     const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
+    const releaseIsolation = useRef<(() => void) | null>(null);
+    const restoreIsolation = useCallback(() => {
+        releaseIsolation.current?.();
+        releaseIsolation.current = null;
+    }, []);
+    const bindMenu = useCallback((node: HTMLDivElement | null) => {
+        restoreIsolation();
+        if (node) releaseIsolation.current = isolateMenuSiblings(node);
+    }, [restoreIsolation]);
     const items = actions.filter((action): action is RowAction => Boolean(action));
     if (!items.length) return null;
-    return <DropdownMenu modal={false} onOpenChange={open => {
+    return <DropdownMenu modal={true} onOpenChange={open => {
         // A body portal is outside a modal's focus trap. Keep nested menus in
         // the active dialog and constrain collision handling to its bounds.
-        if (open) setPortalContainer(trigger.current?.closest<HTMLElement>('[role="dialog"]') ?? null);
+        if (open) setPortalContainer(trigger.current?.closest<HTMLElement>('[data-row-menu-scope], [role="dialog"]') ?? null);
     }}>
         <DropdownMenuTrigger asChild>
             <Button ref={trigger} type="button" variant="ghost" size="icon" data-slot="row-actions-trigger"
@@ -38,16 +74,16 @@ export function RowActionsMenu({ label, actions, disabled = false }: {
                 <MoreVertical aria-hidden="true" />
             </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" portalContainer={portalContainer} collisionBoundary={portalContainer ?? undefined} aria-label={label} onClick={event => event.stopPropagation()}
+        <DropdownMenuContent ref={bindMenu} align="end" portalContainer={portalContainer} collisionBoundary={portalContainer ?? undefined} aria-label={label} aria-labelledby={undefined} onClick={event => event.stopPropagation()}
             onPointerDown={event => event.stopPropagation()}
             onCloseAutoFocus={event => {
                 const action = pending.current;
                 pending.current = null;
-                if (!action) return;
+                restoreIsolation();
                 event.preventDefault();
                 const button = trigger.current;
                 // Restore the real row trigger before an action opens a dialog or changes the row.
-                if (button?.isConnected) { button.focus({ preventScroll: true }); action.onAction(button); }
+                if (button?.isConnected) { button.focus({ preventScroll: true }); if (action) action.onAction(button); }
             }}>
             {items.map((action, index) => <Fragment key={action.ariaLabel ?? action.label}>
                 {index > 0 && (action.separatorBefore || (action.destructive && !items[index - 1].destructive)) && <DropdownMenuSeparator />}

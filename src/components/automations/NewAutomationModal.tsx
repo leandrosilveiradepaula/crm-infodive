@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import {
     X,
     Zap,
@@ -255,7 +256,9 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
                                             <option value="qualification">Qualificação</option><option value="proposal">Proposta</option><option value="negotiation">Negociação</option><option value="won">Ganho</option><option value="lost">Perdido</option>
                                         </ThemeSelect>:<Input className="mt-1" type="number" min={0} max={condition.field==='probability'?100:999999999999999} step="any" value={condition.value??''} onChange={e=>changeCondition(idx,{value:e.target.value===''?null:Number(e.target.value)})}/>}
                                     </label>
-                                    <Button type="button" variant="outline" onClick={()=>setFormData(prev=>({...prev,conditions:(prev.conditions??[]).filter((_,i)=>i!==idx)}))}>Remover condição {idx+1}</Button>
+                                    <div className="flex justify-end"><RowActionsMenu label={`Ações da condição ${idx+1}`} actions={[
+                                        {label:'Remover condição',ariaLabel:`Remover condição ${idx+1}`,icon:Trash2,destructive:true,onAction:()=>setFormData(prev=>({...prev,conditions:(prev.conditions??[]).filter((_,i)=>i!==idx)}))}
+                                    ]} /></div>
                                 </div>)}
                                 <Button type="button" variant="outline" disabled={conditions.length>=5} onClick={()=>setFormData(prev=>({...prev,conditions:[...(prev.conditions??[]),{field:'stage',operator:'equals',value:'qualification',logic:'AND'}]}))}>Adicionar condição</Button>
                             </section>
@@ -285,18 +288,15 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
 
                                 {formData.actions?.map((action, idx) => (
                                     <div key={idx} className="bg-muted/30 p-5 rounded-[var(--radius-panel)] border border-border relative group hover:border-primary/20 transition-all">
-                                        <button
-                                            onClick={() => {
-                                                const newActions = [...(formData.actions || [])];
-                                                newActions.splice(idx, 1);
-                                                setFormData({ ...formData, actions: newActions });
-                                            }}
-                                            type="button"
-                                            aria-label={`Remover ação ${idx + 1}`}
-                                            className="focus-ring absolute right-3 top-3 rounded-[var(--radius-control)] p-2 text-muted-foreground hover:text-destructive-readable transition-colors"
-                                        >
-                                            <Trash2 className="h-5 w-5" />
-                                        </button>
+                                        <div className="absolute right-3 top-3">
+                                            <RowActionsMenu label={`Opções da ação ${idx + 1}`} actions={[
+                                                {label:'Remover ação',ariaLabel:`Remover ação ${idx + 1}`,icon:Trash2,destructive:true,onAction:()=>{
+                                                    const newActions = [...(formData.actions || [])];
+                                                    newActions.splice(idx, 1);
+                                                    setFormData({ ...formData, actions: newActions });
+                                                }}
+                                            ]} />
+                                        </div>
 
                                         <div className="grid grid-cols-1 gap-6">
                                             <div>

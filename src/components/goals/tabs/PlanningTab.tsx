@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { Scenario, UserGoalData } from '@/types/goal';
 import { saveScenario, deleteScenario, applyScenarioToGoals } from '@/app/(dashboard)/goals/actions';
 import { ProfitabilityChart } from '../ProfitabilityChart';
@@ -459,8 +460,8 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
 
                             <div className="space-y-4">
                                 {staff.map((item) => (
-                                    <div key={item.id} className="grid grid-cols-12 gap-3 items-center group bg-muted/10 p-3 rounded-[var(--radius-panel)] border border-border/40 hover:border-border transition-all">
-                                        <div className="col-span-4 translate-y-[2px]">
+                                    <div key={item.id} className="grid grid-cols-6 gap-3 items-center group bg-muted/10 p-3 rounded-[var(--radius-panel)] border border-border/40 hover:border-border transition-all">
+                                        <div className="col-span-6 min-w-0 translate-y-[2px]">
                                             <input
                                                 aria-label={`Cargo de ${item.role}`}
                                                 className="w-full bg-transparent border-none text-foreground focus:ring-0 outline-none pb-1 ds-type-control"
@@ -470,7 +471,7 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
                                             />
                                             <div className="h-[1px] w-full bg-border group-focus-within:bg-primary transition-colors"></div>
                                         </div>
-                                        <div className="col-span-3">
+                                        <div className="col-span-3 min-w-0">
                                             <ThemeCurrencyInput
                                                 aria-label={`Salário mensal de ${item.role}`}
                                                 className="w-full bg-muted/40 border border-border rounded-[var(--radius-panel)] px-3 h-9 text-right text-metadata-ui font-semibold text-foreground focus:ring-1 focus:ring-primary outline-none pl-7 transition-all"
@@ -478,7 +479,7 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
                                                 onChange={(e) => handleUpdateStaff(item.id, 'salary', Number(e.target.value))}
                                             />
                                         </div>
-                                        <div className="col-span-2 flex items-center gap-2">
+                                        <div className="col-span-3 min-w-0 flex items-center gap-2">
                                             <span className="text-metadata-ui font-semibold text-muted-foreground ds-case-default">x</span>
                                             <input
                                                 type="number"
@@ -488,7 +489,7 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
                                                 onChange={(e) => handleUpdateStaff(item.id, 'count', Number(e.target.value))}
                                             />
                                         </div>
-                                        <div className="col-span-2 relative">
+                                        <div className="col-span-4 min-w-0 relative">
                                             <input
                                                 type="number"
                                                 aria-label={`Meses de ramp-up de ${item.role}`}
@@ -499,10 +500,10 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
                                             />
                                             <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-metadata-ui font-semibold text-warning-readable ds-case-default">M</span>
                                         </div>
-                                        <div className="col-span-1 flex justify-end">
-                                            <button onClick={() => handleRemoveStaff(item.id)} className="p-2 text-muted-foreground hover:text-destructive-readable hover:bg-destructive-subtle rounded-[var(--radius-panel)] transition-all opacity-0 group-hover:opacity-100">
-                                                <Trash2 className="h-4 w-4" />
-                                            </button>
+                                        <div className="col-span-2 flex justify-end">
+                                            <RowActionsMenu label={`Ações do cargo ${item.role}`} actions={[
+                                                {label:'Remover cargo',icon:Trash2,destructive:true,onAction:()=>handleRemoveStaff(item.id)}
+                                            ]} />
                                         </div>
                                     </div>
                                 ))}
@@ -578,12 +579,9 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
                                                     }}
                                                 />
                                             </div>
-                                            <button
-                                                onClick={() => setFixedCostItems(fixedCostItems.filter((_, i) => i !== idx))}
-                                                className="text-muted-foreground hover:text-destructive-readable opacity-0 group-hover:opacity-100 transition-opacity px-1"
-                                            >
-                                                <Trash2 className="h-3 w-3" />
-                                            </button>
+                                            <RowActionsMenu label={`Ações do custo fixo ${item.name}`} actions={[
+                                                {label:'Remover custo fixo',icon:Trash2,destructive:true,onAction:()=>setFixedCostItems(fixedCostItems.filter((_, i) => i !== idx))}
+                                            ]} />
                                         </div>
                                     ))}
                                 </div>
@@ -635,12 +633,9 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
                                                 />
                                                 <span className="absolute right-0 top-1 text-muted-foreground text-metadata-ui">%</span>
                                             </div>
-                                            <button
-                                                onClick={() => setVariableCostItems(variableCostItems.filter((_, i) => i !== idx))}
-                                                className="text-muted-foreground hover:text-destructive-readable opacity-0 group-hover:opacity-100 transition-opacity px-1"
-                                            >
-                                                <Trash2 className="h-3 w-3" />
-                                            </button>
+                                            <RowActionsMenu label={`Ações do custo variável ${item.name}`} actions={[
+                                                {label:'Remover custo variável',icon:Trash2,destructive:true,onAction:()=>setVariableCostItems(variableCostItems.filter((_, i) => i !== idx))}
+                                            ]} />
                                         </div>
                                     ))}
                                 </div>
@@ -738,7 +733,7 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
                 {/* --- SCENARIOS OVERLAY MODAL --- */}
                 {isScenarioModalOpen && (
                     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-                        <div className="bg-card border border-border rounded-[var(--radius-panel)] shadow-overlay-ui w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
+                        <div data-row-menu-scope="" className="bg-card border border-border rounded-[var(--radius-panel)] shadow-overlay-ui w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
                             {/* Modal Header */}
                             <div className="px-6 py-4 border-b border-border flex justify-between items-center bg-muted/30">
                                 <div>
@@ -787,27 +782,13 @@ export function PlanningTab({ scenarios, currentUserId, users }: PlanningTabProp
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                     {scenarios.map(scenario => (
                                         <div key={scenario.id} className="bg-card hover:border-primary/50 border border-border rounded-[var(--radius-panel)] p-5 transition-all group relative shadow-control-ui">
-                                            <button
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    deleteScenario(scenario.id);
-                                                }}
-                                                className="absolute top-3 right-3 text-muted-foreground hover:text-destructive-readable opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-[var(--radius-control)] hover:bg-destructive-subtle"
-                                                title="Excluir cenário"
-                                            >
-                                                <Trash2 className="h-4 w-4" />
-                                            </button>
-                                            <button
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    setCompareScenarioId(compareScenarioId === scenario.id ? null : scenario.id);
-                                                    setIsScenarioModalOpen(false);
-                                                }}
-                                                className={`absolute top-3 right-10 p-1.5 transition-opacity rounded-[var(--radius-control)] ${compareScenarioId === scenario.id ? 'text-primary bg-primary/10 opacity-100' : 'text-muted-foreground hover:text-primary hover:bg-primary/10 opacity-0 group-hover:opacity-100'}`}
-                                                title={compareScenarioId === scenario.id ? 'Parar comparação visual' : 'Comparar no gráfico'}
-                                            >
-                                                {compareScenarioId === scenario.id ? <X className="h-4 w-4" /> : <TrendingUp className="h-4 w-4" />}
-                                            </button>
+                                            <div className="absolute top-3 right-3">
+                                                <RowActionsMenu label={`Ações do cenário ${scenario.name}`} actions={[
+                                                    {label:'Carregar cenário',icon:FolderOpen,onAction:()=>{handleLoadScenario(scenario.id);setIsScenarioModalOpen(false);}},
+                                                    {label:compareScenarioId === scenario.id ? 'Parar comparação visual' : 'Comparar no gráfico',icon:compareScenarioId === scenario.id ? X : TrendingUp,onAction:()=>{setCompareScenarioId(compareScenarioId === scenario.id ? null : scenario.id);setIsScenarioModalOpen(false);}},
+                                                    {label:'Excluir cenário',icon:Trash2,destructive:true,onAction:()=>void deleteScenario(scenario.id)}
+                                                ]} />
+                                            </div>
 
                                             <div
                                                 onClick={() => {

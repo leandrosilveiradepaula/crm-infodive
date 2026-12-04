@@ -991,6 +991,34 @@ async function runAxe(page, source) {
     return report;
 }
 
+// Audit the whole document, not just the foreground menu. Keep evidence even
+// when a menu fails: diagnostics contain only runAxe's sanitized fields.
+async function auditOpenRowMenu(page, menu, source, capture, artifactDir, screenshotName) {
+    await page.waitForTimeout(300);
+    const interaction = await menu.evaluate(element => {
+        const bounds = element.getBoundingClientRect();
+        let isolated = true;
+        for (let node = element; node && node !== document.body; node = node.parentElement) {
+            if (!node.parentElement) break;
+            for (const sibling of node.parentElement.children) {
+                if (sibling === node || !(sibling instanceof HTMLElement) || /^(SCRIPT|STYLE|LINK)$/.test(sibling.tagName)) continue;
+                if (!sibling.inert) isolated = false;
+            }
+        }
+        return {
+            isolated,
+            focus: element.contains(document.activeElement),
+            visible: bounds.width > 0 && bounds.height > 0 && bounds.left >= -1 && bounds.top >= -1 && bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight + 1,
+        };
+    });
+    const report = await runAxe(page, source);
+    if (capture) await page.screenshot({path:resolve(artifactDir,screenshotName+'.png')});
+    if (!Object.values(interaction).every(Boolean) || report.violationsCount || report.incompleteCount) {
+        process.stderr.write('CRM_ROW_MENU_DIAGNOSTIC=' + JSON.stringify({interaction, ...report}) + '\n');
+        throw Error('CRM_ROW_MENU_OPEN_STATE_FAILED');
+    }
+}
+
 // Confirm the actual browser's inert boundary for every audited automation modal.
 async function assertAutomationDialogIsolation(page, dialog) {
     const shell = page.locator('[data-slot="crm-dashboard-shell"]');
@@ -1584,6 +1612,16 @@ async function assertGoalsFamilyStates(page, source, capture, artifactDir, scree
         await page.evaluate(() => document.fonts.ready);
         await audit(state.slug);
         if (state.slug === 'planning') {
+            await page.getByRole('button', { name: /Equipe & Folha de Pagamento/ }).click();
+            const staffMenuTrigger = page.getByRole('button', { name: /^Ações do cargo / }).first();
+            const staffMenuLabel = await staffMenuTrigger.getAttribute('aria-label');
+            await staffMenuTrigger.focus(); await staffMenuTrigger.press('Enter');
+            const staffMenu = page.getByRole('menu', { name: staffMenuLabel, exact: true });
+            await staffMenu.waitFor({state:'visible'});
+            await auditOpenRowMenu(page, staffMenu, source, capture, artifactDir, screenshotPrefix+'-staff-menu');
+            await page.keyboard.press('Escape'); await staffMenu.waitFor({state:'hidden'});
+            await page.waitForFunction(label=>document.activeElement?.getAttribute('aria-label')===label,staffMenuLabel);
+            await audit('staff');
             await page.getByRole('button', { name: 'Curva de Sazonalidade', exact: true }).click();
             await page.getByText('Distribuição Sazonal (Ano)', { exact: false }).first()
                 .waitFor({ state: 'visible', timeout: 10_000 });
@@ -1992,7 +2030,12 @@ try {
                                     throw new Error('AUTOMATION_RECIPE_ACTION_LOST');
                                 }
                                 await editor.getByRole('button', { name: 'Adicionar ação', exact: true }).click();
-                                await editor.getByRole('button', { name: 'Remover ação 2' }).click();
+                                await editor.getByRole('button', { name: 'Opções da ação 2' }).click();
+                                const actionMenu = editor.getByRole('menu', { name: 'Opções da ação 2' });
+                                await actionMenu.waitFor({state:'visible'});
+                                await auditOpenRowMenu(page, actionMenu, source, capture, artifactDir, account.label+'-automation-action-menu-'+viewport.name+'-'+theme);
+                                await actionMenu.getByRole('menuitem', { name: 'Remover ação 2' }).click();
+                                await editor.getByRole('button', { name: 'Opções da ação 2' }).waitFor({state:'hidden'});
                             }
                             await page.waitForTimeout(300);
                             const fits = await editor.evaluate(node => {
@@ -2205,9 +2248,7 @@ try {
                         const cardMenu=page.getByRole('menu',{name:cardMenuLabel,exact:true});
                         await cardMenu.waitFor({state:'visible'});
                         await page.waitForTimeout(250);
-                        const cardMenuAudit=await runAxe(page,source);
-                        if(cardMenuAudit.violationsCount+cardMenuAudit.incompleteCount)throw Error('CRM_CARD_ROW_MENU_WCAG');
-                        if(capture)await page.screenshot({path:resolve(artifactDir,account.label+'-'+route.slice(1)+'-card-menu-'+viewport.name+'-'+theme+'.png')});
+                        await auditOpenRowMenu(page, cardMenu, source, capture, artifactDir, account.label+'-'+route.slice(1)+'-card-menu-'+viewport.name+'-'+theme);
                         await page.keyboard.press('Escape');await cardMenu.waitFor({state:'hidden'});
                         await page.waitForFunction(label=>document.activeElement?.getAttribute('aria-label')===label,cardMenuLabel);
                         profileResult.checks.push({route,state:'directory-card-menu',viewport:viewport.name,theme,status:'passed'});
@@ -2259,9 +2300,7 @@ try {
                             await menu.waitFor({state:'visible'});
                             if (await menu.getByRole('menuitem').count() !== 4) throw Error('CRM_ROW_MENU_ACTIONS');
                             await page.waitForTimeout(250);
-                            const menuAudit = await runAxe(page, source);
-                            if (menuAudit.violationsCount + menuAudit.incompleteCount) throw Error('CRM_ROW_MENU_WCAG');
-                            if (capture) await page.screenshot({path:resolve(artifactDir,account.label+'-row-menu-'+viewport.name+'-'+theme+'.png')});
+                            await auditOpenRowMenu(page, menu, source, capture, artifactDir, account.label+'-row-menu-'+viewport.name+'-'+theme);
                             await page.keyboard.press('Escape'); await menu.waitFor({state:'hidden'});
                             await page.waitForFunction(label=>document.activeElement?.getAttribute('aria-label')===label,openerLabel);
                             await opener.press('Enter');
@@ -2430,9 +2469,8 @@ try {
                             const active=document.activeElement;
                             return !!outer && bounds.width>0 && bounds.height>0 && bounds.left>=Math.max(0,outer.left)-1 && bounds.right<=Math.min(innerWidth,outer.right)+1 && bounds.top>=Math.max(0,outer.top)-1 && bounds.bottom<=Math.min(innerHeight,outer.bottom)+1 && !!active && node.contains(active);
                         });
-                        const nestedAudit=await runAxe(page,source);
-                        if (!nestedFits || nestedAudit.violationsCount+nestedAudit.incompleteCount) throw Error('CRM_NESTED_ROW_MENU_LAYOUT_FOCUS_WCAG');
-                        if(capture)await page.screenshot({path:resolve(artifactDir,account.label+'-nested-proposal-menu-'+viewport.name+'-'+theme+'.png')});
+                        await auditOpenRowMenu(page, nestedMenu, source, capture, artifactDir, account.label+'-nested-proposal-menu-'+viewport.name+'-'+theme);
+                        if (!nestedFits) throw Error('CRM_NESTED_ROW_MENU_LAYOUT_FOCUS');
                         await page.keyboard.press('Escape');
                         await nestedMenu.waitFor({state:'hidden'});
                         await dialog.waitFor({state:'visible'});

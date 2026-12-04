@@ -49,3 +49,15 @@ This candidate intentionally does not claim complete visual acceptance. Require 
 | ViewAccountModal contacts/branches and proposal version history | Read-only related facts/history unless a real existing scoped mutation is identified; no artificial delete or restore. |
 
 The optional portal container is scoped to RowActionsMenu and chosen from the trigger's closest active dialog. Normal top-level menus keep body portal. Browser coverage now checks real card menus for all four directories and a proposal menu inside the actual opportunity dialog, including geometry and Escape/focus, without suppressing axe. Evidence for this successor is still pending.
+
+## Draft editors and open-state remediation (successor of 217a8ba)
+
+| Surface | Decision |
+|---|---|
+| Planning staff and fixed/variable costs | Remove draft rows via the shared menu; preserve all inputs, calculations and add/save buttons. Responsive six-column composition in the narrow planning pane. |
+| Saved scenarios | Load, compare/stop comparison, and existing delete; existing direct scenario selection preserved. |
+| Bundle subitems | Existing draft-local remove; fields, add and parent save remain directly operable. |
+| Won-deal product rows | Existing draft-local remove with responsive row geometry; no change to closing, pricing or persistence. |
+| Workflow editor | Remove conditions and actions through the shared menu; keep add, fields and workflow save. |
+
+The predecessor passed all 50 product journeys but failed 20 menu-open route/viewport/theme cases; its diagnostic assertions did not preserve precise axe findings. Use modal interaction and native inert siblings, restore prior inert state and focus, scope nested portals to the active dialog or explicit existing legacy overlay. New synthetic and authenticated checks retain unfiltered axe and preserve evidence before reporting a failure. All candidate changes still require exact-SHA browser verification. Read-only history, reports without legal actions, email reading/selection, totals and draft field manipulation remain exceptions; never manufacture operations. Do not infer complete UX acceptance from source checks.
