@@ -48,6 +48,13 @@ describe('shared operational row actions', () => {
         expect(qa).toContain('CRM_ROW_MENU_DIAGNOSTIC=');
         expect(qa).toContain("screenshotName+'.png'");
         expect(qa).toContain('element.contains(document.activeElement)');
+        expect(qa).toContain('CRM_ROW_MENU_A11Y_REVIEW=');
+        expect(qa).toContain('await assertSkipNavigation(page)');
+        expect(qa).toContain('const closedReport = await runAxe(page, source)');
+        expect(qa).toContain('rowMenuAccessibilityDisposition(report, closedReport, proof)');
+        const shell=source('src/components/layout/DashboardShell.tsx');
+        expect(shell).toContain('href="#crm-workspace-content"');
+        expect(shell).toContain('id="crm-workspace-content" tabIndex={-1}');
     });
     it('associates mounted dialogs with their controlled triggers without dangling ID references', () => {
         const fixture=source('test/e2e/component-qa/main.tsx');
