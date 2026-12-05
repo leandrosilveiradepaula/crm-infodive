@@ -86,12 +86,12 @@ export class ServiceContractService {
             'status', 'monthly_value', 'coverage_details'
         ];
 
-        const safeUpdates = Object.entries(updates).reduce((acc, [key, value]) => {
+        const safeUpdates = Object.entries(updates).reduce<Record<string, unknown>>((acc, [key, value]) => {
             if (allowedColumns.includes(key)) {
                 acc[key] = value === '' ? null : value;
             }
             return acc;
-        }, {} as Record<string, any>);
+        }, {});
 
         const { data, error } = await supabase
             .from('service_contracts')

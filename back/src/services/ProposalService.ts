@@ -20,13 +20,14 @@ export class ProposalService {
             return [];
         }
 
-        return (data || []).map((p: any) => ({
+        const rows = (data || []) as Array<(typeof data extends Array<infer R> ? R : never) & { content?: unknown }>;
+        return rows.map((p) => ({
             ...p,
             createdAt: p.created_at,
             updatedAt: p.updated_at,
             dealId: p.deal_id,
             content: p.content_json ?? p.content,
-        })) as Proposal[];
+        })) as unknown as Proposal[];
     }
 
     static async updateProposal(userId: string, proposalId: string, organizationId: string, updates: Partial<Proposal>): Promise<Proposal> {
@@ -41,7 +42,7 @@ export class ProposalService {
         }
         return { ...data, content: data.content_json ?? data.content, createdAt: data.created_at,
             updatedAt: data.updated_at, dealId: data.deal_id, sentAt: data.sent_at,
-            viewedAt: data.viewed_at, signedAt: data.signed_at } as Proposal;
+            viewedAt: data.viewed_at, signedAt: data.signed_at } as unknown as Proposal;
     }
 
     static async deleteProposal(userId: string, id: string, organizationId: string) {
@@ -52,15 +53,19 @@ export class ProposalService {
         return true;
     }
 
-    static async createProposal(userId: string, organizationId: string, payload: Partial<Proposal>): Promise<Proposal> {
+    static async createProposal(
+        userId: string,
+        organizationId: string,
+        payload: Partial<Proposal> & { account_id?: string; template_id?: string; content_json?: Proposal['content'] }
+    ): Promise<Proposal> {
         const supabase = createAdminClient();
         if (payload.status !== undefined && payload.status !== 'draft') throw new Error('Crie um rascunho antes de emitir a proposta.');
         const insertData = {
-            title: payload.title, account_id: payload.accountId || (payload as any).account_id,
+            title: payload.title, account_id: payload.accountId || payload.account_id,
             lead_id: payload.leadId, customer_id: payload.customerId,
             company_name: payload.company_name || payload.customerName,
-            template_id: (payload as any).template_id || payload.template,
-            content_json: (payload as any).content_json || payload.content,
+            template_id: payload.template_id || payload.template,
+            content_json: payload.content_json || payload.content,
             products_json: payload.products_json || payload.products,
             terms: payload.terms, subtotal: payload.subtotal, discount: payload.discount,
             total: payload.total, valid_until: payload.validUntil,
@@ -79,6 +84,6 @@ export class ProposalService {
             createdAt: data.created_at,
             updatedAt: data.updated_at,
             dealId: data.deal_id
-        } as Proposal;
+        } as unknown as Proposal;
     }
 }

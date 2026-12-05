@@ -32,21 +32,24 @@ export type ConditionOperator =
 
 export type LogicOperator = 'AND' | 'OR';
 
+export type AutomationScalarValue = string | number | boolean | null;
+
 export interface Trigger {
     type: TriggerType;
     config: {
         stage?: string;
         days?: number;
         field?: string;
-        value?: any;
-        [key: string]: any;
+        dailyAt?: string;
+        value?: AutomationScalarValue;
+        [key: string]: unknown;
     };
 }
 
 export interface Condition {
     field: string;
     operator: ConditionOperator;
-    value: any;
+    value: AutomationScalarValue | undefined;
     logic: LogicOperator;
 }
 
@@ -57,11 +60,11 @@ export interface Action {
         description?: string;
         template?: string;
         field?: string;
-        value?: any;
+        value?: AutomationScalarValue;
         assignTo?: string;
         priority?: 'low'|'medium'|'high'|'urgent';
         dueDays?: number;
-        [key: string]: any;
+        [key: string]: unknown;
     };
     delay?: number; // em minutos
 }

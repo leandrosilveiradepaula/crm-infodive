@@ -16,7 +16,7 @@ describe('actual distributor workbook contract',()=>{
         const result=await DistributorOrderService.generateIngramHWOrder(actor,deal,org);
         expect(mocks.deal).toHaveBeenCalledWith(actor,deal,org);
         const workbook=new ExcelJS.Workbook();
-        await workbook.xlsx.load(result.buffer as any);
+        await workbook.xlsx.load(result.buffer as unknown as Parameters<typeof workbook.xlsx.load>[0]);
         const sheet=workbook.getWorksheet('Pedido HW')!;
         expect(result.fileName).toMatch(/^Pedido_Ingram_.*\.xlsx$/);
         expect(sheet.getCell('B9').value).toBe('Revenda QA');

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { DollarSign, TrendingUp, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { TrendingUp, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatCurrency as formatCurrencyUtil } from '@/utils/format';
 

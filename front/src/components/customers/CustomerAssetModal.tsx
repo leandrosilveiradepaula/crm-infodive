@@ -14,7 +14,7 @@ interface CustomerAssetModalProps {
     asset: CustomerAsset | null;
     accountId: string;
     contracts: ServiceContract[];
-    onSave: (payload: Partial<CustomerAsset>) => Promise<any>;
+    onSave: (payload: Partial<CustomerAsset>) => Promise<void>;
 }
 
 export function CustomerAssetModal({ open, onOpenChange, asset, accountId, contracts, onSave }: CustomerAssetModalProps) {
@@ -79,8 +79,9 @@ export function CustomerAssetModal({ open, onOpenChange, asset, accountId, contr
             await onSave(payload);
             toast.success(asset ? 'Equipamento/Licença atualizado.' : 'Equipamento/Licença cadastrado com sucesso!');
             onOpenChange(false);
-        } catch (error: any) {
-            toast.error(error.message || 'Erro ao salvar ativo.');
+        } catch (error: unknown) {
+            const message = error instanceof Error ? error.message : undefined;
+            toast.error(message || 'Erro ao salvar ativo.');
         } finally {
             setLoading(false);
         }
@@ -104,7 +105,7 @@ export function CustomerAssetModal({ open, onOpenChange, asset, accountId, contr
                             </label>
                             <ThemeSelect
                                 value={type}
-                                onChange={(e) => setType(e.target.value as any)}
+                                onChange={(e) => setType(e.target.value as CustomerAsset['type'])}
                             >
                                 <option value="hardware">Equipamento (Hardware)</option>
                                 <option value="software_license">Licença de Software</option>
@@ -117,7 +118,7 @@ export function CustomerAssetModal({ open, onOpenChange, asset, accountId, contr
                             </label>
                             <ThemeSelect
                                 value={status}
-                                onChange={(e) => setStatus(e.target.value as any)}
+                                onChange={(e) => setStatus(e.target.value as CustomerAsset['status'])}
                             >
                                 <option value="active">Ativo / Instalado</option>
                                 <option value="in_maintenance">Em Manutenção</option>

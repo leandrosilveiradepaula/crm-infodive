@@ -1,12 +1,13 @@
 import React from 'react';
 import { proposalDocumentPrimitives } from '../contracts/proposal-document-colors';
 import { Page, View, Text } from '@react-pdf/renderer';
+import type { PdfColors, PdfStyles } from './pdfStyles';
 
 interface PdfCustomNotesPageProps {
     title: string;
     content: string;
-    pdfColors: any;
-    pdfStyles: any;
+    pdfColors: PdfColors;
+    pdfStyles: PdfStyles;
 }
 
 export function PdfCustomNotesPage({ title, content, pdfColors, pdfStyles }: PdfCustomNotesPageProps) {

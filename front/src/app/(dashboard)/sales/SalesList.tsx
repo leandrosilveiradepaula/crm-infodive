@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { useSalesOrders, SalesOrder } from '@/hooks/useSalesOrders';
+import { useSalesOrders, type CommissionStatus, type SalesOrder } from '@/hooks/useSalesOrders';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { DashboardTab } from './tabs/DashboardTab';
@@ -22,8 +22,15 @@ export default function SalesList({ initialTab = 'dashboard' }: { initialTab?: '
     }, [fetchSalesOrders]);
 
     useEffect(() => {
-        loadOrders();
-    }, [loadOrders]);
+        let active = true;
+        Promise.resolve().then(async () => {
+            const data = await fetchSalesOrders();
+            if (active) setOrders(data ?? []);
+        });
+        return () => {
+            active = false;
+        };
+    }, [fetchSalesOrders]);
 
     const handleStatusUpdate = async (id: string, newStatus: SalesOrder['status']) => {
         const updated = await updateSalesOrder(id, { status: newStatus });
@@ -36,10 +43,10 @@ export default function SalesList({ initialTab = 'dashboard' }: { initialTab?: '
         return await updateInstallment(id, status);
     };
 
-    const handleCommissionUpdate = async (id: string, status: string) => {
-        const updated = await updateSalesOrder(id, { commission_status: status as any });
+    const handleCommissionUpdate = async (id: string, status: CommissionStatus) => {
+        const updated = await updateSalesOrder(id, { commission_status: status });
         if (updated) {
-            setOrders(prev => prev.map(o => o.id === id ? { ...o, commission_status: status as any } : o));
+            setOrders(prev => prev.map(o => o.id === id ? { ...o, commission_status: status } : o));
         }
         return !!updated;
     };

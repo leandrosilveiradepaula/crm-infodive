@@ -5,7 +5,6 @@ import { SalesOrder } from '@/hooks/useSalesOrders';
 import { formatCurrency } from '@/utils/format';
 import { toast } from 'sonner';
 import {
-    DollarSign,
     CheckCircle2,
     Calendar,
     AlertTriangle,
@@ -26,7 +25,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import {
     Dialog,
     DialogContent,
@@ -49,6 +47,13 @@ interface InstallmentItem {
     dealTitle?: string;
 }
 
+interface ReconciliationMatch {
+    installment_id: string;
+    statement_entry: string;
+    reason: string;
+    confidence: number;
+}
+
 interface InstallmentsTabProps {
     orders: SalesOrder[];
     onUpdateStatus: (installmentId: string, status: string) => Promise<boolean>;
@@ -63,7 +68,7 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
     const [isAIOpen, setIsAIOpen] = React.useState(false);
     const [statementText, setStatementText] = React.useState('');
     const [isAnalyzing, setIsAnalyzing] = React.useState(false);
-    const [aiMatches, setAiMatches] = React.useState<any[]>([]);
+    const [aiMatches, setAiMatches] = React.useState<ReconciliationMatch[]>([]);
 
     const now = new Date();
 
@@ -75,20 +80,23 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
             dealTitle: o.deal?.title
         }))), [orders]);
 
-    const filtered = React.useMemo(() => allInstallments.filter(i => {
-        const isOverdue = i.status !== 'paid' && new Date(i.due_date) < now;
+    const filtered = React.useMemo(() => {
+        const referenceNow = new Date();
+        return allInstallments.filter(i => {
+            const isOverdue = i.status !== 'paid' && new Date(i.due_date) < referenceNow;
 
-        const matchesFilter =
-            filter === 'all' ||
-            (filter === 'pending' && i.status === 'pending') ||
-            (filter === 'paid' && i.status === 'paid') ||
-            (filter === 'overdue' && isOverdue);
+            const matchesFilter =
+                filter === 'all' ||
+                (filter === 'pending' && i.status === 'pending') ||
+                (filter === 'paid' && i.status === 'paid') ||
+                (filter === 'overdue' && isOverdue);
 
-        const matchesSearch = i.customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            i.dealTitle?.toLowerCase().includes(searchTerm.toLowerCase());
+            const matchesSearch = i.customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                i.dealTitle?.toLowerCase().includes(searchTerm.toLowerCase());
 
-        return matchesFilter && matchesSearch;
-    }).sort((a, b) => new Date(a.due_date).getTime() - new Date(b.due_date).getTime()), [allInstallments, filter, searchTerm]);
+            return matchesFilter && matchesSearch;
+        }).sort((a, b) => new Date(a.due_date).getTime() - new Date(b.due_date).getTime());
+    }, [allInstallments, filter, searchTerm]);
 
     const selectedInstallments = allInstallments.filter(i => selectedIds.includes(i.id));
     const totalSelectedValue = selectedInstallments.reduce((sum, i) => sum + i.amount, 0);
@@ -113,7 +121,7 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
             await Promise.all(selectedIds.map(id => onUpdateStatus(id, 'paid')));
             toast.success('Pagamentos processados com sucesso!', { id: toastId });
             setSelectedIds([]);
-        } catch (error) {
+        } catch {
             toast.error('Erro ao processar pagamentos em lote.', { id: toastId });
         }
     };
@@ -136,8 +144,9 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
             } else {
                 throw new Error(result.error);
             }
-        } catch (error: any) {
-            toast.error('Erro na análise de IA: ' + error.message);
+        } catch (error: unknown) {
+            const message = error instanceof Error ? error.message : 'Erro desconhecido';
+            toast.error('Erro na análise de IA: ' + message);
         } finally {
             setIsAnalyzing(false);
         }
@@ -154,7 +163,7 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
             setIsAIOpen(false);
             setAiMatches([]);
             setStatementText('');
-        } catch (error) {
+        } catch {
             toast.error('Erro ao aplicar conciliação IA.', { id: toastId });
         }
     };
@@ -264,7 +273,7 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
                             <div className="flex justify-end gap-3 pt-6 border-t border-border mt-4">
                                 <Button variant="ghost" onClick={() => setIsAIOpen(false)} className="text-metadata-ui font-semibold ds-case-default tracking-normal">Cancelar</Button>
                                 {aiMatches.length > 0 ? (
-                                    <Button onClick={applyAIMatches} className="text-metadata-ui font-semibold ds-case-default tracking-normal bg-success hover:bg-success h-11 px-8 rounded-[var(--radius-panel)] shadow-overlay-ui shadow-emerald-500/20">
+                                    <Button onClick={applyAIMatches} className="text-metadata-ui font-semibold ds-case-default tracking-normal bg-success hover:bg-success h-11 px-8 rounded-[var(--radius-panel)] shadow-overlay-ui shadow-success/20">
                                         Confirmar e Baixar {aiMatches.filter(m => m.confidence > 0.8).length} Parcelas
                                     </Button>
                                 ) : (
@@ -396,7 +405,7 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
             {/* Batch Action Bar */}
             {selectedIds.length > 0 && (
                 <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 animate-in slide-in-from-bottom-8 duration-500">
-                    <div className="bg-foreground text-background px-8 py-5 rounded-[2.5rem] shadow-[0_30px_60px_-15px_rgba(0,0,0,0.5)] flex items-center gap-10 border border-white/10 ring-8 ring-background/10 backdrop-blur-3xl">
+                    <div className="bg-foreground text-background px-8 py-5 rounded-[var(--radius-panel)] shadow-overlay-ui flex items-center gap-10 border border-border/20 ring-8 ring-background/10 backdrop-blur-3xl">
                         <div className="flex flex-col">
                             <span className="text-metadata-ui font-semibold ds-case-default tracking-normal opacity-40">Selecionados</span>
                             <span className="text-body-ui font-semibold">{selectedIds.length} parcelas</span>
@@ -408,7 +417,7 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
                         </div>
                         <Button
                             onClick={handleBatchPay}
-                            className="bg-success hover:bg-success text-white font-semibold ds-case-default tracking-normal text-metadata-ui px-10 h-14 rounded-[var(--radius-panel)] shadow-overlay-ui shadow-emerald-500/30 hover:scale-105 active:scale-95 transition-all"
+                            className="bg-success hover:bg-success text-primary-foreground font-semibold ds-case-default tracking-normal text-metadata-ui px-10 h-14 rounded-[var(--radius-panel)] shadow-overlay-ui shadow-success/30 hover:scale-105 active:scale-95 transition-all"
                         >
                             Confirmar Pagamento
                         </Button>

@@ -3,13 +3,15 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
-import { UserGoalData } from '@/types/goal';
+import { CommissionRules, UserGoalData } from '@/types/goal';
 import { updateUserGoals } from '@/api-clients/goals';
 import { DollarSign, TrendingUp, Calculator, Cpu, Code, Wrench } from 'lucide-react';
 import { CommissionSimulator } from '../CommissionSimulator';
 
+type CommissionUser = UserGoalData & { id?: string };
+
 interface CommissionsTabProps {
-    users: UserGoalData[];
+    users: CommissionUser[];
 }
 
 export function CommissionsTab({ users }: CommissionsTabProps) {
@@ -17,9 +19,9 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
     const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
     const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
 
-    const selectedUser = users.find(u => u.user_id === selectedUserId);
+    const selectedUser = users.find(u => (u.user_id || u.id) === selectedUserId);
 
-    const handleUpdateRules = async (newRules: any) => {
+    const handleUpdateRules = async (newRules: Partial<CommissionRules>) => {
         if (!selectedUserId) return;
         const rules = {
             hardware: { base: 0, new: 0, ...newRules.hardware },
@@ -71,12 +73,12 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
                     <p className="ds-type-metadata text-muted-foreground">Configure as comissões individuais</p>
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:block lg:space-y-2">
-                    {users.map((user: any) => (
+                    {users.map((user) => (
                         <button
                             key={user.user_id || user.id}
                             type="button"
                             aria-pressed={selectedUserId === (user.user_id || user.id)}
-                            onClick={() => setSelectedUserId(user.user_id || user.id)}
+                            onClick={() => setSelectedUserId(user.user_id || user.id || null)}
                             className={`flex w-full min-w-0 items-center gap-3 p-3 lg:p-4 focus-ring rounded-[var(--radius-panel)] text-left transition-all duration-300 border-2 ${selectedUserId === (user.user_id || user.id)
                                 ? 'bg-primary text-primary-foreground shadow-overlay-ui border-primary scale-105'
                                 : 'text-muted-foreground hover:bg-muted/50 border-transparent hover:border-border/50 hover:text-foreground hover:scale-102'
@@ -121,7 +123,7 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
                             <div>
                                 <h3 className="ds-type-metric text-foreground tracking-normal">Regras de Comissão</h3>
                                 <p className="ds-type-body text-muted-foreground mt-1">
-                                    Configurando para <span className="font-[var(--ds-type-control-weight)] text-primary">{(selectedUser as any).name}</span>
+                                    Configurando para <span className="font-[var(--ds-type-control-weight)] text-primary">{selectedUser.name}</span>
                                 </p>
                             </div>
                             <button
@@ -170,13 +172,13 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
                                                                 max="100"
                                                                 step="0.5"
                                                                 className="w-full h-11 px-4 pr-8 bg-muted/30 border border-border rounded-[var(--radius-panel)] text-center focus:ring-1 focus:ring-primary outline-none transition-all text-foreground ds-type-control"
-                                                                defaultValue={(selectedUser.commission_rules as any)?.[product.key]?.base ?? 0}
+                                                                defaultValue={selectedUser.commission_rules?.[product.key]?.base ?? 0}
                                                                 onBlur={(e) => {
                                                                     const val = Number(e.target.value);
-                                                                    const currentRules = selectedUser.commission_rules || {} as any;
-                                                                    const newRules = {
+                                                                    const currentRules: Partial<CommissionRules> = selectedUser.commission_rules ?? {};
+                                                                    const newRules: Partial<CommissionRules> = {
                                                                         ...currentRules,
-                                                                        [product.key]: { ...(currentRules as any)[product.key], base: val }
+                                                                        [product.key]: { base: val, new: currentRules[product.key]?.new ?? 0 }
                                                                     };
                                                                     handleUpdateRules(newRules);
                                                                 }}
@@ -199,13 +201,13 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
                                                                 max="100"
                                                                 step="0.5"
                                                                 className="w-full h-11 px-4 pr-8 bg-success-subtle border border-success/20 rounded-[var(--radius-panel)] text-center focus:ring-1 focus:ring-success outline-none transition-all text-success-readable ds-type-control"
-                                                                defaultValue={(selectedUser.commission_rules as any)?.[product.key]?.new ?? 0}
+                                                                defaultValue={selectedUser.commission_rules?.[product.key]?.new ?? 0}
                                                                 onBlur={(e) => {
                                                                     const val = Number(e.target.value);
-                                                                    const currentRules = selectedUser.commission_rules || {} as any;
-                                                                    const newRules = {
+                                                                    const currentRules: Partial<CommissionRules> = selectedUser.commission_rules ?? {};
+                                                                    const newRules: Partial<CommissionRules> = {
                                                                         ...currentRules,
-                                                                        [product.key]: { ...(currentRules as any)[product.key], new: val }
+                                                                        [product.key]: { base: currentRules[product.key]?.base ?? 0, new: val }
                                                                     };
                                                                     handleUpdateRules(newRules);
                                                                 }}
@@ -241,8 +243,8 @@ export function CommissionsTab({ users }: CommissionsTabProps) {
             {isSimulatorOpen && selectedUser && (
                 <CommissionSimulator
                     user={{
-                        id: selectedUser.user_id || (selectedUser as any).id,
-                        name: (selectedUser as any).name,
+                        id: selectedUser.user_id || selectedUser.id || '',
+                        name: selectedUser.name || 'Usuário',
                         commission_rules: selectedUser.commission_rules
                     }}
                     onClose={() => setIsSimulatorOpen(false)}

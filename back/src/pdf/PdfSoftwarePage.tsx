@@ -1,18 +1,19 @@
 import { proposalDocumentPrimitives } from '../contracts/proposal-document-colors';
 import React from 'react';
 import { Page, View, Text, Image } from '@react-pdf/renderer';
-import { PdfColors } from './pdfStyles';
+import { PdfColors, type PdfStyles } from './pdfStyles';
 import { getLogoBase64 } from './pdfAssetsLoader';
 import { isSoftware } from '../contracts/productClassification';
 import { getSmartProductDescription } from '../contracts/formatProductDescription';
+import type { DealProduct, ProductTechDetail } from '../contracts/deal';
 
 interface PdfSoftwarePageProps {
-    products: any[];
+    products: DealProduct[];
     simplifiedProductNames?: Record<string, string>;
     softwareHighlights?: Array<{ title: string; value: string }>;
     benefitTiles?: Array<{ value: string; label: string }>;
     pdfColors: PdfColors;
-    pdfStyles: any;
+    pdfStyles: PdfStyles;
 }
 
 export function PdfSoftwarePage({ products, simplifiedProductNames = {}, softwareHighlights, benefitTiles, pdfColors, pdfStyles }: PdfSoftwarePageProps) {
@@ -255,14 +256,14 @@ export function PdfSoftwarePage({ products, simplifiedProductNames = {}, softwar
 
                                     {/* Render Product Specs */}
                                     {(() => {
-                                        let rawSpecs: any[] = [];
+                                        let rawSpecs: ProductTechDetail[] = [];
                                         const sd = p.description || p.tech_details;
                                         if (sd) {
                                             try {
                                                 const parsed = typeof sd === 'string' ? JSON.parse(sd) : sd;
-                                                if (Array.isArray(parsed) && parsed.length > 0) rawSpecs = parsed;
+                                                if (Array.isArray(parsed) && parsed.length > 0) rawSpecs = parsed as ProductTechDetail[];
                                             } catch {
-                                                rawSpecs = (String(sd)).split('\n').filter((l: string) => l.trim().length > 0).map((l: string, i: number) => ({ description: l, quantity: 1, is_visible_on_proposal: true, id: i }));
+                                                rawSpecs = (String(sd)).split('\n').filter((l: string) => l.trim().length > 0).map((l: string, i: number) => ({ description: l, quantity: 1, unit_price: 0, is_visible_on_proposal: true, id: String(i) }));
                                             }
                                         }
 

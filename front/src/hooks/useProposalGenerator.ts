@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { createProposal } from '@/api-clients/pipeline';
 import type { Deal } from '@/types/deal';
 import type { ProposalConfig } from '@/hooks/useProposalIntelligence';
+import type { ObjectiveItem } from '@crm/back/contracts/proposal-editor';
 
 interface UseProposalGeneratorProps {
     deal: Deal;
@@ -28,9 +29,9 @@ export function useProposalGenerator({ deal, config, selectedTemplate, onSuccess
     const [loading, setLoading] = useState(false);
     const [status, setStatus] = useState('idle'); // idle, analyzing_ai, capturing_pages, done
     const [aiSummary, setAiSummary] = useState('');
-    const [objectives, setObjectives] = useState<any[]>([]);
-    const [softwareHighlights, setSoftwareHighlights] = useState<any[]>([]);
-    const [benefitTiles, setBenefitTiles] = useState<any[]>([]);
+    const [objectives, setObjectives] = useState<ObjectiveItem[]>([]);
+    const [softwareHighlights, setSoftwareHighlights] = useState<Array<{ title: string; value: string }>>([]);
+    const [benefitTiles, setBenefitTiles] = useState<Array<{ value: string; label: string }>>([]);
     const [proposalNumber, setProposalNumber] = useState<string>('');
     const [simplifiedProductNames, setSimplifiedProductNames] = useState<Record<string, string>>({});
 
@@ -71,7 +72,7 @@ export function useProposalGenerator({ deal, config, selectedTemplate, onSuccess
         }
     };
 
-    const handleGeneratePdf = async (customContent?: { aiSummary?: string; objectives?: any[] }) => {
+    const handleGeneratePdf = async (customContent?: { aiSummary?: string; objectives?: ObjectiveItem[] }) => {
         setLoading(true);
         setStatus('capturing_pages');
         let savedDraftId: string | undefined;
@@ -121,7 +122,7 @@ export function useProposalGenerator({ deal, config, selectedTemplate, onSuccess
 
             let pageCount = 0;
 
-            const captureAndAddVisualPage = async (element: HTMLElement, pageName: string) => {
+            const captureAndAddVisualPage = async (element: HTMLElement) => {
                 // Pre-check visibility and dimensions
                 const rect = element.getBoundingClientRect();
                 if (rect.width === 0 || rect.height === 0) {
@@ -149,7 +150,7 @@ export function useProposalGenerator({ deal, config, selectedTemplate, onSuccess
                 }
             };
 
-            const captureComponent = async (ref: React.RefObject<HTMLDivElement | null>, name: string) => {
+            const captureComponent = async (ref: React.RefObject<HTMLDivElement | null>) => {
                 if (!ref.current) return;
 
                 // Check if component actually rendered anything (to handle 'return null' in components)
@@ -161,22 +162,22 @@ export function useProposalGenerator({ deal, config, selectedTemplate, onSuccess
 
                 if (subPages.length > 0) {
                     for (let i = 0; i < subPages.length; i++) {
-                        await captureAndAddVisualPage(subPages[i] as HTMLElement, `${name}_p${i + 1}`);
+                        await captureAndAddVisualPage(subPages[i] as HTMLElement);
                     }
                 } else {
-                    await captureAndAddVisualPage(ref.current, name);
+                    await captureAndAddVisualPage(ref.current);
                 }
             };
 
-            const { coverRef, confidentialityRef, differentialsRef, overviewRef, hardwareRef, softwareRef, investmentRef, customNotesRef } = refs;
+            const { coverRef, confidentialityRef, differentialsRef, overviewRef, hardwareRef, softwareRef, investmentRef } = refs;
 
-            if (config.includeCover && coverRef.current) await captureComponent(coverRef, 'cover');
-            if (config.includeConfidentiality && confidentialityRef.current) await captureComponent(confidentialityRef, 'confidentiality');
-            if (config.includeDifferentials && differentialsRef.current) await captureComponent(differentialsRef, 'differentials');
-            if (config.includeOverview && overviewRef.current) await captureComponent(overviewRef, 'overview');
-            if (config.includeHardware && hardwareRef.current) await captureComponent(hardwareRef, 'hardware');
-            if (config.includeSoftware && softwareRef.current) await captureComponent(softwareRef, 'software');
-            if (config.includeInvestment && investmentRef.current) await captureComponent(investmentRef, 'investment');
+            if (config.includeCover && coverRef.current) await captureComponent(coverRef);
+            if (config.includeConfidentiality && confidentialityRef.current) await captureComponent(confidentialityRef);
+            if (config.includeDifferentials && differentialsRef.current) await captureComponent(differentialsRef);
+            if (config.includeOverview && overviewRef.current) await captureComponent(overviewRef);
+            if (config.includeHardware && hardwareRef.current) await captureComponent(hardwareRef);
+            if (config.includeSoftware && softwareRef.current) await captureComponent(softwareRef);
+            if (config.includeInvestment && investmentRef.current) await captureComponent(investmentRef);
 
             if (!pageCount) throw new Error('Nenhuma página foi gerada.');
             const filename = `Proposta-${deal.company.replace(/[^a-zA-Z0-9]/g, '-')}.pdf`;

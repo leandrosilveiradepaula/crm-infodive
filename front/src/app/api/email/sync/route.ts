@@ -27,10 +27,12 @@ async function handlePOST(request:NextRequest){
         const senders=[...new Map(emails.filter((e:{sender:{email:string}})=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.sender.email.trim()))
             .map((e:{sender:{email:string;name:string}})=>[e.sender.email.trim().toLowerCase(),{email:e.sender.email.trim().toLowerCase(),name:e.sender.name}] as const)).values()];
         const {data,error}=await createAdminClient().rpc('crm_ingest_mail_senders',{p_org:mail.ctx.organizationId,p_actor:mail.ctx.userId,p_senders:senders});
-        if(error||data?.success!==true||data.processed!==senders.length||!Number.isSafeInteger(data.created)||!Number.isSafeInteger(data.skipped)||
-            data.created<0||data.skipped<0||data.created+data.skipped!==data.processed)
+        const created = typeof data?.created === 'number' ? data.created : Number.NaN;
+        const skipped = typeof data?.skipped === 'number' ? data.skipped : Number.NaN;
+        if(error||data?.success!==true||data.processed!==senders.length||!Number.isSafeInteger(created)||!Number.isSafeInteger(skipped)||
+            created<0||skipped<0||created+skipped!==data.processed)
             throw new MailError(502,'Gravação das sugestões não confirmada.');
-        return mailboxResponse(mail,{success:true,created:data.created,skipped:data.skipped,processed:data.processed});
+        return mailboxResponse(mail,{success:true,created,skipped,processed:data.processed});
     }catch(error){return mailboxFailure(mail,error,'Não foi possível atualizar as sugestões de contatos.');}
 }
 

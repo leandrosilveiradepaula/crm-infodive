@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Typography } from '@/components/ui/typography';
 import { Check, X, UserPlus, Building2, Phone, Sparkles, Ban, ChevronDown, ChevronUp } from 'lucide-react';
@@ -47,11 +47,7 @@ export function ContactSuggestionsWidget({ initialAccounts = [], showEmptyState 
     const [newAccountCnpj, setNewAccountCnpj] = useState('');
     const [newAccountIe, setNewAccountIe] = useState('');
 
-    useEffect(() => {
-        fetchSuggestions();
-    }, []);
-
-    const fetchSuggestions = async () => {
+    const fetchSuggestions = useCallback(async () => {
         setLookupError(false);
         try {
             const [data, accountsData] = await Promise.all([
@@ -62,12 +58,16 @@ export function ContactSuggestionsWidget({ initialAccounts = [], showEmptyState 
             if (initialAccounts.length === 0 && accountsData) {
                 setAccounts(accountsData);
             }
-        } catch (error) {
+        } catch {
             setLookupError(true);
         } finally {
             setLoading(false);
         }
-    };
+    }, [initialAccounts.length]);
+
+    useEffect(() => {
+        fetchSuggestions();
+    }, [fetchSuggestions]);
 
     const handleReject = async (id: string) => {
         try {
@@ -169,8 +169,8 @@ export function ContactSuggestionsWidget({ initialAccounts = [], showEmptyState 
             setSuggestions(s => s.filter(item => item.id !== selectedSuggestion.id));
             setSelectedSuggestion(null);
             toast.success('Contato aprovado e vinculado com sucesso!');
-        } catch (error: any) {
-            toast.error('Falha ao aprovar: ' + error.message);
+        } catch (error: unknown) {
+            toast.error('Falha ao aprovar: ' + (error instanceof Error ? error.message : 'Erro desconhecido'));
         }
     };
 

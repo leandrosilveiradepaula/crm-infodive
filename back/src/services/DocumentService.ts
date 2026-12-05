@@ -1,4 +1,6 @@
-import { createAdminClient } from '../lib/supabase/admin';
+import { getAdminDb, type AdminDb } from '../lib/supabase/context';
+import { requireActiveRoleForPermission } from '../lib/server-authorization';
+import { roleAllowsPermission } from '../contracts/permission-matrix';
 import type { EntityDocument, DocumentCategory, EntityType } from '../contracts/document';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
 import { reserveStorageUpload, confirmedStorageLinkRejection, queueRejectedStorageUpload } from '../lib/storage-upload-intent';
@@ -34,7 +36,7 @@ export class DocumentService {
      * Required because the documents table uses polymorphic references (no FK).
      */
     private static async validateEntityOwnership(
-        supabase: ReturnType<typeof createAdminClient>,
+        supabase: AdminDb,
         organizationId: string,
         entityType: EntityType,
         entityId: string
@@ -52,14 +54,29 @@ export class DocumentService {
         if (!data) throw new Error('Entidade não encontrada ou acesso negado.');
     }
 
-    private static async validateWriter(supabase: ReturnType<typeof createAdminClient>, userId: string, organizationId: string, entityType: EntityType, entityId: string) {
-        const { data: actor, error } = await supabase.from('profiles').select('role,status')
-            .eq('id', userId).eq('organization_id', organizationId).single();
-        if (error || actor?.status !== 'active' || !['admin','manager','vendedor'].includes(actor.role)) throw new Error('Operação não autorizada.');
+    private static async validateWriter(
+        supabase: AdminDb,
+        userId: string,
+        organizationId: string,
+        entityType: EntityType,
+        entityId: string
+    ) {
+        const role = await requireActiveRoleForPermission(
+            supabase,
+            userId,
+            organizationId,
+            'documents:write',
+            'Operação não autorizada.'
+        );
         await this.validateEntityOwnership(supabase, organizationId, entityType, entityId);
-        if (entityType === 'deal' && actor.role === 'vendedor') {
-            const { data: deal, error: dealError } = await supabase.from('deals').select('id')
-                .eq('id', entityId).eq('organization_id', organizationId).eq('owner_id', userId).maybeSingle();
+        if (entityType === 'deal' && !roleAllowsPermission(role, 'deals:view_all')) {
+            const { data: deal, error: dealError } = await supabase
+                .from('deals')
+                .select('id')
+                .eq('id', entityId)
+                .eq('organization_id', organizationId)
+                .eq('owner_id', userId)
+                .maybeSingle();
             if (dealError || !deal) throw new Error('Oportunidade não encontrada ou acesso negado.');
         }
     }
@@ -80,7 +97,7 @@ export class DocumentService {
         entityType: EntityType,
         entityId: string
     ): Promise<EntityDocument[]> {
-        const supabase = createAdminClient();
+        const supabase = getAdminDb();
 
         await this.validateEntityOwnership(supabase, organizationId, entityType, entityId);
         if (entityType === 'account') {
@@ -173,7 +190,7 @@ export class DocumentService {
             throw new Error(`Arquivo muito grande. Máximo permitido: 25 MB`);
         }
 
-        const supabase = createAdminClient();
+        const supabase = getAdminDb();
 
         // Verify current role and owner before any Storage write.
         await this.validateWriter(supabase, userId, organizationId, entityType, entityId);
@@ -215,7 +232,7 @@ export class DocumentService {
             throw new Error('Documento não confirmado. Recarregue a lista antes de repetir o envio.');
         }
 
-        return data as EntityDocument;
+        return data as unknown as EntityDocument;
     }
 
     /**
@@ -226,7 +243,7 @@ export class DocumentService {
         organizationId: string,
         documentId: string
     ): Promise<string> {
-        const supabase = createAdminClient();
+        const supabase = getAdminDb();
 
         // Validate ownership
         const { data: doc, error: docError } = await supabase
@@ -257,7 +274,7 @@ export class DocumentService {
 
     /** Detach metadata first, with a durable receipt for physical cleanup. */
     static async deleteDocument(userId: string, organizationId: string, documentId: string): Promise<{ success: true; cleanupPending: boolean }> {
-        const supabase = createAdminClient();
+        const supabase = getAdminDb();
         const { data: detached, error } = await supabase.rpc('crm_detach_document_atomic', {
             p_org: organizationId, p_actor: userId, p_doc: documentId,
         });

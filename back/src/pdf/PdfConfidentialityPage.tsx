@@ -1,12 +1,12 @@
 import React from 'react';
 import { Page, View, Text, Image } from '@react-pdf/renderer';
-import { PdfColors } from './pdfStyles';
-import { getLogoBase64, getDatacenterBase64, getHandshakeBase64 } from './pdfAssetsLoader';
+import { PdfColors, type PdfStyles } from './pdfStyles';
+import { getLogoBase64, getHandshakeBase64 } from './pdfAssetsLoader';
 
 interface PdfConfidentialityPageProps {
     confidentialityText?: string;
     pdfColors: PdfColors;
-    pdfStyles: any;
+    pdfStyles: PdfStyles;
 }
 
 export function PdfConfidentialityPage({ confidentialityText, pdfColors, pdfStyles }: PdfConfidentialityPageProps) {

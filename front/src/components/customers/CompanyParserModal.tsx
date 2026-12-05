@@ -7,18 +7,19 @@ import { Textarea } from '@/components/ui/textarea';
 import { Sparkles, Loader2, ArrowRight, CheckCircle2, AlertCircle, Image as ImageIcon, X, Building2 } from 'lucide-react';
 import Image from 'next/image';
 import { toast } from 'sonner';
+import type { ParsedCompanyData } from './customer-form-helpers';
 
 interface CompanyParserModalProps {
     isOpen: boolean;
     onClose: () => void;
-    onDataParsed: (data: any) => void;
+    onDataParsed: (data: ParsedCompanyData) => void;
 }
 
 export function CompanyParserModal({ isOpen, onClose, onDataParsed }: CompanyParserModalProps) {
     const [textInput, setTextInput] = useState('');
     const [imagePreview, setImagePreview] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
-    const [parsedData, setParsedData] = useState<any>(null);
+    const [parsedData, setParsedData] = useState<ParsedCompanyData | null>(null);
 
     const handlePaste = (e: React.ClipboardEvent) => {
         const items = e.clipboardData.items;

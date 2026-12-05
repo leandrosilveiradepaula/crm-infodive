@@ -17,8 +17,8 @@ export default function DashboardShell({ children }: { children: React.ReactNode
         if (!drawer) return;
         const desktop = window.matchMedia('(min-width: 1024px)');
         if (desktop.matches) {
-            setIsMobileMenuOpen(false);
-            return;
+            const frameId = requestAnimationFrame(() => setIsMobileMenuOpen(false));
+            return () => cancelAnimationFrame(frameId);
         }
         const controls = () => Array.from(drawer.querySelectorAll<HTMLElement>(
             'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'

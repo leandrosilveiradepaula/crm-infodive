@@ -20,6 +20,8 @@ interface GoalsClientPageProps {
     currentUserId: string; // For planning module saving
 }
 
+type GoalsTabValue = 'goals' | 'commissions' | 'campaigns' | 'planning' | 'statement';
+
 export function GoalsClientPage({
     userData,
     campaigns,
@@ -27,7 +29,7 @@ export function GoalsClientPage({
     statementDeals,
     currentUserId
 }: GoalsClientPageProps) {
-    const [activeTab, setActiveTab] = useState<'goals' | 'commissions' | 'campaigns' | 'planning' | 'statement'>('goals');
+    const [activeTab, setActiveTab] = useState<GoalsTabValue>('goals');
 
     return (
         <div className="ds-workspace-stack">
@@ -37,7 +39,7 @@ export function GoalsClientPage({
             />
 
             {/* Navigation Tabs */}
-            <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)} className="w-full">
+            <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as GoalsTabValue)} className="w-full">
                 <TabsList layout="workspace" aria-label="Seções de metas e comissões" className="mb-3">
                     <TabsTrigger value="goals">
                         <Target className="h-4 w-4" /> Metas de Vendas

@@ -1,10 +1,9 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { updateMyProfile } from '@/api-clients/settings';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -14,16 +13,18 @@ import { toast } from 'sonner';
 
 export function ProfileSettings() {
     const { profile, user } = useAuth();
+    const [prevProfile, setPrevProfile] = useState(profile);
     const [fullName, setFullName] = useState(profile?.full_name || '');
-    const [phone, setPhone] = useState((profile as any)?.phone || '');
+    const [phone, setPhone] = useState(profile?.phone || '');
     const [saving, setSaving] = useState(false);
 
-    useEffect(() => {
+    if (prevProfile !== profile) {
+        setPrevProfile(profile);
         if (profile) {
             setFullName(profile.full_name || '');
-            setPhone((profile as any).phone || '');
+            setPhone(profile.phone || '');
         }
-    }, [profile]);
+    }
 
     const handleSave = async () => {
         if (!fullName.trim()) {

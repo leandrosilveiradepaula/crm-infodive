@@ -10,7 +10,7 @@ export function formatCurrency(value: number | string | undefined | null, option
     const num = typeof value === 'string' ? parseFloat(value) : value;
     if (isNaN(num)) return 'R$ 0,00';
 
-    const { compact = false, significantDigits, showSymbol = true } = options;
+    const { compact = false, showSymbol = true } = options;
 
     return new Intl.NumberFormat('pt-BR', {
         style: showSymbol ? 'currency' : 'decimal',

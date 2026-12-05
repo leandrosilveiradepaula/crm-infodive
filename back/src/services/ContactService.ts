@@ -63,11 +63,14 @@ export class ContactService {
         const { data, error } = await createAdminClient().rpc('crm_mutate_contact_atomic', {
             p_org: organizationId, p_actor: userId, p_mode: mode, p_id: id, p_fields: payload,
         });
-        if (error || data?.success !== true || !data.id || (id && data.id !== id)
-            || (mode !== 'delete' && (data.contact?.id !== data.id || data.contact?.organization_id !== organizationId))) {
+        const contactRow = data?.contact && typeof data.contact === 'object' && !Array.isArray(data.contact)
+            ? (data.contact as Record<string, unknown>)
+            : null;
+        if (error || data?.success !== true || typeof data.id !== 'string' || !data.id || (id && data.id !== id)
+            || (mode !== 'delete' && (contactRow?.id !== data.id || contactRow?.organization_id !== organizationId))) {
             throw new Error(commercialRpcError(error, 'Gravação do contato não confirmada.'));
         }
-        return { success: true as const, data: data.contact as Contact | undefined };
+        return { success: true as const, data: (contactRow ?? undefined) as Contact | undefined };
     }
 
     static async createContact(userId: string, organizationId: string, contact: Partial<Contact>) {

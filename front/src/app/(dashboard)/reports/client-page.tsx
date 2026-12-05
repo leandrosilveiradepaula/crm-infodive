@@ -3,7 +3,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import {reportCsvCell,stageLabel} from '@/utils/analytics';
 
 import { Download, Filter, TrendingUp, DollarSign, Users, Target, Calendar, Loader2, Search } from 'lucide-react';
-import { useReports, ReportPeriod } from '@/hooks/useReports';
+import { useReports } from '@/hooks/useReports';
 import type {ReportingDeal} from '@/utils/analytics';
 import {
     ConversionFunnel,
@@ -15,7 +15,7 @@ import {
 import { formatCompact, formatCurrency, formatPercentage } from '@/utils/analytics';
 import { ThemeSelect, ThemeInput } from '@/components/ui/theme/ThemeComponents';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { StatsGrid, type StatItem } from '@/components/layout/StatsGrid';
+import { StatsGrid } from '@/components/layout/StatsGrid';
 import { FilterBar } from '@/components/layout/FilterBar';
 import { UnavailableWorkspaceState } from '@/components/layout/UnavailableWorkspaceState';
 
@@ -32,15 +32,12 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
         setStatusFilter,
         billingFilter,
         setBillingFilter,
-        sourceFilter,
-        setSourceFilter,
         selectedYear,
         setSelectedYear,
         selectedQuarters,
         setSelectedQuarters,
         allSellers,
         allBillingTypes,
-        allSources,
         loading,
         error
     } = useReports(initialDeals);
@@ -337,7 +334,7 @@ export function ReportsClientPage({initialDeals}:{initialDeals?:ReportingDeal[]}
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border">
-                            {mappedDeals.map((deal: any) => (
+                            {mappedDeals.map((deal) => (
                                 <tr key={deal.id} className="group hover:bg-surface-subtle transition-colors">
                                     <td>
                                         <p className="ds-type-emphasis text-foreground group-hover:text-primary transition-colors">{deal.title}</p>

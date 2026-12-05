@@ -4,7 +4,6 @@ import { type Product } from '@/types/product';
 import { Button } from '@/components/ui/button';
 import { Pencil, Trash2, Package, Copy } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { formatCurrency } from '@/utils/format';
 
 interface ProductsTableProps {
     products: Product[];
@@ -12,8 +11,6 @@ interface ProductsTableProps {
     onDelete?: (id: string) => void;
     onDuplicate?: (product: Product) => void;
 }
-
-const formatBRL = (value: number | undefined) => formatCurrency(value ?? 0);
 
 export function ProductsTable({ products, onEdit, onDelete, onDuplicate }: ProductsTableProps) {
     return (

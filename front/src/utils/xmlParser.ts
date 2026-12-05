@@ -1,5 +1,3 @@
-import { logOperationalError } from '@crm/back/lib/operational-telemetry';
-
 /**
  * XML Parser for Brazilian NFe (Nota Fiscal Eletrônica)
  * Extracts product information from NFe XML files
@@ -119,9 +117,9 @@ export async function parseXML(file: File): Promise<ParsedProduct[]> {
 
         return products;
 
-    } catch (error: any) {
-        logOperationalError('utils.xml.parse', error);
-        throw new Error(`Erro ao processar XML: ${error.message}`);
+    } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new Error(`Erro ao processar XML: ${message}`);
     }
 }
 
@@ -192,8 +190,8 @@ export function extractNFeMetadata(xmlDoc: Document): NFeMetadata {
             metadata.totalValue = parseXMLNumber(vNF || '0');
         }
 
-    } catch (error) {
-        logOperationalError('utils.xml.extract_metadata', error);
+    } catch {
+        // Optional metadata extraction should not fail product import
     }
 
     return metadata;

@@ -25,27 +25,48 @@ function destination(url:unknown){
     catch{return 'Endereço legado não validado';}
 }
 async function rows(table:'integrations'|'api_keys'|'webhooks',columns:string,ctx:AuthorizedSessionContext){
-    const {data,error}=await (createAdminClient().from(table as 'integrations') as any).select(columns)
+    const {data,error}=await createAdminClient().from(table).select(columns)
         .eq('organization_id',ctx.organizationId).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(501);
-    if(error||!Array.isArray(data)||data.length>500||data.some((row:any)=>!uuid.test(row?.id)||row.organization_id!==ctx.organizationId))
+    const list: unknown[] | null = Array.isArray(data) ? (data as unknown[]) : null;
+    if(error||!list||list.length>500||list.some((item)=>{
+        if(!item||typeof item!=='object')return true;
+        const row=item as Record<string,unknown>;
+        return typeof row.id!=='string'||!uuid.test(row.id)||row.organization_id!==ctx.organizationId;
+    }))
         throw Error('Não foi possível confirmar a consulta das integrações.');
-    return data as unknown as Record<string,any>[];
+    return list as Record<string,unknown>[];
 }
 export async function listIntegrations(ctx:AuthorizedSessionContext):Promise<Integration[]>{
     return (await rows('integrations','id,organization_id,name,provider,status,last_sync,created_at',ctx))
-        .map(row=>({id:row.id,name:row.name,provider:row.provider,status:row.status??null,lastSync:row.last_sync??null}));
+        .map(row=>({
+            id:String(row.id),
+            name:String(row.name ?? ''),
+            provider:String(row.provider ?? ''),
+            status:typeof row.status==='string'?row.status:null,
+            lastSync:typeof row.last_sync==='string'?row.last_sync:null,
+        }));
 }
 export async function listApiKeys(ctx:AuthorizedSessionContext):Promise<ApiKey[]>{
     return (await rows('api_keys','id,organization_id,name,status,created_at',ctx))
-        .map(row=>({id:row.id,name:row.name,status:row.status??null,created_at:row.created_at??null}));
+        .map(row=>({
+            id:String(row.id),
+            name:String(row.name ?? ''),
+            status:typeof row.status==='string'?row.status:null,
+            created_at:typeof row.created_at==='string'?row.created_at:null,
+        }));
 }
 export async function listWebhooks(ctx:AuthorizedSessionContext):Promise<Webhook[]>{
     return (await rows('webhooks','id,organization_id,url,events,status,created_at,last_triggered,configuration_version',ctx))
-        .map(row=>({id:row.id,destination:destination(row.url),
+        .map(row=>({
+            id:String(row.id),
+            destination:destination(row.url),
             events:Array.isArray(row.events)?row.events.filter((e:unknown)=>typeof e==='string'&&knownEvents.includes(e)):[],
-            status:row.status??null,created_at:row.created_at??null,last_triggered:row.last_triggered??null,
+            status:typeof row.status==='string'?row.status:null,
+            created_at:typeof row.created_at==='string'?row.created_at:null,
+            last_triggered:typeof row.last_triggered==='string'?row.last_triggered:null,
             draft:row.configuration_version===1,
-            canDelete:row.configuration_version===1&&row.status==='inactive'&&row.last_triggered==null}));
+            canDelete:row.configuration_version===1&&row.status==='inactive'&&row.last_triggered==null,
+        }));
 }
 export async function mutateRegistration(ctx:AuthorizedSessionContext,kind:'integration'|'api_key'|'webhook',
     mode:'disconnect'|'revoke'|'create_draft'|'pause'|'delete_draft',id:string|null,fields:Record<string,unknown>,expected:string){
@@ -53,7 +74,7 @@ export async function mutateRegistration(ctx:AuthorizedSessionContext,kind:'inte
     const {data,error}=await createAdminClient().rpc('crm_manage_integration_registration',{
         p_org:ctx.organizationId,p_actor:ctx.userId,p_kind:kind,p_mode:mode,p_id:id,p_fields:fields
     });
-    if(error||data?.success!==true||data.kind!==kind||data.status!==expected||!uuid.test(data.id)||(id&&data.id!==id))
+    if(error||data?.success!==true||data.kind!==kind||data.status!==expected||typeof data.id!=='string'||!uuid.test(data.id)||(id&&data.id!==id))
         throw Error('Alteração não confirmada. Atualize a lista antes de tentar novamente.');
-    return {success:true as const,id:data.id as string,status:expected};
+    return {success:true as const,id:data.id,status:expected};
 }

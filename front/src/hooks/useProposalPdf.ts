@@ -2,12 +2,32 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import jsPDF from 'jspdf';
 import { domToPng } from 'modern-screenshot';
+import type { EditorConfig } from '@crm/back/contracts/proposal-editor';
+
+interface ProposalPdfConfig extends Partial<EditorConfig> {
+    includeCover?: boolean;
+    includeConfidentiality?: boolean;
+    includeOverview?: boolean;
+    includeDifferentials?: boolean;
+    includeHardware?: boolean;
+    includeSoftware?: boolean;
+    includeInvestment?: boolean;
+}
+
+export interface ProposalPdfInput {
+    title?: string;
+    company_name?: string;
+    content?: {
+        config?: ProposalPdfConfig;
+        activeSections?: string[];
+    };
+}
 
 export function useProposalPdf() {
     const [generatingPdf, setGeneratingPdf] = useState(false);
 
     const handleDownload = async (
-        proposal: any,
+        proposal: ProposalPdfInput,
         refs: {
             coverRef: React.RefObject<HTMLDivElement | null>;
             overviewRef: React.RefObject<HTMLDivElement | null>;
@@ -83,7 +103,7 @@ export function useProposalPdf() {
             if (isSectionActive('investment', config.includeInvestment) && investmentRef.current) await processPage(investmentRef, 'investment');
             if (isSectionActive('custom_notes') && customNotesRef.current) await processPage(customNotesRef, 'custom_notes');
 
-            const filename = `Proposta-${(proposal.company_name || proposal.title).replace(/[^a-zA-Z0-9]/g, '-')}.pdf`;
+            const filename = `Proposta-${(proposal.company_name || proposal.title || 'documento').replace(/[^a-zA-Z0-9]/g, '-')}.pdf`;
             pdf.save(filename);
             toast.success('PDF gerado com sucesso!', { id: toastId });
         } catch {

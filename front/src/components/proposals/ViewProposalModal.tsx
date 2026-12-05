@@ -1,33 +1,22 @@
 import React, { useRef, useState, useEffect } from 'react';
-
-import { Trash2, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-
-import { ProposalCoverPage } from './ProposalCoverPage';
-import { ProposalOverviewPage } from './ProposalOverviewPage';
-import { ProposalHardwarePage } from './ProposalHardwarePage';
-import { ProposalSoftwarePage } from './ProposalSoftwarePage';
-import { ProposalInvestmentPage } from './ProposalInvestmentPage';
-import { ProposalDifferentialsPage } from './ProposalDifferentialsPage';
-import { ProposalConfidentialityPage } from './ProposalConfidentialityPage';
 import { ProposalProductsTable } from './ProposalProductsTable';
 import { ProposalVersionHistory } from './ProposalVersionHistory';
-
+import { ViewProposalActionsTab } from './ViewProposalActionsTab';
+import { ProposalExportHiddenPages } from './ProposalExportHiddenPages';
 import { useProposalPdf } from '@/hooks/useProposalPdf';
 import { useProposalPpt } from '@/hooks/useProposalPpt';
 import { useProposalDocx } from '@/hooks/useProposalDocx';
 import { formatCurrency } from '@/utils/analytics';
 import { PROPOSAL_STATUS } from '@/lib/constants';
 import { getOrganizationTheme } from '@/api-clients/theme';
-import { Zap, ShieldCheck, Download, Send, History, ExternalLink, FileText, TrendingUp, Loader2, User, Calendar } from 'lucide-react';
+import { ShieldCheck, Send, History, FileText, TrendingUp, User, Calendar } from 'lucide-react';
 import type { Proposal } from '@/types/proposal';
 import type { Deal } from '@/types/deal';
 import type { Account } from '@/types/account';
+import type { ProposalInvestmentConfig } from './proposalInvestmentHelpers';
 
 interface ViewProposalModalProps {
     proposal: Proposal;
@@ -38,36 +27,23 @@ interface ViewProposalModalProps {
     distributors?: Account[];
 }
 
+function getProposalStatusInfo(status: string) {
+    switch (status) {
+        case PROPOSAL_STATUS.SIGNED: return { label: 'Assinada', color: 'bg-success/10 text-success border-success/20', icon: ShieldCheck };
+        case PROPOSAL_STATUS.SENT: return { label: 'Enviada', color: 'bg-primary/10 text-primary border-primary/20', icon: Send };
+        case PROPOSAL_STATUS.VIEWED: return { label: 'Visualizada', color: 'bg-stage-proposal/10 text-stage-proposal border-stage-proposal/20', icon: User };
+        case PROPOSAL_STATUS.DRAFT: return { label: 'Rascunho', color: 'bg-muted/50 text-muted-foreground border-border', icon: FileText };
+        default: return { label: status, color: 'bg-muted/50 text-muted-foreground border-border', icon: FileText };
+    }
+}
+
 export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
     proposal,
     isOpen,
     onClose,
-    onDelete,
     onUpdateStatus,
-    distributors = []
+    distributors = [],
 }) => {
-    const handleDelete = async () => {
-        await onDelete(proposal.id);
-    };
-
-    const handleSend = async () => {
-        try {
-            const updates = {
-                status: PROPOSAL_STATUS.SENT,
-                allow_signature: true
-            };
-
-            await onUpdateStatus(proposal.id, updates);
-
-            toast.success(`Proposta ${proposal.number} liberada com sucesso!`);
-        } catch {
-            toast.error('Erro ao enviar proposta');
-        }
-    };
-
-    const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
-
-    // Refs for PDF capture
     const coverRef = useRef<HTMLDivElement>(null);
     const overviewRef = useRef<HTMLDivElement>(null);
     const hardwareRef = useRef<HTMLDivElement>(null);
@@ -79,7 +55,7 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
 
     const [orgTheme, setOrgTheme] = useState<{ theme_primary: string | null; theme_accent: string | null }>({
         theme_primary: null,
-        theme_accent: null
+        theme_accent: null,
     });
 
     useEffect(() => {
@@ -94,36 +70,24 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
     const { generatingPpt, handleDownloadPpt } = useProposalPpt();
     const { generatingDocx, handleDownloadDocx } = useProposalDocx();
 
-    const onDownloadClick = async () => {
-        await handleDownload(proposal, {
-            coverRef,
-            overviewRef,
-            hardwareRef,
-            softwareRef,
-            investmentRef,
-            differentialsRef,
-            confidentialityRef,
-            customNotesRef
-        });
+    const exportRefs = {
+        coverRef,
+        overviewRef,
+        hardwareRef,
+        softwareRef,
+        investmentRef,
+        differentialsRef,
+        confidentialityRef,
+        customNotesRef,
     };
 
-    const onDownloadPptClick = async () => {
-        if (!proposal) return;
-        await handleDownloadPpt(proposal, {
-            coverRef,
-            overviewRef,
-            hardwareRef,
-            softwareRef,
-            investmentRef,
-            differentialsRef,
-            confidentialityRef,
-            customNotesRef
-        });
-    };
-
-    const onDownloadDocxClick = async () => {
-        if (!proposal) return;
-        await handleDownloadDocx(proposal);
+    const handleSend = async () => {
+        try {
+            await onUpdateStatus(proposal.id, { status: PROPOSAL_STATUS.SENT, allow_signature: true });
+            toast.success(`Proposta ${proposal.number} liberada com sucesso!`);
+        } catch {
+            toast.error('Erro ao enviar proposta');
+        }
     };
 
     const handleCopyLink = () => {
@@ -131,28 +95,15 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
         navigator.clipboard.writeText(link);
         toast.success('Link copiado para área de transferência!', {
             description: 'Compartilhe este link com o cliente para visualização e assinatura da proposta.',
-            duration: 5000
+            duration: 5000,
         });
     };
 
-    const getStatusInfo = (status: string) => {
-        switch (status) {
-            case PROPOSAL_STATUS.SIGNED: return { label: 'Assinada', color: 'bg-success/10 text-success border-success/20', icon: ShieldCheck };
-            case PROPOSAL_STATUS.SENT: return { label: 'Enviada', color: 'bg-primary/10 text-primary border-primary/20', icon: Send };
-            case PROPOSAL_STATUS.VIEWED: return { label: 'Visualizada', color: 'bg-stage-proposal/10 text-stage-proposal border-stage-proposal/20', icon: User };
-            case PROPOSAL_STATUS.DRAFT: return { label: 'Rascunho', color: 'bg-muted/50 text-muted-foreground border-border', icon: FileText };
-            default: return { label: status, color: 'bg-muted/50 text-muted-foreground border-border', icon: FileText };
-        }
-    };
-
-    const statusInfo = getStatusInfo(proposal.status);
+    const statusInfo = getProposalStatusInfo(proposal.status);
     const StatusIcon = statusInfo.icon;
     const aiSummary = proposal.content?.aiSummary;
-    const config = proposal.content?.config || {};
+    const config = (proposal.content?.config || {}) as ProposalInvestmentConfig & { clientLogo?: string };
 
-    // Pseudo-deal construction for components
-    // We need to fetch/construct a 'deal' object structure if possible, or pass partial data
-    // The components expect a 'Deal' object. We can construct a subset.
     const propRecord = proposal as unknown as Record<string, unknown>;
     const pseudoDeal = {
         id: proposal.deal_id || proposal.id,
@@ -160,7 +111,7 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
         company: proposal.company_name || (propRecord.company as string) || (propRecord.customer_name as string) || 'Cliente',
         value: proposal.total,
         stage: 'proposal',
-        deal_products: (propRecord.products_json as Array<Record<string, unknown>>) || proposal.products || proposal.content?.products || []
+        deal_products: (propRecord.products_json as Array<Record<string, unknown>>) || proposal.products || proposal.content?.products || [],
     } as unknown as Deal;
 
     const productsList = pseudoDeal.deal_products;
@@ -216,7 +167,6 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
                         </div>
 
                         <div className="p-6 md:p-8 flex-1">
-                            {/* TAB: RESUMO */}
                             <TabsContent value="resume" className="mt-0 h-full">
                                 <div className="space-y-6 max-w-4xl mx-auto">
                                     {aiSummary ? (
@@ -243,7 +193,6 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
                                         </div>
                                     )}
 
-                                    {/* Preview simplificado */}
                                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-4">
                                         {['Capa', 'Confidencialidade', 'Premissas'].map((label, i) => (
                                             <div key={i} className="aspect-[1/1.414] bg-card border border-border border-dashed rounded-[var(--radius-panel)] shadow-control-ui flex items-center justify-center relative overflow-hidden group hover:border-primary transition-colors cursor-default">
@@ -258,14 +207,12 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
                                 </div>
                             </TabsContent>
 
-                            {/* TAB: PRODUTOS */}
                             <TabsContent value="products" className="mt-0">
                                 <div className="bg-white rounded-[var(--radius-panel)] border border-border shadow-control-ui p-6 overflow-hidden min-h-[500px]">
                                     <ProposalProductsTable productsList={productsList || []} />
                                 </div>
                             </TabsContent>
 
-                            {/* TAB: FINANCEIRO */}
                             <TabsContent value="financial" className="mt-0">
                                 <div className="max-w-xl mx-auto space-y-6">
                                     <div className="ds-gradient-context from-primary to-stage-proposal p-8 rounded-[var(--radius-panel)] text-white shadow-overlay-ui relative overflow-hidden">
@@ -292,7 +239,6 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
                                         </div>
                                     </div>
 
-                                    {/* Breakdown por Distribuidor (Placeholder para futura expansão) */}
                                     <div className="bg-white p-6 rounded-[var(--radius-panel)] border border-border shadow-control-ui">
                                         <h3 className="text-body-ui font-bold text-foreground ds-case-default tracking-normal mb-4">Quebra por Faturamento</h3>
                                         <div className="space-y-4">
@@ -308,153 +254,22 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
                                 </div>
                             </TabsContent>
 
-                            {/* TAB: AÇÕES */}
                             <TabsContent value="actions" className="mt-0">
-                                <div className="max-w-2xl mx-auto space-y-6">
-                                    {/* Link de Apresentação */}
-                                    <div className="bg-white p-6 rounded-[var(--radius-panel)] border border-border shadow-control-ui">
-                                        <div className="flex items-start gap-4 mb-4">
-                                            <div className="h-10 w-10 shrink-0 rounded-[var(--radius-panel)] bg-primary/10 text-primary flex items-center justify-center">
-                                                <ExternalLink className="h-5 w-5" />
-                                            </div>
-                                            <div>
-                                                <h3 className="text-body-ui font-bold text-foreground ds-case-default tracking-normal">Apresentação Pública</h3>
-                                                <p className="text-body-ui text-muted-foreground mt-1">Gerencie o acesso do cliente à proposta digital.</p>
-                                            </div>
-                                        </div>
-
-                                        {proposal.public_token ? (
-                                            <div className="bg-muted inline-flex items-center h-10 px-3 rounded-[var(--radius-panel)] w-full mb-4 focus-within:ring-2 focus-within:ring-primary/20 border border-border">
-                                                <span className="text-muted-foreground truncate flex-1 text-body-ui font-mono mr-3">
-                                                    {window.location.origin}/proposals/public/{proposal.public_token}
-                                                </span>
-                                                <Button
-                                                    size="sm"
-                                                    variant="ghost"
-                                                    onClick={handleCopyLink}
-                                                    className="shrink-0 h-7 text-metadata-ui font-bold ds-case-default tracking-normal text-primary hover:bg-primary/10 hover:text-primary"
-                                                >
-                                                    Copiar Link
-                                                </Button>
-                                            </div>
-                                        ) : (
-                                            <div className="bg-primary/10 border border-primary/20 p-4 rounded-[var(--radius-panel)] mb-4 text-body-ui text-primary font-medium">
-                                                A proposta não possui um link de apresentação pública ativo. Ela deve ser marcada como enviada para gerar o link.
-                                            </div>
-                                        )}
-
-                                        <Button
-                                            onClick={handleSend}
-                                            className="w-full bg-primary hover:bg-primary/90 text-white font-bold tracking-normal h-12 shadow-overlay-ui shadow-primary/20"
-                                            disabled={proposal.status === PROPOSAL_STATUS.SENT || proposal.status === PROPOSAL_STATUS.SIGNED}
-                                        >
-                                            <Send className="w-4 h-4 mr-2" />
-                                            Liberar para o Cliente
-                                        </Button>
-                                    </div>
-
-                                    {/* Download Actions */}
-                                    <div className="bg-white p-6 rounded-[var(--radius-panel)] border border-border shadow-control-ui">
-                                        <div className="flex items-center gap-4 mb-6">
-                                            <div className="h-10 w-10 shrink-0 rounded-[var(--radius-panel)] bg-stage-proposal/10 text-stage-proposal flex items-center justify-center">
-                                                <Download className="h-5 w-5" />
-                                            </div>
-                                            <div>
-                                                <h3 className="text-body-ui font-bold text-foreground font-semibold ds-case-default tracking-normal">Documentos Estáticos</h3>
-                                                <p className="text-metadata-ui text-muted-foreground ds-case-default font-bold">Exportar versão para apresentação ou impressão.</p>
-                                            </div>
-                                        </div>
-                                        
-                                        <div className="flex flex-col md:flex-row gap-2 w-full">
-                                            <Button
-                                                onClick={onDownloadClick}
-                                                disabled={generatingPdf || generatingPpt || generatingDocx}
-                                                variant="outline"
-                                                className="flex-1 border-primary/20 text-primary hover:bg-primary/5 font-bold tracking-normal h-10 rounded-[var(--radius-panel)] text-metadata-ui"
-                                            >
-                                                {generatingPdf ? (
-                                                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> PDF...</>
-                                                ) : (
-                                                    <><Download className="mr-2 h-4 w-4" /> PDF</>
-                                                )}
-                                            </Button>
-
-                                            <Button
-                                                onClick={onDownloadDocxClick}
-                                                disabled={generatingPdf || generatingPpt || generatingDocx}
-                                                variant="outline"
-                                                className="flex-1 border-primary/20 text-primary hover:bg-primary/10 font-bold tracking-normal h-10 rounded-[var(--radius-panel)] text-metadata-ui"
-                                            >
-                                                {generatingDocx ? (
-                                                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> DOCX...</>
-                                                ) : (
-                                                    <><FileText className="mr-2 h-4 w-4" /> DOCX</>
-                                                )}
-                                            </Button>
-
-                                            <Button
-                                                onClick={onDownloadPptClick}
-                                                disabled={generatingPdf || generatingPpt || generatingDocx}
-                                                variant="outline"
-                                                className="flex-1 border-stage-proposal/20 text-stage-proposal hover:bg-stage-proposal/5 font-bold tracking-normal h-10 rounded-[var(--radius-panel)] text-metadata-ui"
-                                            >
-                                                {generatingPpt ? (
-                                                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> PPT...</>
-                                                ) : (
-                                                    <><Zap className="mr-2 h-4 w-4" /> PPT</>
-                                                )}
-                                            </Button>
-                                        </div>
-                                    </div>
-
-                                    {/* Status Control */}
-                                    <div className="bg-white p-6 rounded-[var(--radius-panel)] border border-border shadow-control-ui">
-                                        <div className="space-y-3">
-                                            <label className="text-metadata-ui ds-case-default font-bold text-muted-foreground tracking-normal px-1 flex items-center gap-2">
-                                                <div className="h-1 w-1 bg-muted rounded-full" />
-                                                Controle de Status
-                                            </label>
-                                            <Select
-                                                value={proposal.status}
-                                                onValueChange={async (newStatus) => {
-                                                    try {
-                                                        await onUpdateStatus(proposal.id, { status: newStatus as Proposal['status'] });
-                                                        toast.success(`Status atualizado para ${getStatusInfo(newStatus).label}`);
-                                                    } catch (error) {
-                                                        toast.error(error instanceof Error ? error.message : 'Erro ao atualizar proposta');
-                                                    }
-                                                }}
-                                            >
-                                                <SelectTrigger
-                                                    className={`w-full h-12 rounded-[var(--radius-panel)] transition-all duration-300 border shadow-control-ui hover:shadow-card-ui ${proposal.status === PROPOSAL_STATUS.SIGNED ? 'bg-success/5 border-success/20 text-success font-bold' :
-                                                        proposal.status === PROPOSAL_STATUS.REJECTED ? 'bg-destructive/5 border-destructive/20 text-destructive font-bold' :
-                                                            proposal.status === PROPOSAL_STATUS.SENT ? 'bg-primary/5 border-primary/20 text-primary font-bold' :
-                                                                'bg-card border-border text-foreground hover:bg-muted font-bold'
-                                                        }`}
-                                                >
-                                                    <div className="flex items-center gap-3">
-                                                        <div className={`h-2.5 w-2.5 rounded-full ring-2 ring-white shadow-control-ui ${proposal.status === PROPOSAL_STATUS.SIGNED ? 'bg-success' :
-                                                            proposal.status === PROPOSAL_STATUS.REJECTED ? 'bg-destructive' :
-                                                                proposal.status === PROPOSAL_STATUS.SENT ? 'bg-primary' :
-                                                                    'bg-muted'
-                                                        }`} />
-                                                        <SelectValue placeholder="Selecione o Status" />
-                                                    </div>
-                                                </SelectTrigger>
-                                                <SelectContent className="font-bold">
-                                                    <SelectItem value={PROPOSAL_STATUS.DRAFT} className="text-muted-foreground ds-case-default text-metadata-ui">Draft (Rascunho)</SelectItem>
-                                                    <SelectItem value={PROPOSAL_STATUS.SENT} className="text-primary ds-case-default text-metadata-ui">Enviada</SelectItem>
-                                                    <SelectItem value={PROPOSAL_STATUS.VIEWED} className="text-stage-proposal ds-case-default text-metadata-ui">Visualizada</SelectItem>
-                                                    <SelectItem value={PROPOSAL_STATUS.SIGNED} className="text-success ds-case-default text-metadata-ui">Assinada (Aceite Manual)</SelectItem>
-                                                    <SelectItem value={PROPOSAL_STATUS.REJECTED} className="text-destructive ds-case-default text-metadata-ui">Rejeitada</SelectItem>
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-                                    </div>
-                                </div>
+                                <ViewProposalActionsTab
+                                    proposal={proposal}
+                                    generatingPdf={generatingPdf}
+                                    generatingPpt={generatingPpt}
+                                    generatingDocx={generatingDocx}
+                                    onCopyLink={handleCopyLink}
+                                    onSend={handleSend}
+                                    onDownloadPdf={() => handleDownload(proposal, exportRefs)}
+                                    onDownloadDocx={() => handleDownloadDocx(proposal)}
+                                    onDownloadPpt={() => handleDownloadPpt(proposal, exportRefs)}
+                                    onUpdateStatus={onUpdateStatus}
+                                    getStatusInfo={getProposalStatusInfo}
+                                />
                             </TabsContent>
 
-                            {/* TAB: HISTÓRICO */}
                             <TabsContent value="history" className="mt-0">
                                 <div className="max-w-4xl mx-auto">
                                     <ProposalVersionHistory dealId={proposal.deal_id || proposal.dealId} currentProposalId={proposal.id} />
@@ -464,85 +279,27 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
                     </Tabs>
                 </div>
 
-                {/* Hidden Render Container for PDF / PPT */}
                 {(generatingPdf || generatingPpt) && (
-                    <div style={{ position: 'absolute', top: '-9999px', left: '-9999px', width: '210mm', pointerEvents: 'none' }}>
-                            <div ref={coverRef}>
-                                <ProposalCoverPage
-                                    dealTitle={pseudoDeal.title}
-                                    companyName={pseudoDeal.company}
-                                    date={new Date(proposal.createdAt).toLocaleDateString('pt-BR')}
-                                    clientLogo={config.clientLogo}
-                                    themePrimary={orgTheme.theme_primary || undefined}
-                                    themeAccent={orgTheme.theme_accent || undefined}
-                                    layout={generatingPpt ? 'landscape' : 'portrait'}
-                                    hideValues={generatingPpt}
-                                />
-                            </div>
-
-                            <div ref={confidentialityRef}>
-                                <ProposalConfidentialityPage
-                                    themePrimary={orgTheme.theme_primary || undefined}
-                                    themeAccent={orgTheme.theme_accent || undefined}
-                                    layout={generatingPpt ? 'landscape' : 'portrait'}
-                                />
-                            </div>
-
-                            <div ref={overviewRef}>
-                                <ProposalOverviewPage
-                                    dealTitle={pseudoDeal.title}
-                                    aiSummary={aiSummary}
-                                    themePrimary={orgTheme.theme_primary || undefined}
-                                    themeAccent={orgTheme.theme_accent || undefined}
-                                    layout={generatingPpt ? 'landscape' : 'portrait'}
-                                />
-                            </div>
-
-                            <div ref={hardwareRef}>
-                                <ProposalHardwarePage
-                                    deal={pseudoDeal}
-                                    themePrimary={orgTheme.theme_primary || undefined}
-                                    themeAccent={orgTheme.theme_accent || undefined}
-                                    layout={generatingPpt ? 'landscape' : 'portrait'}
-                                />
-                            </div>
-
-                            <div ref={softwareRef}>
-                                <ProposalSoftwarePage
-                                    deal={pseudoDeal}
-                                    themePrimary={orgTheme.theme_primary || undefined}
-                                    themeAccent={orgTheme.theme_accent || undefined}
-                                    layout={generatingPpt ? 'landscape' : 'portrait'}
-                                />
-                            </div>
-
-                            <div ref={investmentRef}>
-                                <ProposalInvestmentPage
-                                    deal={pseudoDeal}
-                                    distributors={distributors}
-                                    config={config}
-                                    themePrimary={orgTheme.theme_primary || undefined}
-                                    themeAccent={orgTheme.theme_accent || undefined}
-                                    layout={generatingPpt ? 'landscape' : 'portrait'}
-                                />
-                            </div>
-
-                            <div ref={differentialsRef}>
-                                <ProposalDifferentialsPage
-                                    themePrimary={orgTheme.theme_primary || undefined}
-                                    themeAccent={orgTheme.theme_accent || undefined}
-                                    layout={generatingPpt ? 'landscape' : 'portrait'}
-                                />
-                            </div>
-
-                            <div ref={customNotesRef}>
-                                {/* Placeholder for custom notes, 
-                                    currently used as ref by hooks */}
-                                <div className="bg-white p-20 min-h-[1123px] w-[794px]" />
-                            </div>
-                        </div>
-                    )
-                }
+                    <ProposalExportHiddenPages
+                        coverRef={coverRef}
+                        overviewRef={overviewRef}
+                        hardwareRef={hardwareRef}
+                        softwareRef={softwareRef}
+                        investmentRef={investmentRef}
+                        differentialsRef={differentialsRef}
+                        confidentialityRef={confidentialityRef}
+                        customNotesRef={customNotesRef}
+                        pseudoDeal={pseudoDeal}
+                        createdAt={proposal.createdAt}
+                        aiSummary={aiSummary}
+                        clientLogo={config.clientLogo}
+                        config={config}
+                        distributors={distributors}
+                        themePrimary={orgTheme.theme_primary || undefined}
+                        themeAccent={orgTheme.theme_accent || undefined}
+                        generatingPpt={generatingPpt}
+                    />
+                )}
             </DialogContent>
         </Dialog>
     );

@@ -7,7 +7,7 @@ import { type AccountBranch } from '@/types/account';
 interface CustomerBranchesSectionProps {
     branches: AccountBranch[];
     onAddBranch: () => void;
-    onUpdateBranch: (id: string, field: keyof AccountBranch, value: any) => void;
+    onUpdateBranch: (id: string, field: keyof AccountBranch, value: string) => void;
     onRemoveBranch: (id: string) => void;
     onOpenParser: (id: string) => void;
 }

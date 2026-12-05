@@ -1,5 +1,6 @@
 import { createAdminClient } from '../lib/supabase/admin';
 import type { OrgSettings } from '../contracts/settings';
+import type { Database } from '../contracts/database';
 import { isPipelineOrder, isPipelineRevision, parsePipelineOrderReceipt, samePipelineOrder, type PipelineOrderSnapshot } from '../contracts/pipeline-order';
 
 export type { OrgSettings };
@@ -15,7 +16,7 @@ export class SettingsService {
             .maybeSingle();
 
         if (error || !data) return { name: '', support_email: '' };
-        return data.value as OrgSettings;
+        return (data.value ?? { name: '', support_email: '' }) as unknown as OrgSettings;
     }
 
     static async saveOrgSettings(organizationId: string, settings: OrgSettings) {
@@ -24,7 +25,7 @@ export class SettingsService {
             .from('app_settings')
             .upsert({
                 key: 'organization',
-                value: settings,
+                value: settings as unknown as Database['public']['Tables']['app_settings']['Insert']['value'],
                 organization_id: organizationId,
                 updated_at: new Date().toISOString()
             }, { onConflict: 'organization_id,key' });

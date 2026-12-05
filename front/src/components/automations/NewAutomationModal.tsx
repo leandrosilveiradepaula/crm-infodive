@@ -12,9 +12,10 @@ import {
     Settings,
     CheckCircle2,
     Plus,
-    Trash2
+    Trash2,
+    type LucideIcon
 } from 'lucide-react';
-import type { TriggerType, ActionType, Automation, Condition } from '@/types/automation';
+import type { Action, TriggerType, ActionType, Automation, Condition } from '@/types/automation';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { useDialogBackgroundInert } from '@/components/ui/useDialogBackgroundInert';
 import { Button } from '@/components/ui/button';
@@ -24,7 +25,7 @@ import { ThemeSelect } from '@/components/ui/theme/ThemeComponents';
 
 interface NewAutomationModalProps {
     onClose: () => void;
-    onSave: (automation: Partial<Automation>) => Promise<any>;
+    onSave: (automation: Partial<Automation>) => Promise<void>;
     initialData?: Partial<Automation>;
 }
 
@@ -54,7 +55,13 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
         ]
     });
 
-    const categories = [
+    const categories: ReadonlyArray<{
+        id: Automation['category'];
+        label: string;
+        icon: LucideIcon;
+        color: string;
+        bg: string;
+    }> = [
         { id: 'followup', label: 'Follow-up', icon: RefreshCw, color: 'text-primary', bg: 'bg-primary/10' },
         { id: 'alert', label: 'Alerta', icon: Bell, color: 'text-warning-readable', bg: 'bg-warning-subtle' },
         { id: 'welcome', label: 'Boas-vindas', icon: UserPlus, color: 'text-success-readable', bg: 'bg-success-subtle' },
@@ -75,7 +82,7 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
     const changeCondition = (idx:number, patch:Partial<Condition>) => setFormData(prev=>({...prev,conditions:(prev.conditions??[]).map((item,i)=>i===idx?{...item,...patch}:item)}));
     const scheduleValid=formData.trigger?.type!=='time_based'||(conditions.length>0&&typeof formData.trigger.config.dailyAt==='string'&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(formData.trigger.config.dailyAt));
     const conditionsValid=scheduleValid&&conditions.length<=5&&conditions.every(c=>c.logic==='AND'&&
-        (c.field==='stage'?['equals','not_equals'].includes(c.operator)&&['qualification','proposal','negotiation','won','lost'].includes(c.value):
+        (c.field==='stage'?['equals','not_equals'].includes(c.operator)&&typeof c.value==='string'&&['qualification','proposal','negotiation','won','lost'].includes(c.value):
         ['value','probability'].includes(c.field)&&['equals','not_equals','greater_than','less_than'].includes(c.operator)&&typeof c.value==='number'&&Number.isFinite(c.value)&&c.value>=0&&c.value<=(c.field==='probability'?100:999999999999999)));
     const actionsValid = !!formData.actions?.length && formData.actions.length<=5 &&
         formData.actions.every(action=>action.type==='create_task' && !!action.config.title?.trim() &&
@@ -177,7 +184,7 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
                                             key={cat.id}
                                             type="button"
                                             aria-pressed={formData.category === cat.id}
-                                            onClick={() => setFormData({ ...formData, category: cat.id as any })}
+                                            onClick={() => setFormData({ ...formData, category: cat.id })}
                                             className={`focus-ring flex items-center gap-3 p-3 rounded-[var(--radius-control)] border transition-colors ${formData.category === cat.id
                                                 ? 'bg-primary/10 border-primary/40 shadow-card-ui shadow-primary/5'
                                                 : 'bg-muted/50 border-transparent hover:border-border'
@@ -251,9 +258,9 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
                                         </ThemeSelect>
                                     </label>
                                     <label className="block text-label-ui">Valor da condição {idx+1}
-                                        {condition.field==='stage'?<ThemeSelect className="mt-1" value={condition.value} onChange={e=>changeCondition(idx,{value:e.target.value})}>
+                                        {condition.field==='stage'?<ThemeSelect className="mt-1" value={typeof condition.value==='string'?condition.value:''} onChange={e=>changeCondition(idx,{value:e.target.value})}>
                                             <option value="qualification">Qualificação</option><option value="proposal">Proposta</option><option value="negotiation">Negociação</option><option value="won">Ganho</option><option value="lost">Perdido</option>
-                                        </ThemeSelect>:<Input className="mt-1" type="number" min={0} max={condition.field==='probability'?100:999999999999999} step="any" value={condition.value??''} onChange={e=>changeCondition(idx,{value:e.target.value===''?null:Number(e.target.value)})}/>}
+                                        </ThemeSelect>:<Input className="mt-1" type="number" min={0} max={condition.field==='probability'?100:999999999999999} step="any" value={typeof condition.value==='number'||typeof condition.value==='string'?condition.value:''} onChange={e=>changeCondition(idx,{value:e.target.value===''?null:Number(e.target.value)})}/>}
                                     </label>
                                     <Button type="button" variant="outline" onClick={()=>setFormData(prev=>({...prev,conditions:(prev.conditions??[]).filter((_,i)=>i!==idx)}))}>Remover condição {idx+1}</Button>
                                 </div>)}
@@ -368,8 +375,8 @@ export const NewAutomationModal = ({ onClose, onSave, initialData }: NewAutomati
 
                                 <button
                                     onClick={() => {
-                                        const newActions = [...(formData.actions || []), { type: 'create_task', config: {title:''} }];
-                                        setFormData({ ...formData, actions: newActions as any });
+                                        const newActions: Action[] = [...(formData.actions || []), { type: 'create_task', config: { title: '' } }];
+                                        setFormData({ ...formData, actions: newActions });
                                     }}
                                     type="button"
                                     disabled={(formData.actions?.length??0)>=5}

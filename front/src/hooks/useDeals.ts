@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getPipelineData, updateDealStage as updateDealStageAction, createDeal as createDealAction, updateDeal as updateDealAction, duplicateDealEntry, deleteDealEntry } from '@/api-clients/pipeline';
-import { PRODUCT_CATEGORIES } from '@/lib/constants';
 
 import type { Deal, DealProduct as ProductItem } from '@/types/deal';
 
@@ -25,9 +24,9 @@ export const useDeals = () => {
         try {
             setLoading(true);
             const data = await getPipelineData();
-            setDeals(data as any as Deal[]);
-        } catch (err: any) {
-            setError(err.message);
+            setDeals(Array.isArray(data) ? data : (data.deals ?? []));
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Erro ao carregar oportunidades');
         } finally {
             setLoading(false);
         }
@@ -43,8 +42,8 @@ export const useDeals = () => {
             // Re-fetch
             await fetchDeals();
             return newDeal;
-        } catch (err: any) {
-            setError(err.message);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Erro na operação de oportunidade');
             return null;
         }
     };
@@ -62,8 +61,8 @@ export const useDeals = () => {
 
             await fetchDeals();
             return true;
-        } catch (err: any) {
-            setError(err.message);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Erro na operação de oportunidade');
             return false;
         }
     };
@@ -84,10 +83,10 @@ export const useDeals = () => {
             // Configured automations are evaluated atomically by the persisted deal event.
 
             return true;
-        } catch (err: any) {
+        } catch (err: unknown) {
             // If database update fails, revert by fetching fresh data
             await fetchDeals();
-            setError(err.message);
+            setError(err instanceof Error ? err.message : 'Erro ao atualizar oportunidade');
             return false;
         }
     };
@@ -98,8 +97,8 @@ export const useDeals = () => {
 
             setDeals(prev => prev.filter(d => d.id !== id));
             return true;
-        } catch (err: any) {
-            setError(err.message);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Erro na operação de oportunidade');
             return false;
         }
     };
@@ -111,8 +110,8 @@ export const useDeals = () => {
 
             // No client dispatch: the database observes the actual stage transition.
 
-        } catch (err: any) {
-            setError(err.message);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Erro ao atualizar etapa');
         }
     };
 
@@ -121,8 +120,8 @@ export const useDeals = () => {
             const newDeal = await duplicateDealEntry(id);
             await fetchDeals();
             return newDeal;
-        } catch (err: any) {
-            setError(err.message);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Erro na operação de oportunidade');
             return null;
         }
     };

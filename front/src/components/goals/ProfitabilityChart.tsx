@@ -17,7 +17,15 @@ interface ProfitabilityChartProps {
     };
 }
 
-export const ProfitabilityChart = ({ fixedCosts, variableCostPercent, targetRevenue, breakEvenPoint, comparison }: ProfitabilityChartProps) => {
+interface ProfitabilityPoint {
+    revenue: number;
+    totalCost: number;
+    profit: number;
+    sales: number;
+    compTotalCost?: number;
+}
+
+export const ProfitabilityChart = ({ fixedCosts, variableCostPercent, targetRevenue, comparison }: ProfitabilityChartProps) => {
     // Generate data points
     // We want to show a range from 0 to 120% of the Target Revenue target
     const maxRev1 = targetRevenue * 1.2;
@@ -32,7 +40,7 @@ export const ProfitabilityChart = ({ fixedCosts, variableCostPercent, targetReve
         const totalCost = fixedCosts + totalVariableCost;
         const profit = revenue - totalCost;
 
-        const point: any = {
+        const point: ProfitabilityPoint = {
             revenue,
             totalCost,
             profit,

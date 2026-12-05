@@ -51,10 +51,41 @@ export const extractProductsFromImage = async (file: File): Promise<ProductExtra
     }
 };
 
+export interface ProposalSummaryRequest {
+    dealId: string;
+}
+
+export interface HardwareSpecInputProduct {
+    name: string;
+    description?: string | null;
+}
+
+export interface HardwareSpecsRequest {
+    products: HardwareSpecInputProduct[];
+}
+
+export interface HardwareSpecItem {
+    label: string;
+    value: string;
+}
+
+export interface ParsedContactSignature {
+    name: string | null;
+    email: string | null;
+    mobile_phone: string | null;
+    landline_phone: string | null;
+    whatsapp: string | null;
+    role: string | null;
+    company: string | null;
+    address: string | null;
+    linkedin: string | null;
+    website: string | null;
+}
+
 /**
  * Gera resumo executivo para proposta via API interna
  */
-export const generateProposalSummary = async (request: any): Promise<string> => {
+export const generateProposalSummary = async (request: ProposalSummaryRequest | Record<string, unknown>): Promise<string> => {
     try {
         const response = await fetch('/api/gemini/proposal', {
             method: 'POST',
@@ -80,7 +111,7 @@ export const generateProposalSummary = async (request: any): Promise<string> => 
 /**
  * Cura especificações de hardware via API interna
  */
-export const curateHardwareSpecs = async (request: any): Promise<any[]> => {
+export const curateHardwareSpecs = async (request: HardwareSpecsRequest | Record<string, unknown>): Promise<HardwareSpecItem[]> => {
     try {
         const response = await fetch('/api/gemini/specs', {
             method: 'POST',
@@ -147,7 +178,7 @@ export const runCRMConsultantChat=async(question:string,confirmExternal:boolean)
 /**
  * Faz o parse de uma assinatura de email usando a API do Gemini
  */
-export const parseContactSignature = async (signature: string): Promise<any> => {
+export const parseContactSignature = async (signature: string): Promise<ParsedContactSignature> => {
     try {
         const response = await fetch('/api/gemini/parse-signature', {
             method: 'POST',

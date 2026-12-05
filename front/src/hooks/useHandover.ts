@@ -13,8 +13,8 @@ export const useHandover = () => {
         try {
             const data = await getHandover(dealId);
             return data as Handover | null;
-        } catch (err: any) {
-            setError(err.message);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Erro ao processar handover');
             return null;
         } finally {
             setLoading(false);
@@ -26,8 +26,8 @@ export const useHandover = () => {
         try {
             const data = await createHandoverAction(handover);
             return data as Handover;
-        } catch (err: any) {
-            setError(err.message);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Erro ao processar handover');
             return null;
         } finally {
             setLoading(false);
@@ -39,8 +39,8 @@ export const useHandover = () => {
         try {
             const data = await updateHandoverAction(id, updates);
             return data as Handover;
-        } catch (err: any) {
-            setError(err.message);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Erro ao processar handover');
             return null;
         } finally {
             setLoading(false);

@@ -44,8 +44,10 @@ export class LeadService {
 
     static async updateLead(userId: string, id: string, organizationId: string, updates: Partial<Lead>) {
         const supabase = createAdminClient();
-        const { id: _id, organization_id: _org, created_at: _created, updated_at: _updated, ...editable } = updates;
-        const normalizedUpdates = { ...editable };
+        const immutableFields = new Set(['id', 'organization_id', 'created_at', 'updated_at']);
+        const normalizedUpdates = Object.fromEntries(
+            Object.entries(updates).filter(([key]) => !immutableFields.has(key))
+        ) as Partial<Lead>;
         if (updates.company) normalizedUpdates.company = normalizeCasing(updates.company, 'name');
         if (updates.contact_name) normalizedUpdates.contact_name = normalizeCasing(updates.contact_name, 'name');
         if (updates.cnpj) normalizedUpdates.cnpj = normalizeTaxId(updates.cnpj);

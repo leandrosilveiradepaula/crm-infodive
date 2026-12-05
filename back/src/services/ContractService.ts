@@ -4,27 +4,44 @@ import { commercialRpcError } from '../lib/commercial-rpc-errors';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HASH = /^[a-f0-9]{64}$/;
-function mapContract(row: any, organizationId: string, detail: boolean): Contract {
-    if (!row || row.organization_id !== organizationId || !UUID.test(row.id)
+function asRecord(value: unknown): Record<string, unknown> | null {
+    return value && typeof value === 'object' && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : null;
+}
+function mapContract(raw: unknown, organizationId: string, detail: boolean): Contract {
+    const row = asRecord(raw);
+    if (!row || row.organization_id !== organizationId || typeof row.id !== 'string' || !UUID.test(row.id)
         || typeof row.title !== 'string' || typeof row.company_name !== 'string'
-        || !['draft','sent','viewed','signed','declined'].includes(row.status)
-        || !['service','nda','sales'].includes(row.type)
+        || (row.status !== 'draft' && row.status !== 'sent' && row.status !== 'viewed' && row.status !== 'signed' && row.status !== 'declined')
+        || (row.type !== 'service' && row.type !== 'nda' && row.type !== 'sales')
         || !Number.isFinite(Number(row.value ?? 0))
         || (detail && (typeof row.version_token !== 'string' || !HASH.test(row.version_token)))) {
         throw new Error('Resposta de contrato inválida.');
     }
-    const a = row.acceptance;
-    if (a && (typeof a.actor_name !== 'string' || typeof a.actor_role !== 'string'
-        || typeof a.accepted_at !== 'string' || !HASH.test(a.document_hash)
+    const a = row.acceptance != null ? asRecord(row.acceptance) : null;
+    if (row.acceptance != null && (!a || typeof a.actor_name !== 'string' || typeof a.actor_role !== 'string'
+        || typeof a.accepted_at !== 'string' || typeof a.document_hash !== 'string' || !HASH.test(a.document_hash)
         || typeof a.matches_document !== 'boolean')) throw new Error('Comprovante de aceite inválido.');
     return {
         id: row.id, title: row.title, company: row.company_name, value: Number(row.value ?? 0),
-        status: row.status, type: row.type, createdAt: row.created_at ?? '', updatedAt: row.updated_at ?? '',
-        dealId: row.deal_id ?? null, proposalId: row.proposal_id ?? null,
-        signerName: row.signer_name, signerRole: row.signer_role, content_json: row.content_json,
-        documentAvailable: row.document_available === true, versionToken: row.version_token,
-        acceptance: a ? {actorName:a.actor_name,actorRole:a.actor_role,acceptedAt:a.accepted_at,
-            documentHash:a.document_hash,matchesDocument:a.matches_document} : null,
+        status: row.status, type: row.type,
+        createdAt: typeof row.created_at === 'string' ? row.created_at : '',
+        updatedAt: typeof row.updated_at === 'string' ? row.updated_at : '',
+        dealId: typeof row.deal_id === 'string' ? row.deal_id : null,
+        proposalId: typeof row.proposal_id === 'string' ? row.proposal_id : null,
+        signerName: typeof row.signer_name === 'string' ? row.signer_name : undefined,
+        signerRole: typeof row.signer_role === 'string' ? row.signer_role : undefined,
+        content_json: asRecord(row.content_json) as Contract['content_json'] | undefined,
+        documentAvailable: row.document_available === true,
+        versionToken: typeof row.version_token === 'string' ? row.version_token : undefined,
+        acceptance: a ? {
+            actorName: a.actor_name as string,
+            actorRole: a.actor_role as string,
+            acceptedAt: a.accepted_at as string,
+            documentHash: a.document_hash as string,
+            matchesDocument: a.matches_document as boolean,
+        } : null,
     };
 }
 function fields(input: Partial<Contract>, create: boolean) {
@@ -59,10 +76,11 @@ export class ContractService {
         if (!UUID.test(id)) throw new Error('Contrato inválido.');
         const { data, error } = await createAdminClient().rpc('crm_read_contracts',
             {p_org:organizationId,p_actor:userId,p_id:id});
-        if (error || data?.success!==true || data.contract?.id!==id) {
+        const contractRow = asRecord(data?.contract);
+        if (error || data?.success!==true || contractRow?.id!==id) {
             throw new Error(commercialRpcError(error,'Contrato não encontrado ou acesso negado.'));
         }
-        return mapContract(data.contract,organizationId,true);
+        return mapContract(contractRow,organizationId,true);
     }
 
     private static async mutate(userId:string, organizationId:string, mode:'create'|'update'|'delete'|'accept',
@@ -71,11 +89,12 @@ export class ContractService {
             throw new Error('Abra a versão atual do contrato antes de continuar.');
         const {data,error}=await createAdminClient().rpc('crm_mutate_contract_atomic',
             {p_org:organizationId,p_actor:userId,p_mode:mode,p_id:id,p_version:version,p_fields:payload});
-        if(error || data?.success!==true || !UUID.test(data.id) || (id&&data.id!==id))
+        if(error || data?.success!==true || typeof data.id!=='string' || !UUID.test(data.id) || (id&&data.id!==id))
             throw new Error(commercialRpcError(error,'Gravação do contrato não confirmada.'));
-        if(mode==='delete') return {id:data.id as string};
-        if(data.contract?.id!==data.id) throw new Error('Resposta de contrato inválida.');
-        return {id:data.id as string,contract:mapContract(data.contract,organizationId,true)};
+        if(mode==='delete') return {id:data.id};
+        const contractRow = asRecord(data.contract);
+        if(contractRow?.id!==data.id) throw new Error('Resposta de contrato inválida.');
+        return {id:data.id,contract:mapContract(contractRow,organizationId,true)};
     }
     static async createContract(userId:string,organizationId:string,contract:Partial<Contract>) {
         const receipt=await this.mutate(userId,organizationId,'create',null,null,fields(contract,true));

@@ -1,7 +1,7 @@
 import { proposalDocumentPrimitives } from '@/design-system/proposal-document-colors';
 import React from 'react';
 import type { DealProduct } from '@/types/deal';
-import { isSoftware, isService, isSupport, getClassificationLabel } from '@/utils/productClassification';
+import { isSoftware, getClassificationLabel } from '@/utils/productClassification';
 import {
     buildProposalDisplayItem,
     formatProposalDisplayCurrency,
@@ -150,9 +150,8 @@ interface ProposalInvestmentOptionalsProps {
     themeAccent?: string;
 }
 
-export function ProposalInvestmentOptionals({ optionalProducts, rootProducts, simplifiedProductNames = {}, themePrimary, themeAccent }: ProposalInvestmentOptionalsProps) {
+export function ProposalInvestmentOptionals({ optionalProducts, rootProducts, simplifiedProductNames = {}, themePrimary }: ProposalInvestmentOptionalsProps) {
     const primaryColor = themePrimary || proposalDocumentPrimitives.defaultPrimary;
-    const accentColor = themeAccent || proposalDocumentPrimitives.defaultAccent;
     const visibleOptionalProducts = optionalProducts.filter(p => p.is_visible_on_proposal !== false);
     if (visibleOptionalProducts.length === 0) return null;
 

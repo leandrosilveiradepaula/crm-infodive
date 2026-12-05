@@ -1,5 +1,6 @@
 import { createAdminClient } from '../lib/supabase/admin';
 import { Activity } from '../contracts/activity';
+import type { Database } from '../contracts/database';
 import { normalizeCasing } from '../contracts/string-utils';
 import { logOperationalError } from '../lib/operational-telemetry';
 
@@ -18,7 +19,7 @@ export class ActivityService {
             return [];
         }
 
-        const dealIds = activitiesData.map((a: any) => a.deal_id).filter((id: any) => id);
+        const dealIds = activitiesData.map((a) => a.deal_id).filter((id): id is string => typeof id === 'string' && id.length > 0);
 
         let dealsMap: Record<string, string> = {};
         if (dealIds.length > 0) {
@@ -29,14 +30,14 @@ export class ActivityService {
                 .eq('organization_id', organizationId);
 
             if (dealsData) {
-                dealsMap = dealsData.reduce((acc: any, deal: any) => {
+                dealsMap = dealsData.reduce<Record<string, string>>((acc, deal) => {
                     acc[deal.id] = deal.title;
                     return acc;
                 }, {});
             }
         }
 
-        const accountIds = activitiesData.map((a: any) => a.account_id).filter((id: any) => id);
+        const accountIds = activitiesData.map((a) => a.account_id).filter((id): id is string => typeof id === 'string' && id.length > 0);
 
         let accountsMap: Record<string, string> = {};
         if (accountIds.length > 0) {
@@ -47,23 +48,23 @@ export class ActivityService {
                 .eq('organization_id', organizationId);
 
             if (accountsData) {
-                accountsMap = accountsData.reduce((acc: any, account: any) => {
+                accountsMap = accountsData.reduce<Record<string, string>>((acc, account) => {
                     acc[account.id] = account.name;
                     return acc;
                 }, {});
             }
         }
 
-        return activitiesData.map((item: any) => ({
+        return activitiesData.map((item) => ({
             ...item,
             dueDate: item.dueDate,
             dueTime: item.dueTime,
             assignedTo: item.assignedTo,
             dealId: item.deal_id,
             customerId: item.account_id,
-            dealTitle: dealsMap[item.deal_id] || undefined,
-            customerName: accountsMap[item.account_id] || undefined
-        })) as Activity[];
+            dealTitle: item.deal_id ? dealsMap[item.deal_id] : undefined,
+            customerName: item.account_id ? accountsMap[item.account_id] : undefined
+        })) as unknown as Activity[];
     }
 
     static async getUpcomingTasks(userId: string, organizationId: string) {
@@ -81,7 +82,7 @@ export class ActivityService {
 
         if (!data) return [];
 
-        return data.map((t: any) => ({
+        return data.map((t) => ({
             id: t.id,
             title: t.title,
             dueDate: t.dueDate, // Already camelCase in DB response if quoted col
@@ -123,7 +124,7 @@ export class ActivityService {
     static async updateActivity(userId: string, id: string, organizationId: string, updates: Partial<Activity>) {
         const supabase = createAdminClient();
 
-        const dbUpdates: any = {
+        const dbUpdates: Database['public']['Tables']['activities']['Update'] = {
             updated_at: new Date().toISOString()
         };
 

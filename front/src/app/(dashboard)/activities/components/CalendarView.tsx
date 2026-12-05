@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Activity } from '@/types/activity';
 
@@ -7,37 +7,37 @@ interface CalendarViewProps {
     onActivityClick: (activity: Activity) => void;
 }
 
+function buildCalendarDays(year: number, month: number): Date[] {
+    const firstDay = new Date(year, month, 1);
+    const lastDay = new Date(year, month + 1, 0);
+    const daysArray: Date[] = [];
+
+    const firstDayOfWeek = firstDay.getDay();
+    for (let i = firstDayOfWeek - 1; i >= 0; i--) {
+        daysArray.push(new Date(year, month, -i));
+    }
+
+    for (let i = 1; i <= lastDay.getDate(); i++) {
+        daysArray.push(new Date(year, month, i));
+    }
+
+    const remainingDays = 42 - daysArray.length;
+    for (let i = 1; i <= remainingDays; i++) {
+        daysArray.push(new Date(year, month + 1, i));
+    }
+
+    return daysArray;
+}
+
 export const CalendarView = ({ activities, onActivityClick }: CalendarViewProps) => {
-    const today = new Date();
+    const [today] = useState(() => new Date());
     const currentMonth = today.getMonth();
     const currentYear = today.getFullYear();
 
-    // Gerar dias do mês
-    const daysInMonth = useMemo(() => {
-        const firstDay = new Date(currentYear, currentMonth, 1);
-        const lastDay = new Date(currentYear, currentMonth + 1, 0);
-        const daysArray: Date[] = [];
-
-        // Dias do mês anterior para preencher a primeira semana
-        const firstDayOfWeek = firstDay.getDay();
-        for (let i = firstDayOfWeek - 1; i >= 0; i--) {
-            const date = new Date(currentYear, currentMonth, -i);
-            daysArray.push(date);
-        }
-
-        // Dias do mês atual
-        for (let i = 1; i <= lastDay.getDate(); i++) {
-            daysArray.push(new Date(currentYear, currentMonth, i));
-        }
-
-        // Dias do próximo mês para completar a última semana
-        const remainingDays = 42 - daysArray.length; // 6 semanas * 7 dias
-        for (let i = 1; i <= remainingDays; i++) {
-            daysArray.push(new Date(currentYear, currentMonth + 1, i));
-        }
-
-        return daysArray;
-    }, [currentMonth, currentYear]);
+    const daysInMonth = useMemo(
+        () => buildCalendarDays(currentYear, currentMonth),
+        [currentYear, currentMonth],
+    );
 
     // Agrupar atividades por data
     const activitiesByDate = useMemo(() => {

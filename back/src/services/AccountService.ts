@@ -53,9 +53,9 @@ export class AccountService {
             return [];
         }
 
-        return data.map((acc: any) => ({
+        return data.map((acc) => ({
             ...acc,
-            contacts: (acc.contacts || []).map((c: any) => ({
+            contacts: (acc.contacts || []).map((c) => ({
                 id: c.id,
                 name: c.name,
                 email: c.email,
@@ -65,7 +65,7 @@ export class AccountService {
                 is_primary: c.is_primary
             })),
             tags: acc.tags || []
-        }));
+        })) as unknown as Account[];
     }
 
     static async getSimpleAccounts(userId: string, organizationId: string) {
@@ -115,12 +115,16 @@ export class AccountService {
                 p_contacts: children(input.contacts, contactFields, mode),
                 p_branches: mode === 'import' ? null : children(input.branches, branchFields, mode),
             });
-            if (error || data?.success !== true || !data.id || (id && data.id !== id) || data.account?.organization_id !== organizationId ||
-                data.account?.id !== data.id || typeof data.account?.aggregate_revision !== 'string' ||
-                !PERSISTED_UUID.test(data.account.aggregate_revision) || (mode === 'update' && data.account.aggregate_revision === revision)) {
+            const accountRow = data?.account && typeof data.account === 'object' && !Array.isArray(data.account)
+                ? (data.account as Record<string, unknown>)
+                : null;
+            if (error || data?.success !== true || typeof data.id !== 'string' || !data.id || (id && data.id !== id) ||
+                accountRow?.organization_id !== organizationId ||
+                accountRow?.id !== data.id || typeof accountRow?.aggregate_revision !== 'string' ||
+                !PERSISTED_UUID.test(accountRow.aggregate_revision) || (mode === 'update' && accountRow.aggregate_revision === revision)) {
                 return { success: false as const, error: commercialRpcError(error, 'Gravação da empresa não confirmada.') };
             }
-            return { success: true as const, data: data.account as Account, created: data.created === true };
+            return { success: true as const, data: accountRow as unknown as Account, created: data.created === true };
         } catch (err) {
             logOperationalError('service.account.save', err);
             return { success: false as const, error: 'Não foi possível salvar a empresa.' };
@@ -143,12 +147,13 @@ export class AccountService {
         return { success: true };
     }
 
-    static async bulkCreateAccounts(userId: string, organizationId: string, accounts: any[]) {
+    static async bulkCreateAccounts(userId: string, organizationId: string, accounts: unknown[]) {
         const results = { created: 0, updated: 0, failed: 0, errors: [] as string[] };
         if (!Array.isArray(accounts) || accounts.length > 1000) throw new Error('Lote de empresas inválido.');
         // A failed contact invalidates that company's transaction, not the
         // already completed transactions of the other companies in the batch.
-        for (const account of accounts) {
+        for (const item of accounts) {
+            const account = (item && typeof item === 'object' && !Array.isArray(item) ? item : {}) as Partial<Account>;
             const result = await this.saveAccount(userId, organizationId, 'import', null, account);
             if (!result.success) {
                 results.failed++;

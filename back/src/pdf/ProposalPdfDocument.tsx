@@ -1,6 +1,7 @@
 import React from 'react';
 import { Document } from '@react-pdf/renderer';
-import type { SectionId, EditableTexts, EditorConfig } from '../contracts/proposal-editor';
+import type { SectionId, EditableTexts, EditorConfig, ObjectiveItem } from '../contracts/proposal-editor';
+import type { DealProduct } from '../contracts/deal';
 import { PdfCoverPage } from './PdfCoverPage';
 import { PdfConfidentialityPage } from './PdfConfidentialityPage';
 import { PdfOverviewPage } from './PdfOverviewPage';
@@ -10,13 +11,13 @@ import { PdfInvestmentPage } from './PdfInvestmentPage';
 import { PdfDifferentialsPage } from './PdfDifferentialsPage';
 import { PdfCustomNotesPage } from './PdfCustomNotesPage';
 import { sortProductsHierarchically } from '../contracts/productSorting';
-import { getPdfColors, getPdfStyles } from './pdfStyles';
+import { getPdfColors, getPdfStyles, type PdfDistributor } from './pdfStyles';
 
 interface ProposalPdfDocumentProps {
     // Deal data
     dealTitle: string;
     companyName: string;
-    products: any[];
+    products: Array<DealProduct | Record<string, unknown>>;
     proposalNumber?: string;
 
     // Editor state
@@ -24,7 +25,7 @@ interface ProposalPdfDocumentProps {
     editableTexts: EditableTexts;
     config: EditorConfig;
     aiSummary?: string;
-    objectives?: any[];
+    objectives?: ObjectiveItem[];
     simplifiedProductNames?: Record<string, string>;
 
     // AI content
@@ -32,7 +33,7 @@ interface ProposalPdfDocumentProps {
     benefitTiles?: Array<{ value: string; label: string }>;
 
     // Billing
-    distributors?: any[];
+    distributors?: PdfDistributor[];
 
     // Theme
     themePrimary?: string;
@@ -63,7 +64,7 @@ export function ProposalPdfDocument({
     const pdfColors = getPdfColors(themePrimary, themeAccent);
     const pdfStyles = getPdfStyles(pdfColors);
 
-    const sortedProducts = sortProductsHierarchically(products);
+    const sortedProducts = sortProductsHierarchically(products as DealProduct[]);
 
     const sectionComponents: Record<SectionId, React.ReactNode> = {
         cover: (

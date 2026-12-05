@@ -5,19 +5,12 @@ import { runWithNextContext } from '@/lib/next-request-adapter';
 import { GoogleGenAI } from '@google/genai';
 import { NextResponse } from 'next/server';
 
-// List of vision models to try (fallback strategy)
-const VISION_MODELS = [
-    'gemini-2.5-flash',
-    'gemini-2.5-pro',
-    'gemini-2.0-flash',
-    'gemini-flash-latest',
-    'gemini-pro-latest',
-];
-
 type ExtractedProduct = {
-    name?: string;
-    sku?: string;
-    quantity?: number;
+    name?: unknown;
+    sku?: unknown;
+    quantity?: unknown;
+    unit_price?: unknown;
+    total?: unknown;
 };
 
 async function handlePOST(request: Request) {
@@ -101,7 +94,7 @@ REGRAS IMPORTANTES:
                 ];
 
                 parsedData = parsedData.filter((item: ExtractedProduct) => {
-                    const name = item.name || '';
+                    const name = typeof item.name === 'string' ? item.name : '';
                     if (BLACKLIST_PATTERNS.some(pattern => pattern.test(name))) {
                         return false;
                     }
@@ -112,7 +105,7 @@ REGRAS IMPORTANTES:
                     return true;
                 });
 
-                if(!Array.isArray(parsedData)||parsedData.length>500||parsedData.some((p:any)=>
+                if(!Array.isArray(parsedData)||parsedData.length>500||parsedData.some((p: ExtractedProduct)=>
                     typeof p.name!=='string'||!p.name.trim()||p.name.length>2000||
                     typeof p.quantity!=='number'||!Number.isFinite(p.quantity)||p.quantity<=0||
                     typeof p.unit_price!=='number'||!Number.isFinite(p.unit_price)||p.unit_price<0||

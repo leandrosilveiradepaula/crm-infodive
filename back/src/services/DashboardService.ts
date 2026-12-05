@@ -5,15 +5,22 @@ import {calculateDashboardMetrics,type ReportingDeal} from '../contracts/analyti
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const finite=(v:unknown)=>typeof v==='number'&&Number.isFinite(v);
 const optionalDate=(v:unknown)=>v==null||(typeof v==='string'&&Number.isFinite(Date.parse(v)));
-function validDeal(d:any,organizationId:string){
-    return d&&uuid.test(d.id)&&d.organization_id===organizationId&&typeof d.title==='string'&&typeof d.company==='string'&&
+function validDeal(raw: unknown, organizationId: string){
+    if(!raw||typeof raw!=='object'||Array.isArray(raw))return false;
+    const d=raw as Record<string,unknown>;
+    return typeof d.id==='string'&&uuid.test(d.id)&&d.organization_id===organizationId&&typeof d.title==='string'&&typeof d.company==='string'&&
         typeof d.owner==='string'&&typeof d.stage==='string'&&d.stage.length>0&&
-        (d.owner_id==null||uuid.test(d.owner_id))&&(d.account_id==null||uuid.test(d.account_id))&&
-        finite(d.value)&&finite(d.probability)&&d.probability>=0&&d.probability<=100&&
+        (d.owner_id==null||(typeof d.owner_id==='string'&&uuid.test(d.owner_id)))&&(d.account_id==null||(typeof d.account_id==='string'&&uuid.test(d.account_id)))&&
+        finite(d.value)&&finite(d.probability)&&(d.probability as number)>=0&&(d.probability as number)<=100&&
         (d.days_in_stage==null||finite(d.days_in_stage))&&
         [d.created_at,d.won_at,d.lost_at,d.expected_close_date].every(optionalDate)&&
-        Array.isArray(d.deal_products)&&d.deal_products.every((p:any)=>p&&uuid.test(p.id)&&
-            (p.product_id==null||uuid.test(p.product_id))&&typeof p.name==='string'&&(p.quantity===null||finite(p.quantity))&&(p.unit_price===null||finite(p.unit_price)));
+        Array.isArray(d.deal_products)&&d.deal_products.every((item:unknown)=>{
+            if(!item||typeof item!=='object'||Array.isArray(item))return false;
+            const p=item as Record<string,unknown>;
+            return typeof p.id==='string'&&uuid.test(p.id)&&
+                (p.product_id==null||(typeof p.product_id==='string'&&uuid.test(p.product_id)))&&typeof p.name==='string'&&
+                (p.quantity===null||finite(p.quantity))&&(p.unit_price===null||finite(p.unit_price));
+        });
 }
 export class DashboardService {
     static async getReportingDeals(userId:string,organizationId:string,products=false):Promise<ReportingDeal[]>{
@@ -21,9 +28,10 @@ export class DashboardService {
             p_org:organizationId,p_actor:userId,p_products:products
         });
         if(error||data?.success!==true||data.organization_id!==organizationId||data.actor_id!==userId||
-            !['tenant','own'].includes(data.scope)||data.includes_products!==products||!Array.isArray(data.deals)||
-            data.count!==data.deals.length||data.count>5000||!Number.isSafeInteger(data.product_count)||data.product_count<0||
-            data.product_count>50000||data.deals.some((d:any)=>!validDeal(d,organizationId)||(data.scope==='own'&&d.owner_id!==userId)))
+            (data.scope!=='tenant'&&data.scope!=='own')||data.includes_products!==products||!Array.isArray(data.deals)||
+            typeof data.count!=='number'||data.count!==data.deals.length||data.count>5000||
+            typeof data.product_count!=='number'||!Number.isSafeInteger(data.product_count)||data.product_count<0||
+            data.product_count>50000||data.deals.some((d:unknown)=>!validDeal(d,organizationId)||(data.scope==='own'&&(d as Record<string,unknown>).owner_id!==userId)))
             throw Error('Não foi possível confirmar os dados dos indicadores comerciais.');
         const deals=data.deals as ReportingDeal[];
         const count=deals.reduce((s,d)=>s+d.deal_products.length,0);

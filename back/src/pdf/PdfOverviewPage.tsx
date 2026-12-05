@@ -1,15 +1,16 @@
 import { proposalDocumentPrimitives } from '../contracts/proposal-document-colors';
 import React from 'react';
 import { Page, View, Text, Image } from '@react-pdf/renderer';
-import { PdfColors } from './pdfStyles';
+import { PdfColors, type PdfStyles } from './pdfStyles';
 import { getLogoBase64 } from './pdfAssetsLoader';
+import type { ObjectiveItem } from '../contracts/proposal-editor';
 
 interface PdfOverviewPageProps {
     dealTitle: string;
     aiSummary?: string;
-    objectives?: any[];
+    objectives?: ObjectiveItem[];
     pdfColors: PdfColors;
-    pdfStyles: any;
+    pdfStyles: PdfStyles;
 }
 
 export function PdfOverviewPage({ 

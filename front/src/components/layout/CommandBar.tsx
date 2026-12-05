@@ -8,7 +8,7 @@ import {
     LayoutDashboard, Briefcase, Users, Plus, Sparkles, ArrowRight, Loader2
 } from 'lucide-react';
 import { useDeals } from '../../hooks/useDeals';
-import { searchGlobal } from '@/api-clients/dashboard';
+import { searchGlobal, type GlobalSearchResult } from '@/api-clients/dashboard';
 import './CommandPalette.css';
 
 interface CommandBarProps {
@@ -28,8 +28,8 @@ export const CommandBar = ({ open, onOpenChange, onAskAI }: CommandBarProps) => 
 
     // Search Results State
     const [isSearching, setIsSearching] = useState(false);
-    const [foundDeals, setFoundDeals] = useState<any[]>([]);
-    const [foundCustomers, setFoundCustomers] = useState<any[]>([]);
+    const [foundDeals, setFoundDeals] = useState<GlobalSearchResult['deals']>([]);
+    const [foundCustomers, setFoundCustomers] = useState<GlobalSearchResult['customers']>([]);
 
     const router = useRouter(); // Next.js adaptation
     const { deals, updateDealStage } = useDeals();
@@ -59,8 +59,6 @@ export const CommandBar = ({ open, onOpenChange, onAskAI }: CommandBarProps) => 
         const timer = setTimeout(async () => {
             setIsSearching(true);
             try {
-                const searchTerm = `%${search}%`;
-
                 const { deals, customers } = await searchGlobal(search);
                 setFoundDeals(deals);
                 setFoundCustomers(customers);
@@ -154,7 +152,7 @@ export const CommandBar = ({ open, onOpenChange, onAskAI }: CommandBarProps) => 
                                 <Sparkles className="command-icon text-info" />
                                 <div className="flex-1">
                                     <div className="font-semibold">Preparar pergunta ao assistente...</div>
-                                    <div className="text-metadata-ui text-muted-foreground">"{search}"</div>
+                                    <div className="text-metadata-ui text-muted-foreground">&ldquo;{search}&rdquo;</div>
                                     - </div>
                                 <kbd className="command-kbd">↵</kbd>
                             </Command.Item>

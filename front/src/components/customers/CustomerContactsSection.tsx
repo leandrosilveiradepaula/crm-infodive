@@ -8,7 +8,7 @@ import { type AccountContact } from '@/types/account';
 interface CustomerContactsSectionProps {
     contacts: AccountContact[];
     onAddContact: () => void;
-    onUpdateContact: (id: string, field: keyof AccountContact, value: any) => void;
+    onUpdateContact: (id: string, field: keyof AccountContact, value: string | boolean) => void;
     onRemoveContact: (id: string) => void;
     onSetPrimary: (id: string) => void;
 }

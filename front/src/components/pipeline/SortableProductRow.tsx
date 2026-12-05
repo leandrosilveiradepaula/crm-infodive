@@ -1,8 +1,12 @@
 import React, { useMemo } from 'react';
-
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-
+import type { Deal, ProductTechDetail } from '@/types/deal';
+import {
+    parseProductDetailsList,
+    type DealOwnerLike,
+    type DistributorAccountLike,
+} from '@/utils/productFinancialCalculations';
 import { ProductRowHeader } from './product-row/ProductRowHeader';
 import { ProductFinancialDetails } from './product-row/ProductFinancialDetails';
 
@@ -10,21 +14,25 @@ export interface ProductItem {
     id: string;
     sku?: string;
     name: string;
+    display_name?: string | null;
     description?: string;
     quantity: number;
     unit_price: number;
     cost?: number;
     margin?: number;
     category?: string;
+    subcategory?: string;
+    custom_label?: string | null;
     is_usd?: boolean;
-    usd_cost?: number;
-    exchange_rate?: number;
+    usd_cost?: number | null;
+    exchange_rate?: number | null;
+    present_in_usd?: boolean;
     is_bid?: boolean;
     bid_number?: string;
     bid_validity?: string;
     external_id?: string;
     expiration_date?: string;
-    details?: any[];
+    details?: ProductTechDetail[];
     billing_type?: 'direct' | 'indirect';
     distributor_id?: string;
     distributor_cnpj?: string;
@@ -33,10 +41,12 @@ export interface ProductItem {
     duration?: number | null;
     duration_unit?: string | null;
     catalog_description?: string;
+    show_sku_on_proposal?: boolean;
     show_description_on_proposal?: boolean;
     pricing_model?: 'one_time' | 'monthly' | 'annual' | null;
-    [key: string]: any;
 }
+
+export type ProductFieldUpdater = (prodId: string, field: keyof ProductItem, value: unknown) => void;
 
 interface SortableProductRowProps {
     product: ProductItem;
@@ -47,17 +57,17 @@ interface SortableProductRowProps {
     toggleSelectProduct: (productId: string) => void;
     toggleProductExpansion: (productId: string) => void;
     expandedProducts: Set<string>;
-    handleUpdateProduct: (prodId: string, field: keyof ProductItem, value: any) => void;
+    handleUpdateProduct: ProductFieldUpdater;
     handleInputKeyDown: (e: React.KeyboardEvent) => void;
     handleRemoveProduct: (prodId: string) => void;
     moveProduct: (id: string, direction: 'up' | 'down') => void;
-    dealOwner: any;
-    editedDeal: any;
-    setEditedDeal: (deal: any) => void;
+    dealOwner: DealOwnerLike;
+    editedDeal: Deal;
+    setEditedDeal: React.Dispatch<React.SetStateAction<Deal>>;
     setShowImportModal: (show: boolean) => void;
     setTargetImportProductId: (id: string | null) => void;
     onEnableEdit: () => void;
-    distributors?: any[];
+    distributors?: DistributorAccountLike[];
     previousProduct?: ProductItem;
     onLink?: (childId: string, parentId: string) => void;
     onUnlink?: (childId: string) => void;
@@ -85,7 +95,7 @@ export const SortableProductRow = ({
     distributors = [],
     previousProduct,
     onLink,
-    onUnlink
+    onUnlink,
 }: SortableProductRowProps) => {
     const {
         attributes,
@@ -93,7 +103,7 @@ export const SortableProductRow = ({
         setNodeRef,
         transform,
         transition,
-        isDragging
+        isDragging,
     } = useSortable({ id: product.id });
 
     const style = {
@@ -104,34 +114,7 @@ export const SortableProductRow = ({
         position: 'relative' as const,
     };
 
-    const details = useMemo(() => {
-        let parsed: any[] = [];
-        if (product.details && Array.isArray(product.details)) {
-            parsed = product.details;
-        } else if (product.description && typeof product.description === 'string') {
-            const trimmed = product.description.trim();
-            if (trimmed.startsWith('[')) {
-                try {
-                    parsed = JSON.parse(product.description);
-                } catch (e) {
-                    // Fallback: continue to textual analysis if invalid JSON
-                }
-            } else if (trimmed.length > 0) {
-                // Fallback for simple text description: show as 1 item
-                parsed = [{
-                    sku: product.sku,
-                    description: product.description,
-                    quantity: product.quantity,
-                    unit_price: product.unit_price || product.cost
-                }];
-            }
-        }
-
-        return parsed.map((item: any, idx: number) => ({
-            ...item,
-            id: item.id || `legacy-${product.id || 'new'}-${idx}`
-        }));
-    }, [product.details, product.description, product.id, product.sku, product.quantity, product.unit_price, product.cost]);
+    const details = useMemo(() => parseProductDetailsList(product), [product]);
 
     return (
         <React.Fragment>

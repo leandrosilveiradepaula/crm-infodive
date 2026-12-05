@@ -2,7 +2,7 @@ import { proposalDocumentPrimitives, proposalDocumentBand } from '@/design-syste
 import React from 'react';
 import type { Deal, DealProduct } from '@/types/deal';
 import { ProposalHardwareProduct } from './ProposalHardwareProduct';
-import { isSoftware, isHardware, isSupport, isService, getClassificationLabel } from '@/utils/productClassification';
+import { isHardware, isSupport, isService } from '@/utils/productClassification';
 
 interface ProposalHardwarePageProps {
     deal: Deal;
@@ -13,7 +13,7 @@ interface ProposalHardwarePageProps {
 }
 
 // Visual config per group type helper
-const getGroupStyles = (label: string, primary: string, accent: string) => {
+const getGroupStyles = (label: string, primary: string) => {
     const defaultStyles: Record<string, { color: string; accent: string }> = {
         'Hardware & Infraestrutura': { color: primary, accent: primary },
         'Suporte & Garantia': { color: proposalDocumentPrimitives.violet600, accent: proposalDocumentPrimitives.violet600 },
@@ -24,8 +24,8 @@ const getGroupStyles = (label: string, primary: string, accent: string) => {
 };
 
 // Renders a compact group separator bar
-function GroupSeparator({ label, primaryColor, accentColor }: { label: string, primaryColor: string, accentColor: string }) {
-    const style = getGroupStyles(label, primaryColor, accentColor);
+function GroupSeparator({ label, primaryColor }: { label: string; primaryColor: string; accentColor?: string }) {
+    const style = getGroupStyles(label, primaryColor);
     return (
         <div style={{
             display: 'flex',
@@ -124,7 +124,7 @@ export function ProposalHardwarePage({ deal, simplifiedProductNames = {}, themeP
                         }
                     });
                 }
-            } catch (e) { /* ignore */ }
+            } catch { /* ignore */ }
         }
     });
 

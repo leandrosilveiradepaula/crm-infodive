@@ -11,8 +11,8 @@ export const useAuditLogs = () => {
             setLoading(true);
             const data = await getAuditLogs();
             setLogs(data);
-        } catch (err: any) {
-            setError(err.message);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Erro ao carregar logs');
         } finally {
             setLoading(false);
         }
@@ -24,7 +24,7 @@ export const useAuditLogs = () => {
             if (!result.success) throw new Error(result.error);
             await fetchLogs();
             return true;
-        } catch (err: any) {
+        } catch (err: unknown) {
             setError(err instanceof Error ? err.message : 'Erro ao registrar log');
             return false;
         }

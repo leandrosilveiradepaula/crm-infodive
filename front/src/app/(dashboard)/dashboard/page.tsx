@@ -6,8 +6,18 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { UnavailableWorkspaceState } from '@/components/layout/UnavailableWorkspaceState';
 
 export default async function DashboardPage() {
+    let data: [Awaited<ReturnType<typeof getDashboardWorkspace>>, Awaited<ReturnType<typeof getUpcomingTasks>>] | null = null;
     try {
-    const [workspace,tasks]=await runWithNextContext(()=>Promise.all([getDashboardWorkspace(),getUpcomingTasks()]));
+        data = await runWithNextContext(() => Promise.all([getDashboardWorkspace(), getUpcomingTasks()]));
+    } catch {
+        data = null;
+    }
+
+    if (!data) {
+        return <div className="space-y-6"><PageHeader title="Dashboard" /><UnavailableWorkspaceState description="Não foi possível carregar os indicadores. Recarregue a página; nenhum valor foi estimado." /></div>;
+    }
+
+    const [workspace, tasks] = data;
 
     return (
         <Suspense fallback={<div className="p-8 text-foreground">Carregando dashboard...</div>}>
@@ -19,7 +29,4 @@ export default async function DashboardPage() {
             />
         </Suspense>
     );
-    } catch {
-        return <div className="space-y-6"><PageHeader title="Dashboard" /><UnavailableWorkspaceState description="Não foi possível carregar os indicadores. Recarregue a página; nenhum valor foi estimado." /></div>;
-    }
 }

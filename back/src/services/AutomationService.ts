@@ -8,20 +8,36 @@ function count(value:unknown) {
     if(typeof value!=='number'||!Number.isSafeInteger(value)||value<0) throw new Error('Contador de automação inválido.');
     return value;
 }
-function mapRule(row:any,org:string):Automation {
-    if(!row||row.organization_id!==org||!UUID.test(row.id)||typeof row.name!=='string'||
-        typeof row.enabled!=='boolean'||!['ready','legacy','invalid'].includes(row.runtime_state)||
-        !HASH.test(row.revision)||typeof row.trigger?.type!=='string'||!Array.isArray(row.actions)||!Array.isArray(row.conditions))
+function asRecord(value: unknown): Record<string, unknown> | null {
+    return value && typeof value === 'object' && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : null;
+}
+function mapRule(raw:unknown,org:string):Automation {
+    const row=asRecord(raw);
+    const trigger=asRecord(row?.trigger);
+    if(!row||row.organization_id!==org||typeof row.id!=='string'||!UUID.test(row.id)||typeof row.name!=='string'||
+        typeof row.enabled!=='boolean'||(row.runtime_state!=='ready'&&row.runtime_state!=='legacy'&&row.runtime_state!=='invalid')||
+        typeof row.revision!=='string'||!HASH.test(row.revision)||!trigger||typeof trigger.type!=='string'||!Array.isArray(row.actions)||!Array.isArray(row.conditions))
         throw new Error('Resposta de automação inválida.');
     const executionCount=count(row.execution_count),successCount=count(row.success_count),
         failureCount=count(row.failure_count),skippedCount=count(row.skipped_count);
     if(executionCount!==successCount+failureCount+skippedCount) throw new Error('Histórico inconsistente.');
-    return {id:row.id,name:row.name,description:row.description??'',category:row.category,
+    const actions=row.actions
+        .map((item)=>asRecord(item))
+        .filter((a): a is Record<string, unknown> => Boolean(a && typeof a.type === 'string'))
+        .map((a)=>({...a,config:asRecord(a.config)??{}})) as unknown as Automation['actions'];
+    return {id:row.id,name:row.name,description:typeof row.description==='string'?row.description:'',
+        category:row.category as Automation['category'],
         enabled:row.enabled,runtimeState:row.runtime_state,revision:row.revision,
-        trigger:{type:row.trigger.type,config:row.trigger.config??{}},conditions:row.conditions,
-        actions:row.actions.filter((a:any)=>a&&typeof a.type==='string').map((a:any)=>({...a,config:a.config&&typeof a.config==='object'?a.config:{}})),
-        createdBy:row.created_by??'',createdAt:row.created_at??'',updatedAt:row.updated_at??'',
-        lastRun:row.last_run_at??undefined,executionCount,successCount,failureCount,skippedCount};
+        trigger:{type:trigger.type as Automation['trigger']['type'],config:(asRecord(trigger.config)??{}) as Automation['trigger']['config']},
+        conditions:row.conditions as Automation['conditions'],
+        actions,
+        createdBy:typeof row.created_by==='string'?row.created_by:'',
+        createdAt:typeof row.created_at==='string'?row.created_at:'',
+        updatedAt:typeof row.updated_at==='string'?row.updated_at:'',
+        lastRun:typeof row.last_run_at==='string'?row.last_run_at:undefined,
+        executionCount,successCount,failureCount,skippedCount};
 }
 function payload(rule:Partial<Automation>) {
     // Explicit definition fields only. Identity, counters and activation are server-owned.
@@ -49,19 +65,23 @@ export class AutomationService {
     static async getHistory(userId:string,organizationId:string,id:string) {
         if(!UUID.test(id)) throw new Error('Automação inválida.');
         const {data,error}=await createAdminClient().rpc('crm_read_automations',{p_org:organizationId,p_actor:userId,p_id:id});
-        if(error||data?.success!==true||data.automation?.id!==id||!Array.isArray(data.history))
+        const automationRow=asRecord(data?.automation);
+        if(error||data?.success!==true||automationRow?.id!==id||!Array.isArray(data.history))
             throw new Error(commercialRpcError(error,'Não foi possível consultar o histórico.'));
-        const automation=mapRule(data.automation,organizationId);
-        const history:AutomationExecution[]=data.history.map((r:any)=>{
-            if(!UUID.test(r?.id)||!['success','failed','skipped'].includes(r.status)||
-                !['deal_created','deal_moved','time_based'].includes(r.trigger)||typeof r.executed_at!=='string')
+        const automation=mapRule(automationRow,organizationId);
+        const history:AutomationExecution[]=data.history.map((item:unknown)=>{
+            const r=asRecord(item);
+            if(!r||typeof r.id!=='string'||!UUID.test(r.id)||(r.status!=='success'&&r.status!=='failed'&&r.status!=='skipped')||
+                (r.trigger!=='deal_created'&&r.trigger!=='deal_moved'&&r.trigger!=='time_based')||typeof r.executed_at!=='string')
                 throw new Error('Execução inválida.');
             if(r.trigger==='time_based'&&(typeof r.scheduled_for!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(r.scheduled_for))) throw new Error('Data programada inválida.');
             const actionCount=count(r.action_count);
             if((r.status==='success')!==(actionCount>0)|| (r.status==='success'&&r.reason!==null))
                 throw new Error('Recibo de execução inválido.');
+            const reasonKey=typeof r.reason==='string'?r.reason:null;
             return {id:r.id,automationId:id,executedAt:r.executed_at,status:r.status,trigger:r.trigger,
-                actions:[],actionCount,scheduledFor:r.trigger==='time_based'?r.scheduled_for:undefined,error:r.reason?reasons[r.reason]??'Execução não concluída.':undefined};
+                actions:[],actionCount,scheduledFor:r.trigger==='time_based'?(r.scheduled_for as string):undefined,
+                error:reasonKey?reasons[reasonKey]??'Execução não concluída.':undefined};
         });
         if(history.length>100||history.length>automation.executionCount||new Set(history.map(r=>r.id)).size!==history.length)
             throw new Error('Histórico inconsistente.');
@@ -74,7 +94,7 @@ export class AutomationService {
             const {data,error}=await createAdminClient().rpc('crm_mutate_automation',{
                 p_org:organizationId,p_actor:userId,p_mode:mode,p_id:id,p_revision:revision,p_fields:fields
             });
-            if(error||data?.success!==true||!UUID.test(data.id)||(id&&data.id!==id))
+            if(error||data?.success!==true||typeof data.id!=='string'||!UUID.test(data.id)||(id&&data.id!==id))
                 throw new Error(commercialRpcError(error,'Gravação da automação não confirmada.'));
             if(mode==='delete'){
                 if(data.deleted!==true) throw new Error('Exclusão não confirmada.');

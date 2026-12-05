@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { getSalesOrders, createSalesOrder as createSalesOrderAction, updateSalesOrder as updateSalesOrderAction, deleteSalesOrder } from '@/api-clients/sales';
+import { getSalesOrders, createSalesOrder as createSalesOrderAction, updateSalesOrder as updateSalesOrderAction } from '@/api-clients/sales';
 import { toast } from 'sonner';
 import type {
     SalesOrder,
@@ -29,7 +29,7 @@ export const useSalesOrders = () => {
             const result = await getSalesOrders(dealId);
             if (!result.success) throw new Error(result.error);
             return result.data as SalesOrder[];
-        } catch (err: any) {
+        } catch {
             setReadError('Não foi possível confirmar a lista de vendas.');
             return null;
         } finally {
@@ -42,10 +42,11 @@ export const useSalesOrders = () => {
         try {
             const result = await createSalesOrderAction(order, items);
             if (!result.success) throw new Error(result.error);
-            return (result as any).data;
-        } catch (err: any) {
-            setError(err.message);
-            toast.error(err.message || 'Erro ao criar pedido');
+            return result.data;
+        } catch (err: unknown) {
+            const message = err instanceof Error ? err.message : 'Erro ao criar pedido';
+            setError(message);
+            toast.error(message);
             return null;
         } finally {
             setLoading(false);
@@ -57,10 +58,11 @@ export const useSalesOrders = () => {
         try {
             const result = await updateSalesOrderAction(id, updates);
             if (!result.success) throw new Error(result.error);
-            return (result as any).data as SalesOrder;
-        } catch (err: any) {
-            setError(err.message);
-            toast.error(err.message || 'Erro ao atualizar pedido');
+            return result.data;
+        } catch (err: unknown) {
+            const message = err instanceof Error ? err.message : 'Erro ao atualizar pedido';
+            setError(message);
+            toast.error(message);
             return null;
         } finally {
             setLoading(false);
@@ -74,9 +76,10 @@ export const useSalesOrders = () => {
             const result = await updateInstallmentStatusAction(installmentId, status);
             if (!result.success) throw new Error(result.error);
             return true;
-        } catch (err: any) {
-            setError(err.message);
-            toast.error(err.message || 'Erro ao atualizar parcela');
+        } catch (err: unknown) {
+            const message = err instanceof Error ? err.message : 'Erro ao atualizar parcela';
+            setError(message);
+            toast.error(message);
             return false;
         } finally {
             setLoading(false);

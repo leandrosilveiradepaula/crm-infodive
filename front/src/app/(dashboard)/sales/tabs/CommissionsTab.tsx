@@ -1,15 +1,13 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { SalesOrder } from '@/hooks/useSalesOrders';
+import { type CommissionStatus, type SalesOrder } from '@/hooks/useSalesOrders';
 import { formatCurrency } from '@/utils/format';
 import {
     DollarSign,
     Calendar,
     CheckCircle2,
     Clock,
-    User,
-    ArrowUpRight,
     TrendingUp,
     Search,
     Undo2
@@ -32,7 +30,7 @@ interface CommissionItem {
     id: string;
     amount: number;
     due_date: string;
-    status: string;
+    status: CommissionStatus;
     orderId: string;
     customerName: string;
     dealTitle?: string;
@@ -41,18 +39,24 @@ interface CommissionItem {
     seller_rate: number;
 }
 
+type OrderWithCommissionDeal = SalesOrder & {
+    deal?: SalesOrder['deal'] & {
+        commission_deduction?: number;
+    };
+};
+
 interface CommissionsTabProps {
-    orders: SalesOrder[];
-    onUpdateStatus: (id: string, status: string) => Promise<boolean>;
+    orders: OrderWithCommissionDeal[];
+    onUpdateStatus: (id: string, status: CommissionStatus) => Promise<boolean>;
 }
 
 export function CommissionsTab({ orders, onUpdateStatus }: CommissionsTabProps) {
     const [filter, setFilter] = useState<'all' | 'pending' | 'paid'>('all');
     const [searchTerm, setSearchTerm] = useState('');
 
-    const allCommissions = useMemo(() => {
+    const allCommissions = useMemo<CommissionItem[]>(() => {
         return orders.map(order => {
-            const deductionRate = (order.deal as any)?.commission_deduction || 18; // Default to 18 se não encontrar
+            const deductionRate = order.deal?.commission_deduction || 18; // Default to 18 se não encontrar
             // Margem da Empresa
             const companyMargin = order.total_value * (deductionRate / 100);
 

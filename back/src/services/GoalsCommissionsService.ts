@@ -3,6 +3,10 @@ import { requireSessionContext } from '../lib/auth-server';
 import { requirePermission } from '../lib/server-authorization';
 import { validateGoalMutation, validateCampaignMutation } from '../contracts/goal-mutation-validation';
 import type { Campaign, Scenario, UserGoalData } from '../contracts/goal';
+import type { CommissionRules, QuarterlyGoals } from '../contracts/user';
+import type { Database } from '../contracts/database';
+import type { Deal } from '../contracts/deal';
+import type { Profile } from '../contracts/profile';
 import { calculateDealCommission, frozenCommissionValue } from '../contracts/commissionCalculator';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
 import { readCommercialScope, requireCompleteCommercialRows } from '../lib/commercial-read-scope';
@@ -39,8 +43,8 @@ export async function getUsersWithGoals() {
         avatar: user.avatar_url || user.full_name?.charAt(0).toUpperCase(),
         monthly_goal: user.monthly_goal,
         yearly_goal: user.yearly_goal,
-        quarterly_goals: user.quarterly_goals,
-        commission_rules: user.commission_rules,
+        quarterly_goals: (user.quarterly_goals ?? null) as unknown as QuarterlyGoals | null,
+        commission_rules: (user.commission_rules ?? null) as unknown as CommissionRules | null,
         status: user.status,
     }));
 }
@@ -52,7 +56,7 @@ export async function updateUserGoals(userId: string, data: Partial<UserGoalData
     if (!payload) return { success: false, error: 'Campos de metas ou comissões inválidos.' };
     const { data: saved, error } = await supabase
         .from('profiles')
-        .update(payload)
+        .update(payload as Database['public']['Tables']['profiles']['Update'])
         .eq('id', userId)
         .eq('organization_id', organizationId)
         .select('id')
@@ -186,7 +190,7 @@ export async function applyScenarioToGoals(
         p_scenario: scenarioId,
         p_weights: customWeights ?? null,
     });
-    if (error || data?.success !== true || !Number.isInteger(data.updated) || data.updated <= 0) {
+    if (error || data?.success !== true || typeof data.updated !== 'number' || !Number.isInteger(data.updated) || data.updated <= 0) {
         return {
             success: false,
             error: commercialRpcError(error, 'Distribuição não confirmada. Recarregue e revise as metas.'),
@@ -268,12 +272,18 @@ export async function updateDealCommissionStatus(dealId: string, updates: unknow
                 return { success: false, error: 'Comissão paga sem valor confirmado. Revise o histórico.' };
             }
         } else {
-            const deal = snapshot.deal;
+            const deal = snapshot.deal && typeof snapshot.deal === 'object' && !Array.isArray(snapshot.deal)
+                ? (snapshot.deal as Record<string, unknown>)
+                : null;
+            const dealProducts = Array.isArray(deal?.deal_products)
+                ? (deal.deal_products as Record<string, unknown>[])
+                : null;
             if (
-                !Array.isArray(deal.deal_products) ||
-                !deal.deal_products.length ||
-                deal.deal_products.some(
-                    (p: Record<string, unknown>) =>
+                !deal ||
+                !dealProducts ||
+                !dealProducts.length ||
+                dealProducts.some(
+                    (p) =>
                         p.organization_id !== organizationId ||
                         p.quantity == null ||
                         Number(p.quantity) <= 0 ||
@@ -292,7 +302,11 @@ export async function updateDealCommissionStatus(dealId: string, updates: unknow
             ) {
                 return { success: false, error: 'Dados insuficientes para calcular a comissão.' };
             }
-            value = calculateDealCommission(deal, snapshot.rules, 0).commission;
+            value = calculateDealCommission(
+                deal as Partial<Deal>,
+                snapshot.rules as Profile['commission_rules'] | string | null,
+                0,
+            ).commission;
             if (!Number.isFinite(value)) return { success: false, error: 'Comissão inválida.' };
         }
     }

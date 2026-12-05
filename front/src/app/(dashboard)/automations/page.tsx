@@ -5,16 +5,28 @@ import AutomationsClientPage from './client-page';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 
 export default async function AutomationsPage() {
+    let workspace: Awaited<ReturnType<typeof getAutomationWorkspace>> | null = null;
     try {
-        const workspace = await runWithNextContext(() => getAutomationWorkspace());
-        return (
-            <div className="pb-20">
-                <Suspense fallback={<div className="flex h-screen items-center justify-center"><LoadingSpinner /></div>}>
-                    <AutomationsClientPage initialAutomations={workspace.automations} canManage={workspace.canManage}/>
-                </Suspense>
-            </div>
-        );
+        workspace = await runWithNextContext(() => getAutomationWorkspace());
     } catch {
-        return <AutomationsClientPage initialAutomations={[]} canManage={false} initialError="Não foi possível consultar os fluxos. Verifique o acesso e tente novamente." />;
+        workspace = null;
     }
+
+    if (!workspace) {
+        return (
+            <AutomationsClientPage
+                initialAutomations={[]}
+                canManage={false}
+                initialError="Não foi possível consultar os fluxos. Verifique o acesso e tente novamente."
+            />
+        );
+    }
+
+    return (
+        <div className="pb-20">
+            <Suspense fallback={<div className="flex h-screen items-center justify-center"><LoadingSpinner /></div>}>
+                <AutomationsClientPage initialAutomations={workspace.automations} canManage={workspace.canManage} />
+            </Suspense>
+        </div>
+    );
 }

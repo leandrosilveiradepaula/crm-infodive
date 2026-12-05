@@ -33,16 +33,16 @@ export const TechnicalHandoverModal: React.FC<TechnicalHandoverModalProps> = ({ 
     });
 
     useEffect(() => {
-        loadHandover();
-    }, [deal.id]);
-
-    const loadHandover = async () => {
-        const data = await fetchHandover(deal.id);
-        if (data) {
+        let active = true;
+        fetchHandover(deal.id).then((data) => {
+            if (!active || !data) return;
             setHandover(data);
             setChecklist(prev => ({ ...prev, ...(data.checklist_data || {}) }));
-        }
-    };
+        });
+        return () => {
+            active = false;
+        };
+    }, [deal.id, fetchHandover]);
 
     const handleCreateHandover = async () => {
         const newHandover = await createHandover({

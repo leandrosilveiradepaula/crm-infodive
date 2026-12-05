@@ -62,8 +62,16 @@ const directReads: Array<[string,()=>Promise<unknown>]> = [
   ['audit log viewer',()=>audit.getAuditLogs()],
 ];
 
-function query(result: { data?: unknown; error?: unknown }) {
-  const chain: any = {
+interface MockQueryChain {
+  select: ReturnType<typeof vi.fn>;
+  update: ReturnType<typeof vi.fn>;
+  eq: ReturnType<typeof vi.fn>;
+  maybeSingle: ReturnType<typeof vi.fn>;
+  then: (resolve: (value: unknown) => unknown) => Promise<unknown>;
+}
+
+function query(result: { data?: unknown; error?: unknown }): MockQueryChain {
+  const chain: MockQueryChain = {
     select: vi.fn(() => chain),
     update: vi.fn(() => chain),
     eq: vi.fn(() => chain),
@@ -73,7 +81,7 @@ function query(result: { data?: unknown; error?: unknown }) {
   return chain;
 }
 
-function adminClient(...queries: any[]) {
+function adminClient(...queries: MockQueryChain[]) {
   return { from: vi.fn(() => queries.shift()) };
 }
 
@@ -101,7 +109,7 @@ describe('direct Server Action RBAC, not UI hiding',()=>{
 
   it('denies price-list reads and writes even when the action returns a failure envelope',async ()=>{
     const attempts=[
-      ()=>priceLists.saveTemplateAction('vendor',{} as any),
+      ()=>priceLists.saveTemplateAction('vendor',{} as Parameters<typeof priceLists.saveTemplateAction>[1]),
       ()=>priceLists.importPriceListAction('list','vendor','file.csv',[]),
       ()=>priceLists.deletePriceListAction(ID),
       ()=>priceLists.getPriceLists(),

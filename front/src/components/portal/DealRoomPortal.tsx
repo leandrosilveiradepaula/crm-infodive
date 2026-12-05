@@ -1,14 +1,11 @@
 
 import React from 'react';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
-import { dealRoomDefaultThemeColor } from '@/design-system/domain-visual-defaults';
 import {
     Package,
     Calendar,
-    User,
     TrendingUp,
     ShieldCheck,
-    ExternalLink,
     Mail,
     Phone,
     Building2,
@@ -17,33 +14,36 @@ import {
 import { formatCurrency } from '@/utils/format';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
+import type { PublicDealRoomData } from '@crm/back/contracts/deal-room';
 
-interface PortalData {
-    room: {
-        id: string;
-        theme_color: string;
-        company_logo_url?: string;
-    };
-    deal: {
-        title: string;
-        value: number;
-        company: string;
-        expected_close_date: string;
-        owner: {
-            name: string;
-            email: string;
-            phone?: string;
-            avatar?: string;
-        };
-        products: any[];
+interface PortalProductView {
+    name: string;
+    category?: string;
+    sku?: string;
+    show_sku_on_proposal?: boolean;
+    duration?: string | number;
+    duration_unit?: string;
+    quantity: number;
+    unit_price: number;
+}
+
+function toPortalProduct(raw: Record<string, unknown>): PortalProductView {
+    return {
+        name: typeof raw.name === 'string' ? raw.name : '',
+        category: typeof raw.category === 'string' ? raw.category : undefined,
+        sku: typeof raw.sku === 'string' ? raw.sku : undefined,
+        show_sku_on_proposal: typeof raw.show_sku_on_proposal === 'boolean' ? raw.show_sku_on_proposal : undefined,
+        duration: typeof raw.duration === 'string' || typeof raw.duration === 'number' ? raw.duration : undefined,
+        duration_unit: typeof raw.duration_unit === 'string' ? raw.duration_unit : undefined,
+        quantity: typeof raw.quantity === 'number' && Number.isFinite(raw.quantity) ? raw.quantity : 1,
+        unit_price: typeof raw.unit_price === 'number' && Number.isFinite(raw.unit_price) ? raw.unit_price : 0,
     };
 }
 
-export function DealRoomPortal({ data }: { data: PortalData }) {
-    const { deal, room } = data;
-    const products = Array.isArray(deal.products) ? deal.products : [];
+export function DealRoomPortal({ data }: { data: PublicDealRoomData }) {
+    const { deal } = data;
+    const products = Array.isArray(deal.products) ? deal.products.map(toPortalProduct) : [];
     const owner = deal.owner || { name: 'Responsável não informado', email: '', phone: '', avatar: '' };
-    const themeColor = room.theme_color || dealRoomDefaultThemeColor;
     // The legacy RPC returns initials in avatar; only use an image for an actual image URL.
     const avatarUrl = owner.avatar && (/^https?:\/\//i.test(owner.avatar) || /^\/(?!\/)/.test(owner.avatar)) ? owner.avatar : undefined;
     const initials = owner.name.trim().split(/\s+/).slice(0, 2).map(part => part.charAt(0).toUpperCase()).join('');

@@ -18,14 +18,15 @@ import { ViewToggle, type ViewMode } from '@/components/ui/ViewToggle';
 import { DealCard } from '@/components/pipeline/DealCard';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import type { Deal } from '@/types/deal';
 
 function Fixture() {
     const [view, setView] = useState<ViewMode>('cards');
-    const sampleDeal = {
-        id: 'visual-deal', title: 'Renovação de contrato', company: 'Empresa Exemplo', value: 45000,
+    const sampleDeal: Deal = {
+        id: 'visual-deal', organization_id: 'visual-org', title: 'Renovação de contrato', company: 'Empresa Exemplo', value: 45000,
         probability: 70, stage: 'proposal', owner: 'Ana Martins', tags: ['Prioridade'], days_in_stage: 3,
-        expected_close_date: '2026-12-20', next_step: 'Agendar apresentação', health_score: 90,
-    } as any;
+        created_at: '2026-12-01T00:00:00.000Z', expected_close_date: '2026-12-20', next_step: 'Agendar apresentação', health_score: 90,
+    };
 
     return (
         <DashboardShell>

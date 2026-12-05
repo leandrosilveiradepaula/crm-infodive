@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Draggable } from '@hello-pangea/dnd';
-import { Building, Clock, Mail, Phone, ExternalLink, FileText, ChevronRight, AlertCircle, ShoppingBag, User, Calendar, Copy, GripHorizontal } from 'lucide-react';
+import { Clock, Mail, Phone, FileText, ShoppingBag, Calendar, Copy, GripHorizontal } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatCurrency } from '@/utils/format';
 import { Deal } from '@/types/deal';

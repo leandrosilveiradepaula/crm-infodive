@@ -17,7 +17,7 @@ interface ResearchResult {
 interface LeadEnrichmentModalProps {
     isOpen: boolean;
     onClose: () => void;
-    onEnrich: (data: any) => void;
+    onEnrich: (data: ResearchResult) => void;
     initialCompany?: string;
     initialWebsite?: string;
 }
@@ -54,8 +54,8 @@ export const LeadEnrichmentModal = ({ isOpen, onClose, onEnrich, initialCompany 
 
             setResult(data);
             toast.success('Sugestões geradas.');
-        } catch (error: any) {
-            toast.error(error.message);
+        } catch (error: unknown) {
+            toast.error(error instanceof Error ? error.message : 'Falha ao enriquecer lead');
         } finally {
             setLoading(false);
         }

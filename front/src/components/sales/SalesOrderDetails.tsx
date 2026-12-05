@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
 import { type SalesOrder } from '../../hooks/useSalesOrders';
-import { updateSalesOrder, processInvoiceAction, getSalesDocumentSignedUrl, getSignedUrlForRawPath } from '@/api-clients/sales';
+import { updateSalesOrder, processInvoiceAction, getSignedUrlForRawPath } from '@/api-clients/sales';
 import {
     X,
     Package,
-    Calendar,
     DollarSign,
     CheckCircle2,
     Truck,
@@ -12,8 +11,6 @@ import {
     Upload,
     ArrowRight,
     Clock,
-    MapPin,
-    Building2,
     Save
 } from 'lucide-react';
 
@@ -34,8 +31,9 @@ export const SalesOrderDetails: React.FC<SalesOrderDetailsProps> = ({ order, onC
         try {
             const signedUrl = await getSignedUrlForRawPath(docPath);
             window.open(signedUrl, '_blank');
-        } catch (err: any) {
-            alert(err.message || 'Não foi possível abrir o arquivo. Use a aba de Documentos.');
+        } catch (err: unknown) {
+            const message = err instanceof Error ? err.message : undefined;
+            alert(message || 'Não foi possível abrir o arquivo. Use a aba de Documentos.');
         } finally {
             setOpeningInvoice(false);
         }
@@ -55,7 +53,7 @@ export const SalesOrderDetails: React.FC<SalesOrderDetailsProps> = ({ order, onC
     const handleStatusChange = async (newStatus: SalesOrder['status']) => {
         setLoading(true);
         try {
-            const updates: Record<string, any> = { status: newStatus };
+            const updates: Partial<SalesOrder> = { status: newStatus };
             const now = new Date().toISOString();
 
             if (newStatus === 'nf_emitida' && !order.billed_at) updates.billed_at = now;
@@ -248,7 +246,7 @@ export const SalesOrderDetails: React.FC<SalesOrderDetailsProps> = ({ order, onC
                                         <div className={`relative z-10 p-2 rounded-full border-2 transition-all duration-300 ${isCompleted
                                             ? 'bg-success border-success text-white'
                                             : isCurrent
-                                                ? 'bg-primary border-primary text-white shadow-[0_0_15px_rgba(59,130,246,0.5)]'
+                                                ? 'bg-primary border-primary text-primary-foreground shadow-card-ui'
                                                 : 'bg-card border-border text-muted-foreground'
                                             }`}>
                                             <step.icon className="h-5 w-5" />

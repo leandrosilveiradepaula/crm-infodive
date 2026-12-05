@@ -31,7 +31,7 @@ function setup(profile:unknown={id:USER,role:'support',status:'active',organizat
     return Promise.resolve({data:null,error:{message:'unexpected RPC'}});
   });
   const from=vi.fn().mockReturnValue({select});
-  const client={from,rpc};
+  const client: { from: typeof from; rpc: typeof rpc; storage?: unknown } = { from, rpc };
   mocks.admin.mockReturnValue(client);
   return {client,rpc,eq,select,from};
 }
@@ -99,7 +99,7 @@ describe('CRM-owned Service Desk server authorization',()=>{
       });
       return Promise.resolve({data:[],error:null});
     });
-    (client as any).storage={from:()=>({
+    client.storage={from:()=>({
       createSignedUrl:vi.fn().mockResolvedValue({
         data:{signedUrl:'https://example.test/temporary'},error:null
       })
@@ -113,7 +113,7 @@ describe('CRM-owned Service Desk server authorization',()=>{
   it('refuses cross-organization attachment paths before generating signed URLs',async()=>{
     const {rpc,client}=setup();
     const sign=vi.fn();
-    (client as any).storage={from:()=>({createSignedUrl:sign})};
+    client.storage={from:()=>({createSignedUrl:sign})};
     rpc.mockResolvedValue({data:{
       object_key:'service-desk/'+OTHER+'/'+TICKET+'/sample.pdf'},error:null
     });

@@ -204,7 +204,8 @@ export async function previewPriceListAction(input: unknown) {
                 (v, i) =>
                     v?.sku !== valid.rows[i].sku ||
                     v?.amount !== valid.rows[i].amount ||
-                    !['existing', 'create'].includes(v?.disposition),
+                    typeof v?.disposition !== 'string' ||
+                    !['existing', 'create'].includes(v.disposition),
             )
         ) {
             throw new Error('CRM_PRICE_LIST_READ');
@@ -241,6 +242,7 @@ export async function confirmPriceListAction(input: unknown, expected: unknown, 
             data?.success !== true ||
             typeof data.id !== 'string' ||
             data.total !== valid.rows.length ||
+            typeof data.created !== 'number' ||
             !Number.isInteger(data.created) ||
             data.created < 0 ||
             data.created > data.total
@@ -267,6 +269,10 @@ export async function importPriceListAction(
     _fileName: string,
     _products: ParsedRow[],
 ) {
+    void _name;
+    void _manufacturer;
+    void _fileName;
+    void _products;
     try {
         await requirePermission('products:edit');
     } catch {
@@ -276,6 +282,8 @@ export async function importPriceListAction(
 }
 
 export async function saveTemplateAction(_manufacturer: string, _mapping: ColumnMapping) {
+    void _manufacturer;
+    void _mapping;
     try {
         await requirePermission('products:edit');
     } catch {
@@ -285,6 +293,7 @@ export async function saveTemplateAction(_manufacturer: string, _mapping: Column
 }
 
 export async function getTemplateAction(_manufacturer: string) {
+    void _manufacturer;
     try {
         await requirePermission('products:edit');
     } catch {
@@ -294,6 +303,7 @@ export async function getTemplateAction(_manufacturer: string) {
 }
 
 export async function deletePriceListAction(_id: string) {
+    void _id;
     try {
         await requirePermission('products:delete');
     } catch {

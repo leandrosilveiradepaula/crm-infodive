@@ -1,24 +1,31 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { CustomerAsset, ServiceContract } from '@/types/postSales';
 import { Button } from '@/components/ui/button';
-import { Plus, Shield, Laptop, RefreshCw, Trash2, Edit2, Loader2 } from 'lucide-react';
+import { Plus, Shield, Laptop, RefreshCw, Trash2, Edit2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { CustomerAssetModal } from './CustomerAssetModal';
 import { ServiceContractModal } from './ServiceContractModal';
 import { createAccountAsset, updateAccountAsset, deleteAccountAsset, createAccountContract, updateAccountContract, deleteAccountContract } from '@/api-clients/customers';
 
+type CustomerAssetWithContract = CustomerAsset & {
+    service_contract?: { title?: string } | null;
+};
+
+type ServiceContractWithDeal = ServiceContract & {
+    deal?: { title?: string } | null;
+};
+
 interface PostSalesTabProps {
     accountId: string;
-    getAssets: (id: string) => Promise<CustomerAsset[]>;
-    getContracts: (id: string) => Promise<ServiceContract[]>;
-    // simplified for brevity... (edit/delete callbacks)
+    getAssets: (id: string) => Promise<CustomerAssetWithContract[]>;
+    getContracts: (id: string) => Promise<ServiceContractWithDeal[]>;
 }
 
 export function PostSalesTab({ accountId, getAssets, getContracts }: PostSalesTabProps) {
-    const [assets, setAssets] = useState<CustomerAsset[]>([]);
-    const [contracts, setContracts] = useState<ServiceContract[]>([]);
+    const [assets, setAssets] = useState<CustomerAssetWithContract[]>([]);
+    const [contracts, setContracts] = useState<ServiceContractWithDeal[]>([]);
     const [loading, setLoading] = useState(true);
 
     const [isAssetModalOpen, setIsAssetModalOpen] = useState(false);
@@ -26,7 +33,7 @@ export function PostSalesTab({ accountId, getAssets, getContracts }: PostSalesTa
     const [editingAsset, setEditingAsset] = useState<CustomerAsset | null>(null);
     const [editingContract, setEditingContract] = useState<ServiceContract | null>(null);
 
-    const fetchData = async () => {
+    const fetchData = useCallback(async () => {
         setLoading(true);
         try {
             const [fetchedAssets, fetchedContracts] = await Promise.all([
@@ -35,16 +42,24 @@ export function PostSalesTab({ accountId, getAssets, getContracts }: PostSalesTa
             ]);
             setAssets(fetchedAssets);
             setContracts(fetchedContracts);
-        } catch (error: any) {
-            toast.error(error.message || 'Erro ao carregar dados de pós-venda');
+        } catch (error: unknown) {
+            const message = error instanceof Error ? error.message : undefined;
+            toast.error(message || 'Erro ao carregar dados de pós-venda');
         } finally {
             setLoading(false);
         }
-    };
+    }, [accountId, getAssets, getContracts]);
 
     useEffect(() => {
-        fetchData();
-    }, [accountId]);
+        let active = true;
+        Promise.resolve().then(async () => {
+            if (!active) return;
+            await fetchData();
+        });
+        return () => {
+            active = false;
+        };
+    }, [fetchData]);
 
     const handleSaveAsset = async (payload: Partial<CustomerAsset>) => {
         if (editingAsset) {
@@ -70,8 +85,9 @@ export function PostSalesTab({ accountId, getAssets, getContracts }: PostSalesTa
                 await deleteAccountAsset(id);
                 toast.success('Ativo removido.');
                 await fetchData();
-            } catch (err: any) {
-                toast.error(err.message || 'Erro ao remover ativo');
+            } catch (err: unknown) {
+                const message = err instanceof Error ? err.message : undefined;
+                toast.error(message || 'Erro ao remover ativo');
             }
         }
     };
@@ -82,8 +98,9 @@ export function PostSalesTab({ accountId, getAssets, getContracts }: PostSalesTa
                 await deleteAccountContract(id);
                 toast.success('Contrato removido.');
                 await fetchData();
-            } catch (err: any) {
-                toast.error(err.message || 'Erro ao remover contrato');
+            } catch (err: unknown) {
+                const message = err instanceof Error ? err.message : undefined;
+                toast.error(message || 'Erro ao remover contrato');
             }
         }
     };
@@ -126,7 +143,7 @@ export function PostSalesTab({ accountId, getAssets, getContracts }: PostSalesTa
                                 </div>
                                 <div className="text-metadata-ui text-muted-foreground space-y-1">
                                     <p>Válido até: {contract.end_date ? new Date(contract.end_date).toLocaleDateString() : '—'}</p>
-                                    <p className="font-mono mt-2 truncate">{(contract as any).deal?.title || 'Contrato Manual'}</p>
+                                    <p className="font-mono mt-2 truncate">{contract.deal?.title || 'Contrato Manual'}</p>
                                 </div>
                                 <div className="flex justify-end gap-1 mt-3 pt-3 border-t border-border">
                                     <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => { setEditingContract(contract); setIsContractModalOpen(true); }}>
@@ -174,9 +191,9 @@ export function PostSalesTab({ accountId, getAssets, getContracts }: PostSalesTa
                                 <div className="text-metadata-ui text-muted-foreground space-y-1 mt-3">
                                     {asset.serial_number_or_key && <p className="font-mono truncate">SN/Key: {asset.serial_number_or_key}</p>}
                                     <p>Garantia Expira: {asset.warranty_expires_at ? new Date(asset.warranty_expires_at).toLocaleDateString() : '—'}</p>
-                                    {(asset as any).service_contract && (
+                                    {asset.service_contract && (
                                         <p className="text-primary truncate text-metadata-ui ds-case-default font-bold mt-1">
-                                            Coberto por: {(asset as any).service_contract.title}
+                                            Coberto por: {asset.service_contract.title}
                                         </p>
                                     )}
                                 </div>

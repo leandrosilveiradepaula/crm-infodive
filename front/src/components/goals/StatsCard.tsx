@@ -1,7 +1,6 @@
 'use client';
 
 import { LucideIcon } from 'lucide-react';
-import { ReactNode } from 'react';
 
 interface StatsCardProps {
     title: string;

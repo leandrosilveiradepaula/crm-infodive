@@ -1,14 +1,16 @@
 import { NativeSelect } from "@/components/ui/native-select";
 import React from 'react';
 import {
-    GripVertical, ArrowUp, ArrowDown, ChevronUp, ChevronDown, ChevronRight,
+    GripVertical, ArrowUp, ArrowDown, ChevronDown, ChevronRight,
     DollarSign, Trash2, Link, Link2Off, Eye, EyeOff
 } from 'lucide-react';
+import type { DraggableAttributes } from '@dnd-kit/core';
+import type { SyntheticListenerMap } from '@dnd-kit/core/dist/hooks/utilities';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import type { ProductItem } from '../SortableProductRow';
+import type { ProductItem, ProductFieldUpdater } from '../SortableProductRow';
 import {
     PRICING_MODEL_VALUES,
     createPricingModelUpdate,
@@ -26,7 +28,7 @@ interface ProductRowHeaderProps {
     toggleSelectProduct: (productId: string) => void;
     toggleProductExpansion: (productId: string) => void;
     expandedProducts: Set<string>;
-    handleUpdateProduct: (prodId: string, field: keyof ProductItem, value: any) => void;
+    handleUpdateProduct: ProductFieldUpdater;
     handleRemoveProduct: (prodId: string) => void;
     moveProduct: (id: string, direction: 'up' | 'down') => void;
     previousProduct?: ProductItem;
@@ -36,8 +38,8 @@ interface ProductRowHeaderProps {
     // DnD kit props
     setNodeRef: (node: HTMLElement | null) => void;
     style: React.CSSProperties;
-    attributes: any;
-    listeners: any;
+    attributes: DraggableAttributes;
+    listeners?: SyntheticListenerMap;
     isDragging: boolean;
     handleInputKeyDown: (e: React.KeyboardEvent) => void;
 }
@@ -75,7 +77,7 @@ export function ProductRowHeader({
 
     return (
         <tr 
-            ref={setNodeRef as any} 
+            ref={setNodeRef}
             style={style} 
             className={rowClasses}
             onClick={() => toggleProductExpansion(product.id)}

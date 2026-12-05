@@ -1,6 +1,6 @@
 'use client';
 
-import { Building, Mail, Phone, MapPin, MoreHorizontal, User, Edit, Trash2 } from 'lucide-react';
+import { Mail, Phone, MapPin, MoreHorizontal, User, Edit, Trash2 } from 'lucide-react';
 import { type Account } from '@/types/account';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -10,7 +10,6 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 interface CustomerCardProps {
     customer: Account;

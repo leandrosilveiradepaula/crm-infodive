@@ -1,13 +1,11 @@
 'use client';
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
     MessageCircle,
     Mail,
-    Phone,
     Linkedin,
     Send,
     Paperclip,
-    Check,
     CheckCheck,
     Clock
 } from 'lucide-react';
@@ -23,16 +21,20 @@ interface Message {
     details?: string; // e.g. "Sent to client@ibm.com"
 }
 
-export const SmartTimeline: React.FC<{ dealId: string }> = ({ dealId }) => {
-    const [filter, setFilter] = useState<'all' | 'whatsapp' | 'email'>('all');
-    const [messages, setMessages] = useState<Message[]>([
+type TimelineFilter = 'all' | 'whatsapp' | 'email';
+
+const TIMELINE_FILTERS: TimelineFilter[] = ['all', 'whatsapp', 'email'];
+
+function createInitialTimelineMessages(): Message[] {
+    const now = Date.now();
+    return [
         // Mock Data for Demo
         {
             id: '1',
             type: 'email',
             direction: 'outbound',
             content: 'Enviada proposta comercial v2 para revisão. Aguardamos feedback até a próxima terça-feira.',
-            timestamp: new Date(Date.now() - 86400000 * 2), // 2 days ago
+            timestamp: new Date(now - 86400000 * 2), // 2 days ago
             senderName: 'Leandro Silveira',
             details: 'Assunto: Proposta Lenovo ISG - Revisão v2'
         },
@@ -41,7 +43,7 @@ export const SmartTimeline: React.FC<{ dealId: string }> = ({ dealId }) => {
             type: 'whatsapp',
             direction: 'inbound',
             content: 'Oi Leandro, recebi a proposta. O valor do Storage ficou um pouco acima, conseguimos ajustar?',
-            timestamp: new Date(Date.now() - 3600000 * 4), // 4 hours ago
+            timestamp: new Date(now - 3600000 * 4), // 4 hours ago
             senderName: 'Marcos (CTO)',
         },
         {
@@ -49,10 +51,15 @@ export const SmartTimeline: React.FC<{ dealId: string }> = ({ dealId }) => {
             type: 'whatsapp',
             direction: 'outbound',
             content: 'Vou verificar com o time de pricing agora mesmo e te retorno Marcos. Segura as pontas!',
-            timestamp: new Date(Date.now() - 3600000 * 3.5),
+            timestamp: new Date(now - 3600000 * 3.5),
             senderName: 'Leandro Silveira',
         }
-    ]);
+    ];
+}
+
+export const SmartTimeline: React.FC<{ dealId: string }> = () => {
+    const [filter, setFilter] = useState<TimelineFilter>('all');
+    const [messages, setMessages] = useState<Message[]>(createInitialTimelineMessages);
     const [newMessage, setNewMessage] = useState('');
 
     const getTypeIcon = (type: string) => {
@@ -98,10 +105,10 @@ export const SmartTimeline: React.FC<{ dealId: string }> = ({ dealId }) => {
                     Timeline Inteligente
                 </h3>
                 <div className="flex bg-muted/50 p-1 rounded-[var(--radius-control)] border border-border">
-                    {['all', 'whatsapp', 'email'].map(t => (
+                    {TIMELINE_FILTERS.map(t => (
                         <button
                             key={t}
-                            onClick={() => setFilter(t as any)}
+                            onClick={() => setFilter(t)}
                             className={`px-4 py-1.5 text-metadata-ui font-bold rounded-[var(--radius-control)] capitalize transition-all ${filter === t
                                 ? 'bg-card text-foreground shadow-control-ui'
                                 : 'text-muted-foreground hover:text-foreground'

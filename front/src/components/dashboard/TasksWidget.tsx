@@ -4,7 +4,6 @@ import { DashboardWidgetTitle } from './DashboardWidgetParts';
 import { useRouter } from 'next/navigation';
 import { Calendar, CheckCircle2, Circle, AlertCircle } from 'lucide-react';
 import { useActivities } from '../../hooks/useActivities';
-import type { Activity } from '../../types/activity';
 
 export const TasksWidget = () => {
     const router = useRouter();

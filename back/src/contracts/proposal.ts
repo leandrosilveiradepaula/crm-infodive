@@ -1,3 +1,6 @@
+import type { DealProduct } from './deal';
+import type { EditableTexts, EditorConfig, ObjectiveItem } from './proposal-editor';
+
 export type ProposalStatus = 'draft' | 'sent' | 'viewed' | 'signed' | 'rejected';
 
 export interface ProposalProduct {
@@ -34,9 +37,26 @@ export interface Proposal {
     // Metadata / Content
     content: {
         aiSummary?: string;
-        config?: any;
+        config?: Partial<EditorConfig> & {
+            customTitle?: string;
+            includeCover?: boolean;
+            includeConfidentiality?: boolean;
+            includeOverview?: boolean;
+            includeDifferentials?: boolean;
+            includeHardware?: boolean;
+            includeSoftware?: boolean;
+            includeInvestment?: boolean;
+            [key: string]: unknown;
+        };
+        editableTexts?: Partial<EditableTexts>;
+        objectives?: ObjectiveItem[];
+        simplifiedProductNames?: Record<string, string>;
+        softwareHighlights?: Array<{ title: string; value: string }>;
+        benefitTiles?: Array<{ value: string; label: string }>;
+        activeSections?: string[];
+        products?: DealProduct[];
         generatedAt?: string;
-        [key: string]: any;
+        [key: string]: unknown;
     };
 
     // Financials (often denormalized or computed)
@@ -63,7 +83,7 @@ export interface Proposal {
     includeLogo?: boolean;
     includeSignature?: boolean;
     terms?: string;
-    versions?: any[];
+    versions?: Array<Record<string, unknown>>;
 
     // Digital Signature fields
     public_token?: string;
@@ -77,7 +97,7 @@ export interface Proposal {
     // If the backend stores products/sections in JSON or separate tables, adjust here
     // For now assuming we might hydrate these from the 'content' or separate fetch
     products?: ProposalProduct[];
-    products_json?: any[];
+    products_json?: DealProduct[];
     sections?: ProposalSection[];
     company_name?: string;
 }

@@ -3,11 +3,12 @@
 import React, { useState, useMemo } from 'react';
 import { TrendingUp, Info } from 'lucide-react';
 import { ThemeCurrencyInput } from '@/components/ui/theme/ThemeComponents';
+import type { CommissionRules } from '@/types/goal';
 
 interface SimulatorUser {
     id: string;
     name: string;
-    commission_rules: any;
+    commission_rules?: CommissionRules | null;
 }
 
 interface CommissionSimulatorProps {

@@ -1,4 +1,5 @@
 import { describe,expect,it,vi } from 'vitest';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { readCommercialScope,readScopedOrderRows,requireCompleteCommercialRows } from '../src/lib/commercial-read-scope';
 import { readFileSync,existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -6,12 +7,21 @@ const repoRoot = resolve(__dirname, '../..');
 const backRoot = resolve(__dirname, '..');
 const ctx={userId:'actor',organizationId:'org'};
 const own={id:'order',organization_id:'org',deal_id:'deal',deal:{id:'deal',organization_id:'org',owner_id:'actor',account_id:null,customer:null},items:[],installments:[]};
+interface MockQuery {
+    select: ReturnType<typeof vi.fn>;
+    eq: ReturnType<typeof vi.fn>;
+    neq: ReturnType<typeof vi.fn>;
+    order: ReturnType<typeof vi.fn>;
+    limit: ReturnType<typeof vi.fn>;
+    maybeSingle: ReturnType<typeof vi.fn>;
+    then: (resolve: (value: { data: unknown; count: number | null; error: unknown }) => unknown) => Promise<unknown>;
+}
 function dbFor(data:unknown,count:number|null,error:unknown=null){
-    const q:any={};
-    for(const name of ['select','eq','neq','order','limit'])q[name]=vi.fn(()=>q);
+    const q={} as MockQuery;
+    for(const name of ['select','eq','neq','order','limit'] as const)q[name]=vi.fn(()=>q);
     q.maybeSingle=vi.fn(async()=>({data,error}));
-    q.then=(resolve:any)=>Promise.resolve({data,count,error}).then(resolve);
-    return {db:{from:vi.fn(()=>q)} as any,q};
+    q.then=(resolve)=>Promise.resolve({data,count,error}).then(resolve);
+    return {db:{from:vi.fn(()=>q)} as unknown as SupabaseClient,q};
 }
 describe('commercial ownership and complete reads',()=>{
     it.each([['admin',true],['manager',true],['vendedor',false],['support',false]])('reads current %s scope',(role,viewAll)=>{

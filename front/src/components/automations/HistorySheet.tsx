@@ -18,17 +18,18 @@ export function AutomationHistorySheet({ automation, open, onOpenChange }: Autom
     const opener = useRef<HTMLElement | null>(null);
     useDialogBackgroundInert(open && Boolean(automation));
     const [loaded,setLoaded]=useState<Awaited<ReturnType<typeof getAutomationHistory>> | null>(null);
-    const [error,setError]=useState(false);
+    const [failedId,setFailedId]=useState<string | null>(null);
     useEffect(()=>{
         if(!open||!automation?.id)return;
+        const targetId=automation.id;
         let live=true;
-        setLoaded(null);setError(false);
-        getAutomationHistory(automation.id).then(result=>{if(live)setLoaded(result);})
-            .catch(()=>{if(live)setError(true);});
+        getAutomationHistory(automation.id).then(result=>{if(live){setFailedId(null);setLoaded(result);}})
+            .catch(()=>{if(live)setFailedId(targetId);});
         return ()=>{live=false;};
     },[open,automation?.id]);
     if (!automation) return null;
     const data=loaded?.automation.id===automation.id?loaded:null;
+    const error=failedId===automation.id&&!data;
     const displayed=data?.automation??automation;
     const summary=automationSummary([displayed]);
     return (

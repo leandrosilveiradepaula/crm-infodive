@@ -2,7 +2,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { AccessibleChart } from '@/components/charts/AccessibleChart';
 import { Package } from 'lucide-react';
 import { formatCurrency } from '@/utils/format';
-import {monthLabel,reportingMonthKeys} from '@/utils/analytics';
+import { monthLabel, reportingMonthKeys, type ConversionFunnelData, type SalesPerformance as SalesPerformanceData } from '@/utils/analytics';
 
 function EmptyChartState({ message = 'Sem dados para os filtros selecionados.' }: { message?: string }) {
     return (
@@ -12,7 +12,7 @@ function EmptyChartState({ message = 'Sem dados para os filtros selecionados.' }
     );
 }
 
-export function ConversionFunnel({ data, onBarClick }: { data: any[], onBarClick?: (stage: string) => void }) {
+export function ConversionFunnel({ data, onBarClick }: { data: ConversionFunnelData[], onBarClick?: (stage: string) => void }) {
 
     return (
         <div className={data.some(point => point.count !== 0) ? "h-[var(--ds-report-chart-height)] w-full" : "min-w-0 w-full"}>
@@ -37,9 +37,10 @@ export function ConversionFunnel({ data, onBarClick }: { data: any[], onBarClick
                         fill="var(--primary)" 
                         radius={[0, 4, 4, 0]} 
                         className="cursor-pointer"
-                        onClick={(entry: any) => {
-                            if (onBarClick && entry && entry.payload) {
-                                onBarClick(entry.payload.stageCode || entry.payload.stage);
+                        onClick={(entry) => {
+                            const payload = (entry as { payload?: ConversionFunnelData } | undefined)?.payload;
+                            if (onBarClick && payload) {
+                                onBarClick(payload.stageCode || payload.stage);
                             }
                         }}
                     >
@@ -55,7 +56,7 @@ export function ConversionFunnel({ data, onBarClick }: { data: any[], onBarClick
     );
 }
 
-export function SalesPerformance({ data, onBarClick }: { data: any[], onBarClick?: (seller: string) => void }) {
+export function SalesPerformance({ data, onBarClick }: { data: SalesPerformanceData[], onBarClick?: (seller: string) => void }) {
     return (
         <div className={data.some(point => Number(point.totalRevenue) !== 0) ? "h-[var(--ds-report-chart-height)] w-full" : "min-w-0 w-full"}>
             {data.length === 0 ? <EmptyChartState message="Nenhuma receita por vendedor no período selecionado." /> : (
@@ -79,9 +80,10 @@ export function SalesPerformance({ data, onBarClick }: { data: any[], onBarClick
                         radius={[4, 4, 0, 0]} 
                         name="Receita" 
                         className="cursor-pointer"
-                        onClick={(entry: any) => {
-                            if (onBarClick && entry && entry.payload && entry.payload.sellerId) {
-                                onBarClick(entry.payload.sellerId);
+                        onClick={(entry) => {
+                            const payload = (entry as { payload?: SalesPerformanceData } | undefined)?.payload;
+                            if (onBarClick && payload?.sellerId) {
+                                onBarClick(payload.sellerId);
                             }
                         }}
                     />
@@ -119,7 +121,7 @@ export function RevenueForecast({ forecast }: { forecast: number[] }) {
     );
 }
 
-export function LossReasonChart({ data, onPieClick }: { data: any[], onPieClick?: (reason: string) => void }) {
+export function LossReasonChart({ data, onPieClick }: { data: Array<{ name: string; value: number }>, onPieClick?: (reason: string) => void }) {
     return (
         <div className={data.length > 0 ? "h-[var(--ds-report-chart-height)] w-full" : "min-w-0 w-full"}>
             {data.length === 0 ? <EmptyChartState message="Não há motivos de perda nos filtros selecionados." /> : (

@@ -86,12 +86,12 @@ export class AssetService {
             'serial_number_or_key', 'purchase_date', 'warranty_expires_at', 'status'
         ];
 
-        const safeUpdates = Object.entries(updates).reduce((acc, [key, value]) => {
+        const safeUpdates = Object.entries(updates).reduce<Record<string, unknown>>((acc, [key, value]) => {
             if (allowedColumns.includes(key)) {
                 acc[key] = value === '' ? null : value;
             }
             return acc;
-        }, {} as Record<string, any>);
+        }, {});
 
         const { data, error } = await supabase
             .from('customer_assets')

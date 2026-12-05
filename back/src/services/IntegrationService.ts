@@ -37,6 +37,7 @@ export async function toggleIntegrationStatus(id: string, currentStatus: string)
 }
 
 export async function createApiKey(_name: string) {
+    void _name;
     await requireAuditedAdminAction('integrations.apikey.create');
     throw new Error('Emissão indisponível: nenhum endpoint de API foi habilitado para estas chaves.');
 }
@@ -47,6 +48,7 @@ export async function revokeApiKey(id: string) {
 }
 
 export async function deleteApiKey(_id: string) {
+    void _id;
     await requireAuditedAdminAction('integrations.apikey.delete');
     throw new Error('Registro legado preservado. A exclusão permanente não está habilitada.');
 }

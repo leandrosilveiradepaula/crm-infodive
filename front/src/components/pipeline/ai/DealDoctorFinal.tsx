@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Brain, AlertTriangle, CheckCircle2, AlertCircle, Loader2, Sparkles, ShieldCheck, Target, RefreshCw, ChevronUp, RotateCcw } from 'lucide-react';
+import { Brain, AlertTriangle, CheckCircle2, AlertCircle, Loader2, Sparkles, ShieldCheck, Target, ChevronUp, RotateCcw } from 'lucide-react';
 import { analyzeDeal, type DealAnalysis } from '@/lib/gemini';
 import type { Deal } from '@/types/deal';
 
@@ -9,7 +9,7 @@ interface DealDoctorProps {
     onAnalysisComplete?: (analysis: DealAnalysis) => void;
 }
 
-export const DealDoctorFinal = ({ deal, onClose, onAnalysisComplete }: DealDoctorProps) => {
+export const DealDoctorFinal = ({ deal, onAnalysisComplete }: DealDoctorProps) => {
     const [analysis, setAnalysis] = useState<DealAnalysis | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -26,8 +26,8 @@ export const DealDoctorFinal = ({ deal, onClose, onAnalysisComplete }: DealDocto
             const result = await analyzeDeal(deal);
             setAnalysis(result);
             onAnalysisComplete?.(result);
-        } catch (err: any) {
-            setError(err.message || 'Erro ao analisar deal');
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Erro ao analisar deal');
         } finally {
             setLoading(false);
         }

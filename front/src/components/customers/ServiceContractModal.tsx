@@ -13,7 +13,7 @@ interface ServiceContractModalProps {
     onOpenChange: (open: boolean) => void;
     contract: ServiceContract | null;
     accountId: string;
-    onSave: (payload: Partial<ServiceContract>) => Promise<any>;
+    onSave: (payload: Partial<ServiceContract>) => Promise<void>;
 }
 
 export function ServiceContractModal({ open, onOpenChange, contract, accountId, onSave }: ServiceContractModalProps) {
@@ -74,8 +74,9 @@ export function ServiceContractModal({ open, onOpenChange, contract, accountId, 
             await onSave(payload);
             toast.success(contract ? 'Contrato atualizado.' : 'Contrato cadastrado com sucesso!');
             onOpenChange(false);
-        } catch (error: any) {
-            toast.error(error.message || 'Erro ao salvar contrato.');
+        } catch (error: unknown) {
+            const message = error instanceof Error ? error.message : undefined;
+            toast.error(message || 'Erro ao salvar contrato.');
         } finally {
             setLoading(false);
         }
@@ -111,7 +112,7 @@ export function ServiceContractModal({ open, onOpenChange, contract, accountId, 
                             </label>
                             <ThemeSelect
                                 value={type}
-                                onChange={(e) => setType(e.target.value as any)}
+                                onChange={(e) => setType(e.target.value as ServiceContract['type'])}
                             >
                                 <option value="support">Suporte Técnico</option>
                                 <option value="warranty_extension">Extensão de Garantia</option>
@@ -124,7 +125,7 @@ export function ServiceContractModal({ open, onOpenChange, contract, accountId, 
                             </label>
                             <ThemeSelect
                                 value={status}
-                                onChange={(e) => setStatus(e.target.value as any)}
+                                onChange={(e) => setStatus(e.target.value as ServiceContract['status'])}
                             >
                                 <option value="active">Ativo / Vigente</option>
                                 <option value="pending_renewal">Pendente Renovação</option>

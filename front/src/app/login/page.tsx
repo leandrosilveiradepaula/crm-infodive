@@ -71,8 +71,8 @@ function LoginForm() {
                     setIsLogin(true); // Switch back to login
                 }
             }
-        } catch (err: any) {
-            setError(err.message || 'Ocorreu um erro.');
+        } catch (err: unknown) {
+            setError(err instanceof Error && err.message ? err.message : 'Ocorreu um erro.');
         } finally {
             if (!navigating) setLoading(false);
         }

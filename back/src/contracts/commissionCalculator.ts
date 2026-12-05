@@ -26,7 +26,7 @@ export function calculateDealCommission(
     if (typeof ownerRules === 'string') {
         try {
             rules = JSON.parse(ownerRules);
-        } catch (e) {
+        } catch {
             rules = undefined;
         }
     } else {

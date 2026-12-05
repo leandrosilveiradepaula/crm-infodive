@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import type { DashboardRecentDeal } from '@/types/deal';
 import { reorderVisibleDashboardWidgets } from '@/lib/dashboard-layout';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
-import { X, Settings, RotateCcw, GripHorizontal, Layout, CalendarDays, Layout as LayoutIcon } from 'lucide-react';
+import { X, Settings, RotateCcw, GripHorizontal, CalendarDays, Layout as LayoutIcon } from 'lucide-react';
 
 // Widget Imports
 import { StatsWidget } from '@/components/dashboard/StatsWidget';
@@ -17,7 +17,7 @@ import { TasksWidget } from '@/components/dashboard/TasksWidget';
 import { ContactSuggestionsWidget } from '@/components/email/ContactSuggestionsWidget';
 import { AiActionsWidget } from '@/components/dashboard/AiActionsWidget';
 import { PageHeader } from '@/components/layout/PageHeader';
-import {calculateDashboardMetrics,reportingQuarter} from '@/utils/analytics';
+import { calculateDashboardMetrics, reportingQuarter, type DashboardMetrics, type ReportingDeal } from '@/utils/analytics';
 
 interface DashboardWidget {
     id: string;
@@ -38,34 +38,23 @@ const DEFAULT_LAYOUT: DashboardWidget[] = [
     { id: 'ai_suggestions', isVisible: true, colSpan: 'md:col-span-2 xl:col-span-3' }
 ];
 
-interface DashboardClientPageProps {
-    initialMetrics: any;
-    initialRecentDeals: DashboardRecentDeal[];
-    initialTasks: any[];
-    initialDeals: any[];
+interface DashboardUpcomingTask {
+    id: string;
+    title: string;
+    dueDate?: string | null;
+    priority?: string | null;
+    status?: string | null;
 }
 
-const DEFAULT_METRICS = {
-    totalPipeline: 0,
-    weightedForecast: 0,
-    wonThisMonth: 0,
-    winRate: 0,
-    avgDealSize: 0,
-    stagnantDeals: 0,
-    totalDeals: 0,
-    wonDeals: 0,
-    lostDeals: 0,
-    healthScore: 0,
-    dealsByStage: [],
-    dealsByOwner: [],
-    monthlyRevenue: []
-};
+interface DashboardClientPageProps {
+    initialMetrics: DashboardMetrics;
+    initialRecentDeals: DashboardRecentDeal[];
+    initialTasks: DashboardUpcomingTask[];
+    initialDeals: ReportingDeal[];
+}
 
-export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initialTasks, initialDeals }: DashboardClientPageProps) => {
-    const metrics = initialMetrics || DEFAULT_METRICS;
+export const DashboardClientPage = ({ initialRecentDeals, initialDeals }: DashboardClientPageProps) => {
     const recentDeals = initialRecentDeals || [];
-    const tasks = initialTasks || [];
-    const allDeals = initialDeals || [];
 
     // Layout Config State
     const [widgets, setWidgets] = useState<DashboardWidget[]>(DEFAULT_LAYOUT);
@@ -77,9 +66,10 @@ export const DashboardClientPage = ({ initialMetrics, initialRecentDeals, initia
 
     // Filtered + computed metrics
     const filteredMetrics = useMemo(() => {
-        const filtered=selectedQuarters.length?allDeals.filter(deal=>selectedQuarters.includes(reportingQuarter(deal)||'')):allDeals;
-        return calculateDashboardMetrics(filtered,selectedQuarters);
-    }, [allDeals, selectedQuarters]);
+        const allDeals = initialDeals || [];
+        const filtered = selectedQuarters.length ? allDeals.filter(deal => selectedQuarters.includes(reportingQuarter(deal) || '')) : allDeals;
+        return calculateDashboardMetrics(filtered, selectedQuarters);
+    }, [initialDeals, selectedQuarters]);
 
     // Handle Drag End
     const onDragEnd = (result: DropResult) => {

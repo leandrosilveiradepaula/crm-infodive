@@ -6,12 +6,28 @@ import { requirePermission } from '@crm/back/lib/server-authorization';
 import { validateReconciliationResponse } from '@/lib/reconciliation-validation';
 
 type InstallmentSalesOrder = {
+    id?: string;
+    organization_id?: string;
+    deal_id?: string | null;
     deal?: {
+        id?: string;
+        organization_id?: string;
+        account_id?: string | null;
         title?: string;
         customer?: {
+            id?: string;
+            organization_id?: string;
             name?: string;
-        };
-    };
+        } | null;
+    } | null;
+};
+
+type ReconcileInstallmentRow = {
+    id: string;
+    amount: number;
+    due_date: string;
+    status: string;
+    sales_order: InstallmentSalesOrder | null;
 };
 
 async function handlePOST(req: NextRequest) {
@@ -52,8 +68,9 @@ async function handlePOST(req: NextRequest) {
             .eq('sales_order.billing_entity', 'infodive')
             .in('status', ['pending', 'overdue']).limit(1001);
 
+        const installmentRows = (installments ?? []) as unknown as ReconcileInstallmentRow[];
         if (instError || !Array.isArray(installments) || count!==installments.length || installments.length > 1000 ||
-            installments.some((i:any)=>!i.sales_order||i.sales_order.organization_id!==organizationId||
+            installmentRows.some((i)=>!i.sales_order||i.sales_order.organization_id!==organizationId||
                 (i.sales_order.deal_id!=null&&(!i.sales_order.deal||i.sales_order.deal.id!==i.sales_order.deal_id||
                     i.sales_order.deal.organization_id!==organizationId||
                     (i.sales_order.deal.account_id!=null&&(!i.sales_order.deal.customer||

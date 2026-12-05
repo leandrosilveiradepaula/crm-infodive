@@ -24,7 +24,7 @@ describe('catalog form and server permission boundary',()=>{
         expect(validateProductMutation({...valid,brand:''},true)).toBeNull();
         expect(validateProductMutation({name:42},false)).toBeNull();
         expect(validateProductMutation({},false)).toBeNull();
-        expect(pickCatalogProductFields({...valid,id,organization_id:org,price:500} as any)).toEqual(valid);
+        expect(pickCatalogProductFields({...valid,id,organization_id:org,price:500} as unknown as Parameters<typeof pickCatalogProductFields>[0])).toEqual(valid);
     });
     it.each(['admin','manager','vendedor','support'])('uses the current catalog matrix for direct actions: %s',async role=>{
         m.permission.mockImplementation(async permission=>{

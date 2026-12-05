@@ -4,15 +4,18 @@ import { detectColumns } from '@crm/back/contracts/excel';
 
 export { detectColumns, type ColumnMapping, type ParsedRow };
 
+export type ExcelCell = string | number | boolean | null | undefined;
+export type ExcelRow = ExcelCell[];
+
 /**
  * Parse Excel file and return rows as 2D array
  */
-export const parseExcel = async (file: File): Promise<any[][]> => {
+export const parseExcel = async (file: File): Promise<ExcelRow[]> => {
     // Dynamic import to avoid build errors if package is missing
     let XLSX;
     try {
         XLSX = await import('xlsx');
-    } catch (e) {
+    } catch {
         throw new Error('Biblioteca XLSX não encontrada. Por favor, instale com "npm install xlsx"');
     }
 
@@ -24,7 +27,7 @@ export const parseExcel = async (file: File): Promise<any[][]> => {
                 const workbook = XLSX.read(data, { type: 'array' });
                 const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
                 const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1 });
-                resolve(rows as any[][]);
+                resolve(rows as ExcelRow[]);
             } catch (error) {
                 reject(error);
             }
@@ -37,7 +40,7 @@ export const parseExcel = async (file: File): Promise<any[][]> => {
 /**
  * Parse CSV file and return rows as 2D array
  */
-export const parseCSV = (file: File): Promise<any[][]> => {
+export const parseCSV = (file: File): Promise<string[][]> => {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = (e) => {
@@ -61,7 +64,7 @@ export const parseCSV = (file: File): Promise<any[][]> => {
 /**
  * Find the most likely header row by scoring rows based on known keywords
  */
-export const findHeaderRow = (rows: any[][]): { headerRow: string[], index: number } => {
+export const findHeaderRow = (rows: unknown[][]): { headerRow: string[], index: number } => {
     let bestScore = 0;
     let bestIndex = 0;
 
@@ -107,7 +110,7 @@ export const findHeaderRow = (rows: any[][]): { headerRow: string[], index: numb
  * Apply column mapping to rows and return parsed products
  */
 export const applyMapping = (
-    rows: any[][],
+    rows: unknown[][],
     mapping: ColumnMapping,
     headers: string[]
 ): ParsedRow[] => {

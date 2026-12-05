@@ -1,5 +1,5 @@
 import React from 'react';
-import { TrendingUp, TrendingDown, DollarSign, Minus, Divide, ArrowRight, FileText } from 'lucide-react';
+import { TrendingUp, DollarSign, Minus, FileText } from 'lucide-react';
 import { formatCurrency as formatCurrencyUtil } from '@/utils/format';
 
 interface FinancialSummaryCardProps {

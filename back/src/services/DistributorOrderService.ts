@@ -100,7 +100,7 @@ export class DistributorOrderService {
 
         const workbook = new ExcelJS.Workbook();
         const fileBuffer = fs.readFileSync(templatePath);
-        await workbook.xlsx.load(fileBuffer as unknown as any);
+        await workbook.xlsx.load(fileBuffer as unknown as Parameters<typeof workbook.xlsx.load>[0]);
 
         const worksheet = workbook.getWorksheet("Pedido HW");
         if (!worksheet) throw new Error('Não foi possível processar o pedido do distribuidor.');
@@ -163,10 +163,21 @@ export class DistributorOrderService {
         // --- SURGICAL GRID CLEANING (Deep Fix) ---
         // To prevent "Shared Formula master must exist" error, we must sanitize the entire grid area
         // (B39:E46) before injecting any data, stripping all internal formula metadata from the template.
+        interface ExcelInternalCell {
+            _formula?: unknown;
+            _sharedFormula?: unknown;
+            _value?: {
+                model?: {
+                    formula?: unknown;
+                    sharedFormula?: unknown;
+                    result?: unknown;
+                };
+            };
+        }
         for (let r = 39; r <= 46; r++) {
             ['B', 'C', 'D', 'E'].forEach(col => {
                 const cell = worksheet.getCell(`${col}${r}`);
-                const internalCell = cell as any;
+                const internalCell = cell as unknown as ExcelInternalCell;
 
                 // Set to null while force-clearing all internal formula properties
                 cell.value = null;

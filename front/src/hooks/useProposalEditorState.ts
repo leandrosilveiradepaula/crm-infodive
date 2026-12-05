@@ -259,8 +259,20 @@ function createInitialState(deal: Deal): ProposalEditorState {
     };
 }
 
+export interface ProposalEditorInitialData {
+    editableTexts?: Partial<EditableTexts>;
+    config?: Partial<EditorConfig>;
+    aiSummary?: string;
+    objectives?: ObjectiveItem[];
+    simplifiedProductNames?: Record<string, string>;
+    softwareHighlights?: Array<{ title: string; value: string }>;
+    benefitTiles?: Array<{ value: string; label: string }>;
+    activeSections?: string[];
+    [key: string]: unknown;
+}
+
 // ── Hook ──────────────────────────────────────────────────────────────
-export function useProposalEditorState(deal: Deal, initialData?: any) {
+export function useProposalEditorState(deal: Deal, initialData?: ProposalEditorInitialData | null) {
     const initFn = useCallback((d: Deal) => {
         const defaultState = createInitialState(d);
         if (!initialData) return defaultState;
@@ -296,9 +308,10 @@ export function useProposalEditorState(deal: Deal, initialData?: any) {
             }));
 
             // Preserve the order from the DB
+            const savedActiveSections = initialData.activeSections;
             const newOrder = [...merged.sections].sort((a, b) => {
-                const aIndex = initialData.activeSections.indexOf(a.id);
-                const bIndex = initialData.activeSections.indexOf(b.id);
+                const aIndex = savedActiveSections.indexOf(a.id);
+                const bIndex = savedActiveSections.indexOf(b.id);
                 if (aIndex === -1 && bIndex === -1) return 0;
                 if (aIndex === -1) return 1;
                 if (bIndex === -1) return -1;
@@ -325,12 +338,12 @@ export function useProposalEditorState(deal: Deal, initialData?: any) {
     }, [deal.deal_products]);
 
     const toggleSection = useCallback((id: SectionId) => dispatch({ type: 'TOGGLE_SECTION', id }), []);
-    const updateText = useCallback((key: keyof EditableTexts, value: any) => dispatch({ type: 'UPDATE_TEXT', key, value }), []);
+    const updateText = useCallback(<K extends keyof EditableTexts>(key: K, value: EditableTexts[K]) => dispatch({ type: 'UPDATE_TEXT', key, value }), []);
     const updateDifferential = useCallback((index: number, field: 'title' | 'description' | 'icon', value: string) => dispatch({ type: 'UPDATE_DIFFERENTIAL', index, field, value }), []);
     const updateConfig = useCallback((updates: Partial<EditorConfig>) => dispatch({ type: 'UPDATE_CONFIG', updates }), []);
     const setTemplate = useCallback((template: TemplateType) => dispatch({ type: 'SET_TEMPLATE', template }), []);
     const selectSection = useCallback((id: SectionId | null) => dispatch({ type: 'SELECT_SECTION', id }), []);
-    const setAiData = useCallback((data: { summary?: string; objectives?: any[]; simplifiedProductNames?: Record<string, string> }) => dispatch({ type: 'SET_AI_DATA', data }), []);
+    const setAiData = useCallback((data: { summary?: string; objectives?: ObjectiveItem[]; simplifiedProductNames?: Record<string, string> }) => dispatch({ type: 'SET_AI_DATA', data }), []);
     const setAiSummary = useCallback((summary: string) => dispatch({ type: 'SET_AI_SUMMARY', summary }), []);
     const setSoftwareHighlights = useCallback((highlights: Array<{ title: string; value: string }>) => dispatch({ type: 'SET_SOFTWARE_HIGHLIGHTS', highlights }), []);
     const setBenefitTiles = useCallback((tiles: Array<{ value: string; label: string }>) => dispatch({ type: 'SET_BENEFIT_TILES', tiles }), []);
@@ -363,7 +376,7 @@ export function useProposalEditorState(deal: Deal, initialData?: any) {
             updates: { template, includeAISummary: true } 
         });
         dispatch({ type: 'SET_ACTIVE_SECTIONS', sections: active });
-    }, [deal, totalValue]);
+    }, [deal, totalValue, state.sections]);
 
     return {
         state,

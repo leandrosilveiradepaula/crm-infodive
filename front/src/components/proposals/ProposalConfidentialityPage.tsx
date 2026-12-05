@@ -92,8 +92,8 @@ export function ProposalConfidentialityPage({
                     paddingLeft: '20px',
                     borderLeft: `3px solid ${accentColor}`
                 }}>
-                    "A integridade das informações e a proteção da estratégia de TI são
-                    pilares fundamentais desta parceria comercial."
+                    &ldquo;A integridade das informações e a proteção da estratégia de TI são
+                    pilares fundamentais desta parceria comercial.&rdquo;
                 </div>
             </div>
 

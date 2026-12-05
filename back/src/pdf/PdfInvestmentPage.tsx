@@ -1,7 +1,7 @@
 import { proposalDocumentPrimitives } from '../contracts/proposal-document-colors';
 import React from 'react';
 import { Page, View, Text, Image } from '@react-pdf/renderer';
-import { PdfColors } from './pdfStyles';
+import { PdfColors, type PdfDistributor, type PdfStyles } from './pdfStyles';
 import { getLogoBase64 } from './pdfAssetsLoader';
 import { getClassificationLabel } from '../contracts/productClassification';
 import type { BillingOverride } from '../contracts/proposal-editor';
@@ -18,16 +18,25 @@ type PdfInvestmentProduct = ProposalDisplayItem & {
     pricingGroupTitle?: string;
 };
 
+interface PdfBillingGroup {
+    title: string;
+    displayTitle: string;
+    products: DealProduct[];
+    type: 'reseller' | 'direct';
+    displayCnpj?: string | null;
+    displayTerms?: string | null;
+}
+
 interface PdfInvestmentPageProps {
-    products: any[];
+    products: DealProduct[];
     simplifiedProductNames?: Record<string, string>;
     showBillingInfo: boolean;
     isPriceStudy: boolean;
     priceStudyValidity: string;
-    distributors?: any[];
+    distributors?: PdfDistributor[];
     billingOverrides?: Record<string, BillingOverride>;
     pdfColors: PdfColors;
-    pdfStyles: any;
+    pdfStyles: PdfStyles;
 }
 
 export function PdfInvestmentPage({
@@ -54,7 +63,7 @@ export function PdfInvestmentPage({
 
     const showSkuColumn = mainProducts.some(item => item.product.show_sku_on_proposal !== false && !!item.product.sku);
 
-    const formatCNPJ = (cnpj: string) => {
+    const formatCNPJ = (cnpj?: string | null) => {
         if (!cnpj) return '-';
         const cleaned = cnpj.replace(/\D/g, '');
         if (cleaned.length !== 14) return cnpj;
@@ -281,7 +290,7 @@ export function PdfInvestmentPage({
 
                         {/* ═══ Billing Info — Grouped by Billing Entity ═══ */}
                         {(() => {
-                            const billingGroups: any[] = [];
+                            const billingGroups: PdfBillingGroup[] = [];
                             
                             // 1. Reseller Group
                             const resellerProducts = rawMainProducts.filter(p => p.billing_type === 'direct' || !p.billing_type);
@@ -317,7 +326,7 @@ export function PdfInvestmentPage({
                                 const displayCnpj = (dCnpj !== 'no-cnpj' ? dCnpj : undefined) || override?.selectedCnpj || dist?.cnpj;
 
                                 // Try to resolve branch name if a specific CNPJ is chosen
-                                const branch = dist?.account_branches?.find((b: any) => b.cnpj === dCnpj);
+                                const branch = dist?.account_branches?.find((b) => b.cnpj === dCnpj);
                                 const displayName = branch?.name || override?.selectedBranchName || dist?.name || 'Distribuidor';
                                 
                                 billingGroups.push({
@@ -370,7 +379,7 @@ export function PdfInvestmentPage({
                                                 Produtos neste faturamento:
                                             </Text>
                                             <Text style={{ fontSize: 9, color: pdfColors.primary, fontWeight: 'bold', lineHeight: 1.4 }}>
-                                                {Array.from(group.products.reduce((acc: Map<string, string>, p: any) => {
+                                                {Array.from(group.products.reduce((acc: Map<string, string>, p: DealProduct) => {
                                                     const rawName = (simplifiedProductNames[p.name] || p.display_name || p.name || '').toString();
                                                     // Nuclear clean: remove ALL types of invisible spaces, normalize to single space, trim, and handle Case
                                                     const clean = rawName.replace(/[\s\u00A0\u1680\u180e\u2000-\u200a\u202f\u205f\u3000\ufeff\u200b]+/g, ' ').trim();

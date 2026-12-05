@@ -77,8 +77,8 @@ export function SignatureModal({ isOpen, onClose, proposalToken, proposalTitle, 
                 onClose();
                 window.location.reload(); // Reload to show updated status
             }, 3000);
-        } catch (error: any) {
-            toast.error(error.message);
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Erro ao assinar proposta');
             setLoading(false);
         }
     };

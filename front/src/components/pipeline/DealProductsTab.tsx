@@ -1,98 +1,85 @@
-
 import React, { useState } from 'react';
-import {
-    Package, Plus, Trash2, FileSpreadsheet, X, Zap, Calendar
-} from 'lucide-react';
+import { Package, Plus, Trash2, FileSpreadsheet, X } from 'lucide-react';
 import { DndContext, closestCenter, type DragEndEvent, useSensor, useSensors, PointerSensor, KeyboardSensor } from '@dnd-kit/core';
 import { arrayMove, SortableContext, verticalListSortingStrategy, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { TabsContent } from '@/components/ui/tabs';
 import { toast } from 'sonner';
-import { formatCurrency } from '@/utils/format';
 import { ProductSearch } from './ProductSearch';
-import { SupplierCostReferences } from './product-row/SupplierCostReferences';
-import { SortableProductRow } from './SortableProductRow';
-import { Deal, type DealProduct } from '@/types/deal';
+import { SortableProductRow, type ProductItem } from './SortableProductRow';
+import type { Deal, DealProduct } from '@/types/deal';
 import { updateDeal, reorderDealProducts, removeDealProduct, updateDealProduct, bulkAddDealProducts } from '@/api-clients/pipeline';
 import { ImportDealProductsModal } from './ImportDealProductsModal';
-import { calculateDealValue, calculateDealTotalCost } from '@/utils/dealCalculations';
+import { calculateDealValue } from '@/utils/dealCalculations';
 import { sortProductsHierarchically } from '@/utils/productSorting';
 import { normalizePricingModel } from './product-row/pricingModel';
 import { normalizeDealProductCurrencyFields } from '@crm/back/contracts/dealProductCurrencyPayload';
-import { normalizePresentInUsdState } from './product-row/presentInUsd';
 import { applyCurrencyPricingEdit, isCurrencyPricingField } from './product-row/currencyPricingEdit';
+import { applyDealProductFieldUpdate, type DistributorAccountLike } from '@/utils/productFinancialCalculations';
+import { DealCatalogProductBanner, type CatalogProductOption } from './DealCatalogProductBanner';
+import { DealProductsFooter } from './DealProductsFooter';
+import { createDealProductsImportHandler } from './useDealProductsImport';
 
 interface DealProductsTabProps {
     deal: Deal;
     setDeal: React.Dispatch<React.SetStateAction<Deal>>;
     isEditing: boolean;
     setIsEditing: (value: boolean) => void;
-    distributors?: any[];
+    distributors?: DistributorAccountLike[];
     isLoading?: boolean;
 }
 
-export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distributors = [], isLoading = false }: DealProductsTabProps) {
-    // Local State for Products Tab
+export function DealProductsTab({
+    deal,
+    setDeal,
+    isEditing,
+    setIsEditing,
+    distributors = [],
+}: DealProductsTabProps) {
     const [selectedProducts, setSelectedProducts] = useState<Set<string>>(new Set());
     const [expandedProducts, setExpandedProducts] = useState<Set<string>>(new Set());
     const [showProductSearch, setShowProductSearch] = useState(false);
-    const [selectedCatalogProduct, setSelectedCatalogProduct] = useState<any>(null);
+    const [selectedCatalogProduct, setSelectedCatalogProduct] = useState<CatalogProductOption | null>(null);
     const [newProductQuantity, setNewProductQuantity] = useState(1);
     const [showImportModal, setShowImportModal] = useState(false);
     const [targetImportProductId, setTargetImportProductId] = useState<string | null>(null);
 
-    // Dnd Sensors
     const sensors = useSensors(
-        useSensor(PointerSensor, {
-            activationConstraint: {
-                distance: 8,
-            },
-        }),
-        useSensor(KeyboardSensor, {
-            coordinateGetter: sortableKeyboardCoordinates,
-        })
+        useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+        useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
     );
 
-    // Handlers
     const toggleProductExpansion = (productId: string) => {
-        const newExpanded = new Set(expandedProducts);
-        if (newExpanded.has(productId)) newExpanded.delete(productId);
-        else newExpanded.add(productId);
-        setExpandedProducts(newExpanded);
+        const next = new Set(expandedProducts);
+        if (next.has(productId)) next.delete(productId);
+        else next.add(productId);
+        setExpandedProducts(next);
     };
 
     const toggleSelectProduct = (productId: string) => {
-        const newSelected = new Set(selectedProducts);
-        if (newSelected.has(productId)) newSelected.delete(productId);
-        else newSelected.add(productId);
-        setSelectedProducts(newSelected);
+        const next = new Set(selectedProducts);
+        if (next.has(productId)) next.delete(productId);
+        else next.add(productId);
+        setSelectedProducts(next);
     };
 
     const handleDragEnd = async (event: DragEndEvent) => {
         const { active, over } = event;
         if (over && active.id !== over.id) {
             const products = deal.deal_products || [];
-            const oldIndex = products.findIndex(p => p.id === active.id);
-            const newIndex = products.findIndex(p => p.id === over.id);
+            const oldIndex = products.findIndex((p) => p.id === active.id);
+            const newIndex = products.findIndex((p) => p.id === over.id);
 
             const newProducts = arrayMove(products, oldIndex, newIndex).map((p, idx) => ({
                 ...p,
-                display_order: idx
+                display_order: idx,
             }));
-
-            // Hierarchical sort enforces relationships even after a visually wild drag
             const sortedProducts = sortProductsHierarchically(newProducts);
-
-            // Optimistic Update
-            setDeal(prev => ({ ...prev, deal_products: sortedProducts }));
+            setDeal((prev) => ({ ...prev, deal_products: sortedProducts }));
 
             try {
-                await reorderDealProducts(newProducts.map(p => ({
-                    id: p.id,
-                    display_order: p.display_order
-                })));
-            } catch (error) {
+                await reorderDealProducts(newProducts.map((p) => ({ id: p.id, display_order: p.display_order })));
+            } catch {
                 toast.error('Erro ao salvar nova ordem');
             }
         }
@@ -100,15 +87,10 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
 
     const handleRemoveProduct = async (id: string) => {
         if (confirm('Tem certeza que deseja remover este produto?')) {
-            const newProducts = (deal.deal_products || []).filter(p => p.id !== id);
+            const newProducts = (deal.deal_products || []).filter((p) => p.id !== id);
             const newTotalValue = calculateDealValue(newProducts);
 
-            setDeal(prev => ({
-                ...prev,
-                deal_products: newProducts,
-                value: newTotalValue
-            }));
-
+            setDeal((prev) => ({ ...prev, deal_products: newProducts, value: newTotalValue }));
             await removeDealProduct(id);
             await updateDeal(deal.id, { value: newTotalValue });
             toast.success('Produto removido');
@@ -118,17 +100,10 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
     const handleBulkDelete = async () => {
         if (!confirm(`Excluir ${selectedProducts.size} produtos selecionados?`)) return;
 
-        const keeping = (deal.deal_products || []).filter(p => !selectedProducts.has(p.id));
+        const keeping = (deal.deal_products || []).filter((p) => !selectedProducts.has(p.id));
         const newTotalValue = calculateDealValue(keeping);
+        setDeal((prev) => ({ ...prev, deal_products: keeping, value: newTotalValue }));
 
-        setDeal(prev => ({
-            ...prev,
-            deal_products: keeping,
-            value: newTotalValue
-        }));
-
-        // Note: bulkRemoveDealProducts needs to be imported if available, or loop removeDealProduct
-        // Assuming implementation exists or using loop for now as per likely codebase state
         for (const id of selectedProducts) {
             await removeDealProduct(id);
         }
@@ -164,138 +139,60 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
             show_sku_on_proposal: selectedCatalogProduct.show_sku_on_proposal,
             pricing_model: normalizePricingModel(selectedCatalogProduct.pricing_model),
             present_in_usd: false,
-            display_order: (deal.deal_products?.length || 0)
+            display_order: deal.deal_products?.length || 0,
         };
 
         try {
-            // Optimistic update done in parent usually, but here we invoke action directly?
-            // Existing logic in ViewDealModal used addDealProduct.
-            // But wait, ViewDealModal didn't have handleConfirmAddProduct visible in the snippet.
-            // I'll assume standard add logic.
-            // ACTUALLY, checking the snippet again... line 809 calls handleConfirmAddProduct.
-            // I don't have the implementation of handleConfirmAddProduct in the snippet, so I'll reimplement it robustly.
-
-            // Re-implementing based on typical pattern
             const result = await bulkAddDealProducts(deal.id, [newProduct]);
             if (result && result.length > 0) {
-                const added = result[0];
-                const currentProducts = deal.deal_products || [];
-                const updatedProducts = [...currentProducts, added];
+                const updatedProducts = [...(deal.deal_products || []), result[0]];
                 const newTotal = calculateDealValue(updatedProducts);
 
-                setDeal(prev => ({
-                    ...prev,
-                    deal_products: updatedProducts,
-                    value: newTotal
-                }));
+                setDeal((prev) => ({ ...prev, deal_products: updatedProducts, value: newTotal }));
                 await updateDeal(deal.id, { value: newTotal });
 
                 toast.success('Produto adicionado!');
                 setShowProductSearch(false);
                 setSelectedCatalogProduct(null);
             }
-        } catch (error) {
+        } catch {
             toast.error('Erro ao adicionar produto');
         }
     };
 
-    const moveProduct = async (id: string, direction: 'up' | 'down') => {
-        const sortedProducts = [...(deal.deal_products || [])];
-        const index = sortedProducts.findIndex(p => p.id === id);
-        if (index === -1) return;
-
-        const targetIndex = direction === 'up' ? index - 1 : index + 1;
-        if (targetIndex < 0 || targetIndex >= sortedProducts.length) return;
-
-        const [movedProduct] = sortedProducts.splice(index, 1);
-        sortedProducts.splice(targetIndex, 0, movedProduct);
-
-        const reordered = sortedProducts.map((p, idx) => ({ ...p, display_order: idx }));
-        setDeal(prev => ({ ...prev, deal_products: reordered }));
-
-        try {
-            await reorderDealProducts(reordered);
-        } catch {
-            toast.error('Erro ao reordenar produtos');
-            setDeal(prev => ({ ...prev, deal_products: deal.deal_products }));
-        }
-    };
-
-    const handleUpdateProduct = async (id: string, field: any, value: any) => {
-        const current = deal.deal_products?.find(p => p.id === id);
+    const handleUpdateProduct = async (id: string, field: keyof ProductItem, value: unknown) => {
+        const current = deal.deal_products?.find((p) => p.id === id);
         if (!current) return;
-        const currencyEdit = isCurrencyPricingField(field) ? applyCurrencyPricingEdit(current, field, value) : null;
+
+        const fieldName = String(field);
+        const currencyEdit = isCurrencyPricingField(fieldName)
+            ? applyCurrencyPricingEdit(current, fieldName, value)
+            : null;
         if (currencyEdit && !currencyEdit.ok) {
             toast.error(currencyEdit.error);
             return;
         }
-        const updatedProducts = (deal.deal_products || []).map(p => {
-            if (p.id === id) {
-                if (currencyEdit?.ok) return currencyEdit.product;
-                const updated = { ...p };
 
-                // Special Logic: If updating 'description' (Details Table), recalculate based on sum
-                if (field === 'description') {
-                    try {
-                        const details: any[] = JSON.parse(String(value));
-                        // Only recalculate if there's at least one item with a price defined
-                        const hasPrices = details.some(item => (Number(item.unit_price) || 0) > 0);
-                        const totalSum = details.reduce((acc, item) => acc + ((Number(item.quantity) || 0) * (Number(item.unit_price) || 0)), 0);
-                        updated.description = value;
-
-                        if (hasPrices && totalSum > 0) {
-                            if (updated.is_bid) {
-                                updated.unit_price = parseFloat(totalSum.toFixed(2));
-                                const margin = updated.margin || 0;
-                                updated.cost = parseFloat((updated.unit_price * (1 - (margin / 100))).toFixed(2));
-                            } else {
-                                updated.cost = parseFloat(totalSum.toFixed(2));
-                                const marginToUse = typeof updated.margin === 'number' ? updated.margin : 20;
-                                updated.unit_price = parseFloat(((updated.cost || 0) / (1 - (marginToUse / 100))).toFixed(2));
-                            }
-                        }
-                    } catch (e) {
-                        (updated as any)[field] = value;
-                    }
-                } else {
-                    (updated as any)[field] = value;
-                }
-
-                // Math Engine
-                const isBidActive = field === 'is_bid' ? value : updated.is_bid;
-                if (isBidActive) {
-                    if (field === 'unit_price') {
-                        updated.cost = parseFloat((Number(value) * (1 - ((updated.margin || 0) / 100))).toFixed(2));
-                    } else if (field === 'margin') {
-                        updated.cost = parseFloat(((updated.unit_price || 0) * (1 - (Number(value) / 100))).toFixed(2));
-                    } else if (field === 'cost') {
-                        if (updated.unit_price) updated.margin = parseFloat(((1 - (Number(value) / updated.unit_price)) * 100).toFixed(2));
-                    }
-                } else {
-                    if (field === 'cost' || field === 'margin') {
-                        const marginToUse = typeof updated.margin === 'number' ? updated.margin : 20;
-                        updated.unit_price = parseFloat(((updated.cost || 0) / (1 - (marginToUse / 100))).toFixed(2));
-                    }
-                }
-                return normalizePresentInUsdState(updated);
-            }
-            return p;
+        const updatedProducts = (deal.deal_products || []).map((p) => {
+            if (p.id !== id) return p;
+            if (currencyEdit?.ok) return currencyEdit.product;
+            return applyDealProductFieldUpdate(p, fieldName, value);
         });
 
         const newTotalValue = calculateDealValue(updatedProducts);
-        setDeal(prev => ({ ...prev, deal_products: updatedProducts, value: newTotalValue }));
+        setDeal((prev) => ({ ...prev, deal_products: updatedProducts, value: newTotalValue }));
 
         try {
-            const productToUpdate = updatedProducts.find(p => p.id === id);
+            const productToUpdate = updatedProducts.find((p) => p.id === id);
             if (productToUpdate) {
-                const payload: any = {
-                    [field]: value,
+                const payload = {
+                    [fieldName]: value,
                     unit_price: productToUpdate.unit_price,
                     cost: productToUpdate.cost,
                     margin: productToUpdate.margin,
                     is_optional: productToUpdate.is_optional,
-                    ...normalizeDealProductCurrencyFields(productToUpdate)
-                };
+                    ...normalizeDealProductCurrencyFields(productToUpdate),
+                } as Partial<DealProduct>;
                 await updateDealProduct(id, payload);
                 await updateDeal(deal.id, { value: newTotalValue });
             }
@@ -305,47 +202,48 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
     };
 
     const handleLinkProduct = async (childId: string, parentId: string) => {
-        const updatedProducts = (deal.deal_products || []).map(p =>
-            p.id === childId ? { ...p, parent_id: parentId } : p
+        const updatedProducts = (deal.deal_products || []).map((p) =>
+            p.id === childId ? { ...p, parent_id: parentId } : p,
         );
         const sortedProducts = sortProductsHierarchically(updatedProducts);
         const newTotalValue = calculateDealValue(sortedProducts);
 
-        setDeal(prev => ({
-            ...prev,
-            deal_products: sortedProducts,
-            value: newTotalValue
-        }));
-
+        setDeal((prev) => ({ ...prev, deal_products: sortedProducts, value: newTotalValue }));
         await updateDealProduct(childId, { parent_id: parentId });
         await updateDeal(deal.id, { value: newTotalValue });
         toast.success('Item vinculado com sucesso');
     };
 
     const handleUnlinkProduct = async (childId: string) => {
-        const updatedProducts = (deal.deal_products || []).map(p =>
-            p.id === childId ? { ...p, parent_id: null } : p
+        const updatedProducts = (deal.deal_products || []).map((p) =>
+            p.id === childId ? { ...p, parent_id: null } : p,
         );
         const sortedProducts = sortProductsHierarchically(updatedProducts);
         const newTotalValue = calculateDealValue(sortedProducts);
 
-        setDeal(prev => ({
-            ...prev,
-            deal_products: sortedProducts,
-            value: newTotalValue
-        }));
-
+        setDeal((prev) => ({ ...prev, deal_products: sortedProducts, value: newTotalValue }));
         await updateDealProduct(childId, { parent_id: null });
         await updateDeal(deal.id, { value: newTotalValue });
         toast.success('Item desvinculado');
     };
 
+    const handleImportProducts = createDealProductsImportHandler({
+        deal,
+        setDeal,
+        targetImportProductId,
+        onDone: () => {
+            setShowImportModal(false);
+            setTargetImportProductId(null);
+        },
+    });
+
+    const dealProducts = deal.deal_products || [];
 
     return (
         <TabsContent value="products" tabIndex={0} className="ds-deal-content-scroll mt-0 flex flex-col flex-1 min-h-0 min-w-0 w-full overflow-y-auto overflow-x-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
             <div className="flex shrink-0 flex-wrap justify-between items-center gap-3 mb-6">
                 <div className="flex-1">
-                    <h2 className="text-section-title font-bold text-foreground">Produtos & Serviços</h2>
+                    <h2 className="text-section-title font-bold text-foreground">Produtos &amp; Serviços</h2>
                     <p className="text-body-ui text-muted-foreground">Gerencie o escopo desta oportunidade</p>
                 </div>
                 <div className="flex min-w-0 flex-wrap gap-3 items-center">
@@ -362,7 +260,7 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
                     )}
                     {showProductSearch && (
                         <div className="w-full max-w-[450px] min-w-0 animate-in slide-in-from-right-4 duration-300">
-                            <ProductSearch onSelect={(p: any) => setSelectedCatalogProduct(p)} />
+                            <ProductSearch onSelect={(p) => setSelectedCatalogProduct(p as CatalogProductOption)} />
                         </div>
                     )}
 
@@ -384,9 +282,9 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
 
                             <Button
                                 type="button"
-                                variant={showProductSearch ? "outline" : "default"}
+                                variant={showProductSearch ? 'outline' : 'default'}
                                 aria-expanded={showProductSearch}
-                                className={showProductSearch ? "text-foreground" : undefined}
+                                className={showProductSearch ? 'text-foreground' : undefined}
                                 onClick={handleAddProduct}
                             >
                                 {showProductSearch ? <X className="w-4 h-4 mr-2" /> : <Plus className="w-4 h-4 mr-2" />}
@@ -398,57 +296,21 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
             </div>
 
             {isEditing && selectedCatalogProduct && (
-                <div className="mb-6 shrink-0 space-y-[var(--ds-deal-section-gap)] animate-in fade-in slide-in-from-top-4 duration-300">
-                    <div className="bg-muted/50 border border-border rounded-[var(--radius-panel)] p-4 flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex min-w-0 items-center gap-3">
-                            <div className="h-12 w-12 shrink-0 bg-primary/10 rounded-[var(--radius-control)] flex items-center justify-center">
-                                <Package className="h-6 w-6 text-primary" />
-                            </div>
-                            <div className="min-w-0">
-                                <h4 className="text-body-ui font-semibold text-foreground ds-case-default tracking-normal [overflow-wrap:anywhere]">{selectedCatalogProduct.name}</h4>
-                                <div className="flex flex-wrap items-center gap-2 mt-1 [overflow-wrap:anywhere]">
-                                    <span className="text-metadata-ui text-muted-foreground font-mono bg-muted px-1.5 py-0.5 rounded tracking-normal">{selectedCatalogProduct.sku}</span>
-                                    <span className="text-metadata-ui text-primary font-bold bg-primary/10 px-1.5 py-0.5 rounded">{selectedCatalogProduct.brand}</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-3">
-                            <div className="text-right">
-                                <label htmlFor={`catalog-quantity-${deal.id}`} className="text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal block mb-1">Quantidade</label>
-                                <Input
-                                    id={`catalog-quantity-${deal.id}`}
-                                    type="number"
-                                    min="1"
-                                    value={newProductQuantity}
-                                    onChange={(e: any) => setNewProductQuantity(parseInt(e.target.value) || 1)}
-                                    className="h-9 w-24 bg-background border-input text-center font-bold text-foreground focus:ring-primary"
-                                    onFocus={(e: any) => e.target.select()}
-                                />
-                            </div>
-                            <Button
-                                onClick={handleConfirmAddProduct}
-                                className="bg-primary text-primary-foreground hover:bg-primary/90 font-semibold text-metadata-ui ds-case-default tracking-normal px-8 shadow-card-ui shadow-primary/20 rounded-[var(--radius-panel)]"
-                            >
-                                Incluir na Oportunidade
-                            </Button>
-                        </div>
-                    </div>
-                    {(selectedCatalogProduct.price==null||selectedCatalogProduct.cost==null)&&<p className="ds-type-body text-muted-foreground py-2">O catálogo não possui todos os valores financeiros. Defina o custo e o preço de venda na oportunidade antes de concluir a precificação.</p>}
-                    <SupplierCostReferences key={selectedCatalogProduct.id} productId={selectedCatalogProduct.id}/>
-                </div>
+                <DealCatalogProductBanner
+                    dealId={deal.id}
+                    product={selectedCatalogProduct}
+                    quantity={newProductQuantity}
+                    onQuantityChange={setNewProductQuantity}
+                    onConfirmAdd={handleConfirmAddProduct}
+                />
             )}
 
             <div role="region" aria-label="Itens da oportunidade" tabIndex={0} className="bg-card rounded-[var(--radius-panel)] border border-border shadow-control-ui flex-none min-w-0 overflow-x-auto custom-scrollbar focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-                <DndContext
-                    sensors={sensors}
-                    collisionDetection={closestCenter}
-                    onDragEnd={handleDragEnd}
-                >
+                <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
                     <table className="w-full min-w-[var(--ds-deal-products-table-min-width)] text-left table-fixed">
                         <thead className="text-metadata-ui text-muted-foreground ds-case-default font-bold tracking-normal bg-muted/30">
                             <tr>
-                                <th className="w-10"></th>
+                                <th className="w-10" />
                                 <th className="pl-6 py-5 w-16 text-center">
                                     <div className="flex flex-col items-center gap-1">
                                         {isEditing && <span className="text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal">Sel.</span>}
@@ -458,15 +320,12 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
                                 <th className="px-4 py-5 text-center text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal w-24">Qtd</th>
                                 <th className="px-4 py-5 text-right text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal w-32">Preço Unit.</th>
                                 <th className="px-6 py-5 text-right text-metadata-ui font-bold text-foreground ds-case-default tracking-normal w-32">Total</th>
-                                <th className="w-10"></th>
+                                <th className="w-10" />
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border">
-                            <SortableContext
-                                items={(deal.deal_products || []).map(p => p.id)}
-                                strategy={verticalListSortingStrategy}
-                            >
-                                {(deal.deal_products?.length === 0) ? (
+                            <SortableContext items={dealProducts.map((p) => p.id)} strategy={verticalListSortingStrategy}>
+                                {dealProducts.length === 0 ? (
                                     <tr>
                                         <td colSpan={7} className="px-6 py-12 text-center">
                                             <div className="flex flex-col items-center justify-center space-y-4">
@@ -475,25 +334,21 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
                                             </div>
                                         </td>
                                     </tr>
-                                ) : (deal.deal_products || []).map((product, index) => (
+                                ) : dealProducts.map((product, index) => (
                                     <SortableProductRow
                                         key={product.id}
                                         product={product}
                                         isEditing={isEditing}
                                         isFirst={index === 0}
-                                        isLast={index === (deal.deal_products?.length || 0) - 1}
+                                        isLast={index === dealProducts.length - 1}
                                         selectedProducts={selectedProducts}
                                         toggleSelectProduct={toggleSelectProduct}
                                         toggleProductExpansion={toggleProductExpansion}
                                         expandedProducts={expandedProducts}
                                         handleUpdateProduct={handleUpdateProduct}
-                                        handleInputKeyDown={() => { }}
+                                        handleInputKeyDown={() => {}}
                                         handleRemoveProduct={handleRemoveProduct}
-                                        moveProduct={() => { }} // Implemented inside SortableProductRow mostly for up/down visual, but Logic is in parent?
-                                        // Wait, SortableProductRow calls moveProduct(id, 'up'|'down'). 
-                                        // I need to implement moveProduct logic if I want arrows to work.
-                                        // But for now, DnD is the main way.
-                                        // Let's pass a dummy or implement it if critical. 
+                                        moveProduct={() => {}}
                                         dealOwner={deal.owner_profile || deal.owner}
                                         editedDeal={deal}
                                         setEditedDeal={setDeal}
@@ -501,136 +356,26 @@ export function DealProductsTab({ deal, setDeal, isEditing, setIsEditing, distri
                                         setTargetImportProductId={setTargetImportProductId}
                                         onEnableEdit={() => setIsEditing(true)}
                                         distributors={distributors}
-                                        previousProduct={index > 0 ? (deal.deal_products || [])[index - 1] as any : undefined}
+                                        previousProduct={index > 0 ? dealProducts[index - 1] : undefined}
                                         onLink={handleLinkProduct}
                                         onUnlink={handleUnlinkProduct}
                                     />
                                 ))}
                             </SortableContext>
                         </tbody>
-                        <tfoot className="bg-muted/30 border-t border-border">
-                            <tr className="bg-card/50">
-                                <td className="w-10"></td>
-                                <td colSpan={2} className="px-6 py-6 align-top">
-                                </td>
-                                <td colSpan={3} className="px-6 py-6 align-top">
-                                    <div className="flex items-start justify-end gap-20">
-                                        <div className="flex flex-col items-end gap-1">
-                                            <span className="text-body-ui font-semibold text-muted-foreground">
-                                                {formatCurrency(calculateDealTotalCost(deal.deal_products || []))}
-                                            </span>
-                                            <p className="text-metadata-ui text-muted-foreground font-bold ds-case-default tracking-normal">Custo Total</p>
-                                        </div>
-
-                                        <div className="flex flex-col items-end gap-2">
-                                            <div className="flex flex-col items-end">
-                                                <span className="text-page-title font-semibold text-primary tracking-normal whitespace-nowrap">
-                                                    {formatCurrency(calculateDealValue(deal.deal_products || []))}
-                                                </span>
-                                                <p className="text-metadata-ui text-primary font-bold ds-case-default tracking-normal">Valor de Venda</p>
-                                            </div>
-
-                                            <div className="flex items-center gap-2 px-2 py-1 bg-success/10 rounded-[var(--radius-control)] border border-success/20">
-                                                <span className="text-metadata-ui font-bold text-success-readable">
-                                                    {(() => {
-                                                        const totalCost = calculateDealTotalCost(deal.deal_products || []);
-                                                        const totalSales = calculateDealValue(deal.deal_products || []);
-                                                        if (totalSales === 0) return '0.0%';
-                                                        const margin = ((totalSales - totalCost) / totalSales) * 100;
-                                                        return `${margin.toFixed(1)} % `;
-                                                    })()}
-                                                </span>
-                                                <span className="text-metadata-ui font-bold text-success-readable ds-case-default">Margem</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </td>
-                                <td className="w-10"></td>
-                            </tr>
-                        </tfoot>
+                        <DealProductsFooter products={dealProducts} />
                     </table>
                 </DndContext>
             </div>
+
             {showImportModal && (
                 <ImportDealProductsModal
                     onClose={() => {
                         setShowImportModal(false);
                         setTargetImportProductId(null);
                     }}
-                    targetProduct={deal.deal_products?.find(p => p.id === targetImportProductId)}
-                    onImport={async (products: any[]) => {
-                        try {
-                            if (targetImportProductId && products.length > 0) {
-                                const updatedProduct = products[0];
-                                const currencyPayload = normalizeDealProductCurrencyFields(updatedProduct);
-                                const updatePayload = {
-                                    description: updatedProduct.description,
-                                    unit_price: updatedProduct.unit_price,
-                                    quantity: updatedProduct.quantity,
-                                    cost: updatedProduct.cost,
-                                    margin: updatedProduct.margin,
-                                    ...currencyPayload,
-                                };
-                                const optimisticUpdate = {
-                                    description: updatedProduct.description,
-                                    unit_price: updatedProduct.unit_price,
-                                    quantity: updatedProduct.quantity,
-                                    cost: updatedProduct.cost,
-                                    margin: updatedProduct.margin,
-                                    is_usd: currencyPayload.is_usd,
-                                    usd_cost: currencyPayload.usd_cost ?? undefined,
-                                    exchange_rate: currencyPayload.exchange_rate ?? undefined,
-                                    present_in_usd: currencyPayload.present_in_usd,
-                                };
-
-                                await updateDealProduct(targetImportProductId, updatePayload as Partial<DealProduct>);
-                                toast.success('Produto atualizado com sucesso!');
-
-                                // Function to refresh deal - we can re-fetch or optimistically update.
-                                // Since we don't have a full refresh function prop, we rely on setDeal optimistic update in parent 
-                                // OR we can manually update local state here if we want perfect sync.
-                                // But typically we should just trust the parent's refresh or do a local merge.
-                                // For now, let's manually merge into current deal state for immediate UI feedback
-                                setDeal(prev => ({
-                                    ...prev,
-                                    deal_products: (prev.deal_products || []).map(p =>
-                                        p.id === targetImportProductId
-                                            ? { ...p, ...optimisticUpdate, description: updatedProduct.description } // Ensure description is updated
-                                            : p
-                                    )
-                                }));
-
-                                setShowImportModal(false);
-                                setTargetImportProductId(null);
-                            } else {
-                                const addedProducts = await bulkAddDealProducts(deal.id, products);
-
-                                if (addedProducts && addedProducts.length > 0) {
-                                    toast.success(`${addedProducts.length} produtos importados!`);
-
-                                    const currentProducts = deal.deal_products || [];
-                                    const allProducts = [...currentProducts, ...addedProducts];
-                                    const newTotalValue = calculateDealValue(allProducts);
-
-                                    setDeal(prev => ({
-                                        ...prev,
-                                        deal_products: allProducts,
-                                        value: newTotalValue
-                                    }));
-
-                                    await updateDeal(deal.id, { value: newTotalValue });
-                                    setShowImportModal(false);
-                                    setTargetImportProductId(null);
-                                } else {
-                                    toast.success('Importação concluída (nenhum item retornado).');
-                                    setShowImportModal(false);
-                                    setTargetImportProductId(null);
-                                }
-                            }
-                        } catch (error: any) {
-                            toast.error(`Erro na importação: ${error.message || 'Desconhecido'}`);
-                        }
-                    }}
+                    targetProduct={dealProducts.find((p) => p.id === targetImportProductId)}
+                    onImport={handleImportProducts}
                 />
             )}
         </TabsContent>

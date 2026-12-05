@@ -1,7 +1,7 @@
 'use client';
 
 import { type Product } from '@/types/product';
-import { Package, Trash2, Edit, Server, Laptop, Cloud, Shield, Database, Layout, HardDrive, Cpu, DatabaseBackup, Archive, Network, Smartphone } from 'lucide-react';
+import { Package, Trash2, Edit, Server, Laptop, Cloud, Shield, Database, Layout, HardDrive, Cpu, DatabaseBackup, Archive, Network, Smartphone, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -19,7 +19,7 @@ interface ProductCardProps {
     onDuplicate?: (product: Product) => void;
 }
 
-const iconMap: Record<string, any> = {
+const iconMap: Record<string, LucideIcon> = {
     'Server': Server,
     'Laptop': Laptop,
     'Cloud': Cloud,

@@ -57,6 +57,7 @@ export async function updateUserTheme(theme: 'light' | 'dark') {
 }
 
 export async function updateOrgTheme(_theme: 'light' | 'dark') {
+    void _theme;
     const { organizationId } = await requireSessionContext();
 
     try {

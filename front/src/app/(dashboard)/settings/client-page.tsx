@@ -2,7 +2,7 @@
 
 
 import { organizationBrandDefaults } from '@/design-system/domain-visual-defaults';
-import { useState, useEffect } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { PipelineSettings } from '@/components/settings/PipelineSettings';
 import { OrganizationThemeSettings } from '@/components/settings/OrganizationThemeSettings';
@@ -11,7 +11,6 @@ import { UsersSettings } from '@/components/settings/UsersSettings';
 import { SecurityTab } from '@/components/settings/SecurityTab';
 import { AuditLogTab } from '@/components/settings/AuditLogTab';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -24,8 +23,6 @@ import {
 import { toast } from 'sonner';
 import { useTheme } from 'next-themes';
 import { saveOrgSettings } from '@/api-clients/settings';
-import { usePermissions } from '@/hooks/usePermissions';
-import { useAuth } from '@/hooks/useAuth';
 import type { OrgSettings } from '@crm/back/contracts/settings';
 import { PageHeader } from '@/components/layout/PageHeader';
 
@@ -125,14 +122,14 @@ function BrandingSettings({ initial }: { initial: OrgSettings }) {
     );
 }
 
+const emptySubscribe = () => () => {};
+
 function GeneralSettings({ initial }: { initial: OrgSettings }) {
     const router = useRouter();
     const { theme, setTheme } = useTheme();
-    const [mounted, setMounted] = useState(false);
+    const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
     const [form, setForm] = useState<OrgSettings>(initial);
     const [saving, setSaving] = useState(false);
-
-    useEffect(() => { setMounted(true); }, []);
 
     const handleSaveOrg = async () => {
         setSaving(true);
@@ -314,8 +311,6 @@ function GeneralSettings({ initial }: { initial: OrgSettings }) {
 }
 
 export function SettingsClientPage({ initialOrgSettings }: { initialOrgSettings: OrgSettings }) {
-    const { can } = usePermissions();
-
     return (
         <div className="ds-workspace-stack">
             <PageHeader 

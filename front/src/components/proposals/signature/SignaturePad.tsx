@@ -5,7 +5,6 @@ import SignatureCanvas from 'react-signature-canvas';
 import { Pencil, Type, Upload, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { cn } from '@/lib/utils';
 
 export type SignatureMode = 'draw' | 'type' | 'upload';
 

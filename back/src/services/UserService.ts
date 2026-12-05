@@ -1,6 +1,8 @@
 import { createAdminClient } from '../lib/supabase/admin';
 import { USER_ROLES } from '../contracts/constants';
 import type { Profile } from '../contracts/profile';
+import type { UserProfile } from '../contracts/user';
+import type { Database } from '../contracts/database';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
 
 export class UserService {
@@ -17,7 +19,7 @@ export class UserService {
         return { success: true, data };
     }
 
-    static async getUsers(organizationId: string): Promise<{ users: any[], error: string | null }> {
+    static async getUsers(organizationId: string): Promise<{ users: UserProfile[]; error: string | null }> {
         const supabase = createAdminClient();
         const { data, error } = await supabase
             .from('profiles')
@@ -27,29 +29,39 @@ export class UserService {
 
         if (error) return { users: [], error: 'Não foi possível carregar os usuários.' };
 
-        const mapRole = (r: string) => {
+        const mapRole = (r: string): UserProfile['role'] => {
             if (r === USER_ROLES.VENDEDOR) return USER_ROLES.SALES;
             if (r === USER_ROLES.ADMIN) return USER_ROLES.ADMIN;
             if (r === USER_ROLES.MANAGER) return USER_ROLES.MANAGER;
+            if (r === 'support') return 'support';
             return USER_ROLES.SALES;
         };
 
-        const users = (data as any[]).map((item) => ({
+        const users: UserProfile[] = (data || []).map((item) => ({
             id: item.id,
             name: item.full_name || 'Usuário Sem Nome',
             email: item.email || '',
             phone: item.phone || '',
             role: mapRole(item.role || ''),
-            roles: item.roles || [],
-            status: item.status || 'active',
+            roles: (item.roles || []).map((r) => mapRole(r)),
+            status: item.status === 'inactive' ? 'inactive' : 'active',
             lastLogin: item.updated_at ? new Date(item.updated_at).toLocaleDateString('pt-BR') : 'N/A',
             avatar: item.full_name
                 ? item.full_name.split(' ').map((n: string) => n[0]).join('').substring(0, 2).toUpperCase()
                 : 'U',
             monthly_goal: item.monthly_goal || 0,
             yearly_goal: item.yearly_goal || 0,
-            commission_rules: item.commission_rules || { hardware: { new: 0, base: 0 }, software: { new: 0, base: 0 }, services: { new: 0, base: 0 } },
-            quarterly_goals: item.quarterly_goals || { q1: 0, q2: 0, q3: 0, q4: 0 },
+            commission_rules: (item.commission_rules as unknown as UserProfile['commission_rules']) || {
+                hardware: { new: 0, base: 0 },
+                software: { new: 0, base: 0 },
+                services: { new: 0, base: 0 },
+            },
+            quarterly_goals: (item.quarterly_goals as unknown as UserProfile['quarterly_goals']) || {
+                q1: 0,
+                q2: 0,
+                q3: 0,
+                q4: 0,
+            },
         }));
 
         return { users, error: null };
@@ -69,7 +81,7 @@ export class UserService {
 
     static async updateUserProfile(userId: string, organizationId: string, updates: Partial<Profile>) {
         const supabase = createAdminClient();
-        const dbUpdates: any = { updated_at: new Date().toISOString() };
+        const dbUpdates: Database['public']['Tables']['profiles']['Update'] = { updated_at: new Date().toISOString() };
         if (updates.full_name !== undefined) dbUpdates.full_name = updates.full_name;
         if (updates.phone !== undefined) dbUpdates.phone = updates.phone;
         if (updates.email !== undefined) dbUpdates.email = updates.email;

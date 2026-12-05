@@ -1,6 +1,7 @@
 
 import { NativeSelect } from "@/components/ui/native-select";
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import type React from 'react';
 import {
     Search, Loader2, X, Filter, Package, Database, AlertCircle,
     Server, HardDrive, Cpu, Cloud, Network, Wifi, Monitor, Laptop, Smartphone, Tablet,
@@ -10,7 +11,7 @@ import { useProducts } from '@/hooks/useProducts';
 import type { Product } from '@/types/product';
 import { motion, AnimatePresence } from 'framer-motion';
 
-const iconMap: Record<string, any> = {
+const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
     Server, Database, HardDrive, Cpu, Cloud, Network, Wifi, Monitor, Laptop, Smartphone, Tablet,
     Cable, Router, Shield, FileKey, FileCode, Package, MemoryStick, Disc, Keyboard, Mouse, DatabaseBackup, Archive
 };
@@ -73,12 +74,9 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
         return filtered;
     }, [debouncedSearch, categoryFilter, brandFilter, products]);
     const filteredProducts=useMemo(()=>matchingProducts.slice(0,10),[matchingProducts]);
+    const activeIndex = selectedIndex < filteredProducts.length ? selectedIndex : 0;
 
-    useEffect(() => {
-        setSelectedIndex(0);
-    }, [filteredProducts]);
-
-    const handleSelect = (product: Product) => {
+    const handleSelect = useCallback((product: Product) => {
         onSelect(product);
         setSearchTerm('');
         setDebouncedSearch('');
@@ -86,7 +84,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
         setCategoryFilter('all');
         setBrandFilter('all');
         setSelectedIndex(0);
-    };
+    }, [onSelect]);
 
     const handleClearSearch = () => {
         setSearchTerm('');
@@ -113,8 +111,8 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                     break;
                 case 'Enter':
                     e.preventDefault();
-                    if (filteredProducts[selectedIndex]) {
-                        handleSelect(filteredProducts[selectedIndex]);
+                    if (filteredProducts[activeIndex]) {
+                        handleSelect(filteredProducts[activeIndex]);
                     }
                     break;
                 case 'Escape':
@@ -126,7 +124,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
 
         document.addEventListener('keydown', handleKeyDown);
         return () => document.removeEventListener('keydown', handleKeyDown);
-    }, [showDropdown, filteredProducts, selectedIndex]);
+    }, [showDropdown, filteredProducts, activeIndex, handleSelect]);
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
@@ -168,6 +166,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                     value={searchTerm}
                     onChange={(e) => {
                         setSearchTerm(e.target.value);
+                        setSelectedIndex(0);
                         setShowDropdown(true);
                     }}
                     onFocus={() => setShowDropdown(true)}
@@ -188,7 +187,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                         className={`
                             flex items-center gap-2 h-8 px-2.5 rounded-[var(--radius-panel)] transition-all border text-metadata-ui font-semibold ds-case-default tracking-normal
                             ${showFilters
-                                ? 'bg-primary border-primary/50 text-white shadow-card-ui shadow-blue-500/20'
+                                ? 'bg-primary border-primary/50 text-white shadow-card-ui shadow-primary/20'
                                 : 'bg-muted/50 border-border text-muted-foreground hover:text-foreground hover:bg-muted'
                             }
                         `}
@@ -212,7 +211,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                                 <label className="text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal px-1">Categoria</label>
                                 <NativeSelect
                                     value={categoryFilter}
-                                    onChange={(e) => setCategoryFilter(e.target.value)}
+                                    onChange={(e) => { setCategoryFilter(e.target.value); setSelectedIndex(0); }}
                                     className="w-full bg-muted border border-border rounded-[var(--radius-panel)] px-3 py-2.5 text-foreground focus:border-primary outline-none cursor-pointer hover:border-border/80 transition-colors ds-type-control"
                                 >
                                     {categories.map(cat => (
@@ -224,7 +223,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                                 <label className="text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal px-1">Fabricante</label>
                                 <NativeSelect
                                     value={brandFilter}
-                                    onChange={(e) => setBrandFilter(e.target.value)}
+                                    onChange={(e) => { setBrandFilter(e.target.value); setSelectedIndex(0); }}
                                     className="w-full bg-muted border border-border rounded-[var(--radius-panel)] px-3 py-2.5 text-foreground focus:border-primary outline-none cursor-pointer hover:border-border/80 transition-colors ds-type-control"
                                 >
                                     {brands.map(brand => (
@@ -272,7 +271,7 @@ export const ProductSearch = ({ onSelect }: ProductSearchProps) => {
                                 {filteredProducts.map((product, index) => {
                                     // Resolve icon string to component, or default to Package
                                     const Icon = (product.icon && iconMap[product.icon]) ? iconMap[product.icon] : Package;
-                                    const isSelected = index === selectedIndex;
+                                    const isSelected = index === activeIndex;
 
                                     return (
                                         <li key={product.id}>

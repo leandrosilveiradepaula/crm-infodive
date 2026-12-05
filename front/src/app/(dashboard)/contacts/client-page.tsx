@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { ThemeInput, ThemeSelect } from '@/components/ui/theme/ThemeComponents';
 import { ViewToggle, type ViewMode } from '@/components/ui/ViewToggle';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { StatsGrid, type StatItem } from '@/components/layout/StatsGrid';
+import { StatsGrid } from '@/components/layout/StatsGrid';
 import { FilterBar } from '@/components/layout/FilterBar';
 import { DirectoryResults } from '@/components/layout/DirectoryResults';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';

@@ -15,8 +15,8 @@ export const useUsers = () => {
             const result = await getUsers();
             if (!result.success) throw new Error(result.error);
             setUsers(result.data as UserProfile[]);
-        } catch (err: any) {
-            setError(err.message);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Erro ao carregar usuários');
         } finally {
             setLoading(false);
         }
@@ -38,7 +38,7 @@ export const useUsers = () => {
             }
 
             return true;
-        } catch (err: any) {
+        } catch (err: unknown) {
             setError(err instanceof Error ? err.message : 'Erro ao atualizar usuário');
             return false;
         }

@@ -46,5 +46,6 @@ export async function getAuditLogs(): Promise<AuditLog[]> {
  * Real administrative requests write their own server-derived intent record.
  */
 export async function createAuditLog(_log: Omit<AuditLog, 'id' | 'timestamp'>) {
+    void _log;
     return { success: false, error: 'Forbidden: audit trail is server controlled' };
 }

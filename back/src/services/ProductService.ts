@@ -32,7 +32,7 @@ export class ProductService {
             if (error) throw error;
             if(!data||typeof data.id!=='string'||data.organization_id!==organizationId)throw Error('Gravação não confirmada.');
             return { success: true, data };
-        } catch (error: any) {
+        } catch (error: unknown) {
             const err = error as { code?: string; message?: string };
             logOperationalError('service.product.create', error);
             if (err.code === '23505' || err.message?.includes('products_sku_key')) {

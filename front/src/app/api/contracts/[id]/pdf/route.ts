@@ -23,7 +23,7 @@ async function handleGET(_request:Request,{params}:{params:Promise<{id:string}>}
         return NextResponse.json({error:'O comprovante precisa ser reconciliado.'},{status:409});
     try{
         const element=React.createElement(ContractPdfDocument,{contract});
-        const buffer=await renderToBuffer(element as any);
+        const buffer=await renderToBuffer(element as unknown as Parameters<typeof renderToBuffer>[0]);
         return new NextResponse(new Uint8Array(buffer),{headers:{
             'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="contrato-'+contract.id+'.pdf"',
             'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'

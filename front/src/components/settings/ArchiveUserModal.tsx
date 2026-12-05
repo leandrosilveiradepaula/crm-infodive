@@ -29,7 +29,7 @@ export const ArchiveUserModal = ({ isOpen, onClose, user, otherUsers, onSuccess 
             } else {
                 toast.error('Erro ao arquivar usuário: ' + result.error);
             }
-        } catch (error) {
+        } catch {
             toast.error('Erro de conexão ao arquivar usuário.');
         } finally {
             setLoading(false);

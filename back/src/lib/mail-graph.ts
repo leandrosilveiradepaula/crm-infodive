@@ -92,14 +92,33 @@ export function mailboxFailure(mail:MailConnection|undefined,error:unknown,fallb
     return mailboxResponse(mail,{error:error instanceof MailError?error.message:fallback},error instanceof MailError?error.status:502);
 }
 const bounded=(value:unknown,max:number)=>typeof value==='string'?value.slice(0,max):'';
-export function normalizeMail(row:any){
-    if(typeof row?.id!=='string'||!row.id||row.id.length>2048||!Number.isFinite(Date.parse(row.receivedDateTime??row.sentDateTime??row.createdDateTime)))
+interface RawGraphEmailAddress {
+    name?: unknown;
+    address?: unknown;
+}
+interface RawGraphMessage {
+    id?: unknown;
+    from?: { emailAddress?: RawGraphEmailAddress } | null;
+    sender?: { emailAddress?: RawGraphEmailAddress } | null;
+    subject?: unknown;
+    bodyPreview?: unknown;
+    receivedDateTime?: unknown;
+    sentDateTime?: unknown;
+    createdDateTime?: unknown;
+    isRead?: unknown;
+    categories?: unknown;
+    hasAttachments?: unknown;
+}
+export function normalizeMail(input: unknown){
+    const row = (input && typeof input === 'object' ? input : {}) as RawGraphMessage;
+    const rawDate = row.receivedDateTime ?? row.sentDateTime ?? row.createdDateTime;
+    if(typeof row.id!=='string'||!row.id||row.id.length>2048||typeof rawDate!=='string'||!Number.isFinite(Date.parse(rawDate)))
         throw new MailError(502,'A Microsoft retornou uma mensagem inválida.');
-    const sender=row.from?.emailAddress??row.sender?.emailAddress??{};
+    const sender: RawGraphEmailAddress = row.from?.emailAddress??row.sender?.emailAddress??{};
     return {id:row.id,sender:{name:bounded(sender.name,500)||bounded(sender.address,320)||'Remetente indisponível',email:typeof sender.address==='string'&&sender.address.length<=320?sender.address:'',avatar:''},
         subject:bounded(row.subject,1000)||'(Sem assunto)',preview:bounded(row.bodyPreview,1000),
-        date:row.receivedDateTime??row.sentDateTime??row.createdDateTime,read:row.isRead===true,
-        labels:Array.isArray(row.categories)?row.categories.filter((x:unknown)=>typeof x==='string').slice(0,30).map((x:string)=>x.slice(0,100)):[],
+        date:rawDate,read:row.isRead===true,
+        labels:Array.isArray(row.categories)?row.categories.filter((x:unknown): x is string => typeof x==='string').slice(0,30).map((x)=>x.slice(0,100)):[],
         hasAttachment:row.hasAttachments===true};
 }
 const fields='id,from,sender,subject,bodyPreview,receivedDateTime,sentDateTime,createdDateTime,isRead,categories,hasAttachments';

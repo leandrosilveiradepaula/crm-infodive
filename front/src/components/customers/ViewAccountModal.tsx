@@ -1,16 +1,15 @@
 'use client';
 
-import React, { useState, useCallback } from 'react';
+import React, { useState } from 'react';
 import {
-    X, Building2, MapPin, Users, Phone, Mail, User, FolderOpen,
-    Briefcase, GitBranch, Edit2, Tag, FileText, ExternalLink,
-    LayoutDashboard, Shield
+    Building2, MapPin, Users, Phone, Mail, User, FolderOpen,
+    Briefcase, GitBranch, Edit2, Tag,
+    LayoutDashboard, Shield, type LucideIcon
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
-import { toast } from 'sonner';
 
 import type { Account, AccountContact, AccountBranch } from '@/types/account';
 import { DocumentsTab } from '@/components/shared/DocumentsTab';
@@ -48,8 +47,6 @@ export function ViewAccountModal({ open, onOpenChange, account, onEdit }: ViewAc
     const [activeTab, setActiveTab] = useState('overview');
 
     if (!account) return null;
-
-    const primaryContact = account.contacts?.find(c => c.is_primary) || account.contacts?.[0];
 
     const tabs = [
         { id: 'overview', label: 'Visão Geral', icon: LayoutDashboard },
@@ -338,7 +335,7 @@ function BranchCard({ branch }: { branch: AccountBranch }) {
     );
 }
 
-function EmptyState({ icon: Icon, text, sub }: { icon: any; text: string; sub: string }) {
+function EmptyState({ icon: Icon, text, sub }: { icon: LucideIcon; text: string; sub: string }) {
     return (
         <div className="flex flex-col items-center justify-center py-16 text-center">
             <div className="h-16 w-16 rounded-[var(--radius-panel)] bg-muted/50 flex items-center justify-center mb-4">

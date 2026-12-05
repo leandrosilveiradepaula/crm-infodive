@@ -1,7 +1,7 @@
 import { proposalDocumentPrimitives } from '../contracts/proposal-document-colors';
 import React from 'react';
 import { Page, View, Text, Image, Svg, Path, Circle, Polygon } from '@react-pdf/renderer';
-import { PdfColors } from './pdfStyles';
+import { PdfColors, type PdfStyles } from './pdfStyles';
 import { getLogoBase64 } from './pdfAssetsLoader';
 
 interface Differential {
@@ -13,7 +13,7 @@ interface Differential {
 interface PdfDifferentialsPageProps {
     differentials: Differential[];
     pdfColors: PdfColors;
-    pdfStyles: any;
+    pdfStyles: PdfStyles;
 }
 
 const getCardColors = (pdfColors: PdfColors) => [

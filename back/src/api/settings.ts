@@ -62,7 +62,7 @@ export async function getUserProfiles(): Promise<
         const mapped: UserProfile[] = (data || []).map((item) => ({
             id: item.id,
             name: item.full_name || 'Usuário Sem Nome',
-            email: item.email || item.raw_user_meta_data?.email || '',
+            email: item.email || (typeof item.raw_user_meta_data?.email === 'string' ? item.raw_user_meta_data.email : ''),
             phone: item.phone || '',
             role: mapRole(item.role),
             roles: (item.roles || []).map((r: string) => mapRole(r)),

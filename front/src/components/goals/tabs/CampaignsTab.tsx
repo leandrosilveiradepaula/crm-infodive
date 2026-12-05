@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Campaign } from '@/types/goal';
 import { createCampaign, updateCampaign, deleteCampaign } from '@/api-clients/goals';
-import { Trash2, Plus, Save, Loader2, X, Check, Megaphone } from 'lucide-react';
+import { Trash2, Plus, Save, Loader2, Megaphone } from 'lucide-react';
 import { ThemeCurrencyInput } from '@/components/ui/theme/ThemeComponents';
 import { toast } from 'sonner';
 import { FilterBar } from '@/components/layout/FilterBar';
@@ -45,12 +45,6 @@ function CampaignRow({ campaign }: { campaign: Campaign }) {
         } else {
             toast.error('Erro ao salvar: ' + result.error);
         }
-    };
-
-    const handleCancel = () => {
-        setName(campaign.name);
-        setPercent(campaign.commission_percent || 0);
-        setAbsolute(campaign.commission_absolute || 0);
     };
 
     const handleToggleStatus = async () => {
@@ -181,7 +175,7 @@ export function CampaignsTab({ campaigns }: CampaignsTabProps) {
             } else {
                 toast.error('Erro ao criar campanha: ' + result.error);
             }
-        } catch (error) {
+        } catch {
             toast.error('Erro ao criar campanha');
         } finally {
             setIsCreating(false);

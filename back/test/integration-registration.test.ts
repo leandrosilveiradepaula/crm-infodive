@@ -4,9 +4,15 @@ vi.mock('@/lib/supabase/admin',()=>({createAdminClient:mocks.admin}));
 import {normalizeWebhookDraft,listIntegrations,listApiKeys,listWebhooks,mutateRegistration} from '../src/lib/integration-registration';
 const ctx={userId:'11111111-1111-4111-8111-111111111111',organizationId:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'};
 const id='22222222-2222-4222-8222-222222222222';
+interface MockQueryChain {
+    select: ReturnType<typeof vi.fn>;
+    eq: ReturnType<typeof vi.fn>;
+    order: ReturnType<typeof vi.fn>;
+    limit: ReturnType<typeof vi.fn>;
+}
 function query(data:unknown,error:unknown=null){
-    const chain:any={};
-    for(const method of ['select','eq','order'])chain[method]=vi.fn(()=>chain);
+    const chain={} as MockQueryChain;
+    for(const method of ['select','eq','order'] as const)chain[method]=vi.fn(()=>chain);
     chain.limit=vi.fn(async()=>({data,error}));
     return chain;
 }

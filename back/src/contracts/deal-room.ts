@@ -25,6 +25,6 @@ export interface PublicDealRoomData {
             phone?: string;
             avatar?: string;
         };
-        products: any[];
+        products: Array<Record<string, unknown>>;
     };
 }

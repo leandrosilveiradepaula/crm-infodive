@@ -1,7 +1,19 @@
-import React, { useState, useEffect } from 'react';
-import { X, Save, AlertCircle, Plus } from 'lucide-react';
+import React, { useState } from 'react';
+import { X, Save, AlertCircle } from 'lucide-react';
 import { type UserProfile } from '../../hooks/useUsers';
 import { RoleSelect } from './RoleSelect';
+
+const buildUserFormData = (target: UserProfile | null): Partial<UserProfile> =>
+    target
+        ? {
+              name: target.name,
+              phone: target.phone,
+              role: target.role,
+              roles: target.roles || (target.role ? [target.role] : []),
+              monthly_goal: target.monthly_goal,
+              commission_rate: target.commission_rate,
+          }
+        : {};
 
 interface EditUserModalProps {
     isOpen: boolean;
@@ -11,22 +23,15 @@ interface EditUserModalProps {
 }
 
 export const EditUserModal = ({ isOpen, onClose, user, onSave }: EditUserModalProps) => {
-    const [formData, setFormData] = useState<Partial<UserProfile>>({});
+    const [prevUser, setPrevUser] = useState<UserProfile | null>(user);
+    const [formData, setFormData] = useState<Partial<UserProfile>>(() => buildUserFormData(user));
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    useEffect(() => {
-        if (user) {
-            setFormData({
-                name: user.name,
-                phone: user.phone,
-                role: user.role,
-                roles: user.roles || (user.role ? [user.role] : []),
-                monthly_goal: user.monthly_goal,
-                commission_rate: user.commission_rate
-            });
-        }
-    }, [user]);
+    if (prevUser !== user) {
+        setPrevUser(user);
+        setFormData(buildUserFormData(user));
+    }
 
     if (!isOpen || !user) return null;
 
@@ -100,7 +105,7 @@ export const EditUserModal = ({ isOpen, onClose, user, onSave }: EditUserModalPr
                         <label className="block text-body-ui font-bold text-muted-foreground mb-2">Funções de Acesso (Roles)</label>
                         <RoleSelect
                             value={formData.roles || []}
-                            onChange={(roles) => setFormData({ ...formData, roles: roles as any })}
+                            onChange={(roles) => setFormData({ ...formData, roles: roles as UserProfile['roles'] })}
                         />
                     </div>
 

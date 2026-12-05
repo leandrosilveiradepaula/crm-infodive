@@ -1,9 +1,10 @@
 'use client';
 
 import React from 'react';
-import { User, Mail, Phone, Plus, X, Users, AlertCircle, Briefcase, Star, Search } from 'lucide-react';
+import { Mail, Phone, Plus, X, Users, AlertCircle, Star, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { Deal } from '@/types/deal';
+import type { Contact } from '@/types/contact';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
@@ -17,7 +18,7 @@ interface StakeholdersTabProps {
     setDeal: (deal: Deal | ((prev: Deal) => Deal)) => void;
     isEditing: boolean;
     /** All contacts fetched server-side from getAccountContacts() */
-    allContacts: any[];
+    allContacts: Contact[];
 }
 
 export const StakeholdersTab = ({ deal, setDeal, isEditing, allContacts }: StakeholdersTabProps) => {
@@ -38,10 +39,12 @@ export const StakeholdersTab = ({ deal, setDeal, isEditing, allContacts }: Stake
     }, [allContacts, deal.account_id, showAllContacts]);
 
     // Safely extract secondary contacts array
-    let secondaryContacts: Array<{ contact_id: string; role: string }> = [];
-    if (deal?.custom_fields?.secondary_contacts && Array.isArray(deal.custom_fields.secondary_contacts)) {
-        secondaryContacts = deal.custom_fields.secondary_contacts;
-    }
+    const secondaryContacts = React.useMemo<Array<{ contact_id: string; role: string }>>(() => {
+        if (deal.custom_fields?.secondary_contacts && Array.isArray(deal.custom_fields.secondary_contacts)) {
+            return deal.custom_fields.secondary_contacts as Array<{ contact_id: string; role: string }>;
+        }
+        return [];
+    }, [deal.custom_fields]);
 
     // --- Unified Stakeholders List Logic ---
     const allStakeholders: Array<{ contact_id: string; role: string; isPrimary: boolean }> = React.useMemo(() => {
@@ -119,7 +122,7 @@ export const StakeholdersTab = ({ deal, setDeal, isEditing, allContacts }: Stake
     const removeStakeholder = async (contactId: string, isPrimary: boolean) => {
         try {
             if (isPrimary) {
-                setDeal(prev => ({ ...prev, client_contact_id: null as any }));
+                setDeal(prev => ({ ...prev, client_contact_id: null }));
                 await updateDeal(deal.id, { client_contact_id: null });
                 toast.success('Cliente Principal removido.');
             } else {

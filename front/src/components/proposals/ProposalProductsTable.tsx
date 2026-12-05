@@ -2,8 +2,14 @@ import React from 'react';
 import { Layout } from 'lucide-react';
 import { formatCurrency } from '@/utils/analytics';
 
+export interface ProposalProductTableItem {
+    name?: string;
+    quantity?: number;
+    unit_price?: number;
+}
+
 interface ProposalProductsTableProps {
-    productsList: any[];
+    productsList: ProposalProductTableItem[];
 }
 
 export function ProposalProductsTable({ productsList }: ProposalProductsTableProps) {
@@ -16,7 +22,7 @@ export function ProposalProductsTable({ productsList }: ProposalProductsTablePro
 
             {productsList && productsList.length > 0 ? (
                 <div className="space-y-3">
-                    {productsList.map((product: any, idx: number) => (
+                    {productsList.map((product, idx) => (
                         <div key={idx} className="flex justify-between items-center p-4 bg-muted/50 rounded-[var(--radius-control)] border border-border/50 hover:border-primary/30 transition-colors">
                             <div className="flex-1">
                                 <p className="text-body-ui font-bold text-foreground">{product.name || 'Produto'}</p>

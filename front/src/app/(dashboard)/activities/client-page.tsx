@@ -2,15 +2,33 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import {
-    Plus, Search, Calendar as CalendarIcon, CheckCircle2, Clock, AlertCircle, Users, Phone, Mail, FileText, Circle, MoreHorizontal, Edit, Trash2,
-    MessageSquare, CheckSquare, Loader2, ArrowRight, LayoutGrid, List, Filter,
-    Activity as ActivityIcon, Clock3, AlertTriangle, CalendarCheck
+    Activity as ActivityIcon,
+    AlertCircle,
+    AlertTriangle,
+    Calendar as CalendarIcon,
+    CalendarCheck,
+    CheckCircle2,
+    Circle,
+    Clock3,
+    Edit,
+    List,
+    Loader2,
+    Plus,
+    Search,
+    Trash2,
 } from 'lucide-react';
-import type { Activity, ActivityType, ActivityStatus, ActivityPriority } from '@/types/activity';
-// import { useActivities } from '../hooks/useActivities'; // Replaced by inline logic
+import type { Activity, ActivityStatus, ActivityType } from '@/types/activity';
 import { getActivities, createActivity, updateActivity, deleteActivity } from '@/api-clients/activities';
 import { CalendarView } from './components/CalendarView';
 import { ActivityModal } from './components/ActivityModal';
+import { ActivityMetadataBadges } from './components/ActivityMetadataBadges';
+import {
+    ACTIVITY_GROUP_META,
+    ACTIVITY_GROUP_ORDER,
+    computeActivityStats,
+    filterActivitiesList,
+    groupActivitiesByDate,
+} from './components/activity-helpers';
 import { AiSuggestionsPanel } from '@/components/activities/AiSuggestionsPanel';
 import { ThemeInput, ThemeSelect } from '@/components/ui/theme/ThemeComponents';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -21,7 +39,6 @@ import { Button } from '@/components/ui/button';
 type ViewMode = 'list' | 'calendar';
 
 export function ActivitiesClientPage() {
-    // State replacement for useActivities
     const [activities, setActivities] = useState<Activity[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -47,17 +64,31 @@ export function ActivitiesClientPage() {
     };
 
     useEffect(() => {
-        fetchData();
-        // Opening the workspace is read-only; recommendations require explicit generation.
+        let active = true;
+        getActivities()
+            .then((data) => {
+                if (!active) return;
+                setActivities(data);
+                setError(null);
+            })
+            .catch(() => {
+                if (!active) return;
+                setError('Failed to load activities');
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+        return () => {
+            active = false;
+        };
     }, []);
 
-    // Wrappers for actions
-    const handleAddActivity = async (data: any) => {
+    const handleAddActivity = async (data: Partial<Activity>) => {
         await createActivity(data);
         await fetchData();
     };
 
-    const handleUpdateActivity = async (id: string, data: any) => {
+    const handleUpdateActivity = async (id: string, data: Partial<Activity>) => {
         await updateActivity(id, data);
         await fetchData();
     };
@@ -68,100 +99,29 @@ export function ActivitiesClientPage() {
     };
 
     const handleToggleComplete = async (id: string) => {
-        const activity = activities.find(a => a.id === id);
+        const activity = activities.find((a) => a.id === id);
         if (!activity) return;
 
         await updateActivity(id, {
             status: activity.status === 'completed' ? 'pending' : 'completed',
-            completedAt: activity.status === 'completed' ? undefined : new Date().toISOString()
+            completedAt: activity.status === 'completed' ? undefined : new Date().toISOString(),
         });
         await fetchData();
     };
 
-    // Estatísticas
-    const stats = useMemo(() => {
-        const now = new Date();
-        const today = now.toISOString().split('T')[0];
+    const stats = useMemo(() => computeActivityStats(activities), [activities]);
 
-        return {
-            total: activities.length,
-            pending: activities.filter(a => a.status === 'pending').length,
-            completed: activities.filter(a => a.status === 'completed').length,
-            overdue: activities.filter(a =>
-                a.status === 'pending' && a.dueDate && a.dueDate < today
-            ).length,
-            today: activities.filter(a => a.dueDate === today).length
-        };
-    }, [activities]);
+    const filteredActivities = useMemo(
+        () => filterActivitiesList(activities, searchTerm, filterStatus, filterType),
+        [activities, searchTerm, filterStatus, filterType],
+    );
 
-    // Filtros
-    const filteredActivities = useMemo(() => {
-        // Ensure activities is an array
-        const safeActivities = Array.isArray(activities) ? activities : [];
-        return safeActivities.filter(activity => {
-            const matchesSearch =
-                (activity.title || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-                (activity.description || '').toLowerCase().includes(searchTerm.toLowerCase());
-            const matchesStatus = filterStatus === 'all' || activity.status === filterStatus;
-            const matchesType = filterType === 'all' || activity.type === filterType;
+    const groupedActivities = useMemo(
+        () => groupActivitiesByDate(filteredActivities),
+        [filteredActivities],
+    );
 
-            return matchesSearch && matchesStatus && matchesType;
-        });
-    }, [activities, searchTerm, filterStatus, filterType]);
-
-    // Agrupar por data
-    const groupedActivities = useMemo(() => {
-        const groups: Record<string, Activity[]> = {
-            overdue: [],
-            today: [],
-            tomorrow: [],
-            thisWeek: [],
-            later: [],
-            completed: []
-        };
-
-        const now = new Date();
-        const today = now.toISOString().split('T')[0];
-        const tomorrow = new Date(now.getTime() + 86400000).toISOString().split('T')[0];
-        const weekEnd = new Date(now.getTime() + 604800000).toISOString().split('T')[0];
-
-        filteredActivities.forEach(activity => {
-            if (activity.status === 'completed') {
-                groups.completed.push(activity);
-            } else if (activity.dueDate) {
-                if (activity.dueDate < today) {
-                    groups.overdue.push(activity);
-                    // Sort overdue by date ascending (oldest first)
-                    groups.overdue.sort((a, b) => (a.dueDate || '') > (b.dueDate || '') ? 1 : -1);
-                } else if (activity.dueDate === today) {
-                    groups.today.push(activity);
-                } else if (activity.dueDate === tomorrow) {
-                    groups.tomorrow.push(activity);
-                } else if (activity.dueDate <= weekEnd) {
-                    groups.thisWeek.push(activity);
-                } else {
-                    groups.later.push(activity);
-                }
-            } else {
-                groups.later.push(activity);
-            }
-        });
-
-        return groups;
-    }, [filteredActivities]);
-
-    const getTypeIcon = (type: ActivityType) => {
-        switch (type) {
-            case 'meeting': return Users;
-            case 'call': return Phone;
-            case 'email': return Mail;
-            case 'task': return CheckCircle2;
-            case 'note': return FileText;
-            default: return Circle;
-        }
-    };
-
-    const handleSaveActivity = async (data: any) => {
+    const handleSaveActivity = async (data: Partial<Activity>) => {
         if (editingActivity) {
             await handleUpdateActivity(editingActivity.id, data);
         } else {
@@ -177,13 +137,36 @@ export function ActivitiesClientPage() {
         }
     };
 
-    const formatDate = (dateStr: string) => {
-        const date = new Date(dateStr);
-        // Add offset to fix timezone issue if dateStr is simple YYYY-MM-DD
-        const userTimezoneOffset = date.getTimezoneOffset() * 60000;
-        const adjustedDate = new Date(date.getTime() + userTimezoneOffset);
-        return adjustedDate.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
-    };
+    const statItems: StatItem[] = [
+        {
+            label: 'Total Geral',
+            value: stats.total,
+            description: 'Atividades na base',
+            icon: ActivityIcon,
+            tone: 'primary',
+        },
+        {
+            label: 'Pendentes',
+            value: stats.pending,
+            description: 'Aguardando execução',
+            icon: Clock3,
+            tone: 'warning',
+        },
+        {
+            label: 'Atrasadas',
+            value: stats.overdue,
+            description: 'Atenção requerida',
+            icon: AlertTriangle,
+            tone: 'destructive',
+        },
+        {
+            label: 'Hoje',
+            value: stats.today,
+            description: 'Programadas p/ agora',
+            icon: CalendarCheck,
+            tone: 'info',
+        },
+    ];
 
     if (loading && activities.length === 0) {
         return (
@@ -193,20 +176,22 @@ export function ActivitiesClientPage() {
         );
     }
 
+    const nowStr = new Date().toISOString().split('T')[0];
+
     return (
         <div className="ds-workspace-stack">
             {error && (
-                <div className="bg-destructive/10 border border-destructive/20 p-4 rounded-[var(--radius-panel)] flex items-center gap-3 text-destructive-readable animate-slide-up">
+                <div className="bg-destructive-subtle border border-destructive/20 p-4 rounded-[var(--radius-panel)] flex items-center gap-3 text-destructive-readable animate-slide-up">
                     <AlertCircle className="h-5 w-5" />
                     <span className="text-body-ui font-medium">Erro ao sincronizar dados: {error}</span>
                 </div>
             )}
 
-            <PageHeader 
-                title="Gestão de Atividades" 
+            <PageHeader
+                title="Gestão de Atividades"
                 description="Gerencie tarefas, reuniões e follow-ups"
             >
-                <Button 
+                <Button
                     onClick={() => {
                         setEditingActivity(null);
                         setShowNewModal(true);
@@ -218,50 +203,10 @@ export function ActivitiesClientPage() {
                 </Button>
             </PageHeader>
 
-            {/* AI Suggestions Panel */}
             <AiSuggestionsPanel onAccepted={fetchData} />
 
-            {/* KPI Cards */}
-            <StatsGrid items={[
-                {
-                    label: "Total Geral",
-                    value: stats.total,
-                    description: "Atividades na base",
-                    icon: ActivityIcon,
-                    color: "text-primary",
-                    gradient: "from-primary/5 to-white dark:from-primary/10",
-                    border: "border-primary/10"
-                },
-                {
-                    label: "Pendentes",
-                    value: stats.pending,
-                    description: "Aguardando execução",
-                    icon: Clock3,
-                    color: "text-warning-readable dark:text-warning-readable",
-                    gradient: "from-warning-subtle to-white dark:from-warning/20",
-                    border: "border-warning dark:border-warning/50"
-                },
-                {
-                    label: "Atrasadas",
-                    value: stats.overdue,
-                    description: "Atenção requerida",
-                    icon: AlertTriangle,
-                    color: "text-destructive-readable dark:text-destructive-readable",
-                    gradient: "from-destructive-subtle to-white dark:from-destructive/20",
-                    border: "border-destructive dark:border-destructive/50"
-                },
-                {
-                    label: "Hoje",
-                    value: stats.today,
-                    description: "Programadas p/ agora",
-                    icon: CalendarCheck,
-                    color: "text-primary dark:text-primary",
-                    gradient: "from-surface-highlight to-white dark:from-primary/20",
-                    border: "border-primary dark:border-primary/50"
-                }
-            ]} />
+            <StatsGrid items={statItems} />
 
-            {/* Filter Bar */}
             <FilterBar>
                 <div className="relative flex-1 w-full group">
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
@@ -270,7 +215,7 @@ export function ActivitiesClientPage() {
                         placeholder="Buscar atividade por título ou descrição..."
                         className="h-10 w-full pl-11"
                         value={searchTerm}
-                        onChange={e => setSearchTerm(e.target.value)}
+                        onChange={(e) => setSearchTerm(e.target.value)}
                     />
                 </div>
 
@@ -278,7 +223,7 @@ export function ActivitiesClientPage() {
                     <ThemeSelect
                         aria-label="Filtrar atividades por status"
                         value={filterStatus}
-                        onChange={e => setFilterStatus(e.target.value as ActivityStatus | 'all')}
+                        onChange={(e) => setFilterStatus(e.target.value as ActivityStatus | 'all')}
                         className="h-10 min-w-0 flex-1 basis-[8rem] md:w-auto md:flex-none"
                     >
                         <option value="all">Todos Status</option>
@@ -291,7 +236,7 @@ export function ActivitiesClientPage() {
                     <ThemeSelect
                         aria-label="Filtrar atividades por tipo"
                         value={filterType}
-                        onChange={e => setFilterType(e.target.value as ActivityType | 'all')}
+                        onChange={(e) => setFilterType(e.target.value as ActivityType | 'all')}
                         className="h-10 min-w-0 flex-1 basis-[8rem] md:w-auto md:flex-none"
                     >
                         <option value="all">Todos Tipos</option>
@@ -302,17 +247,13 @@ export function ActivitiesClientPage() {
                         <option value="note">Nota</option>
                     </ThemeSelect>
 
-                    {/* View Toggle */}
                     <div role="group" aria-label="Modo de visualização" className="flex h-10 items-center gap-1 rounded-[var(--radius-control)] border border-border bg-muted p-1">
                         <button
                             type="button"
                             onClick={() => setViewMode('list')}
                             aria-label="Visualização em lista"
                             aria-pressed={viewMode === 'list'}
-                            className={`focus-ring rounded-[var(--radius-control)] p-2 transition-colors ${viewMode === 'list'
-                                ? 'bg-background text-foreground shadow-control-ui'
-                                : 'text-muted-foreground hover:text-foreground'
-                                }`}
+                            className={`focus-ring rounded-[var(--radius-control)] p-2 transition-colors ${viewMode === 'list' ? 'bg-background text-foreground shadow-control-ui' : 'text-muted-foreground hover:text-foreground'}`}
                         >
                             <List className="h-4 w-4" />
                         </button>
@@ -321,10 +262,7 @@ export function ActivitiesClientPage() {
                             onClick={() => setViewMode('calendar')}
                             aria-label="Visualização em calendário"
                             aria-pressed={viewMode === 'calendar'}
-                            className={`focus-ring rounded-[var(--radius-control)] p-2 transition-colors ${viewMode === 'calendar'
-                                ? 'bg-background text-foreground shadow-control-ui'
-                                : 'text-muted-foreground hover:text-foreground'
-                                }`}
+                            className={`focus-ring rounded-[var(--radius-control)] p-2 transition-colors ${viewMode === 'calendar' ? 'bg-background text-foreground shadow-control-ui' : 'text-muted-foreground hover:text-foreground'}`}
                         >
                             <CalendarIcon className="h-4 w-4" />
                         </button>
@@ -332,74 +270,36 @@ export function ActivitiesClientPage() {
                 </div>
             </FilterBar>
 
-            {/* Activities List */}
             {viewMode === 'list' && (
                 <div className="space-y-8">
-                    {Object.entries(groupedActivities).map(([group, items]) => {
+                    {ACTIVITY_GROUP_ORDER.map((group) => {
+                        const items = groupedActivities[group];
                         if (items.length === 0) return null;
-
-                        const groupTitles: Record<string, string> = {
-                            overdue: 'Atividades Atrasadas',
-                            today: 'Para Hoje',
-                            tomorrow: 'Para Amanhã',
-                            thisWeek: 'Esta Semana',
-                            later: 'Futuro / Sem Data',
-                            completed: 'Concluídas Recentemente'
-                        };
-
-                        const groupColors: Record<string, string> = {
-                            overdue: 'text-destructive-readable',
-                            today: 'text-primary',
-                            tomorrow: 'text-muted-foreground',
-                            thisWeek: 'text-muted-foreground',
-                            later: 'text-muted-foreground',
-                            completed: 'text-success-readable'
-                        };
+                        const meta = ACTIVITY_GROUP_META[group];
 
                         return (
                             <div key={group} className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-                                <h3 className={`text-metadata-ui font-semibold ds-case-default tracking-normal mb-4 flex items-center gap-2 ${groupColors[group]}`}>
+                                <h3 className={`text-metadata-ui font-semibold ds-case-default tracking-normal mb-4 flex items-center gap-2 ${meta.colorClass}`}>
                                     <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
-                                    {groupTitles[group]}
+                                    {meta.title}
                                     <span className="ml-1 text-foreground">({items.length})</span>
                                 </h3>
                                 <div className="space-y-3">
-                                    {items.map(activity => {
-                                        const TypeIcon = getTypeIcon(activity.type);
-                                        // Fix date check to use ISO string comparison
-                                        const nowStr = new Date().toISOString().split('T')[0];
+                                    {items.map((activity) => {
                                         const isOverdue = activity.status === 'pending' && activity.dueDate && activity.dueDate < nowStr;
-
-                                        const typeColors: Record<string, string> = {
-                                            meeting: 'text-foreground bg-surface-subtle border-border',
-                                            call: 'text-foreground bg-success-subtle border-border',
-                                            email: 'text-foreground bg-surface-subtle border-border',
-                                            task: 'text-foreground bg-warning-subtle border-border',
-                                            note: 'text-foreground bg-surface-subtle border-border'
-                                        };
-
-                                        const priorityColors: Record<string, string> = {
-                                            urgent: 'text-foreground bg-destructive-subtle border border-destructive/30',
-                                            high: 'text-foreground bg-warning-subtle border border-warning/30',
-                                            medium: 'text-foreground bg-warning-subtle border border-border',
-                                            low: 'text-foreground bg-surface-subtle border border-border'
-                                        };
 
                                         return (
                                             <div
                                                 key={activity.id}
-                                                className={`glass-card p-5 rounded-[var(--radius-panel)] bg-card border border-border hover:border-primary/50 hover:shadow-card-ui hover:shadow-primary/10 cursor-pointer group transition-all duration-300 relative overflow-hidden ${activity.status === 'completed' ? 'opacity-40 hover:opacity-60' : ''
-                                                    } ${isOverdue ? 'border-l-4 border-l-red-500' : ''}`}
+                                                className={`glass-card p-5 rounded-[var(--radius-panel)] bg-card border border-border hover:border-primary/50 hover:shadow-card-ui hover:shadow-primary/10 cursor-pointer group transition-all duration-300 relative overflow-hidden ${activity.status === 'completed' ? 'opacity-40 hover:opacity-60' : ''} ${isOverdue ? 'border-l-4 border-l-destructive' : ''}`}
                                                 onClick={() => {
                                                     setEditingActivity(activity);
                                                     setShowNewModal(true);
                                                 }}
                                             >
-                                                {/* Ambient Glow */}
                                                 <div className="absolute top-0 right-0 w-24 h-24 bg-surface-subtle opacity-0 group-hover:opacity-100 transition-opacity rounded-full -mr-10 -mt-10" />
-                                                
+
                                                 <div className="flex items-start gap-5 relative z-10">
-                                                    {/* Checkbox */}
                                                     <button
                                                         type="button"
                                                         aria-label={activity.status === 'completed' ? 'Reabrir atividade' : 'Concluir atividade'}
@@ -416,7 +316,6 @@ export function ActivitiesClientPage() {
                                                         )}
                                                     </button>
 
-                                                    {/* Content */}
                                                     <div className="flex-1 min-w-0">
                                                         <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
                                                             <div className="flex-1">
@@ -426,65 +325,9 @@ export function ActivitiesClientPage() {
                                                                 {activity.description && (
                                                                     <p className="text-body-ui text-muted-foreground mb-3 line-clamp-2 font-medium">{activity.description}</p>
                                                                 )}
-
-                                                                <div className="flex flex-wrap items-center gap-3">
-                                                                    {/* Type Badge */}
-                                                                    <span className={`px-2.5 py-1 rounded-[var(--radius-control)] border text-metadata-ui font-semibold ds-case-default tracking-normal flex items-center gap-1.5 ${typeColors[activity.type]}`}>
-                                                                        <TypeIcon className="h-3 w-3" />
-                                                                        {activity.type === 'meeting' && 'Reunião'}
-                                                                        {activity.type === 'call' && 'Ligação'}
-                                                                        {activity.type === 'email' && 'Email'}
-                                                                        {activity.type === 'task' && 'Tarefa'}
-                                                                        {activity.type === 'note' && 'Nota'}
-                                                                    </span>
-
-                                                                    {/* Priority */}
-                                                                    <span className={`px-2.5 py-1 rounded-[var(--radius-control)] text-metadata-ui font-semibold ds-case-default tracking-normal ${priorityColors[activity.priority]}`}>
-                                                                        {activity.priority === 'urgent' && '🔥 Urgente'}
-                                                                        {activity.priority === 'high' && 'Alta'}
-                                                                        {activity.priority === 'medium' && 'Média'}
-                                                                        {activity.priority === 'low' && 'Baixa'}
-                                                                    </span>
-
-                                                                    {/* Date & Time */}
-                                                                    {activity.dueDate && (
-                                                                        <span className="flex items-center gap-1.5 text-muted-foreground bg-card/5 px-2.5 py-1 rounded-[var(--radius-control)] border border-white/5 text-metadata-ui font-bold">
-                                                                            <CalendarIcon className="h-3.5 w-3.5" />
-                                                                            {formatDate(activity.dueDate)}
-                                                                            {activity.dueTime && (
-                                                                                <>
-                                                                                    <span className="w-1 h-1 rounded-full bg-muted" />
-                                                                                    {activity.dueTime}
-                                                                                </>
-                                                                            )}
-                                                                        </span>
-                                                                    )}
-
-                                                                    {/* Assignee */}
-                                                                    <span className="bg-card/5 px-2.5 py-1 rounded-[var(--radius-control)] border border-white/5 text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal flex items-center gap-1">
-                                                                        <Users className="h-3 w-3" />
-                                                                        {activity.assignedTo || 'Unassigned'}
-                                                                    </span>
-
-                                                                    {/* Linked Deal */}
-                                                                    {activity.dealTitle && (
-                                                                        <span className="bg-surface-subtle px-2.5 py-1 rounded-[var(--radius-control)] border border-border text-metadata-ui font-semibold text-foreground ds-case-default tracking-normal flex items-center gap-1">
-                                                                            <List className="h-3 w-3" />
-                                                                            {activity.dealTitle}
-                                                                        </span>
-                                                                    )}
-
-                                                                    {/* Linked Account */}
-                                                                    {activity.customerName && (
-                                                                        <span className="bg-success-subtle px-2.5 py-1 rounded-[var(--radius-control)] border border-border text-metadata-ui font-semibold text-foreground ds-case-default tracking-normal flex items-center gap-1">
-                                                                            <Users className="h-3 w-3" />
-                                                                            {activity.customerName}
-                                                                        </span>
-                                                                    )}
-                                                                </div>
+                                                                <ActivityMetadataBadges activity={activity} />
                                                             </div>
 
-                                                            {/* Actions */}
                                                             <div className="flex gap-2">
                                                                 <button
                                                                     type="button"
@@ -505,7 +348,7 @@ export function ActivitiesClientPage() {
                                                                         e.stopPropagation();
                                                                         handleDelete(activity.id);
                                                                     }}
-                                                                    className="p-2 bg-card/5 hover:bg-destructive/10 rounded-[var(--radius-panel)] text-muted-foreground hover:text-destructive-readable transition-colors border border-white/5"
+                                                                    className="p-2 bg-card/5 hover:bg-destructive-subtle rounded-[var(--radius-panel)] text-muted-foreground hover:text-destructive-readable transition-colors border border-border/50"
                                                                 >
                                                                     <Trash2 className="h-4 w-4" />
                                                                 </button>
@@ -533,7 +376,6 @@ export function ActivitiesClientPage() {
                 </div>
             )}
 
-            {/* Calendar View */}
             {viewMode === 'calendar' && (
                 <CalendarView
                     activities={filteredActivities}
@@ -544,7 +386,6 @@ export function ActivitiesClientPage() {
                 />
             )}
 
-            {/* Modal */}
             <ActivityModal
                 isOpen={showNewModal || !!editingActivity}
                 onClose={() => {

@@ -1,6 +1,6 @@
 import {externalAiDenied} from '@crm/back/lib/external-ai-policy';
 import { logOperationalError } from '@crm/back/lib/operational-telemetry';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GoogleGenerativeAI, type Part } from '@google/generative-ai';
 import { NextResponse } from 'next/server';
 import { requireSessionContext } from '@crm/back/lib/auth-server';
 import { runWithNextContext } from '@/lib/next-request-adapter';
@@ -31,7 +31,7 @@ async function handlePOST(req: Request) {
 
         const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
 
-        const promptParts: any[] = [];
+        const promptParts: Array<string | Part> = [];
 
         if (image) {
             const matches = image.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/]+={0,2})$/);

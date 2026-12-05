@@ -1,6 +1,5 @@
 
 import { Suspense } from 'react';
-import { notFound } from 'next/navigation';
 import { fetchPublicRoomData } from '@crm/back/services/DealRoomService';
 import { runWithNextContext } from '@/lib/next-request-adapter';
 import { DealRoomPortal } from '@/components/portal/DealRoomPortal';

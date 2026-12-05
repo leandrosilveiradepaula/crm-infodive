@@ -1,25 +1,25 @@
 'use client';
 
 import { useState } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Sparkles, Loader2, ArrowRight, CheckCircle2, AlertCircle, Image as ImageIcon, X, Upload } from 'lucide-react';
+import { Sparkles, Loader2, ArrowRight, CheckCircle2, AlertCircle, Image as ImageIcon, X } from 'lucide-react';
 import Image from 'next/image';
-import { parseContactSignature } from '@/lib/gemini';
+import type { ParsedContactSignature } from '@/api-clients/ai';
 import { toast } from 'sonner';
 
 interface SignatureParserModalProps {
     isOpen: boolean;
     onClose: () => void;
-    onDataParsed: (data: any) => void;
+    onDataParsed: (data: ParsedContactSignature) => void;
 }
 
 export function SignatureParserModal({ isOpen, onClose, onDataParsed }: SignatureParserModalProps) {
     const [signature, setSignature] = useState('');
     const [imagePreview, setImagePreview] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
-    const [parsedData, setParsedData] = useState<any>(null);
+    const [parsedData, setParsedData] = useState<ParsedContactSignature | null>(null);
 
     const handlePaste = (e: React.ClipboardEvent) => {
         const items = e.clipboardData.items;

@@ -3,7 +3,7 @@
 import { useState, useRef } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Upload, FileSpreadsheet, Loader2, Sparkles, CheckCircle2, AlertTriangle, X, ArrowRight, Table } from 'lucide-react';
+import { Upload, FileSpreadsheet, Loader2, Sparkles, CheckCircle2, AlertTriangle, X, ArrowRight } from 'lucide-react';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
 import { bulkCreateAccounts } from '@/api-clients/customers';
@@ -14,13 +14,28 @@ interface ImportCustomersModalProps {
     onClose: () => void;
 }
 
+interface ImportedCustomerContact {
+    name?: string;
+    email?: string;
+    mobile_phone?: string;
+}
+
+interface ImportedCustomerRow {
+    name?: string;
+    cnpj?: string;
+    city?: string;
+    state?: string;
+    street?: string;
+    number?: string;
+    contacts?: ImportedCustomerContact[];
+}
+
 export function ImportCustomersModal({ isOpen, onClose }: ImportCustomersModalProps) {
     const router = useRouter();
     const [file, setFile] = useState<File | null>(null);
     const [loading, setLoading] = useState(false);
     const [importing, setImporting] = useState(false);
-    const [parsedData, setParsedData] = useState<any[]>([]);
-    const [stats, setStats] = useState<any>(null);
+    const [parsedData, setParsedData] = useState<ImportedCustomerRow[]>([]);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -28,7 +43,6 @@ export function ImportCustomersModal({ isOpen, onClose }: ImportCustomersModalPr
         if (selectedFile) {
             setFile(selectedFile);
             setParsedData([]);
-            setStats(null);
         }
     };
 
@@ -63,7 +77,6 @@ export function ImportCustomersModal({ isOpen, onClose }: ImportCustomersModalPr
 
                 const res = await response.json();
                 setParsedData(res.mappedData || []);
-                setStats(res.stats || null);
                 toast.success('Arquivo analisado com sucesso!');
             };
             reader.readAsBinaryString(file);
@@ -92,7 +105,6 @@ export function ImportCustomersModal({ isOpen, onClose }: ImportCustomersModalPr
             // Reset
             setFile(null);
             setParsedData([]);
-            setStats(null);
         } catch {
             toast.error('Erro na importação final.');
         } finally {
@@ -203,7 +215,7 @@ export function ImportCustomersModal({ isOpen, onClose }: ImportCustomersModalPr
                                                     <p className="text-metadata-ui text-muted-foreground truncate max-w-[200px]">{item.street}, {item.number}</p>
                                                 </td>
                                                 <td className="p-3">
-                                                    {item.contacts?.map((c: any, cIdx: number) => (
+                                                    {item.contacts?.map((c, cIdx) => (
                                                         <div key={cIdx} className="mb-1 last:mb-0">
                                                             <p className="font-medium text-foreground">{c.name}</p>
                                                             <p className="text-metadata-ui text-muted-foreground">{c.email || c.mobile_phone}</p>
@@ -230,7 +242,7 @@ export function ImportCustomersModal({ isOpen, onClose }: ImportCustomersModalPr
                                 <Button 
                                     onClick={confirmImport}
                                     disabled={importing}
-                                    className="bg-success hover:bg-success text-white font-bold px-10 shadow-card-ui shadow-emerald-600/20"
+                                    className="bg-success hover:bg-success text-primary-foreground font-bold px-10 shadow-card-ui shadow-success/20"
                                 >
                                     {importing ? (
                                         <>

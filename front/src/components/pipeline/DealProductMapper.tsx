@@ -7,7 +7,7 @@ interface DealProductMapperProps {
     headers: string[];
     mapping: ColumnMapping;
     onMappingChange: (mapping: ColumnMapping) => void;
-    previewRows?: any[][];
+    previewRows?: Array<Array<string | number | boolean | null | undefined>>;
 }
 
 const FIELD_LABELS = {
@@ -96,7 +96,7 @@ export const DealProductMapper: React.FC<DealProductMapperProps> = ({
                         <table className="min-w-full text-metadata-ui">
                             <thead>
                                 <tr className="border-b border-border">
-                                    {Object.entries(mapping).filter(([_, value]) => value).map(([field, _]) => (
+                                    {Object.entries(mapping).filter(([, value]) => value).map(([field]) => (
                                         <th key={field} className="px-3 py-2 text-left text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal">
                                             {FIELD_LABELS[field as keyof typeof FIELD_LABELS]}
                                         </th>
@@ -106,7 +106,7 @@ export const DealProductMapper: React.FC<DealProductMapperProps> = ({
                             <tbody>
                                 {previewRows.map((row, rowIndex) => (
                                     <tr key={rowIndex} className="border-b border-white/5 dark:border-white/5">
-                                        {Object.entries(mapping).filter(([_, value]) => value).map(([field, columnName]) => {
+                                        {Object.entries(mapping).filter(([, value]) => value).map(([field, columnName]) => {
                                             const columnIndex = headers.indexOf(columnName!);
                                             const value = row[columnIndex];
                                             return (

@@ -79,7 +79,7 @@ export function LeadsClientPage({ initialLeads }: LeadsClientPageProps) {
         setIsEnrichOpen(true);
     };
 
-    const onEnrichSubmit = (_data: any) => {
+    const onEnrichSubmit = () => {
         // Enrichment suggestions are previewed in the modal until persisted explicitly.
     };
 

@@ -3,8 +3,8 @@ import {getDealsForReports} from '@/api-clients/reports';
 import {calculateDealMetrics,calculateConversionFunnel,calculateSalesPerformance,calculateProductMetrics,incompleteWonProductCount,calculateRevenueForecast,calculateLossReasonMetrics,reportingQuarter,stageLabel,ownerKey,type ReportingDeal} from '@/utils/analytics';
 export type ReportPeriod='7d'|'30d'|'90d'|'all';
 export const useReports=(initialDeals?:ReportingDeal[])=>{
-    const [deals,setDeals]=useState<ReportingDeal[]>(initialDeals??[]);
-    const [loading,setLoading]=useState(initialDeals===undefined);
+    const [fetchedDeals,setFetchedDeals]=useState<ReportingDeal[]>([]);
+    const [fetchedLoading,setFetchedLoading]=useState(initialDeals===undefined);
     const [error,setError]=useState<string|null>(null);
     const [searchTerm,setSearchTerm]=useState('');
     const [sellerFilter,setSellerFilter]=useState('all');
@@ -14,13 +14,15 @@ export const useReports=(initialDeals?:ReportingDeal[])=>{
     const [selectedYear,setSelectedYear]=useState(new Date().getFullYear());
     const [selectedQuarters,setSelectedQuarters]=useState<string[]>([]);
     useEffect(()=>{
-        if(initialDeals!==undefined){setDeals(initialDeals);setLoading(false);return;}
+        if(initialDeals!==undefined)return;
         let live=true;
-        getDealsForReports().then(data=>{if(live)setDeals(data);})
+        getDealsForReports().then(data=>{if(live)setFetchedDeals(data);})
             .catch(()=>{if(live)setError('Não foi possível consultar os indicadores.');})
-            .finally(()=>{if(live)setLoading(false);});
+            .finally(()=>{if(live)setFetchedLoading(false);});
         return ()=>{live=false;};
     },[initialDeals]);
+    const deals = useMemo(()=>initialDeals??fetchedDeals,[initialDeals,fetchedDeals]);
+    const loading = initialDeals===undefined?fetchedLoading:false;
     const mappedDeals=useMemo(()=>deals.filter(d=>{
         const search=searchTerm.trim().toLocaleLowerCase('pt-BR');
         const terms=[d.title,d.company,d.owner,stageLabel(d.stage),d.loss_reason|| (d.stage==='lost'?'Não especificado':''),...d.deal_products.map(p=>p.name)];

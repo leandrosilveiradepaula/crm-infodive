@@ -28,18 +28,6 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
     const [collapsed, setCollapsed] = useState(false);
     const [processingIds, setProcessingIds] = useState<Set<string>>(new Set());
 
-    const fetchSuggestions = async () => {
-        setLoading(true);setLookupError(false);
-        try {
-            const data=await getSuggestions(dealId);
-            setSuggestions(data.suggestions);setCanManage(data.canManage);
-        } catch (err) {
-            setLookupError(true);
-        } finally {
-            setLoading(false);
-        }
-    };
-
     const handleGenerate = async () => {
         setGenerating(true);
         try {
@@ -56,8 +44,9 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
             if(result.success!==true||result.source!=='commercial_rules_v1'||!Array.isArray(result.suggestions)||!Number.isSafeInteger(result.created))throw Error('Geração não confirmada.');
             setSuggestions(result.suggestions);setCanManage(result.canManage===true);setLookupError(false);
             toast.success(result.created+' nova(s) recomendação(ões) por regras comerciais.');
-        } catch (err: any) {
-            toast.error(err.message || 'Erro ao gerar sugestões. Tente novamente.');
+        } catch (err: unknown) {
+            const message = err instanceof Error ? err.message : undefined;
+            toast.error(message || 'Erro ao gerar sugestões. Tente novamente.');
 
         } finally {
             setGenerating(false);
@@ -72,7 +61,7 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
             setSuggestions(prev => prev.filter(s => s.id !== id));
             toast.success('Atividade criada com sucesso!');
             onAccepted?.();
-        } catch (err) {
+        } catch {
             toast.error('Erro ao aceitar sugestão');
         } finally {
             setProcessingIds(prev => {
@@ -89,7 +78,7 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
             const receipt=await dismissSuggestion(id);
             if(receipt.success!==true||receipt.id!==id||receipt.status!=='dismissed')throw Error('Descarte não confirmado.');
             setSuggestions(prev => prev.filter(s => s.id !== id));
-        } catch (err) {
+        } catch {
             toast.error('Erro ao dispensar sugestão');
         } finally {
             setProcessingIds(prev => {
@@ -101,7 +90,25 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
     };
 
     useEffect(() => {
-        fetchSuggestions();
+        let active = true;
+        Promise.resolve().then(async () => {
+            if (!active) return;
+            setLoading(true);
+            setLookupError(false);
+            try {
+                const data = await getSuggestions(dealId);
+                if (!active) return;
+                setSuggestions(data.suggestions);
+                setCanManage(data.canManage);
+            } catch {
+                if (active) setLookupError(true);
+            } finally {
+                if (active) setLoading(false);
+            }
+        });
+        return () => {
+            active = false;
+        };
     }, [dealId]);
 
     const getTypeIcon = (type: string) => {

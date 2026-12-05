@@ -7,10 +7,8 @@ import { UserGoalData } from '@/types/goal';
 import { Deal } from '@/types/deal';
 import { updateUserGoals } from '@/api-clients/goals';
 import { GoalInput } from '../GoalInput';
-import { StatsCard } from '../StatsCard';
 import { EnhancedProgressBar } from '../EnhancedProgressBar';
-import { PerformanceBadge } from '../PerformanceBadge';
-import { Target, TrendingUp, Award, Calendar, DollarSign, Filter, ChevronRight, Calculator, FileText, CalendarDays } from 'lucide-react';
+import { Target, TrendingUp, Award, Calculator, CalendarDays } from 'lucide-react';
 import { StatsGrid } from '@/components/layout/StatsGrid';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { AccessibleChart } from '@/components/charts/AccessibleChart';
@@ -163,19 +161,21 @@ export function GoalsTab({ users: initialUsers, deals = [] }: GoalsTabProps) {
                         >
                             Tempo Todo
                         </button>
-                        {[
-                            { id: 'q1', label: 'Q1' },
-                            { id: 'q2', label: 'Q2' },
-                            { id: 'q3', label: 'Q3' },
-                            { id: 'q4', label: 'Q4' },
-                        ].map((tab) => {
+                        {(
+                            [
+                                { id: 'q1', label: 'Q1' },
+                                { id: 'q2', label: 'Q2' },
+                                { id: 'q3', label: 'Q3' },
+                                { id: 'q4', label: 'Q4' },
+                            ] as const
+                        ).map((tab) => {
                             const isSelected = selectedPeriod === tab.id;
                             return (
                                 <button
                                     key={tab.id}
                                     aria-label={`Filtrar por ${tab.label}`}
                                     aria-pressed={isSelected}
-                                    onClick={() => setSelectedPeriod(tab.id as any)}
+                                    onClick={() => setSelectedPeriod(tab.id)}
                                     className={`relative px-4 py-1 rounded-[var(--radius-panel)] ds-type-metadata-emphasis ds-case-default tracking-normal transition-all whitespace-nowrap h-full ${isSelected
                                         ? 'bg-primary text-primary-foreground shadow-card-ui'
                                         : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
@@ -247,7 +247,7 @@ export function GoalsTab({ users: initialUsers, deals = [] }: GoalsTabProps) {
                                 </tr>
                             </thead>
                         <tbody className="divide-y divide-border">
-                            {stats.userPerformance.map((user, index) => {
+                            {stats.userPerformance.map((user) => {
                                 const quarterlyTotal = (user.quarterly_goals?.q1 || 0) + (user.quarterly_goals?.q2 || 0) + (user.quarterly_goals?.q3 || 0) + (user.quarterly_goals?.q4 || 0);
                                 const hasError = Math.abs((user.yearly_goal || 0) - quarterlyTotal) > 0.01;
 
@@ -256,10 +256,10 @@ export function GoalsTab({ users: initialUsers, deals = [] }: GoalsTabProps) {
                                         <td className="py-2.5 px-4">
                                             <div className="flex items-center gap-3">
                                                 <div className="h-10 w-10 rounded-[var(--radius-panel)] bg-primary text-primary-foreground flex items-center justify-center ds-type-metadata-emphasis shadow-card-ui">
-                                                    {(user as any).avatar || (user as any).name?.charAt(0) || 'U'}
+                                                    {user.avatar || user.name?.charAt(0) || 'U'}
                                                 </div>
                                                 <div>
-                                                    <p className="text-foreground ds-type-record">{(user as any).name || 'Usuário'}</p>
+                                                    <p className="text-foreground ds-type-record">{user.name || 'Usuário'}</p>
                                                     <p className="ds-type-metadata-emphasis text-muted-foreground ds-case-default">{user.dealCount} Vendas</p>
                                                 </div>
                                             </div>
@@ -270,7 +270,7 @@ export function GoalsTab({ users: initialUsers, deals = [] }: GoalsTabProps) {
                                     {selectedPeriod === 'all' ? (
                                         <div className="flex flex-col items-center gap-1">
                                             <GoalInput
-                                                label={`Meta anual de ${(user as any).name || 'Usuário'}`}
+                                                label={`Meta anual de ${user.name || 'Usuário'}`}
                                                 value={user.yearly_goal ?? 0}
                                                 onSave={(val) => handleUpdate(user.user_id, { yearly_goal: val })}
                                                 hasError={hasError}
@@ -286,7 +286,7 @@ export function GoalsTab({ users: initialUsers, deals = [] }: GoalsTabProps) {
                                         </div>
                                             ) : (
                                                 <GoalInput
-                                                    label={`Meta ${selectedPeriod.toUpperCase()} de ${(user as any).name || 'Usuário'}`}
+                                                    label={`Meta ${selectedPeriod.toUpperCase()} de ${user.name || 'Usuário'}`}
                                                 value={user.quarterly_goals?.[selectedPeriod] ?? 0}
                                                     onSave={(val) => handleUpdate(user.user_id, {
                                                         quarterly_goals: { ...user.quarterly_goals, [selectedPeriod]: val }
@@ -308,16 +308,16 @@ export function GoalsTab({ users: initialUsers, deals = [] }: GoalsTabProps) {
                                         {selectedPeriod === 'all' && (
                                             <>
                                                 <td className="px-2 text-center">
-                                                    <GoalInput label={`Meta Q1 de ${(user as any).name || 'Usuário'}`} className="w-16 ds-type-metadata" value={user.quarterly_goals?.q1 ?? 0} onSave={(val) => handleUpdate(user.user_id, { quarterly_goals: { ...user.quarterly_goals, q1: val } })} />
+                                                    <GoalInput label={`Meta Q1 de ${user.name || 'Usuário'}`} className="w-16 ds-type-metadata" value={user.quarterly_goals?.q1 ?? 0} onSave={(val) => handleUpdate(user.user_id, { quarterly_goals: { ...user.quarterly_goals, q1: val } })} />
                                                 </td>
                                                 <td className="px-2 text-center">
-                                                    <GoalInput label={`Meta Q2 de ${(user as any).name || 'Usuário'}`} className="w-16 ds-type-metadata" value={user.quarterly_goals?.q2 ?? 0} onSave={(val) => handleUpdate(user.user_id, { quarterly_goals: { ...user.quarterly_goals, q2: val } })} />
+                                                    <GoalInput label={`Meta Q2 de ${user.name || 'Usuário'}`} className="w-16 ds-type-metadata" value={user.quarterly_goals?.q2 ?? 0} onSave={(val) => handleUpdate(user.user_id, { quarterly_goals: { ...user.quarterly_goals, q2: val } })} />
                                                 </td>
                                                 <td className="px-2 text-center">
-                                                    <GoalInput label={`Meta Q3 de ${(user as any).name || 'Usuário'}`} className="w-16 ds-type-metadata" value={user.quarterly_goals?.q3 ?? 0} onSave={(val) => handleUpdate(user.user_id, { quarterly_goals: { ...user.quarterly_goals, q3: val } })} />
+                                                    <GoalInput label={`Meta Q3 de ${user.name || 'Usuário'}`} className="w-16 ds-type-metadata" value={user.quarterly_goals?.q3 ?? 0} onSave={(val) => handleUpdate(user.user_id, { quarterly_goals: { ...user.quarterly_goals, q3: val } })} />
                                                 </td>
                                                 <td className="px-2 text-center">
-                                                    <GoalInput label={`Meta Q4 de ${(user as any).name || 'Usuário'}`} className="w-16 ds-type-metadata" value={user.quarterly_goals?.q4 ?? 0} onSave={(val) => handleUpdate(user.user_id, { quarterly_goals: { ...user.quarterly_goals, q4: val } })} />
+                                                    <GoalInput label={`Meta Q4 de ${user.name || 'Usuário'}`} className="w-16 ds-type-metadata" value={user.quarterly_goals?.q4 ?? 0} onSave={(val) => handleUpdate(user.user_id, { quarterly_goals: { ...user.quarterly_goals, q4: val } })} />
                                                 </td>
                                             </>
                                         )}
@@ -341,7 +341,9 @@ export function GoalsTab({ users: initialUsers, deals = [] }: GoalsTabProps) {
                                 <Tooltip
                                     cursor={{ fill: 'var(--muted-foreground)', opacity: 0.1 }}
                                     contentStyle={{ borderRadius: '12px', border: '1px solid var(--border)', backgroundColor: 'var(--popover)', color: 'var(--foreground)' }}
-                                    formatter={(value: any) => formatCurrency(Number(value) || 0)}
+                                    formatter={(value: number | string | ReadonlyArray<number | string> | undefined) =>
+                                        formatCurrency(Number(Array.isArray(value) ? value[0] : value) || 0)
+                                    }
                                 />
                                 <Bar dataKey="Meta" fill="var(--muted)" radius={[0, 4, 4, 0]} barSize={10} name="Meta" />
                                 <Bar dataKey="Realizado" radius={[0, 4, 4, 0]} barSize={10} name="Realizado">

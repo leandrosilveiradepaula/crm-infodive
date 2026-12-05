@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { FileText, Plus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,7 +7,7 @@ import { fetchProposals } from '@/api-clients/pipeline';
 import { ProposalRow } from './ProposalRow';
 import type { Proposal } from '@/types/proposal';
 import { PROPOSAL_STATUS } from '@/lib/constants';
-import { ShieldCheck, Send, User, Ban } from 'lucide-react';
+import { ShieldCheck, Send, User } from 'lucide-react';
 import { toast } from 'sonner';
 
 
@@ -23,11 +23,7 @@ export function ProposalsTab({ dealId, onGenerate, onView }: ProposalsTabProps) 
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState<string | null>(null);
 
-    useEffect(() => {
-        loadProposals();
-    }, [dealId]);
-
-    const loadProposals = async () => {
+    const loadProposals = useCallback(async () => {
         try {
             setIsLoading(true);
             const data = await fetchProposals(dealId);
@@ -37,7 +33,11 @@ export function ProposalsTab({ dealId, onGenerate, onView }: ProposalsTabProps) 
         } finally {
             setIsLoading(false);
         }
-    };
+    }, [dealId]);
+
+    useEffect(() => {
+        loadProposals();
+    }, [loadProposals]);
 
 
     // Calculate status counts

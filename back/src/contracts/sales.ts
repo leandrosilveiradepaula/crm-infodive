@@ -1,3 +1,5 @@
+import type { Profile } from './profile';
+
 export type OrderStatus =
     | 'pedido_gerado'
     | 'nf_emitida'
@@ -51,7 +53,7 @@ export interface SalesOrder {
     created_by: string;
     items?: SalesOrderItem[];
     installments?: SalesOrderInstallment[];
-    commissions?: any[];
+    commissions?: Array<Record<string, unknown>>;
     deal?: {
         title: string;
         customer?: {
@@ -60,6 +62,6 @@ export interface SalesOrder {
     };
     user?: {
         name: string;
-        commission_rules?: any;
+        commission_rules?: Profile['commission_rules'] | null;
     };
 }

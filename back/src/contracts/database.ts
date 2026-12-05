@@ -8,7 +8,7 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[];
 
-type JsonObject = Record<string, any>;
+type JsonObject = Record<string, unknown>;
 
 export type Database = {
   public: {
@@ -3053,9 +3053,9 @@ export type Database = {
             company: string;
             expected_close_date: string;
             owner: { name: string; email: string; phone?: string; avatar?: string };
-            products: any[];
+            products: Array<Record<string, unknown>>;
           };
-          [key: string]: any;
+          [key: string]: unknown;
         };
       };
       get_jwt_org_id: {

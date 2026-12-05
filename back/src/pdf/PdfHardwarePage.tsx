@@ -1,16 +1,17 @@
 import { proposalDocumentPrimitives } from '../contracts/proposal-document-colors';
 import React from 'react';
 import { Page, View, Text, Image } from '@react-pdf/renderer';
-import { PdfColors } from './pdfStyles';
+import { PdfColors, type PdfStyles } from './pdfStyles';
 import { getLogoBase64 } from './pdfAssetsLoader';
-import { isHardware, isService, isSupport, getClassificationLabel } from '../contracts/productClassification';
+import { isHardware, isService, isSupport } from '../contracts/productClassification';
 import { getSmartProductDescription } from '../contracts/formatProductDescription';
+import type { DealProduct, ProductTechDetail } from '../contracts/deal';
 
 interface PdfHardwarePageProps {
-    products: any[];
+    products: DealProduct[];
     simplifiedProductNames?: Record<string, string>;
     pdfColors: PdfColors;
-    pdfStyles: any;
+    pdfStyles: PdfStyles;
 }
 
 export function PdfHardwarePage({ products, simplifiedProductNames = {}, pdfColors, pdfStyles }: PdfHardwarePageProps) {
@@ -50,11 +51,11 @@ export function PdfHardwarePage({ products, simplifiedProductNames = {}, pdfColo
                         }
                     });
                 }
-            } catch (e) { /* ignore */ }
+            } catch { /* ignore */ }
         }
     });
 
-    const renderProductList = (items: any[], title: string, color: string) => {
+    const renderProductList = (items: DealProduct[], title: string, color: string) => {
         if (items.length === 0) return null;
 
         const showSkuColumn = items.some(p => p.show_sku_on_proposal !== false && !!p.sku);
@@ -134,15 +135,15 @@ export function PdfHardwarePage({ products, simplifiedProductNames = {}, pdfColo
 
                             {/* Render Product Specs */}
                             {(() => {
-                                let rawSpecs: any[] = [];
+                                let rawSpecs: ProductTechDetail[] = [];
                                 const sourceDetails = product.description || product.tech_details;
                                 if (sourceDetails) {
                                     try {
                                         const parsed = typeof sourceDetails === 'string' ? JSON.parse(sourceDetails) : sourceDetails;
-                                        if (Array.isArray(parsed) && parsed.length > 0) rawSpecs = parsed;
+                                        if (Array.isArray(parsed) && parsed.length > 0) rawSpecs = parsed as ProductTechDetail[];
                                     } catch {
                                         // Not valid JSON or array, fallback by lines
-                                        rawSpecs = (String(sourceDetails)).split('\n').filter(l => l.trim().length > 0).map((l, i) => ({ description: l, quantity: 1, is_visible_on_proposal: true, id: i }));
+                                        rawSpecs = (String(sourceDetails)).split('\n').filter(l => l.trim().length > 0).map((l, i) => ({ description: l, quantity: 1, unit_price: 0, is_visible_on_proposal: true, id: String(i) }));
                                     }
                                 }
 

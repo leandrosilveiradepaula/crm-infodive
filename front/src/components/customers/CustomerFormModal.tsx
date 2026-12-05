@@ -1,15 +1,11 @@
 'use client';
 
-import { useState, useEffect, useId, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { useId } from 'react';
+import { CreditCard, Loader2, Plus, Search, Sparkles, X } from 'lucide-react';
 
-import { Loader2, Plus, X, Search, CreditCard, Sparkles } from 'lucide-react';
-import { toast } from 'sonner';
-
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useDialogBackgroundInert } from '@/components/ui/useDialogBackgroundInert';
 import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { ThemeInput, ThemeLabel, ThemeSectionHeader } from '@/components/ui/theme/ThemeComponents';
@@ -17,10 +13,14 @@ import { ThemeInput, ThemeLabel, ThemeSectionHeader } from '@/components/ui/them
 import { CompanyParserModal } from './CompanyParserModal';
 import { CustomerContactsSection } from './CustomerContactsSection';
 import { CustomerBranchesSection } from './CustomerBranchesSection';
-
-import { createAccount, updateAccount } from '@/api-clients/customers';
-import { CONFIG } from '@/lib/config';
-import { type Account, type AccountContact, type AccountBranch } from '@/types/account';
+import { CustomerFormSelect } from './CustomerFormSelect';
+import {
+    CUSTOMER_RELATIONSHIP_TYPES,
+    CUSTOMER_SEGMENTS,
+    CUSTOMER_STATUSES,
+} from './customer-form-helpers';
+import { useCustomerFormState } from './useCustomerFormState';
+import type { Account } from '@/types/account';
 
 interface CustomerFormModalProps {
     open: boolean;
@@ -29,246 +29,38 @@ interface CustomerFormModalProps {
 }
 
 export function CustomerFormModal({ open, onOpenChange, customer }: CustomerFormModalProps) {
-    const router = useRouter();
     const formId = useId();
     useDialogBackgroundInert(open);
-    const [loading, setLoading] = useState(false);
-    const [saveError, setSaveError] = useState<string | null>(null);
-    const saveInFlight = useRef(false);
-    const saveErrorRef = useRef<HTMLDivElement>(null);
-    const [loadingCep, setLoadingCep] = useState(false);
-    const [isParserOpen, setIsParserOpen] = useState(false);
-    const [formData, setFormData] = useState<Partial<Account>>({
-        name: '',
-        cnpj: '',
-        ie: '',
-        segment: 'Geral',
-        status: 'Ativo',
-        zip: '',
-        street: '',
-        number: '',
-        complement: '',
-        neighborhood: '',
-        city: '',
-        state: '',
-        contacts: [],
-        branches: [],
-        tags: [],
-        relationship_type: 'Cliente',
-        payment_terms: ''
-    });
 
-    const [newTag, setNewTag] = useState('');
-
-    const [targetBranchId, setTargetBranchId] = useState<string | null>(null);
-
-    const handleCompanyParsed = (data: Record<string, string>) => {
-        if (targetBranchId) {
-            // Update specific branch
-            setFormData(prev => ({
-                ...prev,
-                branches: prev.branches?.map(b => b.id === targetBranchId ? {
-                    ...b,
-                    name: data.name || b.name,
-                    cnpj: data.cnpj || b.cnpj,
-                    ie: data.ie || b.ie,
-                    zip: data.zip || b.zip,
-                    street: data.street || b.street,
-                    number: data.number || b.number,
-                    complement: data.complement || b.complement,
-                    neighborhood: data.neighborhood || b.neighborhood,
-                    city: data.city || b.city,
-                    state: data.state || b.state,
-                } : b)
-            }));
-            setTargetBranchId(null);
-        } else {
-            // Update main company
-            setFormData(prev => ({
-                ...prev,
-                name: data.name || prev.name,
-                cnpj: data.cnpj || prev.cnpj,
-                ie: data.ie || prev.ie,
-                zip: data.zip || prev.zip,
-                street: data.street || prev.street,
-                number: data.number || prev.number,
-                complement: data.complement || prev.complement,
-                neighborhood: data.neighborhood || prev.neighborhood,
-                city: data.city || prev.city,
-                state: data.state || prev.state,
-                // Add contact if email/phone exists and lists are empty
-                contacts: (prev.contacts?.length === 0 && (data.email || data.phone)) ? [{
-                    id: Math.random().toString(36).substr(2, 9),
-                    name: 'Contato Principal',
-                    email: data.email || '',
-                    mobile_phone: data.phone || '',
-                    landline_phone: '',
-                    role: 'Administrativo',
-                    is_primary: true
-                }] : prev.contacts
-            }));
-        }
-    };
-
-
-    // Reset or Load data
-    useEffect(() => {
-        setSaveError(null);
-        if (customer) {
-            setFormData({ ...customer });
-        } else {
-            setFormData({
-                name: '',
-                cnpj: '',
-                ie: '',
-                segment: 'Geral',
-                status: 'Ativo',
-                zip: '',
-                street: '',
-                number: '',
-                complement: '',
-                neighborhood: '',
-                city: '',
-                state: '',
-                contacts: [],
-                branches: [],
-                tags: [],
-                relationship_type: 'Cliente',
-                payment_terms: ''
-            });
-        }
-    }, [customer, open]);
-
-    useEffect(() => {
-        if (saveError) saveErrorRef.current?.focus();
-    }, [saveError]);
-
-    const handleCepSearch = async () => {
-        if (!formData.zip || formData.zip.length < 8) return;
-        setLoadingCep(true);
-        try {
-            const cleanZip = formData.zip.replace(/\D/g, '');
-            const res = await fetch(`${CONFIG.API.VIACEP}/${cleanZip}/json/`);
-            const data = await res.json();
-            if (!data.erro) {
-                setFormData(prev => ({
-                    ...prev,
-                    street: data.logradouro,
-                    neighborhood: data.bairro,
-                    city: data.localidade,
-                    state: data.uf
-                }));
-            }
-        } catch {
-            toast.error('Não foi possível consultar o CEP.');
-        } finally {
-            setLoadingCep(false);
-        }
-    };
-
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (saveInFlight.current) return;
-        saveInFlight.current = true;
-        setLoading(true);
-        setSaveError(null);
-        try {
-            const result = customer
-                ? await updateAccount(customer.id, formData)
-                : await createAccount(formData);
-            if (!result.success) {
-                setSaveError(result.error || 'Gravação da empresa não confirmada.');
-                return;
-            }
-            onOpenChange(false);
-            router.refresh();
-        } catch {
-            setSaveError('Não foi possível confirmar a gravação. Revise o cadastro antes de tentar novamente.');
-        } finally {
-            saveInFlight.current = false;
-            setLoading(false);
-        }
-    };
-
-    const addContact = () => {
-        const newContact: AccountContact = {
-            id: Math.random().toString(36).substr(2, 9),
-            name: '',
-            email: '',
-            mobile_phone: '',
-            landline_phone: '',
-            role: 'Colaborador',
-            is_primary: formData.contacts?.length === 0
-        };
-        setFormData(prev => ({ ...prev, contacts: [...(prev.contacts || []), newContact] }));
-    };
-
-    const updateContact = (id: string, field: keyof AccountContact, value: string | boolean) => {
-        setFormData(prev => ({
-            ...prev,
-            contacts: prev.contacts?.map(c => c.id === id ? { ...c, [field]: value } : c)
-        }));
-    };
-
-    const removeContact = (id: string) => {
-        setFormData(prev => ({
-            ...prev,
-            contacts: prev.contacts?.filter(c => c.id !== id)
-        }));
-    };
-
-    // Branches Logic
-    const addBranch = () => {
-        const newBranch: AccountBranch = {
-            id: Math.random().toString(36).substr(2, 9),
-            name: '',
-            zip: '',
-            street: '',
-            number: '',
-            complement: '',
-            neighborhood: '',
-            city: '',
-            state: '',
-            cnpj: '',
-            ie: ''
-        };
-        setFormData(prev => ({ ...prev, branches: [...(prev.branches || []), newBranch] }));
-    };
-
-    const updateBranch = (id: string, field: keyof AccountBranch, value: string) => {
-        setFormData(prev => ({
-            ...prev,
-            branches: prev.branches?.map(b => b.id === id ? { ...b, [field]: value } : b)
-        }));
-    };
-
-    const removeBranch = (id: string) => {
-        setFormData(prev => ({
-            ...prev,
-            branches: prev.branches?.filter(b => b.id !== id)
-        }));
-    };
-
-    // Tags Logic
-    const addTag = () => {
-        if (!newTag.trim()) return;
-        setFormData(prev => ({
-            ...prev,
-            tags: [...(prev.tags || []), newTag.trim()]
-        }));
-        setNewTag('');
-    };
-
-    const removeTag = (tag: string) => {
-        setFormData(prev => ({
-            ...prev,
-            tags: prev.tags?.filter(t => t !== tag)
-        }));
-    };
-
+    const {
+        loading,
+        saveError,
+        saveInFlight,
+        saveErrorRef,
+        loadingCep,
+        isParserOpen,
+        setIsParserOpen,
+        formData,
+        setFormData,
+        newTag,
+        setNewTag,
+        setTargetBranchId,
+        handleCompanyParsed,
+        handleCepSearch,
+        handleSubmit,
+        addContact,
+        updateContact,
+        removeContact,
+        setPrimaryContact,
+        addBranch,
+        updateBranch,
+        removeBranch,
+        addTag,
+        removeTag,
+    } = useCustomerFormState({ open, customer, onOpenChange });
 
     return (
-        <Dialog open={open} onOpenChange={next => { if (!saveInFlight.current) onOpenChange(next); }}>
+        <Dialog open={open} onOpenChange={(next) => { if (!saveInFlight.current) onOpenChange(next); }}>
             <DialogContent className="sm:max-w-[800px] bg-card border-border text-foreground rounded-[var(--radius-panel)] max-h-[var(--ds-form-dialog-max-height)] overflow-y-auto p-0">
                 <DialogHeader className="flex flex-col items-stretch gap-3 border-b border-border bg-surface-subtle px-6 py-4 pr-14 sm:flex-row sm:items-center sm:justify-between">
                     <DialogTitle className="text-section-title font-bold text-foreground tracking-normal">
@@ -289,14 +81,20 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                 </DialogHeader>
 
                 <form onSubmit={handleSubmit} className="space-y-6 p-6">
-                    {saveError && <div ref={saveErrorRef} tabIndex={-1} role="alert" className="rounded-[var(--radius-panel)] border border-destructive/30 bg-destructive-subtle p-3 text-body-ui text-destructive-readable">{saveError}</div>}
+                    {saveError && (
+                        <div ref={saveErrorRef} tabIndex={-1} role="alert" className="rounded-[var(--radius-panel)] border border-destructive/30 bg-destructive-subtle p-3 text-body-ui text-destructive-readable">
+                            {saveError}
+                        </div>
+                    )}
+
                     {/* Basic Info */}
                     <div className="space-y-4">
                         <ThemeSectionHeader title="Informações Básicas" />
                         <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-1">
                                 <ThemeLabel htmlFor={`${formId}-name`}>Razão Social / Nome</ThemeLabel>
-                                <ThemeInput id={`${formId}-name`}
+                                <ThemeInput
+                                    id={`${formId}-name`}
                                     value={formData.name}
                                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                                     required
@@ -306,7 +104,8 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-1">
                                     <ThemeLabel htmlFor={`${formId}-cnpj`}>CNPJ</ThemeLabel>
-                                    <ThemeInput id={`${formId}-cnpj`}
+                                    <ThemeInput
+                                        id={`${formId}-cnpj`}
                                         value={formData.cnpj || ''}
                                         onChange={(e) => setFormData({ ...formData, cnpj: e.target.value })}
                                         placeholder="00.000.000/0000-00"
@@ -314,7 +113,8 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                                 </div>
                                 <div className="space-y-1">
                                     <ThemeLabel htmlFor={`${formId}-ie`}>Inscrição Estadual</ThemeLabel>
-                                    <ThemeInput id={`${formId}-ie`}
+                                    <ThemeInput
+                                        id={`${formId}-ie`}
                                         value={formData.ie || ''}
                                         onChange={(e) => setFormData({ ...formData, ie: e.target.value })}
                                         placeholder="Isento ou número"
@@ -326,64 +126,43 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                         <div className="grid grid-cols-3 gap-4">
                             <div className="space-y-1">
                                 <ThemeLabel htmlFor={`${formId}-segment`}>Segmento</ThemeLabel>
-                                <Select
+                                <CustomerFormSelect
+                                    id={`${formId}-segment`}
+                                    ariaLabel="Segmento"
                                     value={formData.segment}
+                                    options={CUSTOMER_SEGMENTS}
                                     onValueChange={(val) => setFormData({ ...formData, segment: val })}
-                                >
-                                    <SelectTrigger id={`${formId}-segment`} aria-label="Segmento" className="bg-background border-border text-foreground h-[34px] rounded-[var(--radius-panel)] text-metadata-ui font-bold focus:ring-1 focus:ring-primary border">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent className="bg-popover border-border text-popover-foreground">
-                                        <SelectItem value="Geral">Geral</SelectItem>
-                                        <SelectItem value="Tecnologia">Tecnologia</SelectItem>
-                                        <SelectItem value="Varejo">Varejo</SelectItem>
-                                        <SelectItem value="Financeiro">Financeiro</SelectItem>
-                                        <SelectItem value="Industria">Indústria</SelectItem>
-                                    </SelectContent>
-                                </Select>
+                                />
                             </div>
                             <div className="space-y-1">
                                 <ThemeLabel htmlFor={`${formId}-type`}>Tipo</ThemeLabel>
-                                <Select
+                                <CustomerFormSelect
+                                    id={`${formId}-type`}
+                                    ariaLabel="Tipo"
                                     value={formData.relationship_type}
+                                    options={CUSTOMER_RELATIONSHIP_TYPES}
                                     onValueChange={(val) => setFormData({ ...formData, relationship_type: val })}
-                                >
-                                    <SelectTrigger id={`${formId}-type`} aria-label="Tipo" className="bg-background border-border text-foreground h-[34px] rounded-[var(--radius-panel)] text-metadata-ui font-bold focus:ring-1 focus:ring-primary border">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent className="bg-popover border-border text-popover-foreground">
-                                        <SelectItem value="Cliente">Cliente</SelectItem>
-                                        <SelectItem value="Parceiro">Parceiro</SelectItem>
-                                        <SelectItem value="Fornecedor">Fornecedor</SelectItem>
-                                        <SelectItem value="Distribuidor">Distribuidor</SelectItem>
-                                        <SelectItem value="Fabricante">Fabricante</SelectItem>
-                                    </SelectContent>
-                                </Select>
+                                />
                             </div>
                             <div className="space-y-1">
                                 <ThemeLabel htmlFor={`${formId}-status`}>Status</ThemeLabel>
-                                <Select
+                                <CustomerFormSelect
+                                    id={`${formId}-status`}
+                                    ariaLabel="Status"
                                     value={formData.status}
+                                    options={CUSTOMER_STATUSES}
                                     onValueChange={(val) => setFormData({ ...formData, status: val as Account['status'] })}
-                                >
-                                    <SelectTrigger id={`${formId}-status`} aria-label="Status" className="bg-background border-border text-foreground h-[34px] rounded-[var(--radius-panel)] text-metadata-ui font-bold focus:ring-1 focus:ring-primary border">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent className="bg-popover border-border text-popover-foreground">
-                                        <SelectItem value="Ativo">Ativo</SelectItem>
-                                        <SelectItem value="Inativo">Inativo</SelectItem>
-                                    </SelectContent>
-                                </Select>
+                                />
                             </div>
                         </div>
 
-                        {/* Payment Terms - Conditional */}
                         {formData.relationship_type === 'Distribuidor' && (
                             <div className="space-y-1 pt-2 animate-in slide-in-from-top-2">
                                 <ThemeLabel htmlFor={`${formId}-payment`} className="flex items-center gap-2 text-success-readable">
                                     <CreditCard className="h-3 w-3" /> Condições de Pagamento Padrão
                                 </ThemeLabel>
-                                <Textarea id={`${formId}-payment`}
+                                <Textarea
+                                    id={`${formId}-payment`}
                                     value={formData.payment_terms || ''}
                                     onChange={(e) => setFormData({ ...formData, payment_terms: e.target.value })}
                                     className="bg-background border-border text-foreground min-h-[80px] rounded-[var(--radius-panel)] text-metadata-ui font-medium focus:ring-1 focus:ring-success"
@@ -392,11 +171,11 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                             </div>
                         )}
 
-                        {/* Tags */}
                         <div className="space-y-2 pt-2">
                             <ThemeLabel htmlFor={`${formId}-tags`}>Tags</ThemeLabel>
                             <div className="flex gap-2">
-                                <ThemeInput id={`${formId}-tags`}
+                                <ThemeInput
+                                    id={`${formId}-tags`}
                                     value={newTag}
                                     onChange={(e) => setNewTag(e.target.value)}
                                     placeholder="Digite uma tag..."
@@ -412,7 +191,7 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                                 </Button>
                             </div>
                             <div className="flex flex-wrap gap-2">
-                                {formData.tags?.map(tag => (
+                                {formData.tags?.map((tag) => (
                                     <Badge key={tag} variant="secondary" className="bg-primary/10 text-primary border border-primary/20 rounded-[var(--radius-control)] px-2 py-1 text-metadata-ui font-bold ds-case-default tracking-normal">
                                         {tag}
                                         <button type="button" aria-label={`Remover tag ${tag}`} onClick={() => removeTag(tag)} className="ml-1.5 hover:text-foreground transition-colors">
@@ -424,7 +203,6 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                         </div>
                     </div>
 
-
                     {/* Address */}
                     <div className="space-y-4 pt-6 border-t border-border">
                         <ThemeSectionHeader title="Endereço" iconColor="bg-stage-proposal" />
@@ -432,7 +210,8 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                             <div className="space-y-1">
                                 <ThemeLabel htmlFor={`${formId}-zip`}>CEP</ThemeLabel>
                                 <div className="flex gap-2 relative">
-                                    <ThemeInput id={`${formId}-zip`}
+                                    <ThemeInput
+                                        id={`${formId}-zip`}
                                         value={formData.zip || ''}
                                         onChange={(e) => setFormData({ ...formData, zip: e.target.value })}
                                         onBlur={handleCepSearch}
@@ -445,14 +224,16 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                             </div>
                             <div className="col-span-2 space-y-1">
                                 <ThemeLabel htmlFor={`${formId}-street`}>Logradouro</ThemeLabel>
-                                <ThemeInput id={`${formId}-street`}
+                                <ThemeInput
+                                    id={`${formId}-street`}
                                     value={formData.street || ''}
                                     onChange={(e) => setFormData({ ...formData, street: e.target.value })}
                                 />
                             </div>
                             <div className="space-y-1">
                                 <ThemeLabel htmlFor={`${formId}-number`}>Número</ThemeLabel>
-                                <ThemeInput id={`${formId}-number`}
+                                <ThemeInput
+                                    id={`${formId}-number`}
                                     value={formData.number || ''}
                                     onChange={(e) => setFormData({ ...formData, number: e.target.value })}
                                 />
@@ -461,21 +242,24 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                         <div className="grid grid-cols-3 gap-4">
                             <div className="space-y-1">
                                 <ThemeLabel htmlFor={`${formId}-neighborhood`}>Bairro</ThemeLabel>
-                                <ThemeInput id={`${formId}-neighborhood`}
+                                <ThemeInput
+                                    id={`${formId}-neighborhood`}
                                     value={formData.neighborhood || ''}
                                     onChange={(e) => setFormData({ ...formData, neighborhood: e.target.value })}
                                 />
                             </div>
                             <div className="space-y-1">
                                 <ThemeLabel htmlFor={`${formId}-city`}>Cidade</ThemeLabel>
-                                <ThemeInput id={`${formId}-city`}
+                                <ThemeInput
+                                    id={`${formId}-city`}
                                     value={formData.city || ''}
                                     onChange={(e) => setFormData({ ...formData, city: e.target.value })}
                                 />
                             </div>
                             <div className="space-y-1">
                                 <ThemeLabel htmlFor={`${formId}-state`}>Estado</ThemeLabel>
-                                <ThemeInput id={`${formId}-state`}
+                                <ThemeInput
+                                    id={`${formId}-state`}
                                     value={formData.state || ''}
                                     onChange={(e) => setFormData({ ...formData, state: e.target.value })}
                                     maxLength={2}
@@ -484,21 +268,14 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                         </div>
                     </div>
 
-                    {/* Contacts */}
                     <CustomerContactsSection
                         contacts={formData.contacts || []}
                         onAddContact={addContact}
                         onUpdateContact={updateContact}
                         onRemoveContact={removeContact}
-                        onSetPrimary={(id) => {
-                            setFormData(prev => ({
-                                ...prev,
-                                contacts: prev.contacts?.map(c => ({ ...c, is_primary: c.id === id }))
-                            }));
-                        }}
+                        onSetPrimary={setPrimaryContact}
                     />
 
-                    {/* Branches */}
                     <CustomerBranchesSection
                         branches={formData.branches || []}
                         onAddBranch={addBranch}
@@ -509,7 +286,6 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                             setIsParserOpen(true);
                         }}
                     />
-
 
                     <DialogFooter className="sticky bottom-0 z-10 border-t border-border bg-card px-4 py-3 sm:px-6">
                         <Button type="button" variant="ghost" disabled={loading} onClick={() => onOpenChange(false)} className="text-muted-foreground">
@@ -528,6 +304,6 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                 onClose={() => setIsParserOpen(false)}
                 onDataParsed={handleCompanyParsed}
             />
-        </Dialog >
+        </Dialog>
     );
 }

@@ -1,8 +1,8 @@
 import { proposalDocumentPrimitives } from '../contracts/proposal-document-colors';
 import React from 'react';
 import { Page, View, Text, Image } from '@react-pdf/renderer';
-import { PdfColors } from './pdfStyles';
-import { getLogoBase64, getDatacenterBase64, getHandshakeBase64 } from './pdfAssetsLoader';
+import { PdfColors, type PdfStyles } from './pdfStyles';
+import { getLogoBase64, getDatacenterBase64 } from './pdfAssetsLoader';
 
 interface PdfCoverPageProps {
     dealTitle: string;
@@ -13,7 +13,7 @@ interface PdfCoverPageProps {
     clientLogo?: string;
     sellerName?: string;
     pdfColors: PdfColors;
-    pdfStyles: any;
+    pdfStyles: PdfStyles;
 }
 
 export function PdfCoverPage({
@@ -72,18 +72,18 @@ export function PdfCoverPage({
 
                     {/* Metadata Table */}
                     <View style={{ flexDirection: 'column' }}>
-                        {[
+                        {([
                             { label: 'Projeto', value: dealTitle },
                             { label: 'Cliente', value: companyName },
                             { label: 'Responsável', value: sellerName ? `${sellerName} (Infodive IT)` : 'Infodive IT' },
                             { label: 'Data', value: date },
                             ...(proposalNumber ? [{ label: 'Nº Proposta', value: proposalNumber, isAccent: true }] : []),
-                        ].map((row, i) => (
+                        ] as Array<{ label: string; value: string; isAccent?: boolean }>).map((row, i) => (
                             <View key={i} style={pdfStyles.metaRow}>
                                 <Text style={pdfStyles.metaLabel}>{row.label}</Text>
                                 <Text style={[
                                     pdfStyles.metaValue,
-                                    (row as any).isAccent ? { color: pdfColors.accent, fontWeight: 'bold' } : {},
+                                    row.isAccent ? { color: pdfColors.accent, fontWeight: 'bold' } : {},
                                 ]}>
                                     {row.value}
                                 </Text>

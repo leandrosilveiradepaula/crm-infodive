@@ -98,7 +98,7 @@ export const ThemeCurrencyInput = React.forwardRef<HTMLInputElement, Omit<ThemeI
     onChange?: (e: { target: { value: string } }) => void,
     currency?: string
 }>(
-    ({ className, currency = 'R$', value, onChange, ...props }, ref) => {
+    ({ className, currency = 'R$', value, onChange, onFocus, onBlur, ...props }, ref) => {
         const [displayValue, setDisplayValue] = React.useState(
             value !== undefined ? formatCurrency(value, { showSymbol: false }) : ''
         );
@@ -147,11 +147,11 @@ export const ThemeCurrencyInput = React.forwardRef<HTMLInputElement, Omit<ThemeI
                         isFocused.current = true;
                         // Select all text on focus for easy replacement
                         e.target.select();
-                        if (props.onFocus) (props as any).onFocus(e);
+                        onFocus?.(e);
                     }}
                     onBlur={(e) => {
                         isFocused.current = false;
-                        if (props.onBlur) (props as any).onBlur(e);
+                        onBlur?.(e);
                     }}
                     className={cn("pl-8 text-right", className)}
                     {...props}

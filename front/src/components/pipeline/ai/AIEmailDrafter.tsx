@@ -21,8 +21,8 @@ export const AIEmailDrafter = ({ deal, onClose }: AIEmailDrafterProps) => {
             setError(null);
             const generatedEmail = await generateFollowUpEmail(deal);
             setEmail(generatedEmail);
-        } catch (err: any) {
-            setError(err.message || 'Erro ao gerar email');
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Erro ao gerar email');
         } finally {
             setLoading(false);
         }

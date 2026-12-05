@@ -160,6 +160,21 @@ export function getPdfStyles(pdfColors = defaultColors) {
 
 // ── Shared Styles (Legacy/Default) ─────────────────────────────────────────────────────
 export const styles = getPdfStyles(defaultColors);
+export type PdfStyles = ReturnType<typeof getPdfStyles>;
+
+export interface PdfDistributorBranch {
+    cnpj?: string | null;
+    name?: string | null;
+    payment_terms?: string | null;
+}
+
+export interface PdfDistributor {
+    id: string;
+    name: string;
+    cnpj?: string | null;
+    payment_terms?: string | null;
+    account_branches?: PdfDistributorBranch[];
+}
 
 // ── Gradient simulation (react-pdf doesn't support CSS gradients) ──
 // We'll use a simple two-color approach: accent on left, primary on right

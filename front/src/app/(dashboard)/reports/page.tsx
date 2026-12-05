@@ -5,7 +5,10 @@ import {PageHeader} from '@/components/layout/PageHeader';
 import {UnavailableWorkspaceState} from '@/components/layout/UnavailableWorkspaceState';
 export const metadata={title:'Relatórios | Infodive CRM'};
 export default async function ReportsPage(){
-    try{return <ReportsClientPage initialDeals={await runWithNextContext(()=>getDealsForReports())}/>;}
-    catch{return <div className="space-y-6"><PageHeader title="Relatórios & Insights"/>
+    let initialDeals: Awaited<ReturnType<typeof getDealsForReports>> | null = null;
+    try{initialDeals=await runWithNextContext(()=>getDealsForReports());}
+    catch{initialDeals=null;}
+    if(!initialDeals){return <div className="space-y-6"><PageHeader title="Relatórios & Insights"/>
         <UnavailableWorkspaceState description="Não foi possível consultar os dados. Recarregue a página; os indicadores não foram calculados."/></div>;}
+    return <ReportsClientPage initialDeals={initialDeals}/>;
 }

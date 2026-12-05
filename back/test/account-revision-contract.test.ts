@@ -25,7 +25,10 @@ describe('account aggregate revision',()=>{
  });
  it('requires a confirmed result before closing the company form',()=>{
   const form=readFileSync(resolve(__dirname,'../..','front/src/components/customers/CustomerFormModal.tsx'),'utf8');
-  const submit=form.split('const handleSubmit =')[1].split('const addContact =')[0];
+  const submitSource=form.includes('const handleSubmit =')
+   ? form
+   : readFileSync(resolve(__dirname,'../..','front/src/components/customers/useCustomerFormState.ts'),'utf8');
+  const submit=submitSource.split('const handleSubmit =')[1].split('const addContact =')[0];
   expect(submit.indexOf('if (!result.success)')).toBeGreaterThan(0);
   expect(submit.indexOf('onOpenChange(false)')).toBeGreaterThan(submit.indexOf('if (!result.success)'));
   expect(form).toContain('role="alert"');

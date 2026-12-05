@@ -7,33 +7,12 @@ import { frozenCommissionValue } from '../src/contracts/commissionCalculator';
 const mock = vi.hoisted(() => ({ createAdminClient: vi.fn() }));
 vi.mock('../src/lib/supabase/admin', () => ({ createAdminClient: mock.createAdminClient }));
 import { LeadService } from '../src/services/LeadService';
+import type { Lead } from '../src/contracts/lead';
 import { SalesService } from '../src/services/SalesService';
 import { DashboardService } from '../src/services/DashboardService';
 
 const ORG = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const USER = '11111111-1111-4111-8111-111111111111';
-type Result = { data?: unknown; error: unknown };
-type Call = { table: string; result: Result };
-function script(calls: Call[]) {
-    const pending = [...calls];
-    const log: { table: string; method: string; args: any[] }[] = [];
-    const from = vi.fn((table: string) => {
-        const call = pending.shift();
-        if (!call || table !== call.table) throw new Error('Unexpected table: ' + table);
-        const q: any = {};
-        for (const method of ['select','eq','in','limit','insert','update','is','delete','order','neq']) {
-            q[method] = (...args: any[]) => { log.push({table, method, args}); return q; };
-        }
-        q.single = async () => call.result;
-        q.maybeSingle = async () => call.result;
-        q.then = (resolve: any, reject: any) => Promise.resolve(call.result).then(resolve,reject);
-        return q;
-    });
-    mock.createAdminClient.mockReturnValue({from});
-    return { from, log, pending };
-}
-const ok = (table: string, data: unknown = null): Call => ({table, result:{data, error:null}});
-const failure = (table: string): Call => ({table,result:{data:null,error:{message:'synthetic failure'}}});
 const conversion = {cnpj:'12345678000199'};
 beforeEach(() => vi.resetAllMocks());
 describe('commercial transaction RPC boundaries', () => {
@@ -41,7 +20,7 @@ describe('commercial transaction RPC boundaries', () => {
         const rpc = vi.fn().mockResolvedValue({data:{success:true,account_id:'account',contact_id:'contact',deal_id:'deal',replayed:false},error:null});
         const from = vi.fn();
         mock.createAdminClient.mockReturnValue({rpc,from});
-        await expect(LeadService.convertLeadToDeal(USER,ORG,'lead',{...conversion,value:99999,organization_id:'other'} as any)).resolves.toMatchObject({success:true});
+        await expect(LeadService.convertLeadToDeal(USER,ORG,'lead',{...conversion,value:99999,organization_id:'other'} as unknown as Partial<Lead>)).resolves.toMatchObject({success:true});
         expect(rpc).toHaveBeenCalledTimes(1);
         expect(rpc).toHaveBeenCalledWith('crm_convert_lead_atomic',expect.objectContaining({p_org:ORG,p_actor:USER,p_lead:'lead',p_details:expect.objectContaining({cnpj:'12.345.678/0001-99'})}));
         expect(rpc.mock.calls[0][1].p_details).not.toHaveProperty('value');

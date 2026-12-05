@@ -22,9 +22,16 @@ async function handlePOST(request: Request) {
         const client = new GoogleGenAI({ apiKey });
         const { products } = await readAiInput(request,100000);
 
-        if(!Array.isArray(products)||products.length>100||products.some((p:any)=>typeof p?.name!=='string'||p.name.length>2000||(p.description!=null&&(typeof p.description!=='string'||p.description.length>10000))))throw Error('Produtos inválidos.');
+        const isValidSpecInput = (p: unknown): p is { name: string; description?: string | null } => {
+            if (!p || typeof p !== 'object') return false;
+            const item = p as Record<string, unknown>;
+            return typeof item.name === 'string' && item.name.length <= 2000 &&
+                (item.description == null || (typeof item.description === 'string' && item.description.length <= 10000));
+        };
+        if(!Array.isArray(products)||products.length>100||products.some((p: unknown)=>!isValidSpecInput(p)))throw Error('Produtos inválidos.');
+        const validProducts = products as Array<{ name: string; description?: string | null }>;
         // Prepare context for AI
-        const productList = products.map((p: any) =>
+        const productList = validProducts.map((p) =>
             `Produto: ${p.name}\nDescrição Completa: ${p.description}`
         ).join('\n\n');
 
@@ -72,8 +79,15 @@ Seja conciso. "value" deve ser direto.
             specs = JSON.parse(text);
         }
 
-        if(!Array.isArray(specs)||specs.length>50||specs.some((s:any)=>typeof s?.label!=='string'||s.label.length>300||typeof s.value!=='string'||s.value.length>1500))throw Error('Especificações inválidas.');
-        return NextResponse.json({ specs:specs.map((s:any)=>({label:s.label,value:s.value})),requiresReview:true });
+        const isValidSpecOutput = (s: unknown): s is { label: string; value: string } => {
+            if (!s || typeof s !== 'object') return false;
+            const item = s as Record<string, unknown>;
+            return typeof item.label === 'string' && item.label.length <= 300 &&
+                typeof item.value === 'string' && item.value.length <= 1500;
+        };
+        if(!Array.isArray(specs)||specs.length>50||specs.some((s: unknown)=>!isValidSpecOutput(s)))throw Error('Especificações inválidas.');
+        const validSpecs = specs as Array<{ label: string; value: string }>;
+        return NextResponse.json({ specs:validSpecs.map((s)=>({label:s.label,value:s.value})),requiresReview:true });
 
     } catch (error) {
         logOperationalError('api.gemini.specs', error);

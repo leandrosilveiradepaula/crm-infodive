@@ -6,9 +6,17 @@ import { readOperationalReadiness } from '@crm/back/lib/operational-readiness';
 import { GET } from '../src/app/api/health/route';
 const ctx = { userId: '11111111-1111-4111-8111-111111111111', organizationId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' };
 const order = {success:true,order:['qualification','proposal','negotiation','won','lost'],revision:null,can_manage:true};
+interface MockTable {
+    select: ReturnType<typeof vi.fn>;
+    eq: ReturnType<typeof vi.fn>;
+    limit: ReturnType<typeof vi.fn>;
+    abortSignal: ReturnType<typeof vi.fn>;
+}
 function mockDb(rows: unknown = [], receipt: unknown = order, dbError: unknown = null, rpcError: unknown = null) {
-    const table: any = {};
-    for (const method of ['select','eq','limit']) table[method] = vi.fn(() => table);
+    const table = {} as MockTable;
+    table.select = vi.fn(() => table);
+    table.eq = vi.fn(() => table);
+    table.limit = vi.fn(() => table);
     table.abortSignal = vi.fn(async () => ({data: rows, error: dbError}));
     const rpc = vi.fn(() => ({abortSignal: vi.fn(async () => ({data: receipt, error: rpcError}))}));
     const from = vi.fn(() => table);

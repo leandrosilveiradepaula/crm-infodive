@@ -114,8 +114,8 @@ export const DocumentsTab = ({
 
                 await uploadDocFn(entityId, formData);
                 successCount++;
-            } catch (err: any) {
-                toast.error(`Erro ao enviar "${file.name}": ${err.message}`);
+            } catch (err: unknown) {
+                toast.error(`Erro ao enviar "${file.name}": ${err instanceof Error ? err.message : 'Erro desconhecido'}`);
             }
         }
 
@@ -131,8 +131,8 @@ export const DocumentsTab = ({
         try {
             const signedUrl = await getSignedUrlFn(doc.id);
             window.open(signedUrl, '_blank');
-        } catch (err: any) {
-            toast.error(`Erro ao baixar: ${err.message}`);
+        } catch (err: unknown) {
+            toast.error(`Erro ao baixar: ${err instanceof Error ? err.message : 'Erro desconhecido'}`);
         }
     };
 
@@ -145,8 +145,8 @@ export const DocumentsTab = ({
             setDocuments((prev) => prev.filter((d) => d.id !== doc.id));
             if (typeof result === 'object' && result.cleanupPending) toast.warning('Documento desvinculado; limpeza do arquivo pendente de verificação.');
             else toast.success(`"${doc.name}" excluído.`);
-        } catch (err: any) {
-            toast.error(`Erro ao excluir: ${err.message}`);
+        } catch (err: unknown) {
+            toast.error(`Erro ao excluir: ${err instanceof Error ? err.message : 'Erro desconhecido'}`);
         } finally {
             setDeletingId(null);
         }

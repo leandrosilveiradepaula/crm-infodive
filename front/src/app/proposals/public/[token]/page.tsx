@@ -4,10 +4,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useParams } from 'next/navigation';
 import { SignatureModal } from '@/components/proposals/signature/SignatureModal';
 import { Button } from '@/components/ui/button';
-import { FileText, CheckCircle2, Eye, Calendar, Building2, Mail, Phone, Loader2 } from 'lucide-react';
+import { FileText, CheckCircle2, Eye, Calendar, Loader2 } from 'lucide-react';
 import { formatCurrency } from '@/utils/analytics';
 import { toast } from 'sonner';
 import type { Proposal } from '@/types/proposal';
+import type { Deal, DealProduct } from '@/types/deal';
 import { ProposalCoverPage } from '@/components/proposals/ProposalCoverPage';
 import { ProposalOverviewPage } from '@/components/proposals/ProposalOverviewPage';
 import { ProposalHardwarePage } from '@/components/proposals/ProposalHardwarePage';
@@ -17,11 +18,17 @@ import { ProposalDifferentialsPage } from '@/components/proposals/ProposalDiffer
 import { ProposalConfidentialityPage } from '@/components/proposals/ProposalConfidentialityPage';
 import { ProposalCustomNotesPage } from '@/components/proposals/ProposalCustomNotesPage';
 
+type PublicProposal = Proposal & {
+    dealTitle?: string;
+    company?: string;
+    customer_name?: string;
+};
+
 export default function PublicProposalPage() {
     const params = useParams();
     const token = params?.token as string;
 
-    const [proposal, setProposal] = useState<Proposal | null>(null);
+    const [proposal, setProposal] = useState<PublicProposal | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [showSignatureModal, setShowSignatureModal] = useState(false);
@@ -48,10 +55,11 @@ export default function PublicProposalPage() {
                 if (!signal.aborted) {
                     setProposal(data);
                 }
-            } catch (err: any) {
-                if (err.name === 'AbortError') return;
-                setError(err.message);
-                toast.error(err.message);
+            } catch (err: unknown) {
+                if (err instanceof Error && err.name === 'AbortError') return;
+                const message = err instanceof Error ? err.message : 'Erro ao carregar proposta';
+                setError(message);
+                toast.error(message);
             } finally {
                 if (!signal.aborted) {
                     setLoading(false);
@@ -220,14 +228,19 @@ export default function PublicProposalPage() {
                                     const active = Array.isArray(proposal.content.activeSections) ? proposal.content.activeSections : null;
                                     const legacy = ['cover','confidentiality','overview','hardware','software','investment','differentials'].filter(section => config['include' + section[0].toUpperCase() + section.slice(1)]);
                                     const sectionOrder = [...new Set<string>(active || legacy)];
-                                    const p = proposal as any;
-                                    const pseudoDeal: any = {
-                                        id: p.dealId,
-                                        title: p.dealTitle || p.title,
-                                        company: p.company || p.customer_name || 'Cliente',
-                                        value: p.total,
+                                    const pseudoDeal: Deal = {
+                                        id: proposal.dealId,
+                                        organization_id: '',
+                                        title: proposal.dealTitle || proposal.title,
+                                        company: proposal.company || proposal.customer_name || 'Cliente',
+                                        value: proposal.total,
+                                        probability: 0,
                                         stage: 'proposal',
-                                        deal_products: p.products_json || p.products || []
+                                        owner: '',
+                                        tags: [],
+                                        days_in_stage: 0,
+                                        created_at: proposal.createdAt,
+                                        deal_products: (proposal.products_json || proposal.products || []) as DealProduct[],
                                     };
 
                                     // Render the stored section selection in its stored order.
@@ -273,7 +286,7 @@ export default function PublicProposalPage() {
                 onClose={() => setShowSignatureModal(false)}
                 proposalToken={token}
                 proposalTitle={proposal.title}
-                companyName={(proposal as any).company || (proposal as any).customer_name}
+                companyName={proposal.company || proposal.customer_name}
             />
         </>
     );

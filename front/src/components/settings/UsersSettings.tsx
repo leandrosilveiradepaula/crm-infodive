@@ -6,24 +6,12 @@ import { getUsers, updateUserProfile } from '@/api-clients/settings';
 import { InviteUserModal } from './InviteUserModal';
 import { ArchiveUserModal } from './ArchiveUserModal';
 import { Button } from '@/components/ui/button';
-
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, RefreshCw, Shield, Clock, AlertCircle, UserPlus, Users, UserMinus, Edit2 } from 'lucide-react';
+import { Loader2, RefreshCw, Clock, AlertCircle, UserPlus, Users, UserMinus, Edit2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { EditUserModal } from './EditUserModal';
-
-interface UserRow {
-    id: string;
-    name: string;
-    email: string;
-    role: string;
-    roles?: string[];
-    status?: string;
-    lastLogin: string;
-    avatar: string;
-}
+import type { UserProfile } from '@crm/back/contracts/user';
 
 const ROLE_LABELS: Record<string, string> = {
     admin: 'Administrador',
@@ -40,12 +28,12 @@ const ROLE_COLORS: Record<string, string> = {
 };
 
 export function UsersSettings() {
-    const [users, setUsers] = useState<UserRow[]>([]);
+    const [users, setUsers] = useState<UserProfile[]>([]);
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [inviteOpen, setInviteOpen] = useState(false);
-    const [archivingUser, setArchivingUser] = useState<UserRow | null>(null);
-    const [editingUser, setEditingUser] = useState<UserRow | null>(null);
+    const [archivingUser, setArchivingUser] = useState<UserProfile | null>(null);
+    const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
     const { user: currentUser, profile: currentProfile } = useAuth();
 
     const fetchUsers = async () => {
@@ -54,9 +42,9 @@ export function UsersSettings() {
         try {
             const result = await getUsers();
             if (result.error) setErrorMsg(result.error);
-            else setUsers(result.users as UserRow[]);
-        } catch (err: any) {
-            setErrorMsg(err.message || 'Erro ao carregar usuários.');
+            else setUsers(result.users);
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error && err.message ? err.message : 'Erro ao carregar usuários.');
         } finally {
             setLoading(false);
         }
@@ -64,13 +52,13 @@ export function UsersSettings() {
 
     useEffect(() => { fetchUsers(); }, []);
 
-    const handleSave = async (userId: string, data: any) => {
+    const handleSave = async (userId: string, data: Partial<UserProfile>) => {
         const result = await updateUserProfile(userId, {
             full_name: data.name,
             phone: data.phone,
             email: data.email,
             roles: data.roles
-        } as any);
+        });
 
         if (result.success) {
             toast.success('Usuário atualizado com sucesso!');
@@ -211,15 +199,15 @@ export function UsersSettings() {
             <ArchiveUserModal
                 isOpen={!!archivingUser}
                 onClose={() => setArchivingUser(null)}
-                user={archivingUser as any}
-                otherUsers={users as any}
+                user={archivingUser}
+                otherUsers={users}
                 onSuccess={fetchUsers}
             />
 
             <EditUserModal
                 isOpen={!!editingUser}
                 onClose={() => setEditingUser(null)}
-                user={editingUser as any}
+                user={editingUser}
                 onSave={handleSave}
             />
         </>

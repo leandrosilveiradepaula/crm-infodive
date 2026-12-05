@@ -3,10 +3,21 @@ import React from 'react';
 import { Cpu, HardDrive, Database, MemoryStick, Network, Zap, Settings } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { getSmartProductDescription } from '@/utils/formatProductDescription';
-import { type ProductTechDetail } from '@/types/deal';
+import { type DealProduct, type ProductTechDetail } from '@/types/deal';
+
+interface RawSpecEntry {
+    id?: string;
+    sku?: string;
+    description: string;
+    quantity?: number | string;
+    unit_price?: number | string;
+    is_visible_on_proposal?: boolean | string;
+    is_highlighted_on_grid?: boolean;
+    grid_label?: string | null;
+}
 
 interface ProposalHardwareProductProps {
-    product: any;
+    product: DealProduct;
     simplifiedName?: string;
 }
 
@@ -16,8 +27,8 @@ export function ProposalHardwareProduct({ product, simplifiedName }: ProposalHar
 
     if (isStructured && items) {
         rawSpecs = items
-            .filter((d: any) => d.is_visible_on_proposal === true || String(d.is_visible_on_proposal) === 'true')
-            .map((d: any, idx: number) => ({
+            .filter((d) => d.is_visible_on_proposal === true || String(d.is_visible_on_proposal) === 'true')
+            .map((d, idx) => ({
                 id: d.id || `legacy-${idx}`,
                 sku: d.sku || '',
                 description: d.description,
@@ -41,7 +52,7 @@ export function ProposalHardwareProduct({ product, simplifiedName }: ProposalHar
 
     let serverQty = 1;
     if (isStructured && items) {
-        const serverBase = items.find((i: any) =>
+        const serverBase = items.find((i) =>
             (i.description.toLowerCase().includes('server') || i.description.toLowerCase().includes('thinksystem') || i.description.toLowerCase().includes('chassi')) &&
             !i.description.toLowerCase().includes('option')
         );
@@ -52,20 +63,20 @@ export function ProposalHardwareProduct({ product, simplifiedName }: ProposalHar
 
     const isStorage = product.name.toLowerCase().match(/storage|flash|ds8|v5000|v7000|v9000|fs7300|fs9200/) ||
         product.category?.toLowerCase().includes('storage');
-    const isOptional = (product as any).is_optional;
+    const isOptional = Boolean(product.is_optional);
 
     const formatTechText = (text: string) => {
         return text;
     };
 
-    const getSpecIcon = (text: string) => {
+    const getSpecIcon = (text: string, size = 14) => {
         const lower = text.toLowerCase();
-        if (lower.includes('processador') || lower.includes('cpu') || lower.includes('xeon') || lower.includes('epyc')) return <Cpu size={14} />;
-        if (lower.includes('memória') || lower.includes('memory') || lower.includes('ram') || lower.includes('dimm')) return <MemoryStick size={14} />;
-        if (lower.includes('disco') || lower.includes('disk') || lower.includes('ssd') || lower.includes('hdd') || lower.includes('flash') || lower.includes('nvme') || lower.includes('fcm')) return <Database size={14} />;
-        if (lower.includes('rede') || lower.includes('ethernet') || lower.includes('fc') || lower.includes('fibre') || lower.includes('sfp') || lower.includes('adapter')) return <Network size={14} />;
-        if (lower.includes('fonte') || lower.includes('psu') || lower.includes('power')) return <Zap size={14} />;
-        return <Settings size={14} />;
+        if (lower.includes('processador') || lower.includes('cpu') || lower.includes('xeon') || lower.includes('epyc')) return <Cpu size={size} />;
+        if (lower.includes('memória') || lower.includes('memory') || lower.includes('ram') || lower.includes('dimm')) return <MemoryStick size={size} />;
+        if (lower.includes('disco') || lower.includes('disk') || lower.includes('ssd') || lower.includes('hdd') || lower.includes('flash') || lower.includes('nvme') || lower.includes('fcm')) return <Database size={size} />;
+        if (lower.includes('rede') || lower.includes('ethernet') || lower.includes('fc') || lower.includes('fibre') || lower.includes('sfp') || lower.includes('adapter')) return <Network size={size} />;
+        if (lower.includes('fonte') || lower.includes('psu') || lower.includes('power')) return <Zap size={size} />;
+        return <Settings size={size} />;
     };
 
     const getTechGridItems = () => {
@@ -97,7 +108,7 @@ export function ProposalHardwareProduct({ product, simplifiedName }: ProposalHar
         // 3. Fallback: Auto-calculate RAW from disks if it's a storage and we have nothing else
         if (isStorage && items.length === 0) {
             let totalTB = 0;
-            finalSpecs.forEach((spec: any) => {
+            finalSpecs.forEach((spec) => {
                 const dLower = spec.description.toLowerCase();
                 const isDisk = dLower.includes('ssd') || dLower.includes('hdd') || dLower.includes('flash') || dLower.includes('fcm') || dLower.includes('nvme');
                 if (isDisk && !dLower.includes('boot')) {
@@ -218,7 +229,7 @@ export function ProposalHardwareProduct({ product, simplifiedName }: ProposalHar
                     marginLeft: '5px'
                 }}>
                     {gridItems.map((item, idx) => {
-                        const colors: Record<string, any> = {
+                        const colors: Record<string, { bg: string; text: string; val: string }> = {
                             gray: { bg: proposalDocumentPrimitives.slate100, text: proposalDocumentPrimitives.slate500, val: proposalDocumentPrimitives.slate800 },
                             blue: { bg: proposalDocumentPrimitives.blue50, text: proposalDocumentPrimitives.blue500, val: proposalDocumentPrimitives.blue900 },
                             green: { bg: proposalDocumentPrimitives.green50, text: proposalDocumentPrimitives.green500, val: proposalDocumentPrimitives.green900 },
@@ -300,7 +311,7 @@ export function ProposalHardwareProduct({ product, simplifiedName }: ProposalHar
                             flexShrink: 0
                         }}>
                             {/* Adjusted icon size to be even smaller */}
-                            {React.cloneElement(getSpecIcon(spec.description) as React.ReactElement<any>, { size: 11 })}
+                            {getSpecIcon(spec.description, 11)}
                         </div>
 
                         <div style={{
@@ -326,7 +337,7 @@ export function ProposalHardwareProduct({ product, simplifiedName }: ProposalHar
                             {formatTechText(spec.description)}
                         </div>
                     </div>
-                )).reduce((rows: any[], key, index) => {
+                )).reduce<React.ReactNode[][]>((rows, key, index) => {
                     if (index % 2 === 0) rows.push([key]);
                     else rows[rows.length - 1].push(key);
                     return rows;
@@ -341,7 +352,7 @@ export function ProposalHardwareProduct({ product, simplifiedName }: ProposalHar
     );
 }
 
-function getSmartDetails(product: any) {
+function getSmartDetails(product: DealProduct): { isStructured: boolean; items: RawSpecEntry[] | null } {
     // 1. PRIORIDADE TOTAL: description (onde o editor visual salva o JSON)
     if (product.description) {
         try {
@@ -350,7 +361,7 @@ function getSmartDetails(product: any) {
                 : product.description;
 
             if (Array.isArray(parsed) && parsed.length > 0) {
-                return { isStructured: true, items: parsed };
+                return { isStructured: true, items: parsed as RawSpecEntry[] };
             }
         } catch { }
     }
@@ -363,7 +374,7 @@ function getSmartDetails(product: any) {
                 : product.tech_details;
 
             if (Array.isArray(parsed) && parsed.length > 0) {
-                return { isStructured: true, items: parsed };
+                return { isStructured: true, items: parsed as RawSpecEntry[] };
             }
         } catch { }
     }

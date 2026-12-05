@@ -11,11 +11,15 @@ export function useProducts() {
     const {user,profile,loading:authLoading}=useAuth();
     const organizationId=profile?.organization_id;
     const scope=!authLoading&&user?.id&&profile?.id===user.id&&organizationId?user.id+':'+organizationId:null;
+    const [prevScope,setPrevScope]=useState<string|null>(scope);
     const [result,setResult]=useState<CatalogState|null>(null);
     const [attempt,setAttempt]=useState(0);
+    if(prevScope!==scope){
+        setPrevScope(scope);
+        setResult(null);
+    }
     useEffect(()=>{
         let live=true;
-        setResult(null);
         if(!scope)return;
         getProducts().then(products=>{
             if(!Array.isArray(products)||products.some(p=>p.organization_id!==organizationId))throw Error('CATALOG_SCOPE');

@@ -2,12 +2,39 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import pptxgen from 'pptxgenjs';
 import { domToPng } from 'modern-screenshot';
+import type { EditorConfig } from '@crm/back/contracts/proposal-editor';
+
+interface ProposalPptConfig extends Partial<EditorConfig> {
+    customTitle?: string;
+    includeCover?: boolean;
+    includeConfidentiality?: boolean;
+    includeOverview?: boolean;
+    includeDifferentials?: boolean;
+    includeHardware?: boolean;
+    includeSoftware?: boolean;
+    includeInvestment?: boolean;
+}
+
+export interface ProposalPptInput {
+    id?: string;
+    title?: string;
+    company_name?: string;
+    number?: string;
+    createdAt?: string;
+    content?: {
+        config?: ProposalPptConfig;
+        activeSections?: string[];
+        editableTexts?: unknown;
+        aiSummary?: string;
+        objectives?: unknown[];
+    };
+}
 
 export function useProposalPpt() {
     const [generatingPpt, setGeneratingPpt] = useState(false);
 
     const handleDownloadPpt = async (
-        proposal: any,
+        proposal: ProposalPptInput,
         refs: {
             coverRef: React.RefObject<HTMLDivElement | null>;
             overviewRef: React.RefObject<HTMLDivElement | null>;
@@ -36,7 +63,6 @@ export function useProposalPpt() {
             pptx.layout = 'LAYOUT_16x9'; // 10 x 5.625 inches
             
             const config = proposal.content.config || {};
-            const editableTexts = proposal.content.editableTexts || {};
             const activeSections = proposal.content.activeSections || [];
             
             const isSectionActive = (id: string, legacyFlag?: boolean) => {
@@ -154,7 +180,7 @@ export function useProposalPpt() {
             if (isSectionActive('custom_notes') && customNotesRef.current) await processSlide(customNotesRef, 'custom_notes');
             if (isSectionActive('investment', config.includeInvestment) && investmentRef.current) await processInvestmentSlides();
 
-            const filename = `Proposta-${(proposal.company_name || proposal.title).replace(/[^a-zA-Z0-9]/g, '-')}.pptx`;
+            const filename = `Proposta-${(proposal.company_name || proposal.title || 'documento').replace(/[^a-zA-Z0-9]/g, '-')}.pptx`;
             await pptx.writeFile({ fileName: filename });
             
             toast.success('PowerPoint gerado com sucesso!', { id: toastId });

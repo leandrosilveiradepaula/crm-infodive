@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Plus, Trash2, GripVertical, Check, X, Eye, EyeOff, LayoutTemplate } from 'lucide-react';
+import { Plus, Trash2, GripVertical, Eye, EyeOff, LayoutTemplate } from 'lucide-react';
 import { type ProductTechDetail } from '@/types/deal';
 
 interface TechnicalDetailsEditorProps {
@@ -56,7 +56,7 @@ export const TechnicalDetailsEditor: React.FC<TechnicalDetailsEditorProps> = ({ 
         if (editingId === id) setEditingId(null);
     };
 
-    const handleUpdate = (id: string, field: keyof ProductTechDetail, value: any) => {
+    const handleUpdate = <K extends keyof ProductTechDetail>(id: string, field: K, value: ProductTechDetail[K]) => {
         let updatedDetails = details.map(d => {
             if (d.id === id) {
                 // If turning off visible but it was highlighted, turn off highlight too
@@ -309,7 +309,7 @@ export const TechnicalDetailsEditor: React.FC<TechnicalDetailsEditorProps> = ({ 
 
             <div className="flex gap-2 text-metadata-ui font-medium text-muted-foreground bg-muted/30 p-2 rounded-[var(--radius-control)]">
                 <span className="flex items-center gap-1"><Eye className="h-3 w-3" /> Determina se a linha aparecerá na lista detalhada da proposta.</span>
-                <span className="flex items-center gap-1 ml-4"><LayoutTemplate className="h-3 w-3" /> Cria um "Card" especial na capa do sumário de hardware.</span>
+                <span className="flex items-center gap-1 ml-4"><LayoutTemplate className="h-3 w-3" /> Cria um &ldquo;Card&rdquo; especial na capa do sumário de hardware.</span>
             </div>
         </div>
     );

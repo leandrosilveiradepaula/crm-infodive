@@ -14,8 +14,8 @@ export const useContacts = () => {
 
             if (error) throw new Error(error);
             setContacts(data as Contact[]);
-        } catch (err: any) {
-            setError(err.message);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Erro na operação de contato');
         } finally {
             setLoading(false);
         }
@@ -27,8 +27,8 @@ export const useContacts = () => {
             if (!result.success) throw new Error(result.error || 'Não foi possível criar o contato.');
             await fetchContacts();
             return true;
-        } catch (err: any) {
-            setError(err.message);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Erro na operação de contato');
             return false;
         }
     };
@@ -39,8 +39,8 @@ export const useContacts = () => {
             if (!result.success) throw new Error('Atualização do contato não confirmada.');
             await fetchContacts();
             return true;
-        } catch (err: any) {
-            setError(err.message);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Erro na operação de contato');
             return false;
         }
     };
@@ -51,8 +51,8 @@ export const useContacts = () => {
             if (!result.success) throw new Error('Exclusão do contato não confirmada.');
             await fetchContacts();
             return true;
-        } catch (err: any) {
-            setError(err.message);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Erro na operação de contato');
             return false;
         }
     };

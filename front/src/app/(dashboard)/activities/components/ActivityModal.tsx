@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { X, Calendar, Clock, MapPin, Users, FileText, ChevronDown, Trash2 } from 'lucide-react';
+import { X, Users, Trash2 } from 'lucide-react';
 import type { Activity, ActivityType, ActivityPriority } from '@/types/activity';
 import { getAccountsDropdown, getDealsDropdown } from '@/api-clients/activities';
 import { ThemeInput, ThemeSelect, ThemeLabel } from '@/components/ui/theme/ThemeComponents';
@@ -8,9 +8,20 @@ import { toast } from 'sonner';
 interface ActivityModalProps {
     isOpen: boolean;
     onClose: () => void;
-    onSave: (activity: any) => Promise<any>;
-    onDelete?: (id: string) => Promise<any>;
+    onSave: (activity: Partial<Activity>) => Promise<void>;
+    onDelete?: (id: string) => Promise<void>;
     activity?: Activity | null;
+}
+
+interface AccountDropdownItem {
+    id: string;
+    name: string;
+}
+
+interface DealDropdownItem {
+    id: string;
+    title: string;
+    company: string;
 }
 
 const INITIAL_ACTIVITY: Partial<Activity> = {
@@ -25,8 +36,8 @@ const INITIAL_ACTIVITY: Partial<Activity> = {
 };
 
 export const ActivityModal = ({ isOpen, onClose, onSave, onDelete, activity }: ActivityModalProps) => {
-    const [accounts, setAccounts] = useState<any[]>([]);
-    const [deals, setDeals] = useState<any[]>([]);
+    const [accounts, setAccounts] = useState<AccountDropdownItem[]>([]);
+    const [deals, setDeals] = useState<DealDropdownItem[]>([]);
     const [formData, setFormData] = useState<Partial<Activity>>(INITIAL_ACTIVITY);
     const [isSaving, setIsSaving] = useState(false);
 
@@ -159,8 +170,8 @@ export const ActivityModal = ({ isOpen, onClose, onSave, onDelete, activity }: A
                             <div className="space-y-1">
                                 <ThemeLabel>Cliente</ThemeLabel>
                                 <ThemeSelect
-                                    value={(formData as any).customerId || ''}
-                                    onChange={e => setFormData({ ...formData, customerId: e.target.value } as any)}
+                                    value={formData.customerId || ''}
+                                    onChange={e => setFormData({ ...formData, customerId: e.target.value })}
                                 >
                                     <option value="">Nenhum Cliente</option>
                                     {accounts.map(acc => (
@@ -173,8 +184,8 @@ export const ActivityModal = ({ isOpen, onClose, onSave, onDelete, activity }: A
                             <div className="space-y-1">
                                 <ThemeLabel>Oportunidade (Deal)</ThemeLabel>
                                 <ThemeSelect
-                                    value={(formData as any).dealId || ''}
-                                    onChange={e => setFormData({ ...formData, dealId: e.target.value } as any)}
+                                    value={formData.dealId || ''}
+                                    onChange={e => setFormData({ ...formData, dealId: e.target.value })}
                                 >
                                     <option value="">Nenhum Deal</option>
                                     {deals.map(deal => (
@@ -203,8 +214,8 @@ export const ActivityModal = ({ isOpen, onClose, onSave, onDelete, activity }: A
                             <ThemeLabel>Local / Link da Reunião</ThemeLabel>
                             <ThemeInput
                                 placeholder="Endereço ou link (Meet, Zoom, Teams)"
-                                value={(formData as any).location || ''}
-                                onChange={e => setFormData({ ...formData, location: e.target.value } as any)}
+                                value={formData.location || ''}
+                                onChange={e => setFormData({ ...formData, location: e.target.value })}
                             />
                         </div>
                     )}

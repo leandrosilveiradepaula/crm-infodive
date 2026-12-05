@@ -2,6 +2,7 @@ import { createAdminClient } from '../lib/supabase/admin';
 import { sortProductsHierarchically } from '../contracts/productSorting';
 import { normalizeCasing } from '../contracts/string-utils';
 import { Deal, DealProduct } from '../contracts/deal';
+import type { Database } from '../contracts/database';
 import { Profile } from '../contracts/profile';
 import { Account } from '../contracts/account';
 import { Activity } from '../contracts/activity';
@@ -71,11 +72,12 @@ export class DealService {
         // 3. Map Data
         const finalDeals: Deal[] = (deals || []).map((d) => {
             const ownerProfile = d.owner_id ? (profilesMap[d.owner_id] || null) : null;
+            const accountData = (d as unknown as { account_data?: { name?: string | null } | null }).account_data;
             return {
                 ...d,
                 owner_profile: ownerProfile,
                 owner: ownerProfile?.full_name || d.owner || 'Desconhecido',
-                company: (d as any).account_data?.name || d.company || 'Cliente',
+                company: accountData?.name || d.company || 'Cliente',
                 deal_products: sortProductsHierarchically((d.deal_products || []) as unknown as DealProduct[])
             } as Deal;
         });
@@ -162,7 +164,7 @@ export class DealService {
                     .select('*')
                     .eq('account_id', acc.id)
                     .eq('organization_id', organizationId);
-                account = { ...(acc as any as Account), contacts: (contacts || []) as any };
+                account = { ...(acc as unknown as Account), contacts: (contacts || []) as unknown as Account['contacts'] };
             }
         }
 
@@ -242,7 +244,7 @@ export class DealService {
             p_org: organizationId, p_actor: userId, p_deal: dealId, p_updates: payload,
         });
         if (error || !data?.id) throw new Error(commercialRpcError(error, 'Não foi possível atualizar a oportunidade.'));
-        return data as Deal;
+        return data as unknown as Deal;
     }
 
     static async updateDealStage(userId: string, dealId: string, organizationId: string, newStage: string, probability?: number) {
@@ -261,10 +263,13 @@ export class DealService {
         const { data, error } = await createAdminClient().rpc('crm_duplicate_deal_atomic', {
             p_org: organizationId, p_actor: userId, p_deal: dealId,
         });
-        if (error || data?.success !== true || !data.deal?.id) {
+        const dealRow = data?.deal && typeof data.deal === 'object' && !Array.isArray(data.deal)
+            ? (data.deal as Record<string, unknown>)
+            : null;
+        if (error || data?.success !== true || !dealRow?.id) {
             throw new Error(commercialRpcError(error, 'Não foi possível duplicar a oportunidade.'));
         }
-        return data.deal as Deal;
+        return dealRow as unknown as Deal;
     }
 
     private static async mutateProducts(userId: string, organizationId: string, dealId: string | null,
@@ -327,10 +332,10 @@ export class DealService {
         return true;
     }
 
-    static async bulkAddDealProducts(userId: string, dealId: string, organizationId: string, products: any[]): Promise<DealProduct[]> {
+    static async bulkAddDealProducts(userId: string, dealId: string, organizationId: string, products: Array<Partial<DealProduct>>): Promise<DealProduct[]> {
         const supabase = createAdminClient();
 
-        const isValidUUID = (id: any) =>
+        const isValidUUID = (id: unknown): id is string =>
             typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 
         const potentialProductIds = products.map(p => p.product_id || p.external_id).filter(id => isValidUUID(id));
@@ -383,7 +388,7 @@ export class DealService {
         return await this.mutateProducts(userId, organizationId, dealId, 'add', payload);
     }
 
-    static async getOrCreateRoom(userId: string, dealId: string, organizationId: string): Promise<{ room?: any, error?: string }> {
+    static async getOrCreateRoom(userId: string, dealId: string, organizationId: string): Promise<{ room?: Database['public']['Tables']['deal_rooms']['Row']; error?: string }> {
         const supabase = createAdminClient();
 
         // 1. Double check the deal belongs to the organization first (security)

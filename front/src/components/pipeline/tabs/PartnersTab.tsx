@@ -18,12 +18,105 @@ interface PartnersTabProps {
     allContacts?: Contact[];
 }
 
+interface PartnerContactSelectProps {
+    value: string;
+    onChange: (value: string) => void;
+    contacts: (Contact | AccountContact)[];
+    disabled: boolean;
+    ringColor?: string;
+}
+
+function PartnerContactCard({ contactId, contacts }: { contactId: string; contacts: (Contact | AccountContact)[] }) {
+    const c = contacts.find((x) => x.id === contactId);
+    if (!c) return null;
+    return (
+        <div className="mt-3 pt-3 border-t border-border/30 space-y-1.5">
+            <div className="flex items-center gap-2 ds-type-metadata">
+                <User className="h-3 w-3 shrink-0 text-muted-foreground" />
+                <span className="font-semibold text-foreground">{c.name}</span>
+                {c.role && <span className="text-muted-foreground">· {c.role}</span>}
+            </div>
+            {c.email && <div className="flex items-center gap-2 ds-type-metadata text-muted-foreground"><Mail className="h-3 w-3 shrink-0" /><span className="truncate">{c.email}</span></div>}
+            {(c.mobile_phone || c.landline_phone) && <div className="flex items-center gap-2 ds-type-metadata text-muted-foreground"><Phone className="h-3 w-3 shrink-0" />{c.mobile_phone || c.landline_phone}</div>}
+        </div>
+    );
+}
+
+function PartnerContactSelect({
+    value,
+    onChange,
+    contacts,
+    disabled,
+    ringColor = 'focus:ring-primary/20',
+}: PartnerContactSelectProps) {
+    return contacts.length > 0 ? (
+        <div className="relative">
+            <select
+                aria-label="Selecionar contato do parceiro"
+                className={`w-full bg-muted/50 border border-border rounded-[var(--radius-panel)] px-4 py-3 text-foreground outline-none cursor-pointer hover:bg-muted disabled:opacity-50 pr-8 focus:ring-2 ds-type-control ds-select-external-indicator ${ringColor}`}
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+                disabled={disabled}
+            >
+                <option value="">Selecione o contato...</option>
+                {contacts.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}{c.role ? ` — ${c.role}` : ''}</option>
+                ))}
+            </select>
+            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+        </div>
+    ) : (
+        <p className="ds-type-metadata text-warning-readable bg-warning-subtle border border-warning/20 rounded-[var(--radius-panel)] px-4 py-3">
+            Nenhum contato cadastrado. <a href="/accounts" className="underline font-[var(--ds-type-control-weight)]">Cadastrar</a>
+        </p>
+    );
+}
+
+const EMPTY_ACCOUNTS: Account[] = [];
+const EMPTY_CONTACTS: Contact[] = [];
+
+function detectDealManufacturers(dealProducts: Deal['deal_products'], allAccounts: Account[]): Account[] {
+    if (!dealProducts || dealProducts.length === 0) return [];
+
+    const detectedNames = new Set<string>();
+    dealProducts.forEach((p) => {
+        if (p.manufacturer?.trim()) {
+            detectedNames.add(p.manufacturer.trim().toUpperCase());
+            return;
+        }
+        const first = (p.name || '').split(' ')[0].toUpperCase();
+        if (/^[A-Z]{2,10}$/.test(first)) detectedNames.add(first);
+        const skuPrefix = (p.sku || '').split('-')[0].toUpperCase();
+        if (p.sku?.includes('-') && /^[A-Z]{2,10}$/.test(skuPrefix)) detectedNames.add(skuPrefix);
+    });
+
+    if (detectedNames.size === 0) return [];
+
+    const matched = allAccounts.filter((a) =>
+        Array.from(detectedNames).some((name) =>
+            a.name.toUpperCase().includes(name) || name.includes(a.name.toUpperCase()),
+        ),
+    );
+    const matchedNames = new Set<string>(
+        matched.flatMap((a) =>
+            Array.from(detectedNames).filter((name: string) =>
+                a.name.toUpperCase().includes(name) || name.includes(a.name.toUpperCase()),
+            ),
+        ),
+    );
+    const virtual = Array.from(detectedNames)
+        .filter((name) => !matchedNames.has(name))
+        .map((name) => ({ id: `virtual-${name}`, name, logo_url: null, contacts: [] } as unknown as Account));
+
+    return [...matched, ...virtual];
+}
+
 export const PartnersTab = ({
     deal,
     isEditing,
-    distributors: propDistributors = [],
-    allAccounts = [],
-    allContacts = [],
+    distributors: propDistributors = EMPTY_ACCOUNTS,
+    allAccounts = EMPTY_ACCOUNTS,
+    allContacts = EMPTY_CONTACTS,
 }: PartnersTabProps) => {
     const [selectedDistributor, setSelectedDistributor] = useState<string>(deal.distributor_id || '');
     const [selectedDistributorContact, setSelectedDistributorContact] = useState<string>(deal.distributor_contact_id || '');
@@ -42,42 +135,10 @@ export const PartnersTab = ({
         : allContacts.filter((c) => c.account_id === selectedDistributor);
 
     // Auto-detect manufacturers from deal products
-    const dealManufacturers = React.useMemo(() => {
-        if (!deal.deal_products || deal.deal_products.length === 0) return [];
-
-        const detectedNames = new Set<string>();
-        deal.deal_products.forEach((p: any) => {
-            if (p.manufacturer?.trim()) {
-                detectedNames.add(p.manufacturer.trim().toUpperCase());
-                return;
-            }
-            const first = (p.name || '').split(' ')[0].toUpperCase();
-            if (/^[A-Z]{2,10}$/.test(first)) detectedNames.add(first);
-            const skuPrefix = (p.sku || '').split('-')[0].toUpperCase();
-            if (p.sku?.includes('-') && /^[A-Z]{2,10}$/.test(skuPrefix)) detectedNames.add(skuPrefix);
-        });
-
-        if (detectedNames.size === 0) return [];
-
-        // Match against ALL accounts (not just Fabricante type, since name might be "IBM BRASIL...")
-        const matched = allAccounts.filter((a) =>
-            Array.from(detectedNames).some(name =>
-                a.name.toUpperCase().includes(name) || name.includes(a.name.toUpperCase())
-            )
-        );
-        const matchedNames = new Set<string>(
-            matched.flatMap((a) =>
-                Array.from(detectedNames).filter((name: string) =>
-                    a.name.toUpperCase().includes(name) || name.includes(a.name.toUpperCase())
-                )
-            )
-        );
-        const virtual = Array.from(detectedNames)
-            .filter(name => !matchedNames.has(name))
-            .map(name => ({ id: `virtual-${name}`, name, logo_url: null, contacts: [] } as unknown as Account));
-
-        return [...matched, ...virtual];
-    }, [deal.deal_products, allAccounts]);
+    const dealManufacturers = React.useMemo(
+        () => detectDealManufacturers(deal.deal_products, allAccounts),
+        [deal.deal_products, allAccounts],
+    );
 
     const firstRealManufacturer = dealManufacturers.find((m) => !m.id.startsWith('virtual-'));
 
@@ -113,45 +174,6 @@ export const PartnersTab = ({
         } catch { toast.error('Erro ao atualizar contato'); }
     };
 
-    const ContactCard = ({ contactId, contacts }: { contactId: string; contacts: (Contact | AccountContact)[] }) => {
-        const c = contacts.find((x) => x.id === contactId);
-        if (!c) return null;
-        return (
-            <div className="mt-3 pt-3 border-t border-border/30 space-y-1.5">
-                <div className="flex items-center gap-2 ds-type-metadata">
-                    <User className="h-3 w-3 shrink-0 text-muted-foreground" />
-                    <span className="font-semibold text-foreground">{c.name}</span>
-                    {c.role && <span className="text-muted-foreground">· {c.role}</span>}
-                </div>
-                {c.email && <div className="flex items-center gap-2 ds-type-metadata text-muted-foreground"><Mail className="h-3 w-3 shrink-0" /><span className="truncate">{c.email}</span></div>}
-                {(c.mobile_phone || c.landline_phone) && <div className="flex items-center gap-2 ds-type-metadata text-muted-foreground"><Phone className="h-3 w-3 shrink-0" />{c.mobile_phone || c.landline_phone}</div>}
-            </div>
-        );
-    };
-
-    const ContactSelect = ({ value, onChange, contacts, disabled, ringColor = 'focus:ring-primary/20' }: any) => (
-        contacts.length > 0 ? (
-            <div className="relative">
-                <select
-                    aria-label="Selecionar contato do parceiro" className={`w-full bg-muted/50 border border-border rounded-[var(--radius-panel)] px-4 py-3 text-foreground outline-none cursor-pointer hover:bg-muted disabled:opacity-50 pr-8 focus:ring-2 ds-type-control ds-select-external-indicator ${ringColor}`}
-                    value={value}
-                    onChange={e => onChange(e.target.value)}
-                    disabled={disabled}
-                >
-                    <option value="">Selecione o contato...</option>
-                    {contacts.map((c: any) => (
-                        <option key={c.id} value={c.id}>{c.name}{c.role ? ` — ${c.role}` : ''}</option>
-                    ))}
-                </select>
-                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
-            </div>
-        ) : (
-            <p className="ds-type-metadata text-warning-readable bg-warning-subtle border border-warning/20 rounded-[var(--radius-panel)] px-4 py-3">
-                Nenhum contato cadastrado. <a href="/accounts" className="underline font-[var(--ds-type-control-weight)]">Cadastrar</a>
-            </p>
-        )
-    );
-
     return (
         <div
             role="region"
@@ -186,7 +208,7 @@ export const PartnersTab = ({
                                     disabled={!isEditing}
                                 >
                                     <option value="">Selecione um Distribuidor...</option>
-                                    {distributors.map((d: any) => (
+                                    {distributors.map((d) => (
                                         <option key={d.id} value={d.id}>{d.name}</option>
                                     ))}
                                 </select>
@@ -197,7 +219,7 @@ export const PartnersTab = ({
                         {selectedDistributor && (
                             <div className="space-y-2 animate-in fade-in slide-in-from-top-2">
                                 <label className="ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal">Contato Comercial</label>
-                                <ContactSelect
+                                <PartnerContactSelect
                                     value={selectedDistributorContact}
                                     onChange={handleDistributorContactChange}
                                     contacts={distributorContacts}
@@ -217,7 +239,7 @@ export const PartnersTab = ({
                                     <div className="flex-1 min-w-0">
                                         <h5 className="font-[var(--ds-type-control-weight)] text-foreground truncate">{selectedDistributorObj.name}</h5>
                                         <p className="ds-type-metadata text-success-readable font-mono mt-0.5">Parceiro Estratégico</p>
-                                        {selectedDistributorContact && <ContactCard contactId={selectedDistributorContact} contacts={distributorContacts} />}
+                                        {selectedDistributorContact && <PartnerContactCard contactId={selectedDistributorContact} contacts={distributorContacts} />}
                                     </div>
                                 </div>
                             </div>
@@ -237,7 +259,7 @@ export const PartnersTab = ({
                     </div>
 
                     <div className="space-y-4">
-                        {dealManufacturers.length > 0 ? dealManufacturers.map((m: any) => {
+                        {dealManufacturers.length > 0 ? dealManufacturers.map((m) => {
                             const isVirtual = m.id.startsWith('virtual-');
                             const mfContacts = getManufacturerContacts(m);
                             const isFirst = firstRealManufacturer?.id === m.id;
@@ -263,7 +285,7 @@ export const PartnersTab = ({
                                     {!isVirtual && isFirst && (
                                         <div className="space-y-2 border-t border-border/50 pt-4">
                                             <label className="ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal">Contato no Fabricante</label>
-                                            <ContactSelect
+                                            <PartnerContactSelect
                                                 value={selectedManufacturerContact}
                                                 onChange={handleManufacturerContactChange}
                                                 contacts={mfContacts}
@@ -272,7 +294,7 @@ export const PartnersTab = ({
                                             />
                                             {selectedManufacturerContact && mfContacts.length > 0 && (
                                                 <div className="p-3 rounded-[var(--radius-panel)] bg-primary/5 border border-primary/10">
-                                                    <ContactCard contactId={selectedManufacturerContact} contacts={mfContacts} />
+                                                    <PartnerContactCard contactId={selectedManufacturerContact} contacts={mfContacts} />
                                                 </div>
                                             )}
                                         </div>

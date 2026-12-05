@@ -23,7 +23,10 @@ export type Permission =
     | 'settings:manage_organization'
     | 'integrations:manage'
     | 'audit:view'
-    | 'goals:manage';
+    | 'goals:manage'
+    | 'documents:write'
+    | 'service_desk:access'
+    | 'service_desk:acknowledge_escalation';
 
 export interface AuthContextType {
     user: { id: string; email?: string } | null;

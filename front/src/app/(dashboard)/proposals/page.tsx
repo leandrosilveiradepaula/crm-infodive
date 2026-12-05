@@ -1,6 +1,5 @@
 'use client';
 
-import { Suspense } from 'react';
 import { useRouter } from 'next/navigation';
 import { FileText } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';

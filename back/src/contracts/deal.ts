@@ -37,6 +37,7 @@ export interface DealProduct {
     present_in_usd?: boolean;
     billing_type?: 'direct' | 'indirect';
     distributor_id?: string;
+    distributor_name?: string | null;
     distributor_cnpj?: string;
     is_optional?: boolean;
     parent_id?: string | null;
@@ -47,7 +48,23 @@ export interface DealProduct {
     custom_label?: string | null;
     tech_details?: string | null;
     pricing_model?: 'one_time' | 'monthly' | 'annual';
-    [key: string]: any;
+    duration?: number | null;
+    duration_unit?: string | null;
+    duration_months?: number | null;
+    is_visible_on_proposal?: boolean;
+    pricingGroupTitle?: string;
+    [key: string]: unknown;
+}
+
+export interface DealSecondaryContact {
+    contact_id: string;
+    role: string;
+}
+
+export interface DealCustomFields {
+    secondary_contacts?: DealSecondaryContact[];
+    stakeholders?: unknown[];
+    [key: string]: unknown;
 }
 
 /** Dashboard reporting projection; not a full editable Deal. */
@@ -99,5 +116,5 @@ export interface Deal {
     next_step?: string;
     commission_deduction?: number;
     is_new_client?: boolean;
-    custom_fields?: Record<string, any>;
+    custom_fields?: DealCustomFields;
 }

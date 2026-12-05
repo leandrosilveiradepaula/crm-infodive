@@ -10,7 +10,11 @@ export class SalesService {
         const rows = await readScopedOrderRows(db,scope,{dealId});
         // The opportunity owner, not the creator of the order, owns the
         // commission context. Non-managers never retrieve other users' rules.
-        const ids = [...new Set<string>(rows.map(o=>o.deal?.owner_id || (scope.viewAll ? o.created_by : null)).filter(Boolean))];
+        const ids = [...new Set<string>(
+            rows
+                .map((o) => o.deal?.owner_id || (scope.viewAll ? o.created_by : null))
+                .filter((id): id is string => typeof id === 'string' && id.length > 0)
+        )];
         const profiles = new Map<string,{full_name:string | null;commission_rules:unknown}>();
         for(let i=0;i<ids.length;i+=50){
             const batch=ids.slice(i,i+50);
@@ -31,7 +35,7 @@ export class SalesService {
             p_org: organizationId, p_actor: userId, p_request: requestId, p_order: order, p_items: items,
         });
         if (error || !data?.id) throw new Error(commercialRpcError(error, 'Pedido não confirmado. Reutilize a mesma solicitação ao repetir.'));
-        return data as SalesOrder;
+        return data as unknown as SalesOrder;
     }
 
     static async updateSalesOrder(organizationId: string, id: string, updates: Partial<SalesOrder>, userId: string) {
@@ -76,7 +80,7 @@ export class SalesService {
         const db=createAdminClient();
         const scope=await readCommercialScope(db,{userId,organizationId});
         const rows=await readScopedOrderRows(db,scope);
-        return rows.flatMap(order=>order.installments.map((installment:any)=>({
+        return rows.flatMap(order=>order.installments.map((installment)=>({
             ...installment,sales_order:{id:order.id,total_value:order.total_value,status:order.status,deal:order.deal}
         }))).sort((a,b)=>String(a.due_date).localeCompare(String(b.due_date)) || String(a.id).localeCompare(String(b.id)));
     }

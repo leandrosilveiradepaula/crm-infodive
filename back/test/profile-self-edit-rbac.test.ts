@@ -27,7 +27,7 @@ describe('self-service profile update cannot escalate through service_role',()=>
     // A no-op empty object may be harmless, but cannot be a privileged write
     // with an injected field. It is handled separately below.
     if(Object.keys(body).length===0)return;
-    const result=await UserService.updateMyProfile(USER,ORG,body as any);
+    const result=await UserService.updateMyProfile(USER,ORG,body as unknown as Parameters<typeof UserService.updateMyProfile>[2]);
     expect(result.success).toBe(false);
     expect(mocked.createAdminClient).not.toHaveBeenCalled();
   });

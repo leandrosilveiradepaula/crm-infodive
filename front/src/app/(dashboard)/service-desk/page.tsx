@@ -7,13 +7,17 @@ import { ServiceDeskClient } from './service-desk-client';
 export const dynamic = 'force-dynamic';
 
 export default async function ServiceDeskPage() {
+  let workspace: Awaited<ReturnType<typeof getServiceDeskWorkspace>> | null = null;
   try {
-    const {tickets,accounts}=await runWithNextContext(()=>getServiceDeskWorkspace());
-    return <ServiceDeskClient tickets={tickets} accounts={accounts}/>;
+    workspace = await runWithNextContext(() => getServiceDeskWorkspace());
   } catch {
+    workspace = null;
+  }
+  if (!workspace) {
     return <div className="ds-workspace-stack">
       <PageHeader title="Service Desk" />
       <UnavailableWorkspaceState description="Módulo indisponível ou acesso não autorizado. Nenhum banco alternativo será utilizado." />
     </div>;
   }
+  return <ServiceDeskClient tickets={workspace.tickets} accounts={workspace.accounts}/>;
 }

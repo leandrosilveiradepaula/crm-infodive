@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { UserGoalData } from '@/types/goal';
-import { X, Users, Target, AlertTriangle, CheckCircle2, UserPlus, Zap } from 'lucide-react';
+import { X, Users, Target, AlertTriangle, CheckCircle2, Zap } from 'lucide-react';
 
 interface SellerWeight {
     user_id: string;
@@ -20,6 +20,20 @@ interface DistributionModalProps {
     scenarioName: string;
 }
 
+function buildEqualWeights(users: UserGoalData[]): SellerWeight[] {
+    if (!users.length) return [];
+    const equalWeight = parseFloat((100 / users.length).toFixed(2));
+    return users.map((u, idx) => ({
+        user_id: u.user_id,
+        name: u.name || 'Vendedor',
+        avatar: u.avatar,
+        weight:
+            idx === users.length - 1
+                ? parseFloat((100 - equalWeight * (users.length - 1)).toFixed(2))
+                : equalWeight,
+    }));
+}
+
 export function DistributionModal({
     isOpen,
     onClose,
@@ -28,26 +42,17 @@ export function DistributionModal({
     revenueGoal,
     scenarioName
 }: DistributionModalProps) {
-    const [weights, setWeights] = useState<SellerWeight[]>([]);
+    const [weightOverrides, setWeightOverrides] = useState<Record<string, number> | null>(null);
 
-    // Initialize weights equally when modal opens or users change
-    useEffect(() => {
-        if (!isOpen) return;
-        if (!users || users.length === 0) {
-            setWeights([]);
-            return;
-        }
-        const equalWeight = parseFloat((100 / users.length).toFixed(2));
-        const initial = users.map((u, idx) => ({
-            user_id: u.user_id,
-            name: (u as any).name || 'Vendedor',
-            avatar: (u as any).avatar,
-            weight: idx === users.length - 1
-                ? parseFloat((100 - equalWeight * (users.length - 1)).toFixed(2))
-                : equalWeight
+    const defaultWeights = useMemo(() => buildEqualWeights(users), [users]);
+
+    const weights = useMemo(() => {
+        if (!weightOverrides) return defaultWeights;
+        return defaultWeights.map((w) => ({
+            ...w,
+            weight: weightOverrides[w.user_id] ?? w.weight,
         }));
-        setWeights(initial);
-    }, [isOpen, users]);
+    }, [defaultWeights, weightOverrides]);
 
     const totalWeight = useMemo(
         () => parseFloat(weights.reduce((sum, w) => sum + (w.weight || 0), 0).toFixed(2)),
@@ -55,24 +60,27 @@ export function DistributionModal({
     );
     const isValid = Math.abs(totalWeight - 100) < 0.1;
 
+    const handleClose = () => {
+        setWeightOverrides(null);
+        onClose();
+    };
+
     const handleWeightChange = (userId: string, value: string) => {
         const num = Math.min(100, Math.max(0, parseFloat(value) || 0));
-        setWeights(prev => prev.map(w => w.user_id === userId ? { ...w, weight: num } : w));
+        setWeightOverrides((prev) => ({
+            ...(prev ?? Object.fromEntries(defaultWeights.map((w) => [w.user_id, w.weight]))),
+            [userId]: num,
+        }));
     };
 
     const handleEqualDistribution = () => {
         if (!users.length) return;
-        const equalWeight = parseFloat((100 / users.length).toFixed(2));
-        setWeights(prev => prev.map((w, idx) => ({
-            ...w,
-            weight: idx === prev.length - 1
-                ? parseFloat((100 - equalWeight * (prev.length - 1)).toFixed(2))
-                : equalWeight
-        })));
+        setWeightOverrides(null);
     };
 
     const handleConfirm = () => {
         onConfirm(weights.map(({ user_id, weight }) => ({ user_id, weight })));
+        setWeightOverrides(null);
         onClose();
     };
 
@@ -83,7 +91,7 @@ export function DistributionModal({
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={handleClose} />
 
             <div className="relative bg-card border border-border rounded-[var(--radius-panel)] shadow-overlay-ui w-full max-w-lg animate-in fade-in zoom-in-95 duration-200">
                 {/* Header */}
@@ -99,7 +107,7 @@ export function DistributionModal({
                             Cenário: <span className="text-primary">{scenarioName}</span> &mdash; Meta: {formatCurrency(revenueGoal)}
                         </p>
                     </div>
-                    <button onClick={onClose} type="button" aria-label="Fechar distribuição de metas" className="text-muted-foreground hover:text-foreground transition-all p-2 rounded-[var(--radius-panel)] hover:bg-muted font-[var(--ds-type-metric-weight)]">
+                    <button onClick={handleClose} type="button" aria-label="Fechar distribuição de metas" className="text-muted-foreground hover:text-foreground transition-all p-2 rounded-[var(--radius-panel)] hover:bg-muted font-[var(--ds-type-metric-weight)]">
                         <X className="h-5 w-5" />
                     </button>
                 </div>
@@ -122,7 +130,7 @@ export function DistributionModal({
                                 </p>
                             </div>
                             <button
-                                onClick={onClose}
+                                onClick={handleClose}
                                 className="px-4 py-2 rounded-[var(--radius-panel)] border border-border ds-type-record text-muted-foreground hover:bg-muted transition-colors"
                             >
                                 Fechar
@@ -223,7 +231,7 @@ export function DistributionModal({
                 {users.length > 0 && (
                     <div className="flex gap-4 p-8 pt-0">
                         <button
-                            onClick={onClose}
+                            onClick={handleClose}
                             className="flex-1 h-12 rounded-[var(--radius-panel)] border border-border ds-type-metadata-emphasis ds-case-default tracking-normal text-muted-foreground hover:bg-muted hover:text-foreground transition-all active:scale-95 shadow-control-ui"
                         >
                             Cancelar

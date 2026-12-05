@@ -19,8 +19,8 @@ export const useActivities = () => {
             const data = await getActivities();
             setActivities(data);
             setError(null);
-        } catch (err: any) {
-            setError(err.message || 'Failed to fetch activities');
+        } catch (err: unknown) {
+            setError(err instanceof Error && err.message ? err.message : 'Failed to fetch activities');
             toast.error('Failed to load activities');
         } finally {
             setLoading(false);
@@ -33,8 +33,8 @@ export const useActivities = () => {
             await fetchActivities();
             toast.success('Activity created successfully');
             return newActivity;
-        } catch (err: any) {
-            toast.error(err.message || 'Failed to create activity');
+        } catch (err: unknown) {
+            toast.error(err instanceof Error && err.message ? err.message : 'Failed to create activity');
             return null;
         }
     };
@@ -45,8 +45,8 @@ export const useActivities = () => {
             await fetchActivities();
             toast.success('Activity updated successfully');
             return true;
-        } catch (err: any) {
-            toast.error(err.message || 'Failed to update activity');
+        } catch (err: unknown) {
+            toast.error(err instanceof Error && err.message ? err.message : 'Failed to update activity');
             return false;
         }
     };
@@ -57,8 +57,8 @@ export const useActivities = () => {
             await fetchActivities();
             toast.success('Activity deleted successfully');
             return true;
-        } catch (err: any) {
-            toast.error(err.message || 'Failed to delete activity');
+        } catch (err: unknown) {
+            toast.error(err instanceof Error && err.message ? err.message : 'Failed to delete activity');
             return false;
         }
     };

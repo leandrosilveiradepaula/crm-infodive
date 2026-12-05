@@ -113,7 +113,11 @@ export const useProposalIntelligence = () => {
         setConfig(DEFAULT_CONFIG);
     }, []);
 
-    const autoConfigure = useCallback((dealTitle: string, products: any[] = [], dealValue: number = 0) => {
+    const autoConfigure = useCallback((
+        dealTitle: string,
+        products: Array<{ category?: string | null; name?: string | null; brand?: string | null; sku?: string | null }> = [],
+        dealValue: number = 0
+    ) => {
         let template: TemplateType = 'executivo';
         const hasHardware = products.some(p => 
             p.category?.toLowerCase() === 'hardware' || 

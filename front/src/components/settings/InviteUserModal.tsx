@@ -37,8 +37,8 @@ export const InviteUserModal = ({ isOpen, onClose }: InviteUserModalProps) => {
             } else {
                 toast.error(res.error || 'Erro ao gerar convite.');
             }
-        } catch (error: any) {
-            toast.error(error.message || 'Erro inesperado ao gerar convite.');
+        } catch (error: unknown) {
+            toast.error(error instanceof Error && error.message ? error.message : 'Erro inesperado ao gerar convite.');
         } finally {
             setLoading(false);
         }

@@ -1,14 +1,40 @@
 import { createAdminClient } from './supabase/admin';
 import type { AuthorizedSessionContext } from './auth-server';
+import type { EditableTexts, EditorConfig, ObjectiveItem, SectionId } from '../contracts/proposal-editor';
 
 export class EditorProposalError extends Error {
     constructor(message: string, readonly status: number) { super(message); }
 }
+
+export interface PersistedProposalDraft {
+    id: string;
+    number: string | number;
+    title: string;
+    status: 'draft';
+    deal_id: string;
+    organization_id: string;
+    source_deal_title?: string;
+    company_name?: string;
+    products_json: Array<Record<string, unknown>>;
+    content_json: {
+        activeSections: SectionId[];
+        editableTexts: EditableTexts;
+        config: EditorConfig;
+        aiSummary?: string;
+        objectives?: ObjectiveItem[];
+        simplifiedProductNames?: Record<string, string>;
+        softwareHighlights?: Array<{ title: string; value: string }>;
+        benefitTiles?: Array<{ value: string; label: string }>;
+        [key: string]: unknown;
+    };
+    [key: string]: unknown;
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-function object(value: unknown): value is Record<string, any> {
+function object(value: unknown): value is Record<string, unknown> {
     return !!value && typeof value === 'object' && !Array.isArray(value);
 }
-export async function persistEditorDraft(ctx: AuthorizedSessionContext, body: any) {
+export async function persistEditorDraft(ctx: AuthorizedSessionContext, body: unknown): Promise<PersistedProposalDraft> {
     if (!object(body) || typeof body.dealId !== 'string' || !UUID.test(body.dealId)
         || !Array.isArray(body.activeSections) || body.activeSections.length > 30
         || body.activeSections.some((x: unknown) => typeof x !== 'string' || x.length > 100)
@@ -24,9 +50,9 @@ export async function persistEditorDraft(ctx: AuthorizedSessionContext, body: an
         p_payload: { title: editableTexts.proposalTitle || undefined, content_json: content, template_id: config.template },
     });
     if (error?.code === '42501') throw new EditorProposalError('Oportunidade indisponível ou acesso negado.', 404);
-    if (error || !data?.id || !data.number || data.status !== 'draft' || data.deal_id !== dealId
+    if (error || typeof data?.id !== 'string' || !data.id || !data.number || data.status !== 'draft' || data.deal_id !== dealId
         || data.organization_id !== ctx.organizationId || !Array.isArray(data.products_json) || !object(data.content_json)) {
         throw new EditorProposalError('Gravação da proposta não confirmada.', 500);
     }
-    return data;
+    return data as PersistedProposalDraft;
 }

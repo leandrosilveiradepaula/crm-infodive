@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Proposal } from '@/types/proposal';
 import { getProposals } from '@/api-clients/proposals';
-import { Loader2, History, GitCommit, ArrowRight, Copy, Plus, FileText } from 'lucide-react';
+import { Loader2, History, Copy, FileText } from 'lucide-react';
 import { formatCurrency } from '@/utils/format';
 import { Button } from '@/components/ui/button';
 import { useRouter } from 'next/navigation';

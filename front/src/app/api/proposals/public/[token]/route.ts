@@ -39,7 +39,10 @@ async function handleGET(
         }
 
         const content = data.content_json ?? data.content;
-        const products = publicProposalProducts(data.products_json ?? data.products ?? content?.products);
+        const contentProducts = content && typeof content === 'object' && 'products' in content
+            ? (content as Record<string, unknown>).products
+            : undefined;
+        const products = publicProposalProducts(data.products_json ?? data.products ?? contentProducts);
         const mappedData = {
             id: data.id, title: data.title, number: data.number, status: data.status, version: data.version,
             company_name: data.company_name || data.customer_name, customer_name: data.company_name || data.customer_name,

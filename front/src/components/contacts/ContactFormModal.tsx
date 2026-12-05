@@ -3,14 +3,13 @@
 import { useState, useEffect, useId } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ThemeInput, ThemeLabel, ThemeSectionHeader } from '@/components/ui/theme/ThemeComponents';
+import { ThemeInput, ThemeLabel } from '@/components/ui/theme/ThemeComponents';
 import { useDialogBackgroundInert } from '@/components/ui/useDialogBackgroundInert';
 import { SignatureParserModal } from './SignatureParserModal';
-import { Sparkles, Loader2, CheckCircle2, User, Mail, Linkedin, Phone } from 'lucide-react';
+import { Sparkles, Loader2, User, Mail, Linkedin, Phone } from 'lucide-react';
+import type { ParsedContactSignature } from '@/api-clients/ai';
 import { getAccounts } from '@/api-clients/customers';
 import { createContact, updateContact } from '@/api-clients/contacts';
 import { toast } from 'sonner';
@@ -92,9 +91,9 @@ export function ContactFormModal({ isOpen, onClose, contact, onSuccess }: Contac
             }
             if (onSuccess) onSuccess();
             onClose();
-        } catch (error: any) {
+        } catch (error: unknown) {
             // Show specific error message from backend if available
-            toast.error(error.message || 'Erro ao salvar contato.');
+            toast.error(error instanceof Error && error.message ? error.message : 'Erro ao salvar contato.');
         } finally {
             setLoading(false);
         }
@@ -102,7 +101,7 @@ export function ContactFormModal({ isOpen, onClose, contact, onSuccess }: Contac
 
 
 
-    const handleSignatureData = (data: any) => {
+    const handleSignatureData = (data: ParsedContactSignature) => {
         // Smart Company Matching
         let matchedAccountId = '';
         if (data.company) {
