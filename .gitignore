@@ -24,7 +24,7 @@ yarn-error.log*
 build_log*.txt
 eslint_report.txt
 schema_dump*.sql
-coverage/
+/coverage/
 
 # Python caches
 __pycache__/
