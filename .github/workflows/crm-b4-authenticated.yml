@@ -66,6 +66,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+          cache-dependency-path: package-lock.json
       - name: Install reviewed CRM dependencies
         run: npm ci
       - name: Attest ready staging deployment and create ephemeral Vercel SSO bypass

@@ -1,6 +1,6 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import '../../../src/app/globals.css';
+import '../../../front/src/app/globals.css';
 import { AiSuggestionsPanel } from '@/components/activities/AiSuggestionsPanel';
 import { TopPerformersWidget } from '@/components/dashboard/TopPerformersWidget';
 import DesignPreviewPage from '@/app/(dashboard)/design-preview/page';

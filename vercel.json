@@ -1,5 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "installCommand": "npm ci",
+  "buildCommand": "npm --workspace=front run build",
+  "outputDirectory": "front/.next",
   "git": {
     "deploymentEnabled": {
       "**": false,

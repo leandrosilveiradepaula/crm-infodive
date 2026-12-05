@@ -1,0 +1,8 @@
+import { handleThemeApi } from '@crm/back/api/theme';
+import { runWithNextContext } from '@/lib/next-request-adapter';
+
+export const dynamic = 'force-dynamic';
+
+export async function POST(request: Request) {
+    return runWithNextContext(() => handleThemeApi(request));
+}

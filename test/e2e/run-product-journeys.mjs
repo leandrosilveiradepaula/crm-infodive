@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import {evaluateProductCoverage} from '../../scripts/lib/product-qa-coverage.mjs';
+import {evaluateProductCoverage} from '../../front/scripts/lib/product-qa-coverage.mjs';
 
 const env = process.env;
 if (env.NEXT_PUBLIC_SUPABASE_URL !== 'http://127.0.0.1:54321' ||

@@ -70,7 +70,7 @@ result(await db.rpc('crm_reserve_storage_upload',{p_org:org,p_actor:actor,p_type
 result(await bucket.upload(orphanPath,bytes,{contentType:'text/plain',upsert:false}),'QA_ORPHAN_UPLOAD');
 result(await bucket.upload(uncertainPath,bytes,{contentType:'text/plain',upsert:false}),'QA_UNCERTAIN_UPLOAD');
 result(await db.rpc('crm_abandon_storage_upload',{p_org:org,p_actor:actor,p_intent:orphan.id}),'QA_ORPHAN_QUEUE');
-const {runStorageMaintenance}=await import('../../../scripts/lib/storage-maintenance.mjs');
+const {runStorageMaintenance}=await import('../../../back/scripts/lib/storage-maintenance.mjs');
 const report=await runStorageMaintenance(db,{organizationId:org,actorId:actor,limit:10,apply:false});
 ok(report.orphanCount===1&&report.completed===0,'report-only leaves orphan untouched');
 ok(!(await bucket.download(orphanPath)).error,'dry run has no physical deletion');

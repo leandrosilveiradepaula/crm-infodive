@@ -4,11 +4,13 @@ on:
   pull_request:
     branches: [main, 'preview/**']
     paths:
-      - 'supabase/migrations/20261026204500_crm_authoritative_tenant_rls.sql'
-      - 'scripts/verify_crm_tenant_hardening_pg.py'
-      - 'src/lib/auth-server.ts'
-      - 'src/app/login/actions.ts'
-      - 'test/auth-tenant-boundary.test.ts'
+      - 'back/supabase/migrations/20261026204500_crm_authoritative_tenant_rls.sql'
+      - 'back/scripts/verify_crm_tenant_hardening_pg.py'
+      - 'back/src/lib/auth-server.ts'
+      - 'back/src/api/auth.ts'
+      - 'front/src/app/api/auth/**'
+      - 'front/src/app/login/**'
+      - 'back/test/auth-tenant-boundary.test.ts'
       - '.github/workflows/crm-tenant-security-postgres.yml'
 
 permissions:
@@ -45,4 +47,4 @@ jobs:
         env:
           CRM_RLS_ISOLATED_TEST: 'true'
           CRM_RLS_ISOLATED_TEST_DSN: 'postgresql://crm_ci:crm_ci@127.0.0.1:5432/crm_rls_test'
-        run: python scripts/verify_crm_tenant_hardening_pg.py
+        run: python back/scripts/verify_crm_tenant_hardening_pg.py

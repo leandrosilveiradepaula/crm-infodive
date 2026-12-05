@@ -2,6 +2,10 @@
 // Never run this on a linked or hosted database. No production migration is applied.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 if (process.env.NEXT_PUBLIC_SUPABASE_URL !== 'http://127.0.0.1:54321' ||
     process.env.CRM_E2E_BASE_URL !== 'http://127.0.0.1:3000' ||
@@ -15,7 +19,7 @@ const source = [
     ['20260303000001_proposals_multitenancy_and_numbers.sql', 'get_next_proposal_number', 'uuid'],
 ];
 const definitions = source.map(([file, fn, type]) => {
-    const text = readFileSync('supabase/migrations/' + file, 'utf8');
+    const text = readFileSync(resolve(repoRoot, 'back/supabase/migrations/' + file), 'utf8');
     const start = text.indexOf('CREATE OR REPLACE FUNCTION public.' + fn + '(');
     const end = text.indexOf('$$;', start + 1);
     if (start < 0 || end < start) throw new Error('PRODUCT_QA_RPC_SOURCE_MISSING');

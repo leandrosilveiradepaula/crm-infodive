@@ -27,6 +27,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+          cache-dependency-path: package-lock.json
       - name: Install CRM dependencies
         run: npm ci
       - name: Install pinned Supabase CLI v2 (local only)
@@ -73,10 +74,10 @@ jobs:
         env:
           PGPASSWORD: postgres
       - name: Install actual public RPCs and product journey fixture compatibility
-        if: github.head_ref == 'codex/issue-214-ux-recovery-product-readiness-20261126' || (((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || (github.head_ref == 'codex/internal-crm-operational-readiness-20261201' || (github.head_ref == 'codex/internal-crm-functional-boundaries-20261201' || github.head_ref == 'codex/internal-crm-product-catalog-20261201'))) || github.head_ref == 'codex/internal-crm-commercial-integrity-20261129' || github.head_ref == 'design-system/central-semantic-core-typography-20261201') || hashFiles('supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != '')
+        if: github.head_ref == 'codex/issue-214-ux-recovery-product-readiness-20261126' || (((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || (github.head_ref == 'codex/internal-crm-operational-readiness-20261201' || (github.head_ref == 'codex/internal-crm-functional-boundaries-20261201' || github.head_ref == 'codex/internal-crm-product-catalog-20261201'))) || github.head_ref == 'codex/internal-crm-commercial-integrity-20261129' || github.head_ref == 'design-system/central-semantic-core-typography-20261201') || hashFiles('back/supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != '')
         run: node test/e2e/local-qa/bootstrap-product-journeys.mjs
       - name: Apply exact versioned commercial migration via CLI (disposable only)
-        if: (((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || (github.head_ref == 'codex/internal-crm-operational-readiness-20261201' || (github.head_ref == 'codex/internal-crm-functional-boundaries-20261201' || github.head_ref == 'codex/internal-crm-product-catalog-20261201'))) || github.head_ref == 'codex/internal-crm-commercial-integrity-20261129' || github.head_ref == 'design-system/central-semantic-core-typography-20261201') || hashFiles('supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != '')
+        if: (((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || (github.head_ref == 'codex/internal-crm-operational-readiness-20261201' || (github.head_ref == 'codex/internal-crm-functional-boundaries-20261201' || github.head_ref == 'codex/internal-crm-product-catalog-20261201'))) || github.head_ref == 'codex/internal-crm-commercial-integrity-20261129' || github.head_ref == 'design-system/central-semantic-core-typography-20261201') || hashFiles('back/supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != '')
         shell: bash
         run: |
           set -euo pipefail
@@ -87,10 +88,10 @@ jobs:
           # Install the actual historical Service Desk schema in the pristine disposable stack.
           # Never replay these files on hosted CRM: its catalog already contains the module.
           for sd in 20261027123000_service_desk_crm_module.sql 20261027145000_service_desk_private_attachments.sql; do
-            psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f "supabase/migrations/$sd"
+            psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f "back/supabase/migrations/$sd"
           done
-          migration="supabase/migrations/20261129171349_crm_commercial_transactions.sql"
-          report="$(psql -X -A -t -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f supabase/preflight/commercial_transactions.sql)"
+          migration="back/supabase/migrations/20261129171349_crm_commercial_transactions.sql"
+          report="$(psql -X -A -t -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f back/supabase/preflight/commercial_transactions.sql)"
           node -e 'const x=JSON.parse(process.argv[1]); if(x.status!=="READY_FOR_REHEARSAL") throw Error(JSON.stringify(x)); console.log(JSON.stringify(x));' "$report"
           mkdir -p "$RUNNER_TEMP/crm-generated-migration"
           cp "$migration" "$RUNNER_TEMP/crm-generated-migration/"
@@ -112,7 +113,7 @@ jobs:
         env:
           PGPASSWORD: postgres
       - name: Apply exact versioned pipeline migration via CLI (disposable only)
-        if: (github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || (github.head_ref == 'codex/internal-crm-operational-readiness-20261201' || (github.head_ref == 'codex/internal-crm-functional-boundaries-20261201' || github.head_ref == 'codex/internal-crm-product-catalog-20261201'))) || hashFiles('supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != ''
+        if: (github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || (github.head_ref == 'codex/internal-crm-operational-readiness-20261201' || (github.head_ref == 'codex/internal-crm-functional-boundaries-20261201' || github.head_ref == 'codex/internal-crm-product-catalog-20261201'))) || hashFiles('back/supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -122,8 +123,8 @@ jobs:
           migration="20261201170512_crm_pipeline_configuration.sql"
           cd "$RUNNER_TEMP/crm-b4-local-stack"
           test ! -f supabase/.temp/project-ref
-          test -f "$GITHUB_WORKSPACE/supabase/migrations/$migration"
-          cp "$GITHUB_WORKSPACE/supabase/migrations/$migration" supabase/migrations/
+          test -f "$GITHUB_WORKSPACE/back/supabase/migrations/$migration"
+          cp "$GITHUB_WORKSPACE/back/supabase/migrations/$migration" supabase/migrations/
           supabase migration up --local
           count_version() {
             psql -X -A -t -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -c "SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version='20261201170512'"
@@ -139,7 +140,7 @@ jobs:
         env:
           PGPASSWORD: postgres
       - name: Apply exact versioned account integrity migration via CLI (disposable only)
-        if: hashFiles('supabase/migrations/20261201191102_crm_account_integrity.sql') != ''
+        if: hashFiles('back/supabase/migrations/20261201191102_crm_account_integrity.sql') != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -150,8 +151,8 @@ jobs:
           test ! -f supabase/.temp/project-ref
           migration="20261201191102_crm_account_integrity.sql"
           version="20261201191102"
-          test -f "$GITHUB_WORKSPACE/supabase/migrations/$migration"
-          cp "$GITHUB_WORKSPACE/supabase/migrations/$migration" supabase/migrations/
+          test -f "$GITHUB_WORKSPACE/back/supabase/migrations/$migration"
+          cp "$GITHUB_WORKSPACE/back/supabase/migrations/$migration" supabase/migrations/
           supabase migration up --local
           count_version() {
             psql -X -A -t -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -c "SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version='$version'"
@@ -167,7 +168,7 @@ jobs:
         env:
           PGPASSWORD: postgres
       - name: Apply exact versioned catalog ACL migration via CLI (disposable only)
-        if: hashFiles('supabase/migrations/20261201232602_crm_product_catalog_acl.sql') != ''
+        if: hashFiles('back/supabase/migrations/20261201232602_crm_product_catalog_acl.sql') != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -177,9 +178,10 @@ jobs:
           cd "$RUNNER_TEMP/crm-b4-local-stack"
           test ! -f supabase/.temp/project-ref
           migration="supabase/migrations/20261201232602_crm_product_catalog_acl.sql"
+          source_migration="$GITHUB_WORKSPACE/back/$migration"
           version="20261201232602"
-          test -f "$GITHUB_WORKSPACE/$migration"
-          cp "$GITHUB_WORKSPACE/$migration" "$migration"
+          test -f "$source_migration"
+          cp "$source_migration" "$migration"
           test "$(sha256sum "$migration" | cut -d' ' -f1)" = "697aaa8f275aadc1604f067baa83bbf21343f98065f67efffcbedbdd126e49d1"
           supabase migration up --local
           count_version() {
@@ -196,7 +198,7 @@ jobs:
         env:
           PGPASSWORD: postgres
       - name: Apply exact supplier list migration with optional costs (disposable only)
-        if: hashFiles('supabase/migrations/20261202040317_crm_supplier_price_lists.sql') != ''
+        if: hashFiles('back/supabase/migrations/20261202040317_crm_supplier_price_lists.sql') != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -206,9 +208,10 @@ jobs:
           cd "$RUNNER_TEMP/crm-b4-local-stack"
           test ! -f supabase/.temp/project-ref
           migration="supabase/migrations/20261202040317_crm_supplier_price_lists.sql"
+          source_migration="$GITHUB_WORKSPACE/back/$migration"
           version="20261202040317"
-          test -f "$GITHUB_WORKSPACE/$migration"
-          cp "$GITHUB_WORKSPACE/$migration" "$migration"
+          test -f "$source_migration"
+          cp "$source_migration" "$migration"
           test "$(sha256sum "$migration" | cut -d' ' -f1)" = "2fd00556f916bcfb646182601193bd1149e197b1d11b4f6a56b4d4c6d018e15b"
           supabase migration up --local
           count_version() {
@@ -225,7 +228,7 @@ jobs:
         env:
           PGPASSWORD: postgres
       - name: Upload exact versioned migration and digest for review
-        if: (((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || (github.head_ref == 'codex/internal-crm-operational-readiness-20261201' || (github.head_ref == 'codex/internal-crm-functional-boundaries-20261201' || github.head_ref == 'codex/internal-crm-product-catalog-20261201'))) || github.head_ref == 'codex/internal-crm-commercial-integrity-20261129' || github.head_ref == 'design-system/central-semantic-core-typography-20261201') || hashFiles('supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != '')
+        if: (((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || (github.head_ref == 'codex/internal-crm-operational-readiness-20261201' || (github.head_ref == 'codex/internal-crm-functional-boundaries-20261201' || github.head_ref == 'codex/internal-crm-product-catalog-20261201'))) || github.head_ref == 'codex/internal-crm-commercial-integrity-20261129' || github.head_ref == 'design-system/central-semantic-core-typography-20261201') || hashFiles('back/supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != '')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: crm-commercial-migration-candidate-${{ github.event.pull_request.head.sha }}
@@ -235,18 +238,18 @@ jobs:
       - name: Provision four real local Auth users and two isolated tenants
         run: node test/e2e/local-qa/provision-local-auth.mjs
       - name: Verify actual PostgREST, authenticated DML restriction and private Storage
-        if: (((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || (github.head_ref == 'codex/internal-crm-operational-readiness-20261201' || (github.head_ref == 'codex/internal-crm-functional-boundaries-20261201' || github.head_ref == 'codex/internal-crm-product-catalog-20261201'))) || github.head_ref == 'codex/internal-crm-commercial-integrity-20261129' || github.head_ref == 'design-system/central-semantic-core-typography-20261201') || hashFiles('supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != '')
+        if: (((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || (github.head_ref == 'codex/internal-crm-operational-readiness-20261201' || (github.head_ref == 'codex/internal-crm-functional-boundaries-20261201' || github.head_ref == 'codex/internal-crm-product-catalog-20261201'))) || github.head_ref == 'codex/internal-crm-commercial-integrity-20261129' || github.head_ref == 'design-system/central-semantic-core-typography-20261201') || hashFiles('back/supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != '')
         run: node test/e2e/local-qa/verify-commercial-storage.mjs
       - name: Compile real Next.js application against local-only backend
         run: npm run build
       - name: Install pinned browser QA tools with runtime integrity verification
-        run: node scripts/install-isolated-browser-qa.mjs
+        run: node front/scripts/install-isolated-browser-qa.mjs
       - name: Audit real Next.js pages (four roles, 22-route matrix, mobile/desktop, both themes)
         shell: bash
         run: |
           set -euo pipefail
           export NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3000
-          npm run start -- -p 3000 >"$RUNNER_TEMP/crm-b4-next.log" 2>&1 &
+          npm --workspace=front run start -- -p 3000 >"$RUNNER_TEMP/crm-b4-next.log" 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           ready=false
@@ -272,16 +275,16 @@ jobs:
             sed -n -E 's/.*CRM_THEME_WRITE_DIAGNOSTIC=([A-Za-z0-9_]{2,32}).*/CRM_THEME_WRITE_DIAGNOSTIC=\1/p' "$RUNNER_TEMP/crm-b4-next.log" | head -2 || true
             status=1
           fi
-          if [[ -f "$GITHUB_WORKSPACE/supabase/migrations/20261201170512_crm_pipeline_configuration.sql" || "$GITHUB_HEAD_REF" == "codex/internal-crm-pipeline-operations-20261201" || "$GITHUB_HEAD_REF" == "codex/issue-214-ux-recovery-product-readiness-20261126" || "$GITHUB_HEAD_REF" == "codex/internal-crm-commercial-integrity-20261129" || "$GITHUB_HEAD_REF" == "design-system/central-semantic-core-typography-20261201" ]]; then
+          if [[ -f "$GITHUB_WORKSPACE/back/supabase/migrations/20261201170512_crm_pipeline_configuration.sql" || "$GITHUB_HEAD_REF" == "codex/internal-crm-pipeline-operations-20261201" || "$GITHUB_HEAD_REF" == "codex/issue-214-ux-recovery-product-readiness-20261126" || "$GITHUB_HEAD_REF" == "codex/internal-crm-commercial-integrity-20261129" || "$GITHUB_HEAD_REF" == "design-system/central-semantic-core-typography-20261201" ]]; then
             node test/e2e/run-product-journeys.mjs || status=1
-            node scripts/audit-reusable-base.mjs > "$CRM_E2E_ARTIFACT_DIR/reusable-base.json" || status=1
+            node front/scripts/audit-reusable-base.mjs > "$CRM_E2E_ARTIFACT_DIR/reusable-base.json" || status=1
           fi
           exit "$status"
       - name: Require exact candidate product journey evidence
-        if: always() && ((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || (github.head_ref == 'codex/internal-crm-operational-readiness-20261201' || (github.head_ref == 'codex/internal-crm-functional-boundaries-20261201' || github.head_ref == 'codex/internal-crm-product-catalog-20261201'))) || hashFiles('supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != '')
+        if: always() && ((github.head_ref == 'codex/internal-crm-pipeline-operations-20261201' || (github.head_ref == 'codex/internal-crm-operational-readiness-20261201' || (github.head_ref == 'codex/internal-crm-functional-boundaries-20261201' || github.head_ref == 'codex/internal-crm-product-catalog-20261201'))) || hashFiles('back/supabase/migrations/20261201170512_crm_pipeline_configuration.sql') != '')
         env:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node scripts/verify-product-qa-evidence.mjs "$RUNNER_TEMP/crm-b4-local-visual-evidence/product-readiness/results.json" "$EXPECTED_SHA"
+        run: node front/scripts/verify-product-qa-evidence.mjs "$RUNNER_TEMP/crm-b4-local-visual-evidence/product-readiness/results.json" "$EXPECTED_SHA"
       - name: Upload sanitized local visual evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

@@ -1,0 +1,26 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# Next.js build outputs
+/.next/
+/out/
+/build
+next-env.d.ts
+*.tsbuildinfo
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Testing, Coverage & Visual/A11y artifacts
+/coverage
+/playwright-report
+/test-results
+test/e2e/.artifacts/
+test/visual/dist/
+
+# Vercel local
+.vercel

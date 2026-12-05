@@ -8,20 +8,26 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import React from 'react';
 import { renderToBuffer } from '@react-pdf/renderer';
 import { createServer } from 'vite';
 
-const root = process.cwd();
-const output = resolve(process.env.CRM_PROPOSAL_EVIDENCE_DIR || join(root, '.next', 'proposal-render-evidence'));
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const output = resolve(process.env.CRM_PROPOSAL_EVIDENCE_DIR || join(root, 'front', '.next', 'proposal-render-evidence'));
 await mkdir(output, { recursive: true });
 const vite = await createServer({
   root,
   configFile: false,
   appType: 'custom',
   server: { middlewareMode: true, hmr: false },
-  resolve: { alias: [{ find: /^@\//, replacement: join(root, 'src') + '/' }] },
+  resolve: {
+    alias: [
+      { find: /^@crm\/back\//, replacement: join(root, 'back/src') + '/' },
+      { find: /^@\//, replacement: join(root, 'front/src') + '/' },
+    ],
+  },
 });
 
 const norm = text => text.replace(/\s+/g, ' ').trim();
@@ -69,8 +75,8 @@ function assertColor(actual, hex, label) {
 }
 
 try {
-  const { ProposalPdfDocument } = await vite.ssrLoadModule('/src/pdf/ProposalPdfDocument.tsx');
-  const { proposalDocumentColors, proposalDocumentBand } = await vite.ssrLoadModule('/src/design-system/proposal-document-colors.ts');
+  const { ProposalPdfDocument } = await vite.ssrLoadModule('/back/src/pdf/ProposalPdfDocument.tsx');
+  const { proposalDocumentColors, proposalDocumentBand } = await vite.ssrLoadModule('/back/src/contracts/proposal-document-colors.ts');
   const fixture = {
     dealTitle: 'Projeto QA Sintetico',
     companyName: 'Cliente Ficticio QA',

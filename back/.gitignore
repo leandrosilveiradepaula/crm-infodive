@@ -1,0 +1,29 @@
+# Dependencies & Build
+/node_modules
+/dist
+/build
+*.tsbuildinfo
+
+# Logs & Runtime temp
+/logs
+*.log
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Testing & Coverage
+/coverage
+
+# Supabase CLI temporary & local state (never track supabase/.temp)
+supabase/.temp/
+supabase/.branches/
+.supabase/
+
+# Python / PG verification caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/

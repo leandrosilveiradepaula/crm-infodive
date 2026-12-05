@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const fixture = fileURLToPath(new URL('.', import.meta.url));
 const repository = path.resolve(fixture, '../../..');
+const frontDir = path.join(repository, 'front');
 
 export default defineConfig({
     root: fixture,
@@ -16,9 +17,11 @@ export default defineConfig({
             { find: '@/api-clients/goals', replacement: path.join(fixture, 'stub-goals-actions.ts') },
             { find: '@/api-clients/automations', replacement: path.join(fixture, 'stub-automations-actions.ts') },
             { find: 'next/navigation', replacement: path.join(fixture, 'stub-next-navigation.ts') },
-            { find: /^@\//, replacement: path.join(repository, 'src') + '/' },
+            { find: /^@crm\/back\//, replacement: path.join(repository, 'back/src') + '/' },
+            { find: /^@\//, replacement: path.join(frontDir, 'src') + '/' },
         ],
     },
+    css: { postcss: frontDir },
     server: {
         host: '127.0.0.1',
         port: 4178,

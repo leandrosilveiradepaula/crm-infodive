@@ -56,14 +56,17 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+          cache-dependency-path: package-lock.json
       - name: Install dependencies
         run: npm ci
       - name: Lint
         run: npm run lint
       - name: TypeScript
-        run: npx tsc --noEmit
+        run: npm run typecheck
       - name: Tests
         run: npm test
+      - name: Python planner tests
+        run: python3 back/test/test_legacy_proposal_reconcile.py
       - name: Build
         run: npm run build
       - name: Render real proposals with default and organization brand colors
@@ -86,7 +89,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Install pinned browser QA tools with runtime integrity verification
-        run: node scripts/install-isolated-browser-qa.mjs
+        run: node front/scripts/install-isolated-browser-qa.mjs
       - name: Synthetic browser typography and WCAG A/AA preflight (desktop/tablet/mobile, light/dark)
         run: node test/e2e/run-component-a11y.mjs
       - name: Diff check
@@ -97,6 +100,6 @@ jobs:
           git fetch origin "$base_ref"
           merge_base="$(git merge-base "origin/$base_ref" HEAD)"
           git diff --check "$merge_base"..HEAD
-          node --test test/design-token-guard.check.mjs
-          node scripts/check-design-token-policy.mjs "$merge_base"
-          node scripts/report-design-system-debt.mjs --summary
+          node --test front/test/design-token-guard.check.mjs
+          npm run lint:design-system -- "$merge_base"
+          node front/scripts/report-design-system-debt.mjs --summary

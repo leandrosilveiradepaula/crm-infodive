@@ -3,9 +3,9 @@ on:
   pull_request:
     branches: [main, 'preview/**']
     paths:
-      - 'supabase/migrations/20261027123000_service_desk_crm_module.sql'
-      - 'supabase/migrations/20261027145000_service_desk_private_attachments.sql'
-      - 'scripts/verify_crm_service_desk_pg.py'
+      - 'back/supabase/migrations/20261027123000_service_desk_crm_module.sql'
+      - 'back/supabase/migrations/20261027145000_service_desk_private_attachments.sql'
+      - 'back/scripts/verify_crm_service_desk_pg.py'
       - '.github/workflows/crm-service-desk-postgres.yml'
 permissions:
   contents: read
@@ -38,4 +38,4 @@ jobs:
         env:
           CRM_SD_ISOLATED: 'true'
           CRM_SD_TEST_DSN: postgresql://crm_ci:crm_ci@127.0.0.1:5432/crm_sd_module_test
-        run: python scripts/verify_crm_service_desk_pg.py
+        run: python back/scripts/verify_crm_service_desk_pg.py
