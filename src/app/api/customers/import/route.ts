@@ -1,13 +1,11 @@
-import { externalAiDenied, readAiInput, externalAiConfig } from '../../../../lib/external-ai-policy';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { observeApi } from '@/lib/operational-telemetry';
+import { externalAiDenied, readAiInput, AiPayloadError, generateExternalJson } from '../../../../lib/external-ai-policy';
 import { NextResponse } from 'next/server';
 import { requireSessionContext } from '@/lib/auth-server';
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
-
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
+    try { await requireSessionContext(); } catch { return NextResponse.json({error:'Unauthorized'},{status:401}); }
     try {
-        await requireSessionContext();
         const denied = externalAiDenied('customer-import');
         if (denied) return denied;
         const { fileName, fileContent, contentType } = await readAiInput(req, 300000) as Record<string,unknown>;
@@ -15,13 +13,6 @@ export async function POST(req: Request) {
         if (typeof fileContent !== 'string' || !fileContent.trim() || typeof fileName !== 'string' || fileName.length > 300 || typeof contentType !== 'string' || contentType.length > 150) {
             return NextResponse.json({ error: 'Conteúdo do arquivo é obrigatório' }, { status: 400 });
         }
-
-        const model = genAI.getGenerativeModel({ 
-            model: externalAiConfig('customer-import').model,
-            generationConfig: {
-                responseMimeType: "application/json",
-            }
-        });
 
         const prompt = `
         Você é um especialista em análise de dados de CRM. 
@@ -94,20 +85,22 @@ export async function POST(req: Request) {
         4. Retorne APENAS o JSON, sem markdown.
         `;
 
-        const result = await model.generateContent(prompt);
-        const response = await result.response;
-        const responseText = response.text();
-
+        const data=await generateExternalJson('customer-import',prompt,8192) as any;
         try {
-            const data = JSON.parse(responseText);
+            if(!data||!Array.isArray(data.mappedData)||data.mappedData.length>500||data.mappedData.some((row:any)=>!row||typeof row.name!=='string'||!row.name.trim()||typeof row.cnpj!=='string'||!row.cnpj.trim())||!Number.isSafeInteger(data.stats?.totalDetected)||data.stats.totalDetected<data.mappedData.length||typeof data.stats?.confidenceScore!=='number'||!Number.isFinite(data.stats.confidenceScore)||data.stats.confidenceScore<0||data.stats.confidenceScore>1)throw Error('Importação inválida.');
             return NextResponse.json(data);
         } catch {
             console.error('[CustomersImportRoute] customer import response parse failed');
             return NextResponse.json({ error: 'Falha ao processar os dados com IA' }, { status: 500 });
         }
 
-    } catch {
+    } catch (error) {
+        if(error instanceof AiPayloadError)return NextResponse.json({error:error.message},{status:error.status});
         console.error('[CustomersImportRoute] customer import failed');
         return NextResponse.json({ error: 'Erro ao importar clientes' }, { status: 500 });
     }
+}
+
+export async function POST(req: Request) {
+    return observeApi('ai.customer-import', () => handlePOST(req));
 }

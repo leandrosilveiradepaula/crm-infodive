@@ -6,6 +6,7 @@ import { requirePermission } from '@/lib/server-authorization';
 import { requireAuditedAdminAction } from '@/lib/admin-audit';
 import { UserService } from '@/services/UserService';
 import { revalidatePath } from 'next/cache';
+import { adminProfilePatch, displayRole } from '../../../lib/profile-write-contract';
 
 export async function getUsers() {
     const { organizationId } = await requirePermission('settings:manage_users');
@@ -19,20 +20,13 @@ export async function getUsers() {
 
         if (error) throw error;
 
-        const mapRole = (r: string) => {
-            if (r === 'vendedor') return 'sales';
-            if (r === 'admin') return 'admin';
-            if (r === 'manager') return 'manager';
-            return 'sales'; // Default to sales if unknown
-        };
-
         const mapped: UserProfile[] = (data || []).map((item: any) => ({
             id: item.id,
             name: item.full_name || 'Usuário Sem Nome',
             email: item.email || (item.raw_user_meta_data?.email) || '',
             phone: item.phone || '',
-            role: mapRole(item.role), // Legacy support
-            roles: (item.roles || []).map((r: string) => mapRole(r)), // New multi-role
+            role: displayRole(item.role) as UserProfile['role'], // Legacy support
+            roles: (item.roles || []).map((r: string) => displayRole(r)) as UserProfile['roles'], // New multi-role
             status: item.status || 'active',
             lastLogin: item.updated_at ? new Date(item.updated_at).toLocaleDateString() : 'N/A',
             avatar: item.full_name ? item.full_name.split(' ').map((n: any) => n[0]).join('').substring(0, 2).toUpperCase() : 'U',
@@ -60,39 +54,19 @@ export async function updateUserAction(updateId: string, updates: Partial<UserPr
     const supabase = createAdminClient();
 
     try {
-        // Reverse map role for DB
-        const dbUpdates: any = {
-            full_name: updates.name,
-            phone: updates.phone,
-            email: updates.email,
-        };
-
-        if (updates.role) {
-            if (updates.role === 'sales') dbUpdates.role = 'vendedor';
-            else dbUpdates.role = updates.role;
-        }
-
-        if (updates.roles) {
-            dbUpdates.roles = updates.roles.map(r => r === 'sales' ? 'vendedor' : r);
-            // Optionally sync single 'role' for legacy support
-            dbUpdates.role = dbUpdates.roles[0] || 'vendedor';
-        }
-
-        if (updates.status) dbUpdates.status = updates.status;
-
-        // Remove undefined keys to avoid overriding with nulls if partial
-        Object.keys(dbUpdates).forEach(key => dbUpdates[key] === undefined && delete dbUpdates[key]);
+        const dbUpdates = adminProfilePatch(updates, true);
+        if (!dbUpdates) return { success: false, error: 'Campos de perfil inválidos.' };
 
         const { data: updatedProfile, error } = await supabase
             .from('profiles')
             .update(dbUpdates)
             .eq('id', updateId)
             .eq('organization_id', organizationId)
-            .select('id')
+            .select('id,organization_id')
             .maybeSingle();
 
         if (error) throw error;
-        if (!updatedProfile || updatedProfile.id !== updateId) {
+        if (!updatedProfile || updatedProfile.id !== updateId || updatedProfile.organization_id !== organizationId) {
             return { success: false, error: 'User not found in organization' };
         }
 

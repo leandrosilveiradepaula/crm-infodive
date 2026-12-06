@@ -1,9 +1,9 @@
-import {externalAiDenied,readAiInput} from '../../../../lib/external-ai-policy';
+import { observeApi } from '@/lib/operational-telemetry';
+import { externalAiDenied, readAiInput, AiPayloadError, generateExternalJson } from '../../../../lib/external-ai-policy';
 import { requireSessionContext } from '@/lib/auth-server';
-import { GoogleGenAI } from '@google/genai';
 import { NextResponse } from 'next/server';
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
     try {
         await requireSessionContext();
     } catch {
@@ -11,13 +11,7 @@ export async function POST(request: Request) {
     }
     const denied=externalAiDenied('hardware-specs');if(denied)return denied;
 
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-        return NextResponse.json({ error: 'Server configuration error: GEMINI_API_KEY missing' }, { status: 500 });
-    }
-
     try {
-        const client = new GoogleGenAI({ apiKey });
         const { products } = await readAiInput(request,100000);
 
         if(!Array.isArray(products)||products.length>100||products.some((p:any)=>typeof p?.name!=='string'||p.name.length>2000||(p.description!=null&&(typeof p.description!=='string'||p.description.length>10000))))throw Error('Produtos inválidos.');
@@ -55,29 +49,19 @@ Seja conciso. "value" deve ser direto.
 
         console.log('__ Gerando specs curadas com Gemini...');
 
-        const result = await client.models.generateContent({
-            model: "gemini-2.0-flash-exp",
-            contents: [{ role: "user", parts: [{ text: prompt }] }],
-        });
-
-        const text = result.text;
-        if (!text) throw new Error('Resposta vazia');
-
-        // Extract JSON
-        let specs = [];
-        const jsonMatch = text.match(/\[[\s\S]*\]/);
-        if (jsonMatch) {
-            specs = JSON.parse(jsonMatch[0]);
-        } else {
-            specs = JSON.parse(text);
-        }
+        const specs=await generateExternalJson('hardware-specs',prompt,4096);
 
         if(!Array.isArray(specs)||specs.length>50||specs.some((s:any)=>typeof s?.label!=='string'||s.label.length>300||typeof s.value!=='string'||s.value.length>1500))throw Error('Especificações inválidas.');
         return NextResponse.json({ specs:specs.map((s:any)=>({label:s.label,value:s.value})),requiresReview:true });
 
-    } catch {
+    } catch (error) {
+        if(error instanceof AiPayloadError)return NextResponse.json({error:error.message},{status:error.status});
         console.error('[GeminiSpecsRoute] specs curation failed');
         // Fallback to empty array (client will handle or use local logic) or return error
         return NextResponse.json({ error: 'Não foi possível processar as especificações.' }, { status: 500 });
     }
+}
+
+export async function POST(request: Request) {
+    return observeApi('ai.hardware-specs', () => handlePOST(request));
 }
