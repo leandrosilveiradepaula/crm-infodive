@@ -17,7 +17,7 @@ function normalizedRole(value: unknown): string | null {
 }
 
 /** This server-only lookup starts Auth signup; never grants CRM membership. */
-export async function startInvitedSignup(client: SupabaseClient, token: unknown, name: unknown, password: unknown) {
+export async function startInvitedSignup(client: SupabaseClient, token: unknown, name: unknown, password: unknown): Promise<{ error: string; success?: never } | { success: string; error?: never }> {
     const failure = { error: 'Não foi possível iniciar o cadastro. Verifique o convite ou procure o administrador.' };
     if (!isInvitationId(token) || typeof name !== 'string' || !name.trim() || name.length > 160 ||
         typeof password !== 'string' || password.length < 6 || password.length > 1024) return failure;
@@ -25,7 +25,7 @@ export async function startInvitedSignup(client: SupabaseClient, token: unknown,
         const { data, error } = await createAdminClient().from('invitations')
             .select('email,expires_at,role').eq('id', token).eq('status', 'pending').maybeSingle();
         const email = normalizedEmail(data?.email);
-        if (error || !email || !normalizedRole(data?.role) || !(Date.parse(data.expires_at) > Date.now())) return failure;
+        if (error || !data || !email || !normalizedRole(data.role) || !(Date.parse(data.expires_at) > Date.now())) return failure;
         const result = await client.auth.signUp({ email, password, options: { data: { full_name: name.trim() } } });
         if (result.error) return failure;
         // Supabase can return an obfuscated user for an existing address. Neither
@@ -56,8 +56,8 @@ export async function redeemInvitedLogin(client: SupabaseClient, token: unknown,
 }
 
 /** Permission is rechecked by the transaction as well as by the Server Action. */
-export async function issueInvitation(emailInput: unknown, roleInput: unknown, organizationId: string, actorId: string) {
-    const failure = { success: false, error: 'Geração do convite não confirmada.' };
+export async function issueInvitation(emailInput: unknown, roleInput: unknown, organizationId: string, actorId: string): Promise<{ success: false; error: string; inviteId?: never } | { success: true; inviteId: string; error?: never }> {
+    const failure = { success: false as const, error: 'Geração do convite não confirmada.' };
     const email = normalizedEmail(emailInput), role = normalizedRole(roleInput);
     if (!email || !role || !isInvitationId(organizationId) || !isInvitationId(actorId)) return failure;
     try {
