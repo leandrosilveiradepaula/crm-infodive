@@ -1,14 +1,17 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import {useState,useRef,useEffect,type FormEvent} from 'react';
 import {useRouter} from 'next/navigation';
 import Link from 'next/link';
 import {createServiceDeskTicket,getServiceDeskAccountContext,getServiceDeskTicketDetail} from './actions';
 import {PageHeader} from '@/components/layout/PageHeader';
 import {StatsGrid} from '@/components/layout/StatsGrid';
-import {FilterBar} from '@/components/layout/FilterBar';
+import {FilterBar,FilterSearch,FilterControls,FilterSelect} from '@/components/layout/FilterBar';
+import {WorkspaceFrame,WorkspacePanel,WorkspacePanelHeader} from '@/components/layout/WorkspaceComposition';
+import {FormDialogContent,FormDialogHeader,FormDialogForm,FormDialogFields,FormDialogFooter} from '@/components/layout/FormDialogComposition';
 import {Button} from '@/components/ui/button';
-import {Dialog,DialogContent,DialogDescription,DialogTitle} from '@/components/ui/dialog';
+import {Dialog} from '@/components/ui/dialog';
 import {useDialogBackgroundInert} from '@/components/ui/useDialogBackgroundInert';
 import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
@@ -83,21 +86,18 @@ export function ServiceDeskClient({tickets,accounts}:ServiceDeskWorkspace){
    finally{createLock.current=false;setBusy(false);}
  }
  return <Dialog open={createOpen} onOpenChange={open=>{if(!createLock.current)setCreateOpen(open);}}>
- <div className="ds-workspace-stack">
+ <WorkspaceFrame>
    <PageHeader title="Service Desk" description="Chamados, atendimento e histórico vinculados aos clientes do CRM.">
      <Button variant="outline" asChild><Link href="/service-desk/knowledge">Base de conhecimento</Link></Button>
      <Button ref={createTrigger} type="button" aria-haspopup="dialog" onClick={()=>setCreateOpen(true)}><Plus aria-hidden="true"/>Novo chamado</Button>
    </PageHeader>
    {message&&<p role="status" className="rounded-[var(--radius-control)] border border-border bg-muted px-3 py-2 text-body-ui text-muted-foreground">{message}</p>}
-   <DialogContent showCloseButton={false} className="flex w-[calc(100%_-_2rem)] max-w-2xl max-h-[90dvh] flex-col gap-0 overflow-hidden bg-card p-0"
+   <FormDialogContent width="regular" showCloseButton={false}
      onInteractOutside={event=>event.preventDefault()} onEscapeKeyDown={event=>{if(createLock.current)event.preventDefault();}}
      onCloseAutoFocus={event=>{event.preventDefault();requestAnimationFrame(()=>createTrigger.current?.focus());}}>
-     <div className="shrink-0 space-y-2 border-b border-border bg-surface-subtle p-4 sm:px-6">
-       <DialogTitle>Novo chamado</DialogTitle>
-       <DialogDescription className="w-fit max-w-full bg-surface-subtle">Rascunho mantido nesta página.</DialogDescription>
-     </div>
-     <form onSubmit={onCreate} className="flex min-h-0 flex-1 flex-col" aria-label="Novo chamado">
-       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+     <FormDialogHeader title="Novo chamado" description="Rascunho mantido nesta página." />
+     <FormDialogForm onSubmit={onCreate} aria-label="Novo chamado">
+       <FormDialogFields>
        {createError&&<p role="alert" className="text-body-ui text-destructive-readable">{createError}</p>}
        <label className="text-body-ui font-medium">Cliente do CRM
          <ThemeSelect required value={accountId} onChange={e=>void chooseAccount(e.target.value)} disabled={busy} className="mt-1 w-full">
@@ -117,34 +117,34 @@ export function ServiceDeskClient({tickets,accounts}:ServiceDeskWorkspace){
        <label className="text-body-ui font-medium">Prioridade <ThemeSelect value={priority} disabled={busy} onChange={e=>setPriority(e.target.value as typeof priority)} className="mt-1 w-full">
          <option value="low">Baixa</option><option value="normal">Normal</option><option value="high">Alta</option><option value="urgent">Urgente</option>
        </ThemeSelect></label>
-       </div>
-       <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-card p-4 sm:px-6">
-         <Button type="button" variant="outline" disabled={busy} onClick={()=>setCreateOpen(false)}>Fechar</Button>
-         <Button type="submit" disabled={busy||contextLoading||contextError||context?.account_id!==accountId||subject.trim().length<3}>{busy?'Registrando...':'Criar chamado'}</Button>
-       </div>
-     </form>
-   </DialogContent>
+       </FormDialogFields>
+       <FormDialogFooter>
+         <Button type="button" variant="ghost" size="lg" disabled={busy} onClick={()=>setCreateOpen(false)}>Fechar</Button>
+         <Button type="submit" size="lg" disabled={busy||contextLoading||contextError||context?.account_id!==accountId||subject.trim().length<3}>{busy?'Registrando...':'Criar chamado'}</Button>
+       </FormDialogFooter>
+     </FormDialogForm>
+   </FormDialogContent>
    <StatsGrid density="directory" items={[
      {label:'Chamados',value:tickets.length,description:'Total na fila',icon:Inbox},
      {label:'Revisão de SLA',value:attentionCount,description:'Requerem atenção',icon:Clock,tone:'warning'},
      {label:'Escalonamentos',value:escalatedCount,description:'Aguardando ciência',icon:AlertCircle,tone:'info'}
    ]}/>
-   <FilterBar density="directory"><div className="ds-directory-search"><Input aria-label="Buscar chamados" placeholder="Buscar assunto, cliente ou número" value={search} onChange={e=>setSearch(e.target.value)}/></div>
-     <div className="ds-directory-filter-controls">
-       <ThemeSelect aria-label="Filtrar situação dos chamados" value={status} onChange={e=>setStatus(e.target.value)} fullWidth={false}>
+   <FilterBar density="directory"><FilterSearch aria-label="Buscar chamados" placeholder="Buscar assunto, cliente ou número" value={search} onChange={e=>setSearch(e.target.value)}/>
+     <FilterControls>
+       <FilterSelect aria-label="Filtrar situação dos chamados" value={status} onChange={e=>setStatus(e.target.value)}>
          <option value="all">Todas as situações</option>{['new','open','in_progress','waiting_customer','waiting_third_party','resolved','closed','reopened'].map(s=><option key={s} value={s}>{statusLabel(s)}</option>)}
-       </ThemeSelect>
-       <ThemeSelect aria-label="Filtrar revisão de SLA" value={slaFilter} onChange={e=>setSlaFilter(e.target.value)} fullWidth={false}>
+       </FilterSelect>
+       <FilterSelect aria-label="Filtrar revisão de SLA" value={slaFilter} onChange={e=>setSlaFilter(e.target.value)}>
          <option value="all">Todos os prazos</option><option value="attention">SLA requer revisão</option><option value="unconfigured">Sem SLA configurado</option><option value="escalated">Escalonamento aguardando ciência</option>
-       </ThemeSelect>
-       <Button variant="outline" onClick={()=>router.refresh()}>Atualizar lista</Button>
-     </div></FilterBar>
-   <div className="ds-ticket-workspace" data-selected={Boolean(selected)}>
-   <section className="min-w-0" aria-label="Lista de chamados">
-     <div className="flex items-center justify-between gap-2 pb-3"><h2 className="ds-type-section-title">Chamados</h2><p role="status" className="ds-type-metadata text-muted-foreground">{visible.length} de {tickets.length}</p></div>
+       </FilterSelect>
+       <Button variant="outline" size="lg" onClick={()=>router.refresh()}>Atualizar lista</Button>
+     </FilterControls></FilterBar>
+   <div className="ds-ticket-workspace" data-slot="operational-split" data-selected={Boolean(selected)}>
+   <section className="min-w-0" aria-label="Lista de chamados" data-slot="operational-queue">
+     <WorkspacePanelHeader title="Chamados" action={<p role="status" className="ds-type-metadata text-muted-foreground">{visible.length} de {tickets.length}</p>} />
      {!visible.length?<PremiumEmptyState icon={Inbox} title="Nenhum chamado" description="Nenhum chamado para os filtros atuais."/>:
        <ul className="rounded-[var(--radius-panel)] border border-border bg-card divide-y divide-border">{visible.map(t=><li key={t.id} data-selected={selected===t.id} className="ds-ticket-row min-w-0">
-         <h3 className="ds-type-record break-words"><button type="button" className="focus-ring text-left break-words hover:text-primary" onClick={event=>{ticketOpener.current=event.currentTarget;void openTicket(t.id);}} aria-label={'Abrir chamado '+t.ticket_number} aria-pressed={selected===t.id}>#{t.ticket_number} — {t.subject}</button></h3>
+         <div className="flex items-start justify-between gap-2"><h3 className="ds-type-record min-w-0 break-words"><button type="button" className="focus-ring text-left break-words hover:text-primary" onClick={event=>{ticketOpener.current=event.currentTarget;void openTicket(t.id);}} aria-label={'Abrir chamado '+t.ticket_number} aria-pressed={selected===t.id}>#{t.ticket_number} — {t.subject}</button></h3><RowActionsMenu label={'Ações do chamado '+t.ticket_number} actions={[{label:'Abrir detalhes',ariaLabel:'Abrir chamado '+t.ticket_number,onAction:trigger=>{ticketOpener.current=trigger;void openTicket(t.id);}}]}/></div>
          <p className="ds-type-metadata text-muted-foreground break-words">{t.account_name||'Cliente histórico indisponível'} · {t.contract_title||'Sem contrato identificado'}</p>
          <p className="ds-type-body">{statusLabel(t.status)} · Prioridade {priorityLabel(t.priority)}</p>
          <p className="text-body-ui text-muted-foreground">{t.sla_review===undefined?'Consulta de SLA indisponível':t.sla_review===null?'Sem SLA configurado':t.sla_review.needs_attention?'SLA requer revisão':'Sem pendência de revisão identificada'}</p>
@@ -152,10 +152,10 @@ export function ServiceDeskClient({tickets,accounts}:ServiceDeskWorkspace){
        </li>)}</ul>}
    </section>
    {selected&&<section ref={detailRegion} tabIndex={-1} aria-label="Detalhes do chamado" className="min-w-0 space-y-3">
-     {detailLoading?<p role="status">Consultando chamado...</p>:detailError?<div role="alert" className="space-y-2"><p>Não foi possível consultar o chamado.</p><Button onClick={()=>openTicket(selected)}>Tentar novamente</Button></div>:
+     {detailLoading?<WorkspacePanel><p role="status">Consultando chamado...</p></WorkspacePanel>:detailError?<WorkspacePanel role="alert"><p>Não foi possível consultar o chamado.</p><Button variant="outline" onClick={()=>openTicket(selected)}>Tentar novamente</Button></WorkspacePanel>:
        detail&&<TicketDetails key={detail.id} initial={detail} onChanged={()=>router.refresh()} onClose={closeTicket}/>}
      {(detailLoading||detailError)&&<Button variant="outline" onClick={closeTicket}>Fechar detalhes</Button>}
    </section>}
    </div>
- </div></Dialog>;
+ </WorkspaceFrame></Dialog>;
 }

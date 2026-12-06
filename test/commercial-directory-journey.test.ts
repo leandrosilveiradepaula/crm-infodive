@@ -16,7 +16,9 @@ describe('Commercial directory usability and honest actions', () => {
         expect(page).toContain("useState<ViewMode>('list')");
         expect(page).toContain('density="directory"');
         expect(page).toContain('<FilterBar density="directory">');
-        expect(page).toContain('ds-directory-filter-controls');
+        expect(page).toContain('<FilterControls>');
+        expect(page).toContain('<FilterSearch');
+        expect(source('src/components/layout/FilterBar.tsx')).toContain('className="ds-directory-filter-controls"');
         expect(page).toContain('ViewToggle view={view}');
     });
     it('uses one semantic table geometry for the four directories and report rows', () => {
@@ -52,6 +54,35 @@ describe('Commercial directory usability and honest actions', () => {
         const companies = source('src/components/customers/CustomersTable.tsx');
         expect(companies).not.toContain('onClick={() => onView?.(account)}');
         expect(companies).toContain('Abrir empresa');
+    });
+    it('preserves every desktop field in the compact native mobile table and keeps its action in view', () => {
+        const css = source('src/design-system/tokens.css');
+        expect(css).toContain('.ds-directory-responsive { min-inline-size: 0; table-layout: fixed; }');
+        expect(css).toContain('.ds-directory-responsive :is(th, td):not(:first-child):not(:last-child) { display: none; }');
+        expect(css).toContain('.ds-directory-mobile-details { display: none; }');
+        for (const [file, labels] of [
+            ['leads/LeadsTable', ['Empresa', 'E-mail', 'Status', 'Interesse']],
+            ['contacts/ContactsTable', ['E-mail', 'Telefone', 'Empresa', 'Cargo']],
+            ['customers/CustomersTable', ['CNPJ', 'Segmento', 'Cidade / UF', 'Status', 'Contatos']],
+            ['products/ProductsTable', ['SKU', 'Fabricante', 'Categoria']],
+        ] as const) {
+            const table = source('src/components/' + file + '.tsx');
+            expect(table).toContain('md:min-w-[var(--ds-directory-table-min-width)]');
+            expect(table).toContain('ds-directory-responsive');
+            expect(table).toContain('<DirectoryMobileDetails fields={[');
+            for (const label of labels) expect(table).toContain("['" + label + "',");
+        }
+        const details = source('src/components/layout/DirectoryMobileDetails.tsx');
+        expect(details).toContain('<dt>{label}</dt><dd>{value}</dd>');
+        const qa = source('test/e2e/run-authenticated-smoke.mjs');
+        expect(qa).toContain('same(values.map(text), cells.slice(1,-1).map(text))');
+        expect(qa).toContain('node.scrollWidth <= node.clientWidth + 1 && node.scrollLeft === 0');
+        expect(qa).toContain("state:'directory-row-menu'");
+        // The exact seeded SKU must be visible in the actual catalog table at
+        // either breakpoint; a hidden duplicate cannot satisfy the assertion.
+        expect(qa).toContain("page.getByRole('table', { name: 'Produtos', exact: true })");
+        expect(qa).toContain(".getByText(expectedSku, { exact: true }).and(page.locator(':visible'))");
+        expect(qa).not.toContain('getByText(expectedSku, { exact: true }).first()');
     });
     it('does not simulate research persistence or call it verified internet research', () => {
         const lead = source('src/app/(dashboard)/leads/client-page.tsx');

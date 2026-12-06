@@ -55,9 +55,9 @@ describe('Infodive design-system foundation', () => {
         const stats = source('src/components/dashboard/StatsWidget.tsx');
         const performers = source('src/components/dashboard/TopPerformersWidget.tsx');
         expect(health).not.toContain('text-white');
-        // The health action now delegates its color contract to the shared Button.
+        // The secondary report action delegates its colors to the shared outline Button.
         expect(health).toContain("import { Button } from '@/components/ui/button'");
-        expect(health).toMatch(/<Button\s+type="button"\s+variant="default"[^>]*onClick=\{\(\) => router\.push\('\/reports'\)\}/);
+        expect(health).toMatch(/<Button\s+type="button"\s+variant="outline"[^>]*onClick=\{\(\) => router\.push\('\/reports'\)\}/);
         expect(source('src/components/ui/button.tsx')).toMatch(/default:\s*"bg-primary text-primary-foreground\b/);
         const widgetSurface = source('src/design-system/tokens.css').match(/\.ds-dashboard-widget\s*\{([^}]+)\}/)?.[1] ?? '';
         expect(widgetSurface).toContain('background: var(--card)');

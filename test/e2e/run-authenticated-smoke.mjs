@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { verifyVercelPreview } from './verify-vercel-preview.mjs';
 import { opportunityPlacementFailure } from './opportunity-placement.mjs';
+import { rowMenuAccessibilityDisposition } from './row-menu-accessibility.mjs';
 
 const require = createRequire(import.meta.url);
 const REQUIRED_ENV = ['CRM_E2E_BASE_URL', 'CRM_E2E_TEST_TARGET'];
@@ -167,6 +168,31 @@ async function setTheme(page, theme, verifyPersistence = false) {
     await page.waitForTimeout(900);
 }
 
+const skipNavigationProofs = new WeakMap();
+
+async function assertSkipNavigation(page) {
+    const link = page.locator('[data-slot="crm-skip-navigation"]');
+    await link.focus();
+    const usable = await link.evaluate(node => {
+        const shell = node.closest('[data-slot="crm-dashboard-shell"]');
+        const bounds = node.getBoundingClientRect();
+        const visible = candidate => candidate instanceof HTMLElement && candidate.tabIndex >= 0 &&
+            !candidate.matches(':disabled') && !candidate.closest('[inert], [aria-hidden="true"]') &&
+            candidate.getClientRects().length > 0 && getComputedStyle(candidate).visibility === 'visible';
+        const first = shell && [...shell.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')].find(visible);
+        return first === node && document.activeElement === node && node.getAttribute('href') === '#crm-workspace-content' &&
+            bounds.width > 1 && bounds.height > 1 && bounds.left >= 0 && bounds.top >= 0 &&
+            bounds.right <= innerWidth && bounds.bottom <= innerHeight;
+    });
+    if (!usable) throw Error('CRM_SKIP_NAVIGATION_NOT_REACHABLE');
+    await link.press('Enter');
+    const reached = await page.locator('#crm-workspace-content').evaluate(node =>
+        document.activeElement === node && !node.closest('[inert], [aria-hidden="true"]') &&
+        !!node.closest('main') && !node.closest('header, nav'));
+    if (!reached) throw Error('CRM_SKIP_NAVIGATION_TARGET_NOT_FOCUSED');
+    skipNavigationProofs.set(page, new URL(page.url()).pathname);
+}
+
 async function assertKeyboardFocus(page) {
     // Theme toggling may leave focus on the last enabled control. Start at a
     // visible navigation anchor, then use actual forward and reverse Tab.
@@ -222,18 +248,40 @@ async function assertDashboardVisualHierarchy(page) {
     const result = await page.evaluate(() => {
         const grid = document.querySelector('.ds-dashboard-grid');
         const order = grid ? Array.from(grid.children).map(node => node.getAttribute('data-qa-region')).filter(Boolean) : [];
-        const panels = grid ? Array.from(grid.querySelectorAll('[data-slot="dashboard-widget-content"] > .ds-dashboard-widget')) : [];
-        const rectangles = panels.map(node => node.getBoundingClientRect());
-        const alignedRows = rectangles.every((rect, index) => rectangles.slice(index + 1).every(other =>
-            Math.abs(rect.top - other.top) > 2 || Math.abs(rect.bottom - other.bottom) <= 2));
+        const expected = ['dashboard-stats-widget','chart','funnel','tasks','recent_deals','performers','health','ai_actions','ai_suggestions'];
+        const widgets = grid ? Array.from(grid.children).filter(node => node.hasAttribute('data-qa-region')) : [];
+        const boxes = widgets.map(node=>node.getBoundingClientRect());
+        const noOverlap = boxes.every((box,index)=>boxes.slice(index+1).every(other=>
+            Math.min(box.right,other.right)-Math.max(box.left,other.left)<=1 ||
+            Math.min(box.bottom,other.bottom)-Math.max(box.top,other.top)<=1));
+        const panels = ['tasks','recent_deals','performers'].map(id=>grid?.querySelector('[data-qa-region="'+id+'"] [data-slot="dashboard-widget-content"] > .ds-dashboard-widget'));
+        const intrinsicPanels = panels.every(panel=>{
+            if(!panel)return false;
+            const box=panel.getBoundingClientRect(), style=getComputedStyle(panel);
+            const children=Array.from(panel.children).filter(node=>node.getClientRects().length);
+            const bottom=Math.max(box.top,...children.map(node=>node.getBoundingClientRect().bottom));
+            const unused=box.bottom-bottom-parseFloat(style.paddingBottom)-parseFloat(style.borderBottomWidth);
+            return unused<=16&&panel.scrollHeight<=panel.clientHeight+1;
+        });
+        const band=grid?.querySelector('[data-qa-region="stats"][data-presentation="band"]');
+        const tiles=band?Array.from(band.querySelectorAll('[data-slot="stats-tile"]')):[];
+        const tasks=grid?.querySelector('[data-slot="dashboard-task-list"]');
+        const taskRows=tasks?Array.from(tasks.querySelectorAll('[data-slot="dashboard-task-row"]')):[];
+        const chart=grid?.querySelector('[data-qa-region="chart"]');
+        const funnel=grid?.querySelector('[data-qa-region="funnel"]');
+        const desktop=innerWidth>=1280;
+        const pair=(first,second)=>!!first&&!!second&&Math.abs(first.getBoundingClientRect().top-second.getBoundingClientRect().top)<=2;
         const sidebar = document.querySelector('#crm-sidebar');
         const rail = sidebar?.firstElementChild;
         const plot = document.querySelector('[data-slot="dashboard-sales-plot"][data-empty="true"]');
         return {
-            alignedRows,
-            statsFirst: order[0] === 'dashboard-stats-widget',
-            tasksBeforeRecommendations: order.indexOf('tasks') >= 0 && order.indexOf('ai_actions') > order.indexOf('tasks'),
-            recentBeforeRecommendations: order.indexOf('recent_deals') >= 0 && order.indexOf('ai_actions') > order.indexOf('recent_deals'),
+            defaultOrder:JSON.stringify(order)===JSON.stringify(expected),
+            contentSized:!!grid&&getComputedStyle(grid).alignItems==='start'&&intrinsicPanels,
+            noOverlap,
+            summaryBand:tiles.length===4&&band.scrollWidth<=band.clientWidth+1,
+            taskPreview:!!tasks&&taskRows.length<=4&&tasks.scrollHeight<=tasks.clientHeight+1&&getComputedStyle(tasks).overflowY==='visible',
+            desktopPairs:!desktop||(pair(chart,funnel)&&chart.getBoundingClientRect().width>funnel.getBoundingClientRect().width&&pair(grid.querySelector('[data-qa-region="tasks"]'),grid.querySelector('[data-qa-region="recent_deals"]'))),
+            cleanView:document.querySelector('[data-slot="sales-dashboard"]')?.getAttribute('data-dashboard-mode')==='view'&&!document.querySelector('[data-rfd-drag-handle-draggable-id]'),
             railOnly: innerWidth < 1024 || (!!sidebar && !!rail && sidebar.getAttribute('data-desktop-rail-only') === 'true' && Math.abs(sidebar.getBoundingClientRect().width - rail.getBoundingClientRect().width) <= 2),
             emptyPlotCompact: !plot || (!plot.querySelector('.recharts-wrapper') && plot.getBoundingClientRect().height < 240)
         };
@@ -243,7 +291,233 @@ async function assertDashboardVisualHierarchy(page) {
     }
 }
 
+/** Verify the real record-card grid in all supported viewport widths. */
+async function assertDirectoryCardGrid(page, expected) {
+    const grid=page.locator('[data-slot="directory-card-grid"]');
+    await grid.waitFor({state:'visible'});
+    const result=await grid.evaluate((node,expected)=>{
+        const css=getComputedStyle(node);
+        const root=getComputedStyle(document.documentElement);
+        const raw=root.getPropertyValue('--ds-workspace-grid-gap').trim();
+        const gap=raw.endsWith('rem')?parseFloat(raw)*parseFloat(root.fontSize):raw.endsWith('px')?parseFloat(raw):NaN;
+        const columns=innerWidth>=1280?4:innerWidth>=1024?3:innerWidth>=768?2:1;
+        const children=Array.from(node.children);
+        const bounds=node.getBoundingClientRect();
+        return css.display==='grid'&&css.gridTemplateColumns.split(' ').length===columns&&
+            Number.isFinite(gap)&&Math.abs(parseFloat(css.columnGap)-gap)<1&&
+            children.length===expected&&bounds.left>=-1&&bounds.right<=innerWidth+1&&
+            node.scrollWidth<=node.clientWidth+1&&children.every(child=>{
+                const box=child.getBoundingClientRect();
+                return box.width>0&&box.left>=bounds.left-1&&box.right<=bounds.right+1;
+            });
+    },expected);
+    if(!result)throw new Error('CRM_DIRECTORY_SHARED_GRID_LAYOUT');
+}
+
+/** Validate the actual shared controls without changing filters or records. */
+async function assertSharedFilterComposition(page, route) {
+    if (!['/leads','/customers','/contacts','/products','/activities','/contracts','/pipeline','/service-desk','/automations'].includes(route)) return;
+    const bar=page.locator('[data-slot="crm-filter-bar"]').filter({has:page.locator('[data-slot="filter-search"]')});
+    await bar.waitFor({state:'visible'});
+    const result=await bar.evaluate(async (node, route)=>{
+        const search=node.querySelector('[data-slot="filter-search"] input');
+        const selectors=[...node.querySelectorAll('[data-filter-control]')].filter(e=>e.getClientRects().length);
+        const expected={'/leads':2,'/customers':3,'/contacts':2,'/products':2,'/activities':2,'/contracts':1,'/pipeline':0,'/service-desk':2,'/automations':0}[route];
+        if(!search||selectors.length!==expected)return false;
+        const elements=[search,...selectors];
+        const root=document.documentElement;
+        const frame=node.getBoundingClientRect();
+        const boxes=elements.map(e=>e.getBoundingClientRect());
+        const contained=boxes.every(b=>b.width>0&&b.left>=frame.left-1&&b.right<=frame.right+1&&b.top>=frame.top-1&&b.bottom<=frame.bottom+1);
+        const equalHeight=boxes.every(b=>Math.abs(b.height-boxes[0].height)<1);
+        const readable=elements.every(e=>Boolean(e.getAttribute('aria-label'))&&getComputedStyle(e).fontSize===getComputedStyle(search).fontSize);
+        const overlap=boxes.some((a,i)=>boxes.slice(i+1).some(b=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1));
+        const token='--ds-filter-control-height';
+        const previous=root.style.getPropertyValue(token);
+        const priority=root.style.getPropertyPriority(token);
+        let propagated=false;
+        try {
+            root.style.setProperty(token,'3.125rem');
+            await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+            const next=elements.map(e=>e.getBoundingClientRect().height);
+            propagated=next.every((h,i)=>Math.abs(h-boxes[i].height)>1&&Math.abs(h-next[0])<1);
+        } finally {
+            if(previous)root.style.setProperty(token,previous,priority);else root.style.removeProperty(token);
+        }
+        return contained&&equalHeight&&readable&&!overlap&&propagated;
+    },route);
+    if(!result)throw new Error('CRM_SHARED_FILTER_COMPOSITION_FAILED');
+}
+
+/** Check the actual native form shell and footer before and after scrolling fields. */
+async function assertFormDialogComposition(dialog) {
+    return dialog.evaluate(node => {
+        const header = node.querySelector('[data-slot="dialog-header"]');
+        const form = node.querySelector('form[data-slot="form-dialog-form"]');
+        const fields = form?.querySelector('[data-slot="form-dialog-fields"]');
+        const footer = form?.querySelector('[data-slot="dialog-footer"]');
+        const close = node.querySelector('[data-slot="dialog-close"]');
+        if (!node.classList.contains('ds-form-dialog-content') || !header || !form || !fields || !footer) return false;
+        const footerClose = node.dataset.formClose === 'false';
+        if (footerClose ? (!!close || !footer.querySelector('button[type="button"]')) : !close) return false;
+        if (fields.contains(footer) || footer.parentElement !== form || fields.parentElement !== form) return false;
+        const rect = node.getBoundingClientRect();
+        const head = header.getBoundingClientRect();
+        const closeRect = close?.getBoundingClientRect();
+        const fieldRect = fields.getBoundingClientRect();
+        const foot = footer.getBoundingClientRect();
+        const within = b => b.left >= rect.left - 1 && b.right <= rect.right + 1 && b.top >= rect.top - 1 && b.bottom <= rect.bottom + 1;
+        const titleGroup = header.querySelector('.ds-form-dialog-title-group');
+        const action = header.querySelector('.ds-form-dialog-header-action');
+        const intersects = (a,b) => Math.min(a.right,b.right)-Math.max(a.left,b.left)>1 && Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
+        const headerOverlap = !!closeRect && [titleGroup, action].filter(Boolean).some(e => intersects(e.getBoundingClientRect(),closeRect));
+        // Adjacent wrapped descriptions and auxiliary actions must not compete
+        // for the same row, including the intermediate tablet breakpoint.
+        const description = titleGroup?.querySelector('[data-slot="dialog-description"]');
+        const headerRowsSeparated = !!description && !!titleGroup &&
+            (!action || (action.getBoundingClientRect().top >= titleGroup.getBoundingClientRect().bottom +
+                Math.max(1, parseFloat(getComputedStyle(header).rowGap) || 0) - 1 &&
+                !intersects(description.getBoundingClientRect(), action.getBoundingClientRect())));
+        const previous = fields.scrollTop;
+        fields.scrollTop = fields.scrollHeight;
+        const after = footer.getBoundingClientRect();
+        fields.scrollTop = previous;
+        return getComputedStyle(node).display === 'flex' && getComputedStyle(form).display === 'flex' &&
+            getComputedStyle(fields).overflowY === 'auto' &&
+            within(head) && (!closeRect || within(closeRect)) && within(fieldRect) && within(foot) &&
+            rect.top >= -1 && rect.bottom <= innerHeight + 1 && fieldRect.height > 0 &&
+            head.bottom <= fieldRect.top + 1 && fieldRect.bottom <= foot.top + 1 &&
+            Math.abs(foot.top - after.top) < 1 && Math.abs(foot.bottom - after.bottom) < 1 &&
+            !headerOverlap && headerRowsSeparated && fields.scrollWidth <= fields.clientWidth + 1 &&
+            Array.from(footer.querySelectorAll('button')).every(b => within(b.getBoundingClientRect()) && b.getBoundingClientRect().height > 0);
+    });
+}
+
+/** Administrative read-only tab and modal states. Never save credentials,
+ * alter permissions, trigger a provider, or submit a webhook. */
+async function assertAdministrativeComposition(page,route,source,capture,artifactDir,prefix) {
+    const auditState=async slug=>{
+        const audit=await runAxe(page,source);
+        if(capture)await page.screenshot({path:resolve(artifactDir,prefix+'-'+slug+'.png'),fullPage:true});
+        if(audit.violationsCount+audit.incompleteCount){
+            process.stderr.write('CRM_ADMIN_COMPOSITION_AXE='+JSON.stringify({route,state:slug,violations:audit.violations,incomplete:audit.incomplete})+'\n');
+            throw new Error('CRM_ADMIN_COMPOSITION_AXE_FAILED');
+        }
+    };
+    if(route==='/settings'){
+        await page.getByRole('tab',{name:'Segurança',exact:true}).click();
+        await page.getByRole('heading',{name:'Segurança da conta',exact:true}).waitFor({state:'visible'});
+        const security=page.getByRole('tabpanel');
+        const truthful=await security.evaluate(node=>node.querySelectorAll('input[type="password"],input[type="checkbox"],button').length===0&&
+            node.textContent.includes('Esta tela não confirma o estado de segurança')&&
+            !node.textContent.includes('2FA está ativado')&&!node.textContent.includes('Windows PC - Chrome'));
+        if(!truthful)throw Error('CRM_SECURITY_SIMULATED_STATE');
+        await auditState('security');
+        await page.getByRole('tab',{name:'Geral',exact:true}).click();
+        await page.getByRole('heading',{name:'Dados da Instituição',exact:true}).waitFor({state:'visible'});
+    }else if(route==='/integrations'){
+        await page.getByRole('tab',{name:'API e Webhooks',exact:true}).click();
+        await page.getByRole('heading',{name:'Webhooks',exact:true}).waitFor({state:'visible'});
+        await assertWorkspaceComposition(page,route);
+        await auditState('api-webhooks');
+        const opener=page.getByRole('button',{name:'Novo rascunho',exact:true});
+        await opener.focus();
+        await page.keyboard.press('Enter');
+        const dialog=page.getByRole('dialog',{name:'Novo rascunho de webhook'});
+        await dialog.waitFor({state:'visible',timeout:8000});
+        await page.waitForTimeout(450);
+        if(!await assertFormDialogComposition(dialog))throw Error('CRM_WEBHOOK_SHARED_FORM_COMPOSITION');
+        const actualState=await dialog.evaluate(node=>{
+            const shell=document.querySelector('[data-slot="crm-dashboard-shell"]');
+            const input=node.querySelector('input[type="url"]');
+            const help=document.getElementById(input?.getAttribute('aria-describedby')||'');
+            const description=node.querySelector('[data-slot="dialog-description"]');
+            const range=document.createRange();
+            if(!description||!help||!input||!shell?.inert||!node.contains(document.activeElement))return false;
+            range.selectNodeContents(description);
+            const bounds=description.getBoundingClientRect();
+            return help.textContent.includes('sem credenciais')&&node.contains(help)&&
+                description.textContent==='Sem envio externo.'&&[...range.getClientRects()].every(r=>r.left>=bounds.left-1&&r.right<=bounds.right+1&&r.top>=bounds.top-1&&r.bottom<=bounds.bottom+1);
+        });
+        if(!actualState)throw Error('CRM_WEBHOOK_FOCUS_AND_GUIDANCE');
+        await auditState('webhook-draft');
+        // Exercise the existing focus trap and actual return-to-opener check
+        // through the Cancel action, without submitting or contacting a URL.
+        await assertOpportunityDialogKeyboard(page,opener,()=>dialog.getByRole('button',{name:'Cancelar',exact:true}).click());
+        await page.getByRole('tab',{name:'Integrações',exact:true}).click();
+        await page.getByRole('heading',{name:'Microsoft 365',exact:true}).waitFor({state:'visible'});
+    }
+}
+
+/** Computed composition contract across real rendered workspaces, not just the
+ * existence of imports. Keep route/profile/theme matrix and axe checks intact. */
+async function assertWorkspaceComposition(page, route) {
+    const result=await page.evaluate(route=>{
+        const visible=node=>node.getClientRects().length>0;
+        const bands=Array.from(document.querySelectorAll('[data-qa-region="stats"][data-presentation="band"]')).filter(visible);
+        const grids=Array.from(document.querySelectorAll('[data-slot="workspace-grid"]')).filter(visible);
+        const panels=Array.from(document.querySelectorAll('[data-slot="workspace-panel"]')).filter(visible);
+        const requiresBand=['/dashboard','/pipeline','/reports','/sales','/leads','/customers','/contacts','/products','/automations'].includes(route);
+        const requiresGrid=['/dashboard','/reports','/sales','/integrations','/automations'].includes(route);
+        const root=getComputedStyle(document.documentElement);
+        const tokenPx=name=>{
+            const raw=root.getPropertyValue(name).trim();
+            if(raw.endsWith('rem'))return parseFloat(raw)*parseFloat(root.fontSize);
+            if(raw.endsWith('px'))return parseFloat(raw);
+            return NaN;
+        };
+        const near=(actual,expected)=>Number.isFinite(expected)&&Math.abs(parseFloat(actual)-expected)<1;
+        return {
+            bandPresent:!requiresBand||bands.length>0,
+            gridPresent:!requiresGrid||grids.length>0,
+            framePresent:!(requiresBand||['/settings','/integrations'].includes(route))||!!document.querySelector('[data-workspace-frame]'),
+            summaries:bands.every(band=>{
+                const css=getComputedStyle(band);
+                const tiles=Array.from(band.querySelectorAll('[data-slot="stats-tile"]'));
+                return css.display==='grid'&&near(css.columnGap,tokenPx('--ds-summary-separator'))&&
+                    band.scrollWidth<=band.clientWidth+1&&tiles.length>0&&tiles.every(tile=>{
+                        const style=getComputedStyle(tile);
+                        return parseFloat(style.borderTopWidth)===0&&parseFloat(style.borderTopLeftRadius)===0&&tile.scrollWidth<=tile.clientWidth+1;
+                    });
+            }),
+            grids:grids.every(grid=>getComputedStyle(grid).alignItems==='start'&&near(getComputedStyle(grid).gap,tokenPx('--ds-workspace-grid-gap'))&&grid.scrollWidth<=grid.clientWidth+1),
+            catalogGeometry:route!=='/automations'||(()=>{
+                const catalog=document.querySelector('[data-qa-region="automation-recipes"] [data-slot="workspace-grid"][data-workspace-layout="catalog"]');
+                if(!catalog||!visible(catalog))return false;
+                const cards=[...catalog.querySelectorAll(':scope > button')];
+                const columns=innerWidth>=1280?4:innerWidth>=640?2:1;
+                const rows=Math.ceil(cards.length/columns);
+                const bounds=catalog.getBoundingClientRect();
+                const tops=new Set(cards.map(card=>Math.round(card.getBoundingClientRect().top)));
+                return cards.length===6&&getComputedStyle(catalog).gridTemplateColumns.split(' ').length===columns&&tops.size===rows&&cards.every(card=>{
+                    const rect=card.getBoundingClientRect();
+                    return rect.width>0&&rect.height>0&&rect.left>=bounds.left-1&&rect.right<=bounds.right+1&&card.scrollWidth<=card.clientWidth+1&&
+                        !!card.getAttribute('aria-label')&&(card.disabled||card.tabIndex>=0);
+                });
+            })(),
+            panelGeometry:panels.every(panel=>{
+                const css=getComputedStyle(panel);
+                return near(css.paddingInlineStart,tokenPx('--ds-workspace-panel-padding'))&&near(css.paddingInlineEnd,tokenPx('--ds-workspace-panel-padding'))&&panel.scrollWidth<=panel.clientWidth+1;
+            }),
+            panelsPresent:!requiresGrid||panels.length>0,
+            headers:Array.from(document.querySelectorAll('[data-slot="workspace-panel-header"]')).filter(visible).every(header=>{
+                const title=header.querySelector('h2,h3');
+                return !!title&&near(getComputedStyle(title).fontSize,tokenPx('--ds-type-section-title-size'))&&Number(getComputedStyle(title).fontWeight)===600;
+            }),
+        };
+    },route);
+    if(Object.values(result).some(value=>!value))throw new Error('CRM_WORKSPACE_COMPOSITION '+JSON.stringify(result));
+}
+
 async function assertDashboardDragHandles(page, viewportName) {
+    const toggle=page.locator('[data-slot="dashboard-layout-toggle"]');
+    if(await toggle.getAttribute('aria-label')!=='Personalizar dashboard')throw Error('CRM_DASHBOARD_CUSTOMIZE_LABEL');
+    if(await page.locator('[data-rfd-drag-handle-draggable-id]').count()!==0||await toggle.getAttribute('aria-expanded')!=='false')throw Error('CRM_DASHBOARD_DEFAULT_MODE');
+    await toggle.click();
+    const config=page.getByRole('region',{name:'Personalizar dashboard',exact:true});
+    await config.waitFor({state:'visible'});
+    try {
+    if(await toggle.getAttribute('aria-label')!=='Concluir personalização do dashboard')throw Error('CRM_DASHBOARD_CUSTOMIZE_EDIT_LABEL');
     const state = await page.evaluate((isMobile) => {
         const handles = Array.from(document.querySelectorAll('[data-rfd-drag-handle-draggable-id]'));
         const counts = { handles: handles.length, invalidDescription: 0, unlabeled: 0, notKeyboardReachable: 0, invisibleMobile: 0, emptyWidget: 0, overlappingMobile: 0 };
@@ -264,10 +538,26 @@ async function assertDashboardDragHandles(page, viewportName) {
         }
         return counts;
     }, viewportName === 'mobile' || viewportName === 'tablet');
-    if (state.handles < 1 || state.invalidDescription || state.unlabeled ||
+    if (state.handles !== 9 || state.invalidDescription || state.unlabeled ||
         state.notKeyboardReachable || state.invisibleMobile || state.emptyWidget || state.overlappingMobile) {
         throw new Error('CRM_B4_DASHBOARD_DRAG_ARIA_FAILED:' + JSON.stringify(state));
     }
+    const first=page.getByRole('button',{name:'Mover widget Estatísticas Principais',exact:true});
+    await first.focus();
+    if(!await first.evaluate(node=>document.activeElement===node))throw Error('CRM_DASHBOARD_DRAG_FOCUS');
+    // Configuration is local UI state, never a write to business records.
+    const checkbox=config.getByRole('checkbox',{name:'Desempenho por responsável',exact:true});
+    await checkbox.uncheck();
+    await page.locator('.ds-dashboard-grid > [data-qa-region="performers"]').waitFor({state:'hidden'});
+    if(await page.locator('[data-rfd-drag-handle-draggable-id]').count()!==8)throw Error('CRM_DASHBOARD_HIDDEN_HANDLE');
+    await config.getByRole('button',{name:'Restaurar Padrão',exact:true}).click();
+    await page.locator('.ds-dashboard-grid > [data-qa-region="performers"]').waitFor({state:'visible'});
+    if(await page.locator('[data-rfd-drag-handle-draggable-id]').count()!==9)throw Error('CRM_DASHBOARD_RESTORED_HANDLES');
+    } finally {
+        await toggle.click();
+        await config.waitFor({state:'hidden'});
+    }
+    if(await page.locator('[data-rfd-drag-handle-draggable-id]').count()!==0||await toggle.getAttribute('aria-expanded')!=='false')throw Error('CRM_DASHBOARD_RESTORED_VIEW');
 }
 
 async function assertLayout(page) {
@@ -294,9 +584,9 @@ async function assertDesignTokenPropagation(page) {
         const title = document.querySelector('[data-slot="crm-page-header"] h1');
         const summary = document.querySelector('[data-qa-region="stats"]');
         const tile = summary?.querySelector('[data-slot="stats-tile"]');
-        const directory = summary?.dataset.density === 'directory';
+        const band = summary?.dataset.presentation === 'band';
         const primary = document.querySelector('[data-slot="button"][data-variant="default"]');
-        if (!title || !tile || !primary) {
+        if (!title || !tile || !primary || !band) {
             throw new Error('Design-token propagation lacks real header, stat tile or primary button.');
         }
         const gradient = document.createElement('div');
@@ -312,10 +602,10 @@ async function assertDesignTokenPropagation(page) {
         const specs = [
             ['primary', '--ds-base-primary', 'oklch(0.37 0.1 230)', primary, 'backgroundColor'],
             ['title-size', '--ds-type-page-title-size', '2.125rem', title, 'fontSize'],
-            ['panel-radius', '--ds-base-radius-panel', '1.625rem', directory ? summary : tile, 'borderTopLeftRadius'],
+            ['panel-radius', '--ds-base-radius-panel', '1.625rem', summary, 'borderTopLeftRadius'],
             // Segmented summaries intentionally have no individual card shadows.
             // A token change must not turn the flat cells into separate cards.
-            ['card-shadow', '--ds-shadow-card', '0 0 0 6px rgba(13, 33, 56, 0.32)', tile, 'boxShadow', directory ? 'flat' : 'change'],
+            ['card-shadow', '--ds-shadow-card', '0 0 0 6px rgba(13, 33, 56, 0.32)', tile, 'boxShadow', 'flat'],
             ['body-font', '--ds-font-family-body', 'Georgia, serif', document.body, 'fontFamily'],
             ['highlight-gradient', '--ds-highlight-start', 'oklch(0.72 0.06 210)', gradient, 'backgroundImage'],
             ['legacy-text-size', '--ds-type-body-size', '1.125rem', legacy, 'fontSize'],
@@ -450,7 +740,9 @@ async function assertWorkspaceTokenCoverage(page) {
         if (pageHeader) specs.push(['page-header-gap', '--ds-page-header-gap', '1.375rem', pageHeader, 'rowGap']);
         if (summary) {
             const directory = summary.dataset.density === 'directory';
-            specs.push(['summary-gap', directory ? '--ds-directory-summary-gap' : '--ds-stat-gap', '1.375rem', summary, 'rowGap']);
+            if (summary.dataset.presentation !== 'band') throw new Error('CRM_FINAL_SHARED_SUMMARY_MISSING');
+            specs.push(['summary-gap', '--ds-summary-separator', '1.375rem', summary, 'rowGap']);
+            specs.push(['summary-column-gap', '--ds-summary-separator', '1.375rem', summary, 'columnGap']);
             if (directory) {
                 const tile = summary.querySelector('[data-slot="stats-tile"]');
                 const input = document.querySelector('[data-slot="crm-filter-bar"][data-density="directory"] input');
@@ -725,6 +1017,100 @@ async function runAxe(page, source) {
     return report;
 }
 
+// Prove the compact list has both the identity and the action in view. Compare
+// every hidden desktop column to its visible labelled mobile equivalent.
+async function assertDirectoryRecordLayout(frame, compact) {
+    const result = await frame.evaluate((node, compact) => {
+        const table = node.querySelector('table');
+        const headers = [...table.tHead.rows[0].cells];
+        const visible = element => getComputedStyle(element).display !== 'none' && element.getClientRects().length > 0;
+        const text = element => element.textContent.replace(/\s+/g, ' ').trim();
+        const same = (a,b) => a.length === b.length && a.every((value,i) => value === b[i]);
+        const bounds = node.getBoundingClientRect();
+        const fits = element => {
+            const b = element.getBoundingClientRect();
+            return b.width > 0 && b.left >= bounds.left - 1 && b.right <= bounds.right + 1;
+        };
+        const headerPass = compact ? same(headers.filter(visible), [headers[0], headers.at(-1)]) : headers.every(visible);
+        const rowPass = [...table.tBodies[0].rows].every(row => {
+            const cells = [...row.cells];
+            const details = cells[0].querySelector('[data-slot="directory-mobile-details"]');
+            if (!details) return false;
+            if (!compact) return !visible(details) && cells.every(visible);
+            const labels = [...details.querySelectorAll('dt')];
+            const values = [...details.querySelectorAll('dd')];
+            const trigger = cells.at(-1).querySelector('[data-slot="row-actions-trigger"]');
+            return same(cells.filter(visible), [cells[0], cells.at(-1)]) && visible(details) &&
+                same(labels.map(text), headers.slice(1,-1).map(text)) &&
+                same(values.map(text), cells.slice(1,-1).map(text)) &&
+                fits(cells[0]) && fits(cells.at(-1)) && fits(details) &&
+                labels.every(fits) && values.every(fits) && (!trigger || fits(trigger)) &&
+                details.scrollWidth <= details.clientWidth + 1;
+        });
+        return {headerPass,rowPass,compactFits:!compact || (node.scrollWidth <= node.clientWidth + 1 && node.scrollLeft === 0)};
+    }, compact);
+    if (!Object.values(result).every(Boolean)) {
+        process.stderr.write('CRM_DIRECTORY_RESPONSIVE_DIAGNOSTIC='+JSON.stringify({compact,...result})+'\n');
+        throw Error('CRM_DIRECTORY_RESPONSIVE_RECORD_LAYOUT');
+    }
+}
+
+// Audit the whole document, not just the foreground menu. Keep the raw
+// sanitized result, including any page-level review request. Then verify
+// the actual keyboard interaction and the restored document; never disable
+// an axe rule or treat a violation as a successful manual review.
+async function auditOpenRowMenu(page, menu, source, capture, artifactDir, screenshotName) {
+    await page.waitForTimeout(300);
+    const trigger = await menu.evaluateHandle(element => [...document.querySelectorAll('button[data-slot="row-actions-trigger"]')]
+        .find(button => element.id && button.getAttribute('aria-controls') === element.id) ?? null);
+    try {
+        if (!(await trigger.evaluate(node => node instanceof HTMLButtonElement))) throw Error('CRM_ROW_MENU_TRIGGER_MISSING');
+        const blocked = await trigger.evaluate(node => {
+            const inert = !!node.closest('[inert]');
+            node.focus();
+            return inert && document.activeElement !== node;
+        });
+        const interaction = await menu.evaluate(element => {
+            const bounds = element.getBoundingClientRect();
+            let isolated = true;
+            for (let node = element; node && node !== document.body; node = node.parentElement) {
+                if (!node.parentElement) break;
+                for (const sibling of node.parentElement.children) {
+                    if (sibling === node || !(sibling instanceof HTMLElement) || /^(SCRIPT|STYLE|LINK)$/.test(sibling.tagName)) continue;
+                    if (!sibling.inert) isolated = false;
+                }
+            }
+            const externalTabStop = [...document.querySelectorAll('a[href], button, input, select, textarea, [tabindex], [contenteditable]')].some(node =>
+                node instanceof HTMLElement && !element.contains(node) && node.tabIndex >= 0 &&
+                !node.matches(':disabled') && !node.closest('[inert]') && node.getClientRects().length > 0 &&
+                getComputedStyle(node).visibility === 'visible');
+            return {
+                isolated: isolated && !externalTabStop,
+                focus: element.contains(document.activeElement),
+                visible: bounds.width > 0 && bounds.height > 0 && bounds.left >= -1 && bounds.top >= -1 && bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight + 1,
+                noRepeatedNavigation: !element.querySelector('nav, header, [role="navigation"], [role="banner"], a[href]') &&
+                    !!element.querySelector('[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'),
+            };
+        });
+        const report = await runAxe(page, source);
+        if (capture) await page.screenshot({path:resolve(artifactDir,screenshotName+'.png')});
+        await page.keyboard.press('Escape');
+        await menu.waitFor({state:'hidden'});
+        await page.waitForFunction(button => document.activeElement === button && !button.closest('[inert], [aria-hidden="true"]'), trigger);
+        const restored = await trigger.evaluate(button => button.isConnected && document.activeElement === button && !button.closest('[inert], [aria-hidden="true"]'));
+        await page.waitForTimeout(300);
+        const closedReport = await runAxe(page, source);
+        const proof = {...interaction, backgroundBlocked:blocked, restored,
+            skipNavigation:skipNavigationProofs.get(page) === new URL(page.url()).pathname};
+        const disposition = rowMenuAccessibilityDisposition(report, closedReport, proof);
+        process.stdout.write('CRM_ROW_MENU_A11Y_REVIEW='+JSON.stringify({disposition,proof,open:report,closed:closedReport})+'\n');
+        if (disposition === 'unresolved') {
+            process.stderr.write('CRM_ROW_MENU_DIAGNOSTIC=' + JSON.stringify({interaction, ...report, proof, closedReport}) + '\n');
+            throw Error('CRM_ROW_MENU_OPEN_STATE_FAILED');
+        }
+    } finally { await trigger.dispose(); }
+}
+
 // Confirm the actual browser's inert boundary for every audited automation modal.
 async function assertAutomationDialogIsolation(page, dialog) {
     const shell = page.locator('[data-slot="crm-dashboard-shell"]');
@@ -788,7 +1174,109 @@ async function assertShortDesktopNavigation(page) {
     }
 }
 
-async function assertOpportunityDialogKeyboard(page, opener) {
+/** Verify a shared detail shell before any business-specific assertions. */
+async function assertSharedDetailShell(dialog, layout) {
+    const valid=await dialog.evaluate((node,layout)=>{
+        const header=node.querySelector('[data-slot="detail-dialog-header"]');
+        const actions=header?.querySelector('[data-slot="detail-dialog-actions"]');
+        const title=header?.querySelector('[data-slot="dialog-title"]');
+        if(node.dataset.detailLayout!==layout||!header||!actions||!title)return false;
+        const rect=node.getBoundingClientRect();
+        const h=header.getBoundingClientRect();
+        const inside=(r,b)=>r.width>0&&r.height>0&&r.left>=b.left-1&&r.right<=b.right+1&&r.top>=b.top-1&&r.bottom<=b.bottom+1;
+        return getComputedStyle(node).display==='flex'&&
+            rect.left>=-1&&rect.right<=innerWidth+1&&rect.top>=-1&&rect.bottom<=innerHeight+1&&
+            inside(h,rect)&&inside(actions.getBoundingClientRect(),h)&&
+            [...actions.querySelectorAll('button')].every(b=>inside(b.getBoundingClientRect(),h))&&
+            node.scrollWidth<=node.clientWidth+1;
+    },layout);
+    if(!valid)throw new Error('CRM_SHARED_DETAIL_SHELL_FAILED');
+}
+
+/** Read-only actual account detail states, never invoke an edit or provider. */
+async function assertAccountDetails(page,source,capture,artifactDir,prefix) {
+    const opener=page.getByRole('table',{name:'Empresas',exact:true}).getByRole('button',{name:/^Abrir empresa /}).first();
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    const dialog=page.locator('[data-qa-region="account-dialog"]');
+    await dialog.waitFor({state:'visible',timeout:8000});
+    await dialog.evaluate(async node=>{
+        const animations=node.getAnimations({subtree:true}).filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime));
+        await Promise.allSettled(animations.map(a=>a.finished));
+    });
+    await assertSharedDetailShell(dialog,'record');
+    for(const [label,slug] of [[/^Visão Geral/,'overview'],[/^Contatos/,'contacts'],[/^Filiais/,'branches']]){
+        const tab=dialog.getByRole('tab',{name:label});
+        await tab.click();
+        const panel=dialog.getByRole('tabpanel');
+        await panel.waitFor({state:'visible'});
+        const fits=await dialog.evaluate(node=>{
+            const list=node.querySelector('[data-slot="tabs-list"]');
+            const active=node.querySelector('[role="tabpanel"][data-state="active"]');
+            if(!list||!active)return false;
+            const bounds=list.getBoundingClientRect();
+            const root=node.getBoundingClientRect();
+            const content=active.getBoundingClientRect();
+            return [...list.querySelectorAll('[role="tab"]')].every(tab=>{
+                const box=tab.getBoundingClientRect();
+                return box.width>0&&box.left>=bounds.left-1&&box.right<=bounds.right+1&&box.top>=bounds.top-1&&box.bottom<=bounds.bottom+1&&tab.scrollWidth<=tab.clientWidth+1;
+            })&&content.height>0&&content.bottom<=root.bottom+1&&active.scrollWidth<=active.clientWidth+1;
+        });
+        if(!fits||await tab.getAttribute('aria-selected')!=='true')throw new Error('CRM_ACCOUNT_DETAIL_SECTION_LAYOUT');
+        // The actual numeric badges must have a solid semantic surface and
+        // at least WCAG AA text contrast, on active and inactive tabs alike.
+        // Canvas normalizes computed CSS Color 4 values to sRGB for this check.
+        const countContrast=await dialog.evaluate(node=>{
+            const badges=[...node.querySelectorAll('[data-slot="tabs-count"]')];
+            const canvas=document.createElement('canvas');
+            canvas.width=canvas.height=1;
+            const ctx=canvas.getContext('2d',{willReadFrequently:true});
+            if(!ctx||!badges.length)return false;
+            const rgba=color=>{
+                ctx.clearRect(0,0,1,1);
+                ctx.fillStyle='rgba(0,0,0,0)';
+                ctx.fillStyle=color;
+                ctx.fillRect(0,0,1,1);
+                return [...ctx.getImageData(0,0,1,1).data];
+            };
+            const luminance=rgb=>rgb.slice(0,3).map(c=>{
+                const v=c/255;
+                return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4;
+            }).reduce((sum,v,i)=>sum+v*[0.2126,0.7152,0.0722][i],0);
+            const probe=document.createElement('span');
+            probe.style.backgroundColor='var(--secondary)';
+            probe.style.color='var(--secondary-foreground)';
+            node.appendChild(probe);
+            const expected=getComputedStyle(probe);
+            const surface=expected.backgroundColor;
+            const textColor=expected.color;
+            probe.remove();
+            return badges.every(badge=>{
+                const css=getComputedStyle(badge);
+                const bg=rgba(css.backgroundColor),fg=rgba(css.color);
+                const a=luminance(bg),b=luminance(fg);
+                const ratio=(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);
+                const bounds=badge.getBoundingClientRect();
+                const tab=badge.closest('[role="tab"]')?.getBoundingClientRect();
+                return !!tab&&bounds.width>0&&bounds.height>0&&
+                    bounds.left>=tab.left-1&&bounds.right<=tab.right+1&&
+                    css.backgroundColor===surface&&css.color===textColor&&
+                    bg[3]===255&&fg[3]===255&&ratio>=4.5&&
+                    /^\d+$/.test(badge.textContent.trim());
+            });
+        });
+        if(!countContrast)throw Error('CRM_ACCOUNT_TAB_COUNT_CONTRAST');
+        const audit=await runAxe(page,source);
+        if(capture)await page.screenshot({path:resolve(artifactDir,prefix+'-'+slug+'.png'),fullPage:true});
+        if(audit.violationsCount+audit.incompleteCount){
+            process.stderr.write('CRM_ACCOUNT_DETAIL_AXE='+JSON.stringify({state:slug,violations:audit.violations,incomplete:audit.incomplete})+'\n');
+            throw new Error('CRM_ACCOUNT_DETAIL_AXE_FAILED');
+        }
+    }
+    await assertOpportunityDialogKeyboard(page,opener);
+}
+
+async function assertOpportunityDialogKeyboard(page, opener, closeAction) {
     const dialog = page.getByRole('dialog');
     const shell = page.locator('[data-slot="crm-dashboard-shell"]');
     if (!(await shell.evaluate(element => element.inert))) {
@@ -804,7 +1292,7 @@ async function assertOpportunityDialogKeyboard(page, opener) {
         });
         if (!isolated) throw new Error('Opportunity dialog leaked focus outside active modal.');
     }
-    await page.keyboard.press('Escape');
+    if(closeAction)await closeAction();else await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'hidden', timeout: 5000 });
     // Restoration happens on the frame following shell cleanup, so
     // wait for the actual focus state rather than racing the animation.
@@ -868,6 +1356,7 @@ async function assertServiceDeskCreateDialog(page,source,capture,artifactDir,scr
     });
     if(!geometry.fits)throw Error('CRM_SD_CREATE_DIALOG_CLIPPED');
     if(!geometry.description)throw Error('CRM_SD_CREATE_DESCRIPTION_SURFACE');
+    if(!await assertFormDialogComposition(dialog))throw Error('CRM_SD_SHARED_FORM_COMPOSITION');
     await assertAutomationDialogIsolation(page,dialog);
     const audit=await runAxe(page,source);
     if(capture)await page.screenshot({path:resolve(artifactDir,screenshotName),fullPage:true});
@@ -1215,6 +1704,14 @@ async function assertGoalsFamilyStates(page, source, capture, artifactDir, scree
         await page.evaluate(() => document.fonts.ready);
         await audit(state.slug);
         if (state.slug === 'planning') {
+            await page.getByRole('button', { name: /Equipe & Folha de Pagamento/ }).click();
+            const staffMenuTrigger = page.getByRole('button', { name: /^Ações do cargo / }).first();
+            const staffMenuLabel = await staffMenuTrigger.getAttribute('aria-label');
+            await staffMenuTrigger.focus(); await staffMenuTrigger.press('Enter');
+            const staffMenu = page.getByRole('menu', { name: staffMenuLabel, exact: true });
+            await staffMenu.waitFor({state:'visible'});
+            await auditOpenRowMenu(page, staffMenu, source, capture, artifactDir, screenshotPrefix+'-staff-menu');
+            await audit('staff');
             await page.getByRole('button', { name: 'Curva de Sazonalidade', exact: true }).click();
             await page.getByText('Distribuição Sazonal (Ano)', { exact: false }).first()
                 .waitFor({ state: 'visible', timeout: 10_000 });
@@ -1426,9 +1923,12 @@ try {
                     if (local && route === '/products') {
                         const expectedSku = profileIndex === 3 ? 'QA-ISOLATED-003' : 'QA-SRV-001';
                         try {
-                            await page.getByText(expectedSku, { exact: true }).first().waitFor({
-                                state: 'visible', timeout: 12_000,
-                            });
+                            // The responsive table retains both the desktop cell and
+                            // compact metadata in the DOM. Match the visible exact SKU
+                            // inside the real catalog table, not the first DOM match.
+                            await page.getByRole('table', { name: 'Produtos', exact: true })
+                                .getByText(expectedSku, { exact: true }).and(page.locator(':visible'))
+                                .waitFor({ state: 'visible', timeout: 12_000 });
                         } catch {
                             throw new Error('LOCAL_QA_FIXTURE_NOT_RENDERED: products; profile=' + profileIndex);
                         }
@@ -1467,6 +1967,16 @@ try {
                         } else await page.getByRole('heading',{name:'Novo rascunho',exact:true}).waitFor({state:'visible',timeout:8000});
                         if(await page.getByRole('alert').filter({hasText:'Acesso indisponível'}).count())throw Error('SERVICE_DESK_UNAVAILABLE');
                     }
+                    await assertWorkspaceComposition(page, route);
+                    if (local && profileIndex === 0) {
+                        phase = 'shared-filter-composition';
+                        await assertSharedFilterComposition(page, route);
+                        if(['/settings','/integrations'].includes(route)){
+                            phase='administrative-composition';
+                            await assertAdministrativeComposition(page,route,source,capture,artifactDir,account.label+'-'+route.slice(1)+'-'+viewport.name+'-'+theme);
+                            profileResult.checks.push({route,state:'administrative-composition',viewport:viewport.name,theme,status:'passed'});
+                        }
+                    }
                     if (route === '/dashboard') {
                         await assertDashboardDragHandles(page, viewport.name);
                         await assertDashboardVisualHierarchy(page);
@@ -1484,6 +1994,7 @@ try {
                         profileResult.checks.push({ route, state: 'short-desktop-navigation', viewport: 'desktop', theme, status: 'passed' });
                     }
                     phase = 'keyboard-focus';
+                    await assertSkipNavigation(page);
                     await assertKeyboardFocus(page);
                     phase = 'base-axe';
                     const axeReport = await runAxe(page, source);
@@ -1613,7 +2124,13 @@ try {
                                     throw new Error('AUTOMATION_RECIPE_ACTION_LOST');
                                 }
                                 await editor.getByRole('button', { name: 'Adicionar ação', exact: true }).click();
-                                await editor.getByRole('button', { name: 'Remover ação 2' }).click();
+                                await editor.getByRole('button', { name: 'Opções da ação 2' }).click();
+                                const actionMenu = editor.getByRole('menu', { name: 'Opções da ação 2' });
+                                await actionMenu.waitFor({state:'visible'});
+                                await auditOpenRowMenu(page, actionMenu, source, capture, artifactDir, account.label+'-automation-action-menu-'+viewport.name+'-'+theme);
+                                await editor.getByRole('button', { name: 'Opções da ação 2' }).press('Enter');
+                                await actionMenu.getByRole('menuitem', { name: 'Remover ação 2' }).click();
+                                await editor.getByRole('button', { name: 'Opções da ação 2' }).waitFor({state:'hidden'});
                             }
                             await page.waitForTimeout(300);
                             const fits = await editor.evaluate(node => {
@@ -1815,8 +2332,19 @@ try {
                         if (await defaultList.getAttribute('aria-pressed') !== 'true') throw new Error('CRM_DIRECTORY_DEFAULT_LIST');
                         await page.getByRole('button', { name: 'Visualização em cards', exact: true }).click();
                         if (await defaultList.getAttribute('aria-pressed') !== 'false') throw new Error('CRM_DIRECTORY_CARD_SWITCH');
+                        await assertDirectoryCardGrid(page, 2);
+                        if (capture) await page.screenshot({ path: resolve(artifactDir, account.label + '-' + route.slice(1) + '-cards-' + viewport.name + '-' + theme + '.png'), fullPage: true });
                         await search.fill(spec.term);
                         await waitCount('1 de 2 registros');
+                        await assertDirectoryCardGrid(page, 1);
+                        const cardMenuTrigger=page.locator('[data-slot="directory-card-grid"]').getByRole('button',{name:/^Ações d[oa] /});
+                        const cardMenuLabel=await cardMenuTrigger.getAttribute('aria-label');
+                        await cardMenuTrigger.focus();await cardMenuTrigger.press('Enter');
+                        const cardMenu=page.getByRole('menu',{name:cardMenuLabel,exact:true});
+                        await cardMenu.waitFor({state:'visible'});
+                        await page.waitForTimeout(250);
+                        await auditOpenRowMenu(page, cardMenu, source, capture, artifactDir, account.label+'-'+route.slice(1)+'-card-menu-'+viewport.name+'-'+theme);
+                        profileResult.checks.push({route,state:'directory-card-menu',viewport:viewport.name,theme,status:'passed'});
                         const toggle = page.getByRole('button', { name: 'Visualização em lista', exact: true });
                         await toggle.click();
                         const table = page.getByRole('table', { name: spec.table, exact: true });
@@ -1832,6 +2360,7 @@ try {
                                 node.querySelectorAll('th[scope="col"]').length >= 5;
                         });
                         if (!frameFits) throw new Error('CRM_DIRECTORY_TABLE_CLIPPING: ' + route);
+                        await assertDirectoryRecordLayout(frame, viewport.name === 'mobile');
                         await page.waitForTimeout(250);
                         const listAxe = await runAxe(page, source);
                         const listIssues = listAxe.violationsCount + listAxe.incompleteCount;
@@ -1852,10 +2381,27 @@ try {
                         if (route === '/customers' && !(await page.getByRole('button', { name: 'Exportação CSV indisponível' }).isDisabled())) {
                             throw new Error('CRM_DIRECTORY_UNAVAILABLE_CSV_MISREPRESENTED');
                         }
+                        if (route === '/customers') {
+                            phase = 'account-detail';
+                            await assertAccountDetails(page,source,capture,artifactDir,account.label+'-account-detail-'+viewport.name+'-'+theme);
+                            profileResult.checks.push({route,state:'account-detail',viewport:viewport.name,theme,status:'passed'});
+                        }
+                        phase = 'directory-interaction';
+                        const opener = table.getByRole('button', { name: /^Ações d[oa] / }).first();
+                        const openerLabel = await opener.getAttribute('aria-label');
+                        await opener.focus(); await opener.press('Enter');
+                        const menu = page.getByRole('menu', { name: openerLabel, exact: true });
+                        await menu.waitFor({state:'visible'});
+                        const expectedActions = {'/leads':4,'/contacts':2,'/customers':3,'/products':3}[route];
+                        if (await menu.getByRole('menuitem').count() !== expectedActions) throw Error('CRM_ROW_MENU_ACTIONS');
+                        await page.waitForTimeout(250);
+                        await auditOpenRowMenu(page, menu, source, capture, artifactDir, account.label+'-'+route.slice(1)+'-row-menu-'+viewport.name+'-'+theme);
+                        await assertDirectoryRecordLayout(frame, viewport.name === 'mobile');
+                        if (capture && viewport.name === 'mobile') await page.screenshot({path:resolve(artifactDir,account.label+'-'+route.slice(1)+'-row-menu-restored-'+viewport.name+'-'+theme+'.png')});
+                        profileResult.checks.push({route,state:'directory-row-menu',viewport:viewport.name,theme,status:'passed'});
                         if (route === '/leads') {
-                            const opener = table.getByRole('button', { name: /^Pesquisar empresa do lead / }).first();
-                            const openerLabel = await opener.getAttribute('aria-label');
-                            await opener.click();
+                            await opener.press('Enter');
+                            await menu.getByRole('menuitem',{name:/^Pesquisar empresa do lead /}).click();
                             const research = page.getByRole('dialog', { name: 'Pesquisa comercial' });
                             await research.waitFor({ state: 'visible', timeout: 8000 });
                             await research.getByText(/Nenhum dado é gravado no lead/).waitFor({ state: 'visible' });
@@ -1899,12 +2445,13 @@ try {
                     // A static source test cannot see focus, scrollbar clipping
                     // or color contrast inside an actual Radix modal.
                     if (local && profileIndex === 0 && [
-                        '/customers', '/contacts', '/leads',
+                        '/customers', '/contacts', '/leads', '/products',
                     ].includes(route)) {
                         const createLabel = {
                             '/customers': 'Novo Cadastro',
                             '/contacts': 'Novo Contato',
                             '/leads': 'Novo Lead',
+                            '/products': 'Novo Produto',
                         }[route];
                         await page.getByRole('button', { name: createLabel, exact: true }).first().click();
                         const formDialog = page.getByRole('dialog').first();
@@ -1921,6 +2468,7 @@ try {
                             '/customers': 'Cadastrar Empresa',
                             '/contacts': 'Cadastrar Contato',
                             '/leads': 'Cadastrar Lead',
+                            '/products': 'Criar Produto',
                         }[route];
                         const submitVisible = await formDialog.getByRole('button', { name: submitLabel })
                             .evaluate(button => {
@@ -1932,15 +2480,16 @@ try {
                                     box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1 &&
                                     box.bottom <= window.innerHeight + 1;
                             });
+                        const composition = await assertFormDialogComposition(formDialog);
                         const modalAudit = await runAxe(page, source);
                         const modalIssues = modalAudit.violationsCount + modalAudit.incompleteCount;
-                        if (!dialogLayout || !submitVisible || modalIssues) {
+                        if (!dialogLayout || !submitVisible || !composition || modalIssues) {
                             a11yFailureCount += 1;
                             a11yFailedRoutes.add(route + '?create');
                             const finding = {
                                 profileIndex, route, state: 'create-dialog',
                                 viewport: viewport.name, theme, dialogFitsViewport: dialogLayout,
-                                submitActionVisible: submitVisible,
+                                submitActionVisible: submitVisible, sharedComposition: composition,
                                 violations: modalAudit.violations, incomplete: modalAudit.incomplete,
                             };
                             if (results.failures.length < MAX_A11Y_DIAGNOSTICS) {
@@ -1960,7 +2509,7 @@ try {
                         await formDialog.waitFor({ state: 'hidden', timeout: 7_000 });
                         profileResult.checks.push({
                             route, state: 'create-dialog', viewport: viewport.name, theme,
-                            status: dialogLayout && submitVisible && !modalIssues ? 'passed' : 'failed',
+                            status: dialogLayout && submitVisible && composition && !modalIssues ? 'passed' : 'failed',
                         });
                     }
                     // Source-level component tests cannot certify the four Goals
@@ -1985,7 +2534,7 @@ try {
                         await search.fill('Servidores');
                         await page.getByRole('button', { name: 'Visualização em lista', exact: true }).click();
                         const table = page.getByRole('table', { name: 'Oportunidades', exact: true });
-                        const opener = table.getByRole('button', { name: 'Abrir oportunidade Oportunidade Fictícia Servidores', exact: true });
+                        const opener = table.getByRole('button', { name: 'Ações da oportunidade Oportunidade Fictícia Servidores', exact: true });
                         await opener.waitFor({ state: 'visible', timeout: 10000 });
                         if (await table.getByRole('row').count() !== 2) throw new Error('CRM_PIPELINE_LIST_FILTER_FAILED');
                         const listAudit = await runAxe(page, source);
@@ -1994,6 +2543,7 @@ try {
                             path: resolve(artifactDir, account.label + '-pipeline-list-' + viewport.name + '-' + theme + '.png'), fullPage: true,
                         });
                         await opener.click();
+                        await page.getByRole('menuitem',{name:'Abrir oportunidade Oportunidade Fictícia Servidores',exact:true}).click();
                         const dialog = page.getByRole('dialog');
                         await dialog.waitFor({ state: 'visible', timeout: 10000 });
                         await assertOpportunityPlacement(page, dialog);
@@ -2001,6 +2551,25 @@ try {
                         await dialog.getByRole('button', { name: 'Abrir proposta Proposta Fictícia Aurora', exact: true }).waitFor({ state: 'visible', timeout: 12000 });
                         await dialog.getByRole('button', { name: /^Rascunhos/ }).click();
                         await dialog.getByRole('button', { name: 'Abrir proposta Proposta Fictícia Aurora', exact: true }).waitFor({ state: 'visible' });
+                        const nestedLabel = 'Ações da proposta Proposta Fictícia Aurora';
+                        const nestedTrigger = dialog.getByRole('button',{name:nestedLabel,exact:true});
+                        await nestedTrigger.focus();
+                        await nestedTrigger.press('Enter');
+                        const nestedMenu = dialog.getByRole('menu',{name:nestedLabel,exact:true});
+                        await nestedMenu.waitFor({state:'visible',timeout:8000});
+                        await nestedMenu.getByRole('menuitem',{name:'Abrir proposta',exact:true}).waitFor({state:'visible'});
+                        await page.waitForTimeout(250);
+                        const nestedFits=await nestedMenu.evaluate(node=>{
+                            const bounds=node.getBoundingClientRect();
+                            const dialog=node.closest('[role="dialog"]');
+                            const outer=dialog?.getBoundingClientRect();
+                            const active=document.activeElement;
+                            return !!outer && bounds.width>0 && bounds.height>0 && bounds.left>=Math.max(0,outer.left)-1 && bounds.right<=Math.min(innerWidth,outer.right)+1 && bounds.top>=Math.max(0,outer.top)-1 && bounds.bottom<=Math.min(innerHeight,outer.bottom)+1 && !!active && node.contains(active);
+                        });
+                        await auditOpenRowMenu(page, nestedMenu, source, capture, artifactDir, account.label+'-nested-proposal-menu-'+viewport.name+'-'+theme);
+                        if (!nestedFits) throw Error('CRM_NESTED_ROW_MENU_LAYOUT_FOCUS');
+                        await dialog.waitFor({state:'visible'});
+                        profileResult.checks.push({route,state:'nested-proposal-row-menu',viewport:viewport.name,theme,status:'passed'});
                         await page.waitForTimeout(350);
                         const proposalsAudit = await runAxe(page, source);
                         const proposalsIssues = proposalsAudit.incompleteCount + proposalsAudit.violationsCount;
@@ -2061,6 +2630,7 @@ try {
                         const dialog = page.getByRole('dialog');
                         await dialog.waitFor({ state: 'visible', timeout: 12_000 });
                         await assertOpportunityPlacement(page, dialog);
+                        await assertSharedDetailShell(dialog,'inspector');
                         await assertLayout(page);
                         // Regression for the clipped title/company/actions seen in
                         // the real 96d8253c mobile and desktop QA screenshots.
@@ -2214,6 +2784,45 @@ try {
                             if (results.failures.length < MAX_A11Y_DIAGNOSTICS) results.failures.push(finding);
                             process.stderr.write('CRM_FINAL_TABLET_AXE_DETAIL=' + JSON.stringify(finding) + '\n');
                             throw new Error('CRM_FINAL_TABLET_AXE_FINDINGS');
+                        }
+                        phase = 'tablet-workspace-composition';
+                        await assertWorkspaceComposition(page, route);
+                        phase = 'tablet-shared-filter-composition';
+                        await assertSharedFilterComposition(page, route);
+                        if(['/settings','/integrations'].includes(route)){
+                            phase='tablet-administrative-composition';
+                            await assertAdministrativeComposition(page,route,source,capture,artifactDir,account.label+'-'+route.slice(1)+'-tablet-'+theme);
+                            profileResult.checks.push({route,state:'administrative-composition',viewport:'tablet',theme,status:'passed'});
+                        }
+                        if (['/leads','/customers','/contacts','/products'].includes(route)) {
+                            phase = 'tablet-directory-cards';
+                            await page.getByRole('button', {name:'Visualização em cards', exact:true}).click();
+                            await assertDirectoryCardGrid(page, 2);
+                            if(capture) await page.screenshot({path:resolve(artifactDir,account.label+'-'+route.slice(1)+'-cards-tablet-'+theme+'.png'),fullPage:true});
+                            await page.getByRole('button', {name:'Visualização em lista', exact:true}).click();
+                        }
+                        if (route === '/customers') {
+                            phase = 'tablet-account-detail';
+                            await assertAccountDetails(page,source,capture,artifactDir,account.label+'-account-detail-tablet-'+theme);
+                            profileResult.checks.push({route,state:'account-detail',viewport:'tablet',theme,status:'passed'});
+                        }
+                        if (['/leads','/customers','/contacts','/products'].includes(route)) {
+                            phase = 'tablet-form-composition';
+                            const createLabel = {'/leads':'Novo Lead','/customers':'Novo Cadastro','/contacts':'Novo Contato','/products':'Novo Produto'}[route];
+                            await page.getByRole('button', {name:createLabel, exact:true}).first().click();
+                            const formDialog = page.getByRole('dialog').first();
+                            await formDialog.waitFor({state:'visible',timeout:8000});
+                            await page.waitForTimeout(450);
+                            const composition = await assertFormDialogComposition(formDialog);
+                            const modalAudit = await runAxe(page, source);
+                            if(capture) await page.screenshot({path:resolve(artifactDir,account.label+'-'+route.slice(1)+'-create-tablet-'+theme+'.png'),fullPage:true});
+                            await page.keyboard.press('Escape');
+                            await formDialog.waitFor({state:'hidden',timeout:7000});
+                            if(!composition || modalAudit.violationsCount + modalAudit.incompleteCount) {
+                                process.stderr.write('CRM_FORM_COMPOSITION_DIAGNOSTIC='+JSON.stringify({route,theme,viewport:'tablet',composition,violations:modalAudit.violations,incomplete:modalAudit.incomplete})+'\n');
+                                throw new Error('CRM_TABLET_FORM_COMPOSITION_FAILED');
+                            }
+                            profileResult.checks.push({route,state:'create-dialog',viewport:'tablet',theme,status:'passed'});
                         }
                         if (route === '/dashboard') {
                             await assertDashboardDragHandles(page, 'tablet');

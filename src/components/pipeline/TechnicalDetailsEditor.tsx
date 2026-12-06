@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import React, { useState, useRef, useEffect } from 'react';
 import { Plus, Trash2, GripVertical, Check, X, Eye, EyeOff, LayoutTemplate } from 'lucide-react';
 import { type ProductTechDetail } from '@/types/deal';
@@ -283,12 +284,9 @@ export const TechnicalDetailsEditor: React.FC<TechnicalDetailsEditorProps> = ({ 
                                     </td>
 
                                     <td className="px-3 py-2 text-right">
-                                        <button
-                                            onClick={() => handleRemove(item.id)}
-                                            className="p-1.5 text-muted-foreground/30 hover:text-destructive-readable hover:bg-destructive/10 rounded-[var(--radius-control)] transition-colors opacity-0 group-hover:opacity-100"
-                                        >
-                                            <Trash2 className="h-4 w-4" />
-                                        </button>
+                                        <RowActionsMenu label={`Ações do item técnico ${item.description || item.sku || item.id}`} actions={[
+                                            {label:'Remover item',icon:Trash2,destructive:true,onAction:()=>handleRemove(item.id)}
+                                        ]} />
                                     </td>
                                 </tr>
                             ))

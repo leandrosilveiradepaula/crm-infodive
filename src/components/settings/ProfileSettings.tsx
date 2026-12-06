@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { updateMyProfile } from '@/app/(dashboard)/settings/actions';
 import { Button } from '@/components/ui/button';
+import { WorkspaceFrame, WorkspacePanelHeader } from '@/components/layout/WorkspaceComposition';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -47,16 +48,8 @@ export function ProfileSettings() {
         : user?.email?.charAt(0).toUpperCase() || 'U';
 
     return (
-        <div className="space-y-6">
-            <div className="flex items-center gap-3 mb-6">
-                <div className="p-2.5 bg-primary/10 rounded-[var(--radius-panel)]">
-                    <User className="h-5 w-5 text-primary" />
-                </div>
-                <div>
-                    <h3 className="text-section-title font-semibold text-foreground tracking-normal">Meu Perfil</h3>
-                    <p className="text-metadata-ui text-muted-foreground font-medium">Informações da sua conta pessoal no sistema.</p>
-                </div>
-            </div>
+        <WorkspaceFrame className="ds-settings-form">
+            <WorkspacePanelHeader title="Meu Perfil" description="Informações da sua conta pessoal no sistema." />
 
             <div className="space-y-8">
                 {/* Avatar Section */}
@@ -90,15 +83,16 @@ export function ProfileSettings() {
                 </div>
 
                 {/* Fields Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-[var(--ds-card-gap)]">
                     <div className="space-y-2">
                         <Label className="text-muted-foreground text-metadata-ui font-semibold ds-case-default tracking-normal">Nome Completo</Label>
                         <div className="relative group">
                             <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
                             <Input
+                                aria-label="Nome completo"
                                 value={fullName}
                                 onChange={e => setFullName(e.target.value)}
-                                className="pl-10 h-[38px] bg-muted/20 border-border focus:bg-background rounded-[var(--radius-panel)] font-bold text-body-ui"
+                                className="pl-10"
                                 placeholder="Digite seu nome completo..."
                             />
                         </div>
@@ -109,9 +103,10 @@ export function ProfileSettings() {
                         <div className="relative group">
                             <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
                             <Input
+                                aria-label="Email principal"
                                 value={user?.email || ''}
                                 disabled
-                                className="pl-10 h-[38px] bg-muted/30 border-border text-muted-foreground cursor-not-allowed rounded-[var(--radius-panel)] font-bold text-body-ui italic"
+                                className="pl-10"
                             />
                         </div>
                     </div>
@@ -121,9 +116,10 @@ export function ProfileSettings() {
                         <div className="relative group">
                             <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
                             <Input
+                                aria-label="Telefone / WhatsApp"
                                 value={phone}
                                 onChange={e => setPhone(e.target.value)}
-                                className="pl-10 h-[38px] bg-muted/20 border-border focus:bg-background rounded-[var(--radius-panel)] font-bold text-body-ui"
+                                className="pl-10"
                                 placeholder="(00) 00000-0000"
                             />
                         </div>
@@ -134,21 +130,22 @@ export function ProfileSettings() {
                         <div className="relative group">
                             <Shield className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
                             <Input
+                                aria-label="Nível de acesso"
                                 value={profile.role || ''}
                                 disabled
-                                className="pl-10 h-[38px] bg-muted/30 border-border text-muted-foreground cursor-not-allowed rounded-[var(--radius-panel)] font-bold text-body-ui ds-case-default tracking-normal"
+                                className="pl-10"
                             />
                         </div>
                     </div>
                 </div>
 
                 <div className="flex justify-end pt-4 border-t border-border">
-                    <Button onClick={handleSave} disabled={saving} className="bg-primary hover:bg-primary/90 font-bold text-white px-8 h-11 rounded-[var(--radius-panel)] shadow-card-ui shadow-primary/20 transition-all">
+                    <Button onClick={handleSave} disabled={saving} size="lg">
                         {saving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
                         Atualizar Perfil
                     </Button>
                 </div>
             </div>
-        </div>
+        </WorkspaceFrame>
     );
 }

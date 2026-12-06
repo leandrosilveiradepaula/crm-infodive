@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Search, Paperclip } from 'lucide-react';
-import { Input } from '@/components/ui/input';
+import { Paperclip } from 'lucide-react';
+import { FilterSearch } from '@/components/layout/FilterBar';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { formatDistanceToNow } from 'date-fns';
@@ -36,16 +36,12 @@ export function EmailList({ emails, selectedEmailId, onSelectEmail }: EmailListP
         <div className="flex flex-1 min-h-0 flex-col min-w-0 bg-card">
             {/* Header / Search */}
             <div className="p-2 border-b border-border flex items-center justify-between gap-2 shrink-0 bg-card">
-                <div className="relative flex-1">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                        placeholder="Pesquisar nesta página..."
-                        aria-label="Pesquisar mensagens desta página"
-                        value={search}
-                        onChange={e=>setSearch(e.target.value)}
-                        className="pl-9"
-                    />
-                </div>
+                <FilterSearch
+                    placeholder="Pesquisar nesta página..."
+                    aria-label="Pesquisar mensagens desta página"
+                    value={search}
+                    onChange={e=>setSearch(e.target.value)}
+                />
             </div>
 
             {/* Email List */}
@@ -57,12 +53,10 @@ export function EmailList({ emails, selectedEmailId, onSelectEmail }: EmailListP
                             key={email.id}
                             type="button"
                             aria-pressed={selectedEmailId === email.id}
+                            data-selected={selectedEmailId === email.id}
                             onClick={() => onSelectEmail(email.id)}
                             className={cn(
-                                "ds-mail-message-row flex min-w-0 flex-col gap-1 text-left transition-colors focus-ring hover:bg-surface-subtle",
-                                selectedEmailId === email.id
-                                    ? "bg-sidebar-primary text-sidebar-primary-foreground"
-                                    : "bg-card text-foreground"
+                                "ds-mail-message-row flex min-w-0 flex-col gap-1 text-left transition-colors focus-ring"
                             )}
                         >
                             <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 w-full">

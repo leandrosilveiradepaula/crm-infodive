@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import React from 'react';
 import { User, Mail, Phone, Plus, X, Users, AlertCircle, Briefcase, Star, Search } from 'lucide-react';
 import { toast } from 'sonner';
@@ -349,33 +350,11 @@ export const StakeholdersTab = ({ deal, setDeal, isEditing, allContacts }: Stake
                                 {/* Actions visible only when editing */}
                                 {isEditing && (
                                     <div className="flex items-center justify-end sm:pl-4 sm:border-l border-border/50 gap-2">
-                                        {!stakeholder.isPrimary ? (
-                                            <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                className="h-10 w-10 text-warning-readable hover:text-warning-readable hover:bg-warning-subtle rounded-[var(--radius-panel)] transition-all"
-                                                onClick={() => setPrimaryContact(stakeholder.contact_id)}
-                                                title="Definir como Cliente Principal"
-                                            >
-                                                <Star className="w-5 h-5" />
-                                            </Button>
-                                        ) : (
-                                            <div
-                                                className="h-10 w-10 flex items-center justify-center text-warning-readable bg-warning-subtle rounded-[var(--radius-panel)]"
-                                                title="Cliente Principal Atual"
-                                            >
-                                                <Star className="w-5 h-5 fill-current" />
-                                            </div>
-                                        )}
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            className="h-10 w-10 text-destructive-readable hover:text-destructive-readable hover:bg-destructive-subtle rounded-[var(--radius-panel)] transition-all"
-                                            onClick={() => removeStakeholder(stakeholder.contact_id, stakeholder.isPrimary)}
-                                            title="Remover Stakeholder"
-                                        >
-                                            <X className="w-5 h-5" />
-                                        </Button>
+                                        {stakeholder.isPrimary && <Star aria-label="Cliente principal atual" className="size-5 text-warning-readable fill-current" />}
+                                        <RowActionsMenu label={`Ações do cliente ${contact.name}`} actions={[
+                                            !stakeholder.isPrimary && {label:'Definir como cliente principal',icon:Star,onAction:()=>setPrimaryContact(stakeholder.contact_id)},
+                                            {label:'Remover vínculo',icon:X,destructive:true,onAction:()=>removeStakeholder(stakeholder.contact_id, stakeholder.isPrimary)}
+                                        ]} />
                                     </div>
                                 )}
                             </div>

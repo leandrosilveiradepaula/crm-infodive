@@ -11,6 +11,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
+import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { ThemeSelect } from '@/components/ui/theme/ThemeComponents';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -46,6 +48,26 @@ function SyntheticMailbox() {
             </div>
         </div>
     </section>;
+}
+
+function SyntheticNestedRowMenu() {
+    const [selected, setSelected] = React.useState(0);
+    const [open, setOpen] = React.useState(false);
+    const dialogId = React.useId();
+    return <Dialog open={open} onOpenChange={setOpen}>
+        <DialogTrigger asChild aria-controls={open ? dialogId : undefined}><Button variant="outline" data-qa-dialog-opener="true">Abrir editor sintético de registro</Button></DialogTrigger>
+        <DialogContent id={dialogId}>
+            <DialogTitle>Editor sintético de registro</DialogTitle>
+            <DialogDescription>Apenas dados locais de teste.</DialogDescription>
+            <div className="flex items-center justify-between gap-2">
+                <span className="text-body-ui" role="status">Seleções: {selected}</span>
+                <RowActionsMenu label="Ações do registro sintético" actions={[
+                    {label:'Selecionar registro',onAction:()=>setSelected(value=>value+1)},
+                    {label:'Excluir registro',destructive:true,disabled:true,onAction:()=>{throw Error('Disabled action invoked');}}
+                ]} />
+            </div>
+        </DialogContent>
+    </Dialog>;
 }
 
 function App() {
@@ -115,6 +137,7 @@ function App() {
                     <div className="flex flex-wrap items-center gap-2">
                         <Badge data-qa-type="badge" className="ds-type-label text-metadata-ui font-semibold">Em andamento</Badge>
                         <Button data-qa-type="button" className="ds-type-label sm:text-metadata-ui font-bold">Confirmar</Button>
+                        <Button data-qa-outline="true" variant="outline">Cancelar</Button>
                     </div>
                 </section>
                 <section aria-label="Indicadores de desempenho sintéticos" className="min-w-0 space-y-3 rounded-xl border border-border bg-card p-3">
@@ -181,6 +204,9 @@ function App() {
                 </section>
                 <section aria-label="Metas reais com dados sintéticos" className="min-w-0 lg:col-span-2 rounded-xl border border-border bg-card p-3">
                     <GoalsTab users={syntheticGoals} deals={[]} />
+                </section>
+                <section aria-label="Menu aninhado sintético" className="min-w-0 lg:col-span-2">
+                    <SyntheticNestedRowMenu />
                 </section>
                 <SyntheticMailbox />
                 <section aria-label="Automações reais com dados sintéticos" className="min-w-0 lg:col-span-2 rounded-xl border border-border bg-card p-3">

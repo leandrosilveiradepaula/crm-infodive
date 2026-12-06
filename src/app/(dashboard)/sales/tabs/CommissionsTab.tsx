@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import React, { useState, useMemo } from 'react';
 import { SalesOrder } from '@/hooks/useSalesOrders';
 import { formatCurrency } from '@/utils/format';
@@ -226,29 +227,11 @@ export function CommissionsTab({ orders, onUpdateStatus }: CommissionsTabProps) 
                                         </div>
                                     </TableCell>
                                     <TableCell className="py-5 text-right">
-                                        <div className="flex justify-end gap-1 translate-x-1 opacity-0 group-hover:opacity-100 group-hover:translate-x-0 transition-all">
-                                            {c.status !== 'paid' ? (
-                                                <Button
-                                                    size="sm"
-                                                    variant="ghost"
-                                                    className="h-8 gap-1.5 text-success-readable hover:text-success-readable hover:bg-success/10 rounded-[var(--radius-panel)] px-3"
-                                                    onClick={() => onUpdateStatus(c.id, 'paid')}
-                                                >
-                                                    <CheckCircle2 className="w-3.5 h-3.5" />
-                                                    <span className="text-metadata-ui font-semibold ds-case-default">Liquidar</span>
-                                                </Button>
-                                            ) : (
-                                                <Button
-                                                    size="sm"
-                                                    variant="ghost"
-                                                    className="h-8 gap-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded-[var(--radius-panel)] px-3"
-                                                    onClick={() => onUpdateStatus(c.id, 'pending')}
-                                                >
-                                                    <Undo2 className="w-3.5 h-3.5" />
-                                                    <span className="text-metadata-ui font-semibold ds-case-default">Reverter</span>
-                                                </Button>
-                                            )}
-                                        </div>
+                                        <RowActionsMenu label={`Ações da comissão ${c.dealTitle || c.customerName}`} actions={[
+                                                c.status !== 'paid'
+                                                    ? {label:'Liquidar', icon:CheckCircle2, onAction:()=>void onUpdateStatus(c.id,'paid')}
+                                                    : {label:'Reverter', icon:Undo2, onAction:()=>void onUpdateStatus(c.id,'pending')}
+                                            ]} />
                                     </TableCell>
                                 </TableRow>
                             ))

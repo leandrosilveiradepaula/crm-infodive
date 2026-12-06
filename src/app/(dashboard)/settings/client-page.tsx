@@ -27,6 +27,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { useAuth } from '@/hooks/useAuth';
 import type { OrgSettings } from '@/services/SettingsService';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { WorkspaceFrame, WorkspacePanel, WorkspacePanelHeader } from '@/components/layout/WorkspaceComposition';
 
 function BrandingSettings({ initial }: { initial: OrgSettings }) {
     const [form, setForm] = useState<OrgSettings>(initial);
@@ -41,18 +42,10 @@ function BrandingSettings({ initial }: { initial: OrgSettings }) {
     };
 
     return (
-        <div className="ds-settings-form space-y-4">
-            <div className="flex items-start gap-3">
-                <div className="p-2.5 bg-primary/10 rounded-[var(--radius-panel)]">
-                    <Palette className="h-5 w-5 text-primary" />
-                </div>
-                <div>
-                    <h3 className="text-section-title font-semibold text-foreground tracking-normal">Identidade Visual</h3>
-                    <p className="text-metadata-ui text-muted-foreground font-medium">Customize como sua empresa aparece no CRM e nas Propostas.</p>
-                </div>
-            </div>
+        <div className="ds-settings-form ds-workspace-stack">
+            <WorkspacePanelHeader title="Identidade Visual" description="Customize como sua empresa aparece no CRM e nas Propostas." />
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-[var(--ds-workspace-grid-gap)]">
                 {/* Logo Upload */}
                 <div className="space-y-3">
                     <Label className="ds-case-default tracking-normal text-metadata-ui font-semibold text-muted-foreground">Logo da Empresa</Label>
@@ -138,16 +131,8 @@ function GeneralSettings({ initial }: { initial: OrgSettings }) {
     };
 
     return (
-        <div className="ds-settings-form space-y-4">
-            <div className="flex items-start gap-3">
-                <div className="p-2.5 bg-primary/10 rounded-[var(--radius-panel)]">
-                    <Building2 className="h-5 w-5 text-primary" />
-                </div>
-                <div>
-                    <h3 className="text-section-title font-semibold text-foreground tracking-normal">Dados da Instituição</h3>
-                    <p className="text-metadata-ui text-muted-foreground font-medium">Informações cadastrais e fiscais da organização.</p>
-                </div>
-            </div>
+        <div className="ds-settings-form ds-workspace-stack">
+            <WorkspacePanelHeader title="Dados da Instituição" description="Informações cadastrais e fiscais da organização." />
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-[var(--ds-card-gap)]">
                 <div className="space-y-2">
@@ -282,12 +267,7 @@ function GeneralSettings({ initial }: { initial: OrgSettings }) {
 
             {/* Application Preferences */}
             <div className="space-y-4">
-                <div className="flex items-center gap-3">
-                    <div className="p-2 bg-muted rounded-[var(--radius-control)] border border-border">
-                        <Palette className="h-4 w-4 text-muted-foreground" />
-                    </div>
-                    <h3 className="text-body-ui font-semibold text-foreground">Preferências da Aplicação</h3>
-                </div>
+                <WorkspacePanelHeader title="Preferências da Aplicação" />
                 <div className="flex flex-wrap items-center justify-between gap-3 p-[var(--ds-card-padding-inline)] bg-surface-subtle rounded-[var(--radius-panel)] border border-border">
                     <div className="space-y-0.5">
                         <Label className="text-body-ui text-foreground font-bold">Modo Escuro / Claro</Label>
@@ -310,7 +290,7 @@ export function SettingsClientPage({ initialOrgSettings }: { initialOrgSettings:
     const { can } = usePermissions();
 
     return (
-        <div className="ds-workspace-stack">
+        <WorkspaceFrame>
             <PageHeader 
                 title="Configurações" 
                 description="Gestão organizacional, segurança e personalização." 
@@ -341,7 +321,7 @@ export function SettingsClientPage({ initialOrgSettings }: { initialOrgSettings:
                     </TabsTrigger>
                 </TabsList>
 
-                <div className="min-w-0 rounded-[var(--radius-panel)] border border-border bg-card p-[var(--ds-card-padding-inline)]">
+                <WorkspacePanel>
                     <TabsContent value="general" className="mt-0 outline-none"><GeneralSettings initial={initialOrgSettings} /></TabsContent>
                     <TabsContent value="branding" className="mt-0 outline-none"><BrandingSettings initial={initialOrgSettings} /></TabsContent>
                     <TabsContent value="profile" className="mt-0 outline-none"><ProfileSettings /></TabsContent>
@@ -349,9 +329,9 @@ export function SettingsClientPage({ initialOrgSettings }: { initialOrgSettings:
                     <TabsContent value="users" className="mt-0 outline-none"><UsersSettings /></TabsContent>
                     <TabsContent value="security" className="mt-0 outline-none"><SecurityTab /></TabsContent>
                     <TabsContent value="audit" className="mt-0 outline-none"><AuditLogTab /></TabsContent>
-                </div>
+                </WorkspacePanel>
             </Tabs>
-        </div>
+        </WorkspaceFrame>
     );
 }
 
