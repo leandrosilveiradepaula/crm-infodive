@@ -1,5 +1,6 @@
 'use client';
-import { DashboardWidgetTitle } from './DashboardWidgetParts';
+import { DashboardWidgetHeader } from './DashboardWidgetParts';
+import { WorkspacePanel } from '@/components/layout/WorkspaceComposition';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { AccessibleChart } from '@/components/charts/AccessibleChart';
 import { formatCompact } from '@/utils/analytics';
@@ -22,14 +23,10 @@ export const SalesChartWidget = ({ data }: SalesChartWidgetProps) => {
     const totalRevenue = displayData.reduce((total, point) => total + point.sales, 0);
 
     return (
-        <div className="ds-dashboard-widget">
-            <div className="flex flex-wrap items-start justify-between gap-2 mb-3 shrink-0">
-                <div>
-                    <DashboardWidgetTitle>Valor de oportunidades ganhas</DashboardWidgetTitle>
-                    <p className="ds-type-metadata text-muted-foreground mt-1">Por data de fechamento{periodStart && periodEnd ? ` · ${periodStart}${periodStart !== periodEnd ? ` a ${periodEnd}` : ''}` : ''}</p>
-                </div>
-                <p className="ds-type-emphasis text-foreground tabular-nums">{formatCompact(totalRevenue)}</p>
-            </div>
+        <WorkspacePanel className="ds-dashboard-widget">
+            <DashboardWidgetHeader title="Oportunidades ganhas"
+                description={`Por data de fechamento${periodStart && periodEnd ? ` · ${periodStart}${periodStart !== periodEnd ? ` a ${periodEnd}` : ''}` : ''}`}
+                action={<div className="text-right"><p className="ds-type-metadata text-muted-foreground">Total do período</p><p className="ds-type-emphasis text-foreground tabular-nums">{formatCompact(totalRevenue)}</p></div>} />
 
             <div data-slot="dashboard-sales-plot" data-empty={!hasRevenue} className={hasRevenue ? "min-w-0 h-[var(--ds-dashboard-chart-height)] shrink-0" : "min-w-0 ds-dashboard-chart-empty"}>
                 <AccessibleChart label="Vendas e negócios por período" entries={displayData.map((point) => `${point.name}: vendas ${point.sales.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}, ${point.deals} negócios`)}>
@@ -87,6 +84,6 @@ export const SalesChartWidget = ({ data }: SalesChartWidgetProps) => {
                 </ResponsiveContainer> : <p role="status" className="ds-dashboard-empty ds-type-body text-muted-foreground">{wonCount > 0 ? `${wonCount} ${wonCount === 1 ? 'oportunidade ganha' : 'oportunidades ganhas'}, sem valor registrado no período.` : 'Nenhuma oportunidade ganha no período selecionado.'}</p>}
                 </AccessibleChart>
             </div>
-        </div>
+        </WorkspacePanel>
     );
 };

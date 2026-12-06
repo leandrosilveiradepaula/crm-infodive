@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { NativeSelect } from "@/components/ui/native-select";
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
@@ -351,31 +352,10 @@ export const DocumentsTab = ({
                                 </div>
                             </div>
 
-                            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-8 w-8 hover:bg-primary/10 hover:text-primary"
-                                    onClick={() => handleDownload(doc)}
-                                    title="Baixar"
-                                >
-                                    <Download className="w-4 h-4" />
-                                </Button>
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-8 w-8 hover:bg-destructive-subtle dark:hover:bg-destructive-subtle hover:text-destructive-readable"
-                                    onClick={() => handleDelete(doc)}
-                                    disabled={deletingId === doc.id}
-                                    title="Excluir"
-                                >
-                                    {deletingId === doc.id ? (
-                                        <Loader2 className="w-4 h-4 animate-spin" />
-                                    ) : (
-                                        <Trash2 className="w-4 h-4" />
-                                    )}
-                                </Button>
-                            </div>
+                            <RowActionsMenu label={`Ações do documento ${doc.name}`} actions={[
+                                {label:'Baixar', icon:Download, onAction:()=>void handleDownload(doc)},
+                                {label:'Excluir', icon:Trash2, destructive:true, disabled:deletingId === doc.id, onAction:()=>void handleDelete(doc)}
+                            ]} />
                         </div>
                     ))}
                 </div>

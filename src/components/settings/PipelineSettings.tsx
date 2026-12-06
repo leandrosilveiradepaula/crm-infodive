@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, RefreshCw, Save } from 'lucide-react';
 import { getPipelineStages, savePipelineStages } from '@/app/(dashboard)/settings/actions';
 import { PIPELINE_STAGE_LABELS, samePipelineOrder, type PipelineOrderSnapshot, type PipelineStageId } from '@/lib/pipeline-order';
 import { Button } from '@/components/ui/button';
+import { WorkspaceFrame, WorkspacePanelHeader } from '@/components/layout/WorkspaceComposition';
 import { toast } from 'sonner';
 
 export function PipelineSettings() {
@@ -38,11 +39,8 @@ export function PipelineSettings() {
         finally { inFlight.current = false; setBusy(false); }
     };
     return (
-        <div className="ds-settings-form space-y-4">
-            <div className="space-y-1">
-                <h3 className="ds-type-section-title text-foreground">Ordem das etapas do funil</h3>
-                <p className="ds-type-body text-muted-foreground">Organize as cinco etapas comerciais do quadro. Os nomes, as probabilidades, o histórico e as regras de ganho e perda permanecem fixos. A configuração antiga é preservada, sem conversão automática.</p>
-            </div>
+        <WorkspaceFrame className="ds-settings-form">
+            <WorkspacePanelHeader title="Ordem das etapas do funil" description="Organize as cinco etapas comerciais do quadro. Os nomes, as probabilidades, o histórico e as regras de ganho e perda permanecem fixos. A configuração antiga é preservada, sem conversão automática." />
             {error && <p role="alert" className="ds-type-body text-foreground rounded-[var(--radius-panel)] border border-border bg-card p-[var(--ds-card-padding-inline)]">{error}</p>}
             {busy && <p role="status" className="ds-type-body text-muted-foreground">{snapshot ? 'Salvando ordem...' : 'Consultando configuração...'}</p>}
             {snapshot && <>
@@ -62,6 +60,6 @@ export function PipelineSettings() {
                 <Button type="button" variant="outline" disabled={busy} onClick={() => void load()}><RefreshCw aria-hidden="true" /> Recarregar</Button>
                 {snapshot?.canManage && <Button type="button" disabled={busy || samePipelineOrder(order, snapshot.order)} onClick={() => void save()}><Save aria-hidden="true" /> Salvar ordem</Button>}
             </div>
-        </div>
+        </WorkspaceFrame>
     );
 }

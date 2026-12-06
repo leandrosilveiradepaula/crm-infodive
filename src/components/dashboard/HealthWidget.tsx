@@ -1,6 +1,7 @@
 'use client';
 import { Button } from '@/components/ui/button';
-import { DashboardWidgetTitle } from './DashboardWidgetParts';
+import { DashboardWidgetHeader } from './DashboardWidgetParts';
+import { WorkspacePanel } from '@/components/layout/WorkspaceComposition';
 import { useRouter } from 'next/navigation';
 import { ShieldCheck } from 'lucide-react';
 import type { DashboardMetrics } from '../../hooks/useDashboardMetrics';
@@ -13,17 +14,15 @@ export const HealthWidget = ({ metrics }: HealthWidgetProps) => {
     const router = useRouter();
 
     return (
-        <div className="ds-dashboard-widget">
-            <DashboardWidgetTitle className="mb-3 shrink-0">
-                <ShieldCheck className="h-4 w-4 text-success" />
-                Saúde do Pipeline
-            </DashboardWidgetTitle>
+        <WorkspacePanel className="ds-dashboard-widget">
+            <DashboardWidgetHeader title={<><ShieldCheck className="size-4 text-muted-foreground shrink-0" aria-hidden="true" />Saúde do pipeline</>}
+                description="Conversão e oportunidades paradas" />
 
             <div className="space-y-3">
                 {/* Health Gauge */}
                 <div className="relative pt-1">
                     <div className="flex items-end gap-3 mb-2">
-                        <span className={`ds-type-metric tabular-nums ${metrics.healthScore > 7 ? 'text-success-readable' : metrics.healthScore > 4 ? 'text-warning-readable' : 'text-destructive'}`}>
+                        <span className={`ds-type-metric tabular-nums ${metrics.healthScore > 7 ? 'text-success-readable' : metrics.healthScore > 4 ? 'text-warning-readable' : 'text-destructive-readable'}`}>
                             {metrics.healthScore}
                         </span>
                         <div className="mb-1.5 ds-type-metadata text-muted-foreground">Índice heurístico / 10</div>
@@ -47,16 +46,16 @@ export const HealthWidget = ({ metrics }: HealthWidgetProps) => {
 
                     <div className="flex justify-between items-center text-metadata-ui font-medium pt-2">
                         <span className="text-muted-foreground">Oportunidades há mais de 14 dias na etapa</span>
-                        <span className={metrics.stagnantDeals > 5 ? 'text-destructive' : 'text-foreground'}>{metrics.stagnantDeals}</span>
+                        <span className={metrics.stagnantDeals > 5 ? 'text-destructive-readable' : 'text-foreground'}>{metrics.stagnantDeals}</span>
                     </div>
                 </div>
             </div>
 
             <div className="mt-4 shrink-0">
-                <Button type="button" variant="default" className="w-full" onClick={() => router.push('/reports')}>
+                <Button type="button" variant="outline" className="w-full" onClick={() => router.push('/reports')}>
                     Ver Relatório Detalhado
                 </Button>
             </div>
-        </div>
+        </WorkspacePanel>
     );
 };

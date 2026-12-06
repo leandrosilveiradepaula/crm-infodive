@@ -1,3 +1,4 @@
+import { WorkspaceFrame } from '@/components/layout/WorkspaceComposition';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { UnavailableWorkspaceState } from '@/components/layout/UnavailableWorkspaceState';
 import { getServiceDeskWorkspace } from './actions';
@@ -10,9 +11,9 @@ export default async function ServiceDeskPage() {
     const {tickets,accounts}=await getServiceDeskWorkspace();
     return <ServiceDeskClient tickets={tickets} accounts={accounts}/>;
   } catch {
-    return <div className="ds-workspace-stack">
+    return <WorkspaceFrame>
       <PageHeader title="Service Desk" />
       <UnavailableWorkspaceState description="Módulo indisponível ou acesso não autorizado. Nenhum banco alternativo será utilizado." />
-    </div>;
+    </WorkspaceFrame>;
   }
 }

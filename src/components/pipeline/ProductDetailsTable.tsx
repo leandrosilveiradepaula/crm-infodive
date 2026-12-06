@@ -1,3 +1,4 @@
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { useState, useRef, useEffect } from 'react';
 import { Check, Edit2, Trash2, TrendingUp, DollarSign, Package, ChevronDown, ChevronUp, Plus, X, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -51,7 +52,7 @@ const SubItemEditor = ({
 
     return (
         <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-            <div className="bg-card border border-border rounded-[var(--radius-panel)] w-full max-w-2xl shadow-overlay-ui overflow-hidden flex flex-col max-h-[80vh]">
+            <div data-row-menu-scope="" className="bg-card border border-border rounded-[var(--radius-panel)] w-full max-w-2xl shadow-overlay-ui overflow-hidden flex flex-col max-h-[80vh]">
                 <div className="p-5 border-b border-border flex items-center justify-between">
                     <div className="flex items-center gap-2">
                         <Settings className="h-4 w-4 text-primary" />
@@ -104,14 +105,11 @@ const SubItemEditor = ({
                                     />
                                 </div>
                             </div>
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => handleRemoveItem(idx)}
-                                className="mt-6 h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                            >
-                                <Trash2 className="h-4 w-4" />
-                            </Button>
+                            <div className="mt-6 shrink-0">
+                                <RowActionsMenu label={`Ações do subitem ${item.sku || item.description || idx + 1}`} actions={[
+                                    {label:'Remover subitem',icon:Trash2,destructive:true,onAction:()=>handleRemoveItem(idx)}
+                                ]} />
+                            </div>
                         </div>
                     ))}
 
@@ -562,39 +560,15 @@ export const ProductDetailsTable = ({ details, isDealEditing, onUpdate, isBidMod
                                     {
                                         isDealEditing && (
                                             <td className="px-4 py-3 text-center">
-                                                <div className="flex items-center justify-center gap-1">
-                                                    {isRowEditing ? (
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            onClick={() => toggleEdit(idx)}
-                                                            className="h-8 w-8 text-success-readable hover:text-success-readable hover:bg-success-subtle dark:hover:bg-success-subtle"
-                                                        >
-                                                            <Check className="h-4 w-4" />
-                                                        </Button>
-                                                    ) : (
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            onClick={() => toggleEdit(idx)}
-                                                            className="h-8 w-8 text-muted-foreground hover:text-primary"
-                                                        >
-                                                            <Edit2 className="h-4 w-4" />
-                                                        </Button>
-                                                    )}
-
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="icon"
-                                                        onClick={() => {
+                                                <div className="flex items-center justify-center">
+                                                    <RowActionsMenu label={`Ações do detalhe ${detail.sku || detail.description || idx + 1}`} actions={[
+                                                        {label:isRowEditing ? 'Concluir edição' : 'Editar', icon:isRowEditing ? Check : Edit2,onAction:()=>toggleEdit(idx)},
+                                                        {label:'Remover detalhe',icon:Trash2,destructive:true,onAction:()=>{
                                                             const updated = details.filter((_: any, i: number) => i !== idx);
                                                             onUpdate(updated);
                                                             setEditingRows(prev => prev.filter(i => i !== idx).map(i => i > idx ? i - 1 : i));
                                                         }}
-                                                        className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                                                    >
-                                                        <Trash2 className="h-4 w-4" />
-                                                    </Button>
+                                                    ]} />
                                                 </div>
                                             </td>
                                         )

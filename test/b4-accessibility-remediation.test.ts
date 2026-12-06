@@ -24,20 +24,20 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
     });
 
     it('provides accessible names for actual icon controls and color inputs', () => {
+        expect(source('src/components/leads/LeadCard.tsx')).toContain('label={`Ações do lead ${lead.contact_name');
+        expect(source('src/components/customers/CustomerCard.tsx')).toContain('label={`Ações da empresa ${customer.name}`}');
+        expect(source('src/components/ui/row-actions-menu.tsx')).toContain('aria-label={label}');
         const cases: Record<string, string[]> = {
-            'src/components/leads/LeadCard.tsx': ['Opções do lead'],
-            'src/components/customers/CustomerCard.tsx': ['Opções da empresa'],
             'src/app/(dashboard)/customers/client-page.tsx': ['Buscar empresas'],
             'src/app/(dashboard)/dashboard/client-page.tsx': [
-                'Selecionar ano do Dashboard', 'Configurar layout do Dashboard', 'Fechar configuração de layout',
+                'Selecionar ano do Dashboard', 'Concluir personalização',
             ],
             'src/app/(dashboard)/settings/client-page.tsx': [
                 'Selecionar cor primária da marca', 'Selecionar cor secundária da marca',
                 'Alternar modo escuro',
             ],
-            'src/app/(dashboard)/activities/client-page.tsx': ['Editar atividade', 'Excluir atividade'],
             'src/app/(dashboard)/automations/client-page.tsx': [
-                'Descrever automação', 'Limpar filtro de tipo', 'Opções da automação',
+                'Descrever automação', 'Limpar filtro de tipo',
                 'Biblioteca de receitas', 'Buscar fluxos de trabalho', 'Filtrar fluxos por status', 'Habilitar automação',
             ],
         };
@@ -45,6 +45,13 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
             const file = source(path);
             for (const name of names) expect(file).toContain('aria-label="' + name + '"');
         }
+    });
+
+    it('names the real dashboard personalization control according to its current mode', () => {
+        const dashboard = source('src/app/(dashboard)/dashboard/client-page.tsx');
+        expect(dashboard).toContain('aria-label={showConfig ? "Concluir personalização do dashboard" : "Personalizar dashboard"}');
+        expect(dashboard).toContain('aria-expanded={showConfig}');
+        expect(dashboard).toContain('aria-controls={showConfig ? "dashboard-layout-options" : undefined}');
     });
 
     it('makes the AI suggestions panel keyboard operable with an opaque surface', () => {
@@ -96,8 +103,11 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
         for (const name of ['Filtrar empresas por status', 'Filtrar empresas por segmento', 'Filtrar empresas por relacionamento'])
             expect(customers).toContain('aria-label="' + name + '"');
         const table = source('src/components/customers/CustomersTable.tsx');
-        expect(table).toContain('aria-label={`Editar empresa ${account.name}`}');
-        expect(table).toContain('aria-label={`Excluir empresa ${account.name}`}');
+        expect(table).toContain('ariaLabel:`Editar empresa ${account.name}`');
+        expect(table).toContain('ariaLabel:`Excluir empresa ${account.name}`');
+        expect(source('src/app/(dashboard)/activities/client-page.tsx')).toContain("label:'Editar atividade'");
+        expect(source('src/app/(dashboard)/activities/client-page.tsx')).toContain("label:'Excluir atividade'");
+        expect(source('src/app/(dashboard)/automations/client-page.tsx')).toContain('label={`Opções da automação ${automation.name}`}');
         expect(source('src/components/goals/GoalInput.tsx')).toContain('aria-label={label}');
         const goals = source('src/components/goals/tabs/GoalsTab.tsx');
         for (const name of ['Meta anual de', 'Meta Q1 de', 'Meta Q2 de', 'Meta Q3 de', 'Meta Q4 de'])
@@ -174,6 +184,10 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
         expect(input).not.toContain('dark:bg-input/30');
         expect(select).not.toContain('dark:bg-input/30');
         expect(select).toContain('bg-surface-raised');
+        const button = source('src/components/ui/button.tsx');
+        expect(button).toContain('border bg-surface-raised text-foreground shadow-control-ui hover:bg-accent hover:text-accent-foreground dark:border-input');
+        expect(button).not.toContain('dark:bg-input/30');
+        expect(button).not.toContain('dark:hover:bg-input/50');
         const pipeline = source('src/app/(dashboard)/pipeline/client-page.tsx');
         expect(pipeline).toContain('flex-col gap-[var(--ds-stat-gap)] xl:flex-row');
         expect(source('src/design-system/tokens.css')).toContain('--ds-kanban-column-width:');
@@ -181,7 +195,8 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
         expect(source('src/design-system/tokens.css')).toContain('--ds-kanban-column-min-width:');
         const customers = source('src/app/(dashboard)/customers/client-page.tsx');
         expect(customers).toContain('<FilterBar density="directory">');
-        expect(customers).toContain('ds-directory-filter-controls');
+        expect(customers).toContain('<FilterControls>');
+        expect(source('src/components/layout/FilterBar.tsx')).toContain('className="ds-directory-filter-controls"');
         const directoryTokens = source('src/design-system/tokens.css');
         expect(directoryTokens).toContain('.ds-directory-filter-controls { display: flex; width: 100%; min-width: 0; flex-wrap: wrap;');
         expect(directoryTokens).toContain('max-width: 100%; flex: 1 1 var(--ds-directory-filter-basis)');
@@ -272,8 +287,11 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
         expect(dashboard).toContain('id={`dashboard-drag-instructions-${widget.id}`}');
         expect(dashboard).toContain('aria-describedby={`dashboard-drag-instructions-${widget.id}`}');
         expect(dashboard).toContain('aria-label={`Mover widget ${getWidgetLabel(widget.id)}`}');
-        expect(dashboard).toContain('lg:focus-visible:opacity-100');
-        expect(dashboard).toContain('cursor-grab active:cursor-grabbing opacity-100');
+        expect(dashboard).toContain('isDragDisabled={!showConfig}');
+        expect(dashboard).toContain('{showConfig && <>');
+        expect(dashboard).toContain('focus-ring mb-2 flex min-w-0');
+        expect(dashboard).toContain('cursor-grab active:cursor-grabbing');
+        expect(dashboard).toContain('data-dashboard-mode={showConfig ? "customize" : "view"}');
         expect(dashboard).not.toContain('opacity-0 group-hover:opacity-100 transition-all');
         const runner = source('test/e2e/run-authenticated-smoke.mjs');
         expect(runner).toContain('async function assertDashboardDragHandles(page, viewportName)');
@@ -282,6 +300,9 @@ describe('CRM #214 B4 authenticated accessibility remediation regressions', () =
         expect(runner).toContain("document.getElementById(id)");
         expect(runner).toContain('notKeyboardReachable');
         expect(runner).toContain('invisibleMobile');
+        expect(runner).toContain('CRM_DASHBOARD_RESTORED_VIEW');
+        expect(runner).toContain('CRM_DASHBOARD_DRAG_FOCUS');
+        expect(runner).toContain('CRM_DASHBOARD_RESTORED_HANDLES');
     });
 
 });

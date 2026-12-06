@@ -1,16 +1,10 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { type Product } from '@/types/product';
 import { Package, Trash2, Edit, Server, Laptop, Cloud, Shield, Database, Layout, HardDrive, Cpu, DatabaseBackup, Archive, Network, Smartphone } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, Copy } from 'lucide-react';
+import { Copy } from 'lucide-react';
 
 interface ProductCardProps {
     product: Product;
@@ -45,24 +39,11 @@ export function ProductCard({ product, onEdit, onDelete, onDuplicate }: ProductC
                     <Icon className="h-5 w-5" />
                 </div>
 
-                {(onEdit||onDelete||onDuplicate)&&<DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <Button aria-label="Opções do produto" variant="ghost" className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground hover:bg-muted rounded-full outline-none">
-                            <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="bg-popover border-border text-popover-foreground">
-                        {onEdit&&<DropdownMenuItem onClick={() => onEdit(product)} className="hover:bg-muted cursor-pointer text-metadata-ui font-bold ds-case-default tracking-normal py-1.5 transition-colors focus:bg-muted outline-none">
-                            <Edit className="mr-2 h-3 w-3" /> Editar
-                        </DropdownMenuItem>}
-                        {onDuplicate&&<DropdownMenuItem onClick={() => onDuplicate(product)} className="hover:bg-muted cursor-pointer text-metadata-ui font-bold ds-case-default tracking-normal py-1.5">
-                            <Copy className="mr-2 h-3 w-3" /> Duplicar
-                        </DropdownMenuItem>}
-                        {onDelete&&<DropdownMenuItem onClick={() => onDelete(product.id)} className="text-destructive hover:bg-destructive/10 cursor-pointer text-metadata-ui font-bold ds-case-default tracking-normal py-1.5">
-                            <Trash2 className="mr-2 h-3 w-3" /> Excluir
-                        </DropdownMenuItem>}
-                    </DropdownMenuContent>
-                </DropdownMenu>}
+                <RowActionsMenu label={`Ações do produto ${product.name}`} actions={[
+                    onEdit && {label:'Editar',icon:Edit,onAction:()=>onEdit(product)},
+                    onDuplicate && {label:'Duplicar',icon:Copy,onAction:()=>onDuplicate(product)},
+                    onDelete && {label:'Excluir',icon:Trash2,destructive:true,onAction:()=>onDelete(product.id)}
+                ]} />
             </div>
 
             <div className="flex-1 relative z-10">
@@ -90,4 +71,3 @@ export function ProductCard({ product, onEdit, onDelete, onDuplicate }: ProductC
         </div>
     );
 }
-

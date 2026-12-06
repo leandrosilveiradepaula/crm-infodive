@@ -41,6 +41,7 @@ import { ptBR } from 'date-fns/locale';
 import { toast } from 'sonner';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 import { StatsGrid, type StatItem } from '@/components/layout/StatsGrid';
+import { WorkspaceFrame, WorkspaceGrid, WorkspacePanel, WorkspacePanelHeader } from '@/components/layout/WorkspaceComposition';
 
 const STATUS_COLORS: Record<string, string> = {
     pedido_gerado: 'var(--primary)',
@@ -273,31 +274,18 @@ export function DashboardTab({ orders, onNavigateToOrders }: DashboardTabProps) 
     ];
 
     return (
-        <div className="space-y-8 animate-in fade-in duration-500">
+        <WorkspaceFrame>
             <StatsGrid items={stats} />
 
-            <div className="grid gap-8 lg:grid-cols-3">
+            <WorkspaceGrid>
                 {/* ... rest of the charts and sections */}
                 {/* MAIN ANALYTICS: Cash Flow Projection */}
-                <div className="lg:col-span-2 space-y-8">
-                    <div className="rounded-[var(--radius-panel)] border border-border bg-card p-8 flex flex-col shadow-control-ui transition-all hover:shadow-card-ui">
-                        <div className="flex items-center justify-between mb-8">
-                            <div className="flex items-center gap-2">
-                                <div className="p-2 rounded-[var(--radius-panel)] bg-primary/10">
-                                    <TrendingUp className="w-4 h-4 text-primary" />
-                                </div>
-                                <div>
-                                    <h3 className="text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground">Projeção de Fluxo de Caixa</h3>
-                                    <p className="text-metadata-ui text-muted-foreground mt-0.5">Expectativa de recebimento acumulado para os próximos 90 dias</p>
-                                </div>
-                            </div>
-                            <div className="text-right">
-                                <span className="text-metadata-ui font-semibold ds-case-default text-muted-foreground">Total Projetado</span>
-                                <div className="text-section-title font-semibold text-primary">{formatCurrency(currentCumulative)}</div>
-                            </div>
-                        </div>
-                        
-                        <div className="h-[320px] w-full">
+                <div data-workspace-span="main" className="min-w-0">
+                    <WorkspacePanel>
+                        <WorkspacePanelHeader as="h3" title="Projeção de fluxo de caixa"
+                            description="Expectativa de recebimento acumulado para os próximos 90 dias"
+                            action={<div className="text-right"><p className="ds-type-metadata text-muted-foreground">Total projetado</p><p className="ds-type-emphasis tabular-nums text-foreground">{formatCurrency(currentCumulative)}</p></div>} />
+                        <div className="h-[var(--ds-workspace-chart-height)] min-w-0 w-full">
                             <AccessibleChart label="Fluxo de caixa por semana" entries={cashFlowData.map((point) => `${point.date}: recebimento ${formatCurrency(point.amount)}, acumulado ${formatCurrency(point.cumulative)}`)}>
 <ResponsiveContainer width="100%" height="100%">
                                 <AreaChart data={cashFlowData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
@@ -355,23 +343,13 @@ export function DashboardTab({ orders, onNavigateToOrders }: DashboardTabProps) 
                             </ResponsiveContainer>
 </AccessibleChart>
                         </div>
-                    </div>
+                    </WorkspacePanel>
                 </div>
 
                 {/* AI RISK ALERTS SECTION */}
-                <div className="rounded-[var(--radius-panel)] border border-border bg-card p-8 flex flex-col space-y-6 shadow-control-ui transition-all hover:shadow-card-ui">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                            <div className="p-2 rounded-[var(--radius-panel)] bg-destructive-subtle">
-                                <AlertTriangle className="w-4 h-4 text-destructive-readable" />
-                            </div>
-                            <h3 className="text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground">Alertas de Risco AI</h3>
-                        </div>
-                        <span className="px-2 py-0.5 rounded-full bg-destructive-subtle text-metadata-ui font-semibold text-foreground border border-border">
-                            {alerts.length} ATIVOS
-                        </span>
-                    </div>
-
+                <WorkspacePanel span="aside">
+                    <WorkspacePanelHeader as="h3" title="Alertas de risco"
+                        action={<span className="ds-type-badge rounded-[var(--radius-control)] bg-destructive-subtle text-foreground px-2 py-1">{alerts.length} ativos</span>} />
                     <div className="flex-1 overflow-y-auto space-y-3 pr-2 scrollbar-thin scrollbar-thumb-muted max-h-[400px]">
                         {isLoadingAlerts ? (
                             <div className="flex flex-col items-center justify-center h-full space-y-2 py-12">
@@ -412,20 +390,15 @@ export function DashboardTab({ orders, onNavigateToOrders }: DashboardTabProps) 
                             ))
                         )}
                     </div>
-                </div>
-            </div>
+                </WorkspacePanel>
+            </WorkspaceGrid>
 
             {/* SECONDARY ANALYTICS Row */}
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+            <WorkspaceGrid>
                 {/* Status Distribution (Pie) */}
-                <div className="lg:col-span-2 rounded-[var(--radius-panel)] border border-border bg-card p-8 flex flex-col shadow-control-ui transition-all hover:shadow-card-ui">
-                    <div className="flex items-center gap-2 mb-6">
-                        <div className="p-2 rounded-[var(--radius-panel)] bg-warning-subtle">
-                            <Target className="w-4 h-4 text-warning-readable" />
-                        </div>
-                        <h3 className="text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground">Distribuição por Status</h3>
-                    </div>
-                    <div className="h-[240px] w-full">
+                <WorkspacePanel span="aside">
+                    <WorkspacePanelHeader as="h3" title="Distribuição por status" />
+                    <div className="h-[var(--ds-workspace-chart-height)] min-w-0 w-full">
                         <AccessibleChart label="Pedidos por situação" entries={statusData.map((point) => `${point.name}: ${point.value} pedidos`)}>
 <ResponsiveContainer width="100%" height="100%">
                             <PieChart>
@@ -462,17 +435,12 @@ export function DashboardTab({ orders, onNavigateToOrders }: DashboardTabProps) 
                         </ResponsiveContainer>
 </AccessibleChart>
                     </div>
-                </div>
+                </WorkspacePanel>
 
                 {/* Sales Volume by Entity (Bar) */}
-                <div className="lg:col-span-3 rounded-[var(--radius-panel)] border border-border bg-card p-8 flex flex-col shadow-control-ui transition-all hover:shadow-card-ui">
-                    <div className="flex items-center gap-2 mb-6">
-                        <div className="p-2 rounded-[var(--radius-panel)] bg-success-subtle">
-                            <BarChart3 className="w-4 h-4 text-success-readable" />
-                        </div>
-                        <h3 className="text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground">Volume por Faturamento</h3>
-                    </div>
-                    <div className="h-[240px] w-full">
+                <WorkspacePanel span="main">
+                    <WorkspacePanelHeader as="h3" title="Volume por faturamento" />
+                    <div className="h-[var(--ds-workspace-chart-height)] min-w-0 w-full">
                         <AccessibleChart label="Volume de vendas por faturamento" entries={entityData.map((point) => `${point.name}: ${formatCurrency(point.value)}`)}>
 <ResponsiveContainer width="100%" height="100%">
                             <BarChart data={entityData} layout="vertical" margin={{ left: 40, right: 40 }}>
@@ -516,19 +484,14 @@ export function DashboardTab({ orders, onNavigateToOrders }: DashboardTabProps) 
                         </ResponsiveContainer>
 </AccessibleChart>
                     </div>
-                </div>
-            </div>
+                </WorkspacePanel>
+            </WorkspaceGrid>
 
             {/* TERTIARY INSIGHTS Row */}
-            <div className="grid gap-4 md:grid-cols-4">
+            <WorkspaceGrid>
                 {/* Receivables Heatmap Area */}
-                <div className="md:col-span-2 rounded-[var(--radius-panel)] border border-border bg-card p-8 flex flex-col shadow-control-ui transition-all hover:shadow-card-ui">
-                     <div className="flex items-center gap-2 mb-6">
-                        <div className="p-2 rounded-[var(--radius-panel)] bg-warning-subtle">
-                            <Calendar className="w-4 h-4 text-warning-readable" />
-                        </div>
-                        <h3 className="text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground">Heatmap de Recebíveis (8 Semanas)</h3>
-                    </div>
+                <WorkspacePanel span="half">
+                    <WorkspacePanelHeader as="h3" title="Recebíveis · próximas 8 semanas" />
                     <div className="grid grid-cols-4 gap-2 h-full">
                         {heatmapWeeks.map((week, idx) => (
                             <div 
@@ -550,16 +513,11 @@ export function DashboardTab({ orders, onNavigateToOrders }: DashboardTabProps) 
                             </div>
                         ))}
                     </div>
-                </div>
+                </WorkspacePanel>
 
                 {/* Health Indicator */}
-                <div className="rounded-[var(--radius-panel)] border border-border bg-card p-8 space-y-4 shadow-control-ui transition-all hover:shadow-card-ui">
-                    <div className="flex items-center gap-2">
-                        <div className="p-2 rounded-[var(--radius-panel)] bg-success-subtle">
-                            <Target className="w-4 h-4 text-success-readable" />
-                        </div>
-                        <h3 className="text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground">Saúde do Pipeline</h3>
-                    </div>
+                <WorkspacePanel span="quarter">
+                    <WorkspacePanelHeader as="h3" title="Saúde do pipeline" />
                     <div className="space-y-3">
                         <div className="flex justify-between items-center">
                             <span className="text-metadata-ui text-muted-foreground">Ciclo Completo</span>
@@ -576,16 +534,11 @@ export function DashboardTab({ orders, onNavigateToOrders }: DashboardTabProps) 
                             <span className="text-metadata-ui font-semibold text-foreground">{overdueInstallments}</span>
                         </div>
                     </div>
-                </div>
+                </WorkspacePanel>
 
                 {/* Quick Actions */}
-                <div className="rounded-[var(--radius-panel)] border border-border bg-card p-8 space-y-4 shadow-control-ui transition-all hover:shadow-card-ui">
-                    <div className="flex items-center gap-2">
-                        <div className="p-2 rounded-[var(--radius-panel)] bg-warning-subtle">
-                            <Zap className="w-4 h-4 text-warning-readable" />
-                        </div>
-                        <h3 className="text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground">Ações Rápidas</h3>
-                    </div>
+                <WorkspacePanel span="quarter">
+                    <WorkspacePanelHeader as="h3" title="Ações rápidas" />
                     <div className="space-y-2">
                         {pendingInvoicesCount > 0 && (
                             <button
@@ -606,8 +559,8 @@ export function DashboardTab({ orders, onNavigateToOrders }: DashboardTabProps) 
                             </button>
                         )}
                     </div>
-                </div>
-            </div>
+                </WorkspacePanel>
+            </WorkspaceGrid>
 
             {/* Deep Analysis Modal */}
             {selectedAlert && (
@@ -690,6 +643,6 @@ export function DashboardTab({ orders, onNavigateToOrders }: DashboardTabProps) 
                     </div>
                 </div>
             )}
-        </div>
+        </WorkspaceFrame>
     );
 }

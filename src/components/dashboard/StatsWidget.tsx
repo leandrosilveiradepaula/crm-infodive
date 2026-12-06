@@ -15,7 +15,7 @@ export const StatsWidget = ({ metrics }: StatsWidgetProps) => {
 
     const stats: StatItem[] = [
         {
-            label: "Pipeline Total",
+            label: "Pipeline ativo",
             value: formatCompact(metrics.totalPipeline),
             description: `${metrics.totalDeals - metrics.wonDeals - metrics.lostDeals} oportunidades ativas`,
             icon: DollarSign,
@@ -23,7 +23,7 @@ export const StatsWidget = ({ metrics }: StatsWidgetProps) => {
             onClick: () => router.push('/pipeline')
         },
         {
-            label: "Previsão Ponderada",
+            label: "Previsão ponderada",
             value: formatCompact(metrics.weightedForecast),
             description: "Baseada em probabilidade",
             icon: Target,
@@ -31,7 +31,7 @@ export const StatsWidget = ({ metrics }: StatsWidgetProps) => {
             onClick: () => router.push('/pipeline')
         },
         {
-            label: "Ganho no mês atual",
+            label: "Ganhos no mês",
             value: formatCompact(metrics.wonThisMonth),
             description: "Fechamentos no mês atual, nos filtros selecionados",
             icon: TrendingUp,
@@ -40,7 +40,7 @@ export const StatsWidget = ({ metrics }: StatsWidgetProps) => {
         },
         {
             label: "Taxa de conversão",
-            value: `${metrics.winRate.toFixed(1)}%`,
+            value: metrics.winRate.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%",
             description: `${metrics.wonDeals} ganhos / ${metrics.wonDeals + metrics.lostDeals} fechados`,
             icon: Activity,
             tone: "primary",
