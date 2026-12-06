@@ -1,10 +1,9 @@
-import {externalAiDenied,readAiInput} from '../../../../lib/external-ai-policy';
+import { observeApi } from '@/lib/operational-telemetry';
+import { externalAiDenied, readProviderJson } from '../../../../lib/external-ai-policy';
 import { requireSessionContext } from '@/lib/auth-server';
 import { NextResponse } from 'next/server';
 
-const apiKey = process.env.GEMINI_API_KEY;
-
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
     try {
         await requireSessionContext();
     } catch {
@@ -12,6 +11,7 @@ export async function GET(request: Request) {
     }
     const denied=externalAiDenied('model-list');if(denied)return denied;
 
+    const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
         return NextResponse.json({ error: 'Server configuration error: GEMINI_API_KEY missing' }, { status: 500 });
     }
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
             throw new Error('Não foi possível carregar os modelos de IA.');
         }
 
-        const data = await response.json();
+        const data = await readProviderJson(response,512000);
         const models = data.models || [];
 
         // Filter only models that support generateContent
@@ -52,4 +52,8 @@ export async function GET(request: Request) {
         console.error('[GeminiModelsRoute] models list failed');
         return NextResponse.json({ error: 'Não foi possível carregar os modelos de IA.' }, { status: 500 });
     }
+}
+
+export async function GET(request: Request) {
+    return observeApi('ai.model-list', () => handleGET(request));
 }

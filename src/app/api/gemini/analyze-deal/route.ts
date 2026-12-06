@@ -1,3 +1,5 @@
+import { observeApi } from '@/lib/operational-telemetry';
+import { externalAiConfig, generateExternalJson, readAiInput, AiPayloadError } from '../../../../lib/external-ai-policy';
 import { requireSessionContext } from '@/lib/auth-server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { NextResponse } from 'next/server';
@@ -7,17 +9,16 @@ const statuses = ['healthy', 'at_risk', 'urgent'];
 const trends = ['stable', 'improving', 'declining'];
 const listKeys = ['riskFactors', 'insights', 'recommendations', 'nextSteps'] as const;
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
     let ctx;
     try { ctx = await requireSessionContext(); }
     catch { return NextResponse.json({ error: 'Unauthorized' }, { status: 401 }); }
     if (process.env.CRM_ALLOW_EXTERNAL_DEAL_ANALYSIS !== 'true') {
         return NextResponse.json({ error: 'A análise externa de oportunidades não está habilitada.' }, { status: 503 });
     }
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) return NextResponse.json({ error: 'Análise de oportunidades indisponível.' }, { status: 503 });
+    try { externalAiConfig('sales-analysis'); } catch { return NextResponse.json({error:'Análise de oportunidades indisponível.'},{status:503}); }
     try {
-        const body = await request.json();
+        const body = await readAiInput(request,1500);
         const dealId = body?.dealId;
         if (typeof dealId !== 'string' || !UUID.test(dealId)) {
             return NextResponse.json({ error: 'Oportunidade inválida.' }, { status: 400 });
@@ -33,17 +34,7 @@ export async function POST(request: Request) {
             + 'healthScore inteiro de 1 a 100, trend (stable, improving, declining), '
             + 'riskFactors, insights, recommendations e nextSteps (arrays de até 3 textos de até 500 caracteres cada). '
             + 'Não invente fatos ou garantias. Dados: ' + JSON.stringify(source.snapshot);
-        const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent', {
-            method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-            signal: AbortSignal.timeout(30000),
-            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }],
-                generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 2000 } }),
-        });
-        if (!response.ok) throw new Error('Análise externa indisponível.');
-        const model = await response.json();
-        const raw = model?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (typeof raw !== 'string' || raw.length > 20000) throw new Error('Resposta inválida.');
-        const parsed = JSON.parse(raw);
+        const parsed=await generateExternalJson('sales-analysis',prompt,2000) as any;
         if (!parsed || !statuses.includes(parsed.status) || !trends.includes(parsed.trend)
             || !Number.isInteger(parsed.healthScore) || parsed.healthScore < 1 || parsed.healthScore > 100
             || listKeys.some(k => !Array.isArray(parsed[k]) || parsed[k].length > 3
@@ -59,8 +50,13 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: 'A análise não foi gravada. Recarregue a oportunidade e tente novamente.' }, { status: 409 });
         }
         return NextResponse.json(diagnosis);
-    } catch {
+    } catch (error) {
+        if(error instanceof AiPayloadError)return NextResponse.json({error:error.message},{status:error.status});
         console.error('[GeminiAnalyzeDealRoute] deal analysis failed');
         return NextResponse.json({ error: 'Não foi possível analisar a oportunidade.' }, { status: 500 });
     }
+}
+
+export async function POST(request: Request) {
+    return observeApi('ai.deal-analysis', () => handlePOST(request));
 }
