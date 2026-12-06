@@ -3,7 +3,6 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - 'supabase/candidates/crm_invitation_security.sql'
       - 'supabase/migrations/*_crm_invitation_security.sql'
       - 'src/lib/invitation-onboarding.ts'
       - 'src/app/login/**'
@@ -53,7 +52,7 @@ jobs:
           supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,supavisor >"$RUNNER_TEMP/crm-invitation-start.log" 2>&1 || { echo 'ISOLATED_SUPABASE_START_FAILED'; exit 1; }
           supabase status -o env > "$RUNNER_TEMP/crm-invitation-status.env"
           node "$GITHUB_WORKSPACE/test/e2e/local-qa/export-local-status.mjs" "$RUNNER_TEMP/crm-invitation-status.env"
-      - name: Reproduce legacy invite ACL and generate versioned migration in disposable stack
+      - name: Reproduce legacy invite ACL and stage exact versioned migration in disposable stack
         shell: bash
         env:
           PGPASSWORD: postgres
@@ -69,17 +68,13 @@ jobs:
           test ! -f supabase/.temp/project-ref
           shopt -s nullglob
           canonical=("$GITHUB_WORKSPACE"/supabase/migrations/*_crm_invitation_security.sql)
-          if [ "${#canonical[@]}" -eq 1 ]; then
-            migration="supabase/migrations/$(basename "${canonical[0]}")"
-            cp "${canonical[0]}" "$migration"
-          else
-            test "${#canonical[@]}" -eq 0
-            supabase migration new crm_invitation_security
-            files=(supabase/migrations/*_crm_invitation_security.sql)
-            test "${#files[@]}" -eq 1
-            migration="${files[0]}"
-            cp "$GITHUB_WORKSPACE/supabase/candidates/crm_invitation_security.sql" "$migration"
-          fi
+          test "${#canonical[@]}" -eq 1
+          mkdir -p supabase/migrations
+          test -z "$(find supabase/migrations -maxdepth 1 -type f -name '*.sql' -print -quit)"
+          migration="supabase/migrations/$(basename "${canonical[0]}")"
+          cp "${canonical[0]}" "$migration"
+          cmp "${canonical[0]}" "$migration"
+          test "$(sha256sum "$migration" | cut -d' ' -f1)" = "b64949666e7291c28ecb2b20a44c3e347a6b91de024857969b458633eb1153c1"
           printf 'CRM_INVITATION_GENERATED_MIGRATION=%s/%s\n' "$PWD" "$migration" >> "$GITHUB_ENV"
           mkdir "$RUNNER_TEMP/crm-invitation-evidence"
           cp "$migration" "$RUNNER_TEMP/crm-invitation-evidence/"
