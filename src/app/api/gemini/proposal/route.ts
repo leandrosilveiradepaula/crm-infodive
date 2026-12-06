@@ -1,11 +1,14 @@
+import { observeApi } from '@/lib/operational-telemetry';
 import { requireSessionContext } from '@/lib/auth-server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { NextResponse } from 'next/server';
-import { externalAiDenied, readAiInput, generateExternalJson } from '../../../../lib/external-ai-policy';
+import { externalAiDenied, readAiInput, AiPayloadError, generateExternalJson } from '../../../../lib/external-ai-policy';
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
+    let ctx;
+    try { ctx=await requireSessionContext(); } catch { return NextResponse.json({error:'Unauthorized'},{status:401}); }
     try {
-        const { organizationId, userId } = await requireSessionContext();
+        const { organizationId, userId } = ctx;
         const denied = externalAiDenied('proposal-content');
         if (denied) return denied;
         const body = await readAiInput(request, 1500);
@@ -21,7 +24,12 @@ export async function POST(request: Request) {
             !('objectives' in output)|| !Array.isArray(output.objectives)||output.objectives.length>8||output.objectives.some((o:unknown)=>!o || typeof o!=='object' || !('title' in o) || typeof o.title!=='string' || !o.title.trim() || o.title.length>120 || !('description' in o) || typeof o.description!=='string' || !o.description.trim() || o.description.length>500))
             throw new Error('invalid output');
         return NextResponse.json({summary:output.summary,objectives:output.objectives.map((o:any,i:number)=>({number:String(i+1).padStart(2,'0'),title:o.title,description:o.description})),softwareHighlights:[],benefitTiles:[],simplifiedProductNames:{},source:'external_draft',requiresReview:true});
-    } catch {
+    } catch (error) {
+        if(error instanceof AiPayloadError)return NextResponse.json({error:error.message},{status:error.status});
         return NextResponse.json({error:'Não foi possível gerar o rascunho. A edição manual continua disponível.'},{status:503});
     }
+}
+
+export async function POST(request: Request) {
+    return observeApi('ai.proposal-content', () => handlePOST(request));
 }
