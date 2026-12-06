@@ -6,6 +6,7 @@ import { SettingsService } from '@/services/SettingsService';
 import { requireSessionContext } from '@/lib/auth-server';
 import { requirePermission } from '@/lib/server-authorization';
 import { requireAuditedAdminAction } from '@/lib/admin-audit';
+import { issueInvitation } from '../../../lib/invitation-onboarding';
 
 // ─── USERS ──────────────────────────────────────────────────────────────────
 
@@ -47,7 +48,7 @@ export async function updateUserProfile(userId: string, updates: {
 
 export async function createInvitationAction(email: string, role: string) {
     const { organizationId, userId } = await requireAuditedAdminAction('users.invite');
-    return await UserService.createInvitation(email, role, organizationId, userId);
+    return await issueInvitation(email, role, organizationId, userId);
 }
 
 

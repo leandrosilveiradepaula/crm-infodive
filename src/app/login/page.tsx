@@ -99,6 +99,7 @@ function LoginForm() {
             </CardHeader>
             <CardContent>
                 <form action={handleSubmit} className="space-y-4">
+                    {inviteToken && <input type="hidden" name="invite_token" value={inviteToken} />}
                     {error && (
                         <div className="p-3 bg-destructive/10 border border-destructive/30 rounded-[var(--radius-panel)] flex items-center gap-3 text-destructive-readable text-metadata-ui font-semibold ds-case-default">
                             <AlertCircle className="h-4 w-4 flex-shrink-0" />
@@ -126,7 +127,6 @@ function LoginForm() {
                                     />
                                 </div>
                             </div>
-                            <input type="hidden" name="invite_token" value={inviteToken || ''} />
                         </>
                     )}
 
@@ -179,7 +179,7 @@ function LoginForm() {
                 {inviteToken ? (
                     <button
                         type="button"
-                        onClick={() => router.push('/login')}
+                        onClick={() => { setIsLogin(true); setError(null); }}
                         className="text-metadata-ui text-muted-foreground hover:text-primary font-semibold ds-case-default tracking-normal transition-colors"
                     >
                         Já tem uma conta? Voltar para o Login
