@@ -1,3 +1,7 @@
+## 2026-12-06 — Canonical invitation rehearsal staging correction
+
+Predecessor `c2d81b86795f2cb602d0d0d82210364b95e7db20`: CI 47702259407, tenant PostgreSQL 16 47702259466 and commercial PostgreSQL 47702259422 PASS; general authenticated QA 47702259408 still running at review. Dedicated Auth run 47702259437 failed before any invitation test because the local CLI init did not create `supabase/migrations`. The canonical SQL is already versioned; require exactly one matching migration, create the directory, reject a nonempty SQL directory, copy byte-for-byte and verify the original rehearsed SHA256. Remove obsolete fallback to deleted staged candidate; no new migration timestamp, SQL, application, UI, permissions or assertion changes. Local YAML parse and diff check PASS; shell staging probe using original artifact bytes: 6/6 (missing/empty directory succeeds; missing/multiple sources, occupied destination, changed bytes fail). Local probe is NOT an Auth integration test. Blob verified against local hash. Require successful exact successor gates; no hosted changes, production deployment, or automatic merge. #236 and #237 remain independently approved and unmerged.
+
 # Invitation security and transactional administrative receipts
 
 Baseline: published main 246ee7680549f7fc58e3c09f5c97a797e1bef83a, tree 9f19d5464838de47634b62eff88cb7f495f68bbe. This is a separate P0 candidate; do not reset the approved #236 or running #237. Reconcile their merge lineage before releasing this draft. No hosted changes.
