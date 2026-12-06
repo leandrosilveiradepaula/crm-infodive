@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mock=vi.hoisted(()=>({session:vi.fn(),rpc:vi.fn(),workspace:vi.fn()}));
-vi.mock('../src/lib/auth-server',()=>({requireSessionContext:mock.session}));
-vi.mock('../src/lib/supabase/admin',()=>({createAdminClient:()=>({rpc:mock.rpc})}));
-vi.mock('../src/services/ActivityAiService',()=>({ActivityAiService:{workspace:mock.workspace}}));
+vi.mock('@/lib/auth-server',()=>({requireSessionContext:mock.session}));
+vi.mock('@/lib/supabase/admin',()=>({createAdminClient:()=>({rpc:mock.rpc})}));
+vi.mock('@/services/ActivityAiService',()=>({ActivityAiService:{workspace:mock.workspace}}));
+vi.mock('@/lib/operational-telemetry', async () => await import('../src/lib/operational-telemetry'));
 import { POST as enrich } from '../src/app/api/gemini/enrich/route';
 import { POST as extract } from '../src/app/api/gemini/extract/route';
 import { POST as company } from '../src/app/api/gemini/parse-company/route';
