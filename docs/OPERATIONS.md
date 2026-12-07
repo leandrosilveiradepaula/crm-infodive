@@ -1,0 +1,90 @@
+# Operação e produção
+
+Informações que **não estão no código** e que alguém precisa saber antes de publicar uma release ou mexer no banco de produção. Os estados abaixo foram observados até 2026-12-06. Confirme no Supabase antes de agir; não confie neste arquivo como verdade atual.
+
+## 1. Ambientes
+
+| Ambiente | Onde | Observação |
+| --- | --- | --- |
+| Produção | Supabase `mpmhmjepmmpxbsmekldf` (PostgreSQL 17, plano Free) e Vercel, a partir da `main` | Sem PITR; não há backup comprovado |
+| Homologação | Supabase `crm-homologacao` | Ativo; não reutilize para testes destrutivos |
+| QA antigo | Supabase `lwpjiufsetnpjuoyline` (inativo), `jbswryivihaxcrhnzkpl` (pausado) | Não usar |
+| Testes automatizados | Supabase local / Postgres descartável no CI | Único lugar onde agentes podem aplicar migration |
+
+## 2. Pendências críticas em produção
+
+- [ ] **Rotacionar a `service_role` de produção.** A chave do projeto `mpmhmjepmmpxbsmekldf` ficou exposta em scripts públicos de março a dezembro de 2026. Em 2026-12-07 o histórico foi reescrito e a chave não está mais em nenhuma branch, mas as refs de Pull Request (`refs/pull/*`) do GitHub e possíveis cópias externas ainda a contêm. Ações:
+  - gerar uma chave nova no Supabase e desativar a antiga;
+  - atualizar `SUPABASE_SERVICE_ROLE_KEY` na Vercel;
+  - pedir ao suporte do GitHub que remova as refs de PR e as visualizações em cache.
+- [ ] **Confirmação de e-mail** precisa estar ativa no Auth de produção antes da migration de convites (seção 3).
+- [ ] **Propostas duplicadas** (observado em 2026-11-30): 4 grupos com número repetido (8 rascunhos) e 6 grupos com versão repetida (100 propostas, 2 emitidas), numa só organização. Ainda não existe unique em número/versão. A correção é feita com `back/scripts/crm-legacy-proposal-reconcile.py` (seção 5) e não foi executada.
+- [ ] **Perfil ativo sem `organization_id`**: será negado pelo RLS; não houve backfill. Há também divergência entre `auth.users` e `profiles`.
+- [ ] **Avisos do Supabase Advisor**: proteção contra senhas vazadas desligada e funções `SECURITY DEFINER` a revisar.
+- [ ] **Revogação de escrita direta (DML)** nas tabelas comerciais: antes de aplicar, levante integrações externas ou scripts antigos que escrevem direto nas tabelas, porque eles vão parar de funcionar.
+
+## 3. Estado das migrations
+
+O repositório **não bate 1:1** com o histórico do banco de produção. Havia 72 SQLs no repo contra 55 versões registradas. As migrations históricas que faltam **não podem** ser reaplicadas em massa. Nunca rode `supabase db push`, `db reset` nem replay do diretório inteiro contra produção.
+
+Para verificar: `supabase migration list --linked` ou `select version from supabase_migrations.schema_migrations order by 1`.
+
+| Migration | Último estado conhecido |
+| --- | --- |
+| `20261026204500_crm_authoritative_tenant_rls` | Aplicada |
+| `20261027123000_service_desk_crm_module` / `20261027145000_service_desk_private_attachments` | Objetos existem em produção, mas as versões **não** estão no histórico. Não reaplique e não insira o registro à mão |
+| `20261129171349_crm_commercial_transactions` | **Não aplicada** em 2026-11-30, sem registro posterior. O código atual depende das RPCs dela. Verifique antes do próximo deploy |
+| `20261201170512_crm_pipeline_configuration` | Aplicada (2026-12-01) |
+| `20261201191102_crm_account_integrity` | Sem registro de aplicação. Verifique |
+| `20261201232602_crm_product_catalog_acl` | Aplicada (2026-12-02) |
+| `20261202040317_crm_supplier_price_lists` | Substitui a `20261202030323`, que nunca foi aplicada. Sem registro de aplicação. Verifique |
+| `20261206205532_crm_invitation_security` | **Não aplicada.** Precisa entrar **antes** do código dos convites (PR #238). Exige zero convites pendentes e confirmação de e-mail ativa |
+
+## 4. Como aplicar uma migration em produção
+
+Só um humano faz isso, numa janela combinada:
+
+1. Backup: `supabase db dump`. Ele não inclui `auth` nem `storage`, e não há PITR no plano atual.
+2. Pause quem escreve: integrações e os scripts de operador da seção 5. Para a migration de convites, pause também a emissão e o resgate de convites.
+3. Preflight, que só lê:
+   - `back/supabase/preflight/commercial_transactions.sql` (metadados; precisa retornar `READY_FOR_REHEARSAL`);
+   - `back/supabase/preflight/commercial_data_review.sql` (contagens).
+4. Aplique **somente** a migration da vez.
+5. Confira o histórico (`schema_migrations`), os grants e o RLS. Só depois publique o código.
+6. Saúde: `/api/health`, autenticado como admin, deve responder `200` (sem sessão: `401`/`403`; dependência fora: `503`). Abrir `/login` não prova nada. Logs da Vercel: filtre por `crm.api`.
+
+## 5. Scripts de operador (`back/scripts/`)
+
+Todos rodam em **modo relatório** por padrão. Para escrever, é preciso `--apply` **e** `<PREFIXO>_ALLOW_APPLY=true`, além de `SUPABASE_SERVICE_ROLE_KEY` injetada, `<PREFIXO>_TARGET_URL` idêntica a `NEXT_PUBLIC_SUPABASE_URL`, `<PREFIXO>_ORG` (UUID da organização) e `<PREFIXO>_ACTOR` (UUID de um admin/manager ativo). Opcionalmente, `<PREFIXO>_LIMIT` (de 1 a 100, padrão 25).
+
+| Script | Prefixo | Função |
+| --- | --- | --- |
+| `crm-scheduled-automations.mjs` | `CRM_AUTOMATION_` | Automações diárias: rodam depois do horário configurado (America/Sao_Paulo), sem backfill, com um recibo por regra/deal/dia |
+| `crm-service-desk-escalations.mjs` | `CRM_SD_ESCALATION_` (+ `_RECIPIENT`) | Escalonamento de SLA vencido para gestor |
+| `crm-storage-maintenance.mjs` | `CRM_STORAGE_MAINTENANCE_` | Limpeza de uploads órfãos/ambíguos. Uploads ambíguos com mais de 24h exigem conciliação manual |
+| `crm-legacy-proposal-reconcile.py` | `CRM_LEGACY_REPAIR_` | Corrige as propostas duplicadas. Subcomandos `plan`, `apply`, `verify` e `rollback`. Exige DSN direta com TLS `verify-full` e plano revisado; guarde plano e recibos fora do repo (permissão 0600) |
+
+**Agendamento:** nenhum timer está ativo em produção. Quando for ligar, use um host confiável, comece em modo relatório e só ative `--apply` depois de conferir os recibos. A configuração de cron/VPS não está documentada.
+
+## 6. Configuração externa (fora do repo)
+
+- **Vercel (produção):** as variáveis de `.env.example`. Sem `SESSION_SECRET` o middleware responde 500. `NEXT_PUBLIC_SITE_URL` precisa ser a origem real. IA externa só funciona com `GEMINI_API_KEY`, `CRM_GEMINI_MODEL` e a respectiva flag `CRM_ALLOW_EXTERNAL_*=true`; todas estão desligadas por padrão.
+- **Microsoft 365 / Azure:** provider Azure configurado no Supabase Auth e app no Entra com o callback registrado. Permissões delegadas: `Mail.Read`, `Mail.Send`, `User.Read` e `offline_access`. O consentimento real do admin do tenant ainda não foi validado. Usuários com cookie antigo precisam reconectar.
+- **Service Desk:** usa o mesmo Supabase do CRM e o bucket privado `documents`. Não tem Vercel nem chave próprios.
+- **GitHub:** o environment `crm-ui-qa` e as variáveis/secrets `CRM_B4_*` eram do workflow removido. Podem ser apagados nas configurações do repositório.
+
+## 7. Limites que falham de forma segura
+
+Acima destes volumes a operação é recusada, em vez de devolver uma lista parcial: 5.000 contratos, 1.000 pedidos, 5.000 deals, 1.000 tickets; relatórios até 50.000 linhas e 3 MB; automação diária até 5.000 oportunidades abertas.
+
+## 8. Decisões de negócio pendentes
+
+Não implemente nada destes itens sem decisão do dono:
+
+- regras de comissão: arredondamento, elegibilidade e diferença entre simulador e liquidação;
+- política de compras e liquidação financeira;
+- envio e assinatura legal de contratos;
+- validade da proposta;
+- transferência de carteira de dono inativo;
+- convenção de SLA do Service Desk;
+- política de envio de dados de cliente para IA externa.

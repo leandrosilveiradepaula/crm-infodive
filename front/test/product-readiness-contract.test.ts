@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 const frontDir = resolve(__dirname, '..');
 const repoRoot = resolve(__dirname, '../..');
 const source = (path: string) =>
-    readFileSync(/^(?:front|back|test\/e2e|\.github|docs)\//.test(path) ? resolve(repoRoot, path) : resolve(frontDir, path), 'utf8');
+    readFileSync(/^(?:front|back|test\/(?:e2e|fixtures)|\.github)\//.test(path) ? resolve(repoRoot, path) : resolve(frontDir, path), 'utf8');
 describe('Complementary product readiness contract', () => {
     it('uses real versioned RPC bodies only on isolated local QA and retains service-only ACL', () => {
         const setup = source('test/e2e/local-qa/bootstrap-product-journeys.mjs');
@@ -30,7 +30,7 @@ describe('Complementary product readiness contract', () => {
         expect(source('src/components/proposals/editor/ProposalEditorClient.tsx')).toContain('flex-col xl:flex-row');
     });
     it('keeps the old gates and fails closed on the added real browser checks', () => {
-        const workflow=source('.github/workflows/crm-b4-local-authenticated.yml');
+        const workflow=source('.github/workflows/crm-e2e-local.yml');
         expect(workflow).toContain('node test/e2e/run-authenticated-smoke.mjs');
         expect(workflow).toContain('node test/e2e/run-product-journeys.mjs || status=1');
         const runner=source('test/e2e/run-product-journeys.mjs');
@@ -41,11 +41,9 @@ describe('Complementary product readiness contract', () => {
         expect(runner).not.toContain('route.fulfill(');
     });
     it('requires versioned pipeline and exact product evidence instead of a green skipped journey', () => {
-        const workflow=source('.github/workflows/crm-b4-local-authenticated.yml');
+        const workflow=source('.github/workflows/crm-e2e-local.yml');
         const migration='supabase/migrations/20261201170512_crm_pipeline_configuration.sql';
-        const gate=workflow.match(/if \[\[ -f "\$GITHUB_WORKSPACE\/(?:back\/)?supabase\/migrations\/20261201170512_crm_pipeline_configuration\.sql"([\s\S]*?)\n          fi/)?.[1] || '';
-        expect(gate).toContain('codex/internal-crm-pipeline-operations-20261201');
-        expect(gate).toContain('node test/e2e/run-product-journeys.mjs || status=1');
+        expect(workflow).toContain('node test/e2e/run-product-journeys.mjs || status=1');
         expect(workflow).toContain('Require exact candidate product journey evidence');
         expect(workflow).toMatch(/node (?:front\/)?scripts\/verify-product-qa-evidence\.mjs/);
         expect(workflow).not.toContain('supabase migration new crm_pipeline_configuration');
@@ -53,7 +51,7 @@ describe('Complementary product readiness contract', () => {
         expect(source('back/' + migration)).toContain('CRM_PIPELINE_DIRECT_WRITE_GRANT_REMAINS');
     });
     it('matches the administrative audit insert to the hosted fixture and requires persisted audit receipts', () => {
-        const fixture=source('docs/ui/QA_SUPABASE_COMMERCIAL_SCHEMA.sql').split('CREATE TABLE public.audit_logs (')[1].split(');')[0];
+        const fixture=source('test/fixtures/sql/QA_SUPABASE_COMMERCIAL_SCHEMA.sql').split('CREATE TABLE public.audit_logs (')[1].split(');')[0];
         for(const column of ['user_name text NOT NULL','action text NOT NULL','details text','category text','organization_id uuid']) expect(fixture).toContain(column);
         const audit=source('back/src/lib/admin-audit.ts');
         expect(audit).toContain("action: 'admin.' + event + '.authorized_attempt'");
@@ -62,7 +60,7 @@ describe('Complementary product readiness contract', () => {
         expect(runner).toContain('PIPELINE_AUDIT_RECEIPT');
         expect(runner).toContain('PIPELINE_SAVE_CONFIRMATION');
         expect(runner).toContain('journey-pipeline-failure');
-        expect(source('docs/ui/QA_SUPABASE_COMMERCIAL_SCHEMA.sql')).toContain('REVOKE ALL ON TABLE public.%I FROM PUBLIC, anon, authenticated');
+        expect(source('test/fixtures/sql/QA_SUPABASE_COMMERCIAL_SCHEMA.sql')).toContain('REVOKE ALL ON TABLE public.%I FROM PUBLIC, anon, authenticated');
     });
     it('preserves contrast and accessible real order actions in complementary pages', () => {
         expect(source('src/app/(dashboard)/sales/tabs/OrdersTab.tsx')).toContain('label={`Ações do pedido ${order.deal?.title || order.id}`}');

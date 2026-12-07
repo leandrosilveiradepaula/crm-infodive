@@ -48,7 +48,7 @@ Evidence: prior authenticated baseline screenshots and private Clinia references
 
 ## Final integrated audit candidate (25 November 2026)
 
-The shared spacing scale is explicitly configurable through `--ds-spacing-unit`; command palette spacing/icon geometry and keyboard font use centrally named tokens. The existing historical seven-category inventory remains unchanged. Cross-route computed-style propagation and tablet coverage are added to the isolated authenticated proof. See [final audit](../../docs/ux/FINAL_INTEGRATED_UX_AUDIT.md); do not claim certification until the exact candidate passes.
+The shared spacing scale is explicitly configurable through `--ds-spacing-unit`; command palette spacing/icon geometry and keyboard font use centrally named tokens. The existing historical seven-category inventory remains unchanged. Cross-route computed-style propagation and tablet coverage are added to the isolated authenticated proof.
 
 ---
 
@@ -91,6 +91,6 @@ All acceptance is SHA-bound. The candidate bf71c217 failed TypeScript and the ac
 - Shared component heights: edit --ds-control-height-default.
 
 ### Status and exclusions
-This initial core does NOT mean all legacy screens are migrated. The authoritative matrix and exit criteria are in docs/ux/DESIGN_SYSTEM_MIGRATION.md. The new guard prevents INCREASES while the reporter exposes remaining debt. Never declare global completion from these core files or from a green CI run alone.
+This initial core does NOT mean all legacy screens are migrated. The new guard prevents INCREASES while the reporter exposes remaining debt. Never declare global completion from these core files or from a green CI run alone.
 
 This change is source-controlled configuration. It does NOT implement a production-facing theme editor, per-tenant runtime CSS overrides, any new Supabase setting, or new font-file licensing. Those need a separate gated implementation with validation and rollback.

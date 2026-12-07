@@ -12,13 +12,13 @@ function resolveDistributorTemplatePath(): string | null {
     const candidates: string[] = [];
     try {
         const currentDir = path.dirname(fileURLToPath(import.meta.url));
-        candidates.push(path.resolve(currentDir, '../../../docs/templates', DISTRIBUTOR_TEMPLATE_FILENAME));
+        candidates.push(path.resolve(currentDir, '../../assets/templates', DISTRIBUTOR_TEMPLATE_FILENAME));
     } catch {
         // Ignore when bundled without a file URL
     }
     candidates.push(
-        path.resolve(cwd, 'docs', 'templates', DISTRIBUTOR_TEMPLATE_FILENAME),
-        path.resolve(cwd, '..', 'docs', 'templates', DISTRIBUTOR_TEMPLATE_FILENAME),
+        path.resolve(cwd, 'back', 'assets', 'templates', DISTRIBUTOR_TEMPLATE_FILENAME),
+        path.resolve(cwd, '..', 'back', 'assets', 'templates', DISTRIBUTOR_TEMPLATE_FILENAME),
     );
     return candidates.find((candidate) => fs.existsSync(candidate)) ?? null;
 }

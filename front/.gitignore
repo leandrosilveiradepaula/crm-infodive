@@ -24,3 +24,4 @@ test/visual/dist/
 
 # Vercel local
 .vercel
+test/visual/.artifacts/

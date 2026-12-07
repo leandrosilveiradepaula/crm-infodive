@@ -50,8 +50,8 @@ with connect() as c:
       GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
     """)
     for file in (
-        "docs/ui/QA_SUPABASE_IDENTITY_BASELINE.sql",
-        "docs/ui/QA_SUPABASE_COMMERCIAL_SCHEMA.sql",
+        "test/fixtures/sql/QA_SUPABASE_IDENTITY_BASELINE.sql",
+        "test/fixtures/sql/QA_SUPABASE_COMMERCIAL_SCHEMA.sql",
         "test/e2e/local-qa/commercial-transaction-fixture.sql",
         "back/supabase/migrations/20261027123000_service_desk_crm_module.sql",
         "back/supabase/migrations/20261027145000_service_desk_private_attachments.sql",

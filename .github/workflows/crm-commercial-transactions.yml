@@ -11,7 +11,7 @@ on:
       - 'back/test/test_legacy_proposal_reconcile.py'
       - 'test/e2e/local-qa/commercial-transaction-fixture.sql'
       - 'test/e2e/local-qa/commercial-observed-shape.sql'
-      - 'docs/ui/QA_SUPABASE_*.sql'
+      - 'test/fixtures/sql/QA_SUPABASE_*.sql'
       - 'back/src/services/LeadService.ts'
       - 'back/src/services/SalesService.ts'
       - 'back/src/services/DealService.ts'

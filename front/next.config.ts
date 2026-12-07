@@ -10,6 +10,7 @@ const nextConfig: NextConfig = {
     outputFileTracingIncludes: {
         '/api/proposals/generate-pdf': ['../back/assets/**/*'],
         '/api/contracts/[id]/pdf': ['../back/assets/**/*'],
+        '/api/crm/sales': ['../back/assets/templates/**/*'],
     },
 };
 

@@ -32,7 +32,7 @@ O runner exige zero violações WCAG A/AA do axe, incluindo severidades moderada
 
 ## Gate autenticado no GitHub Actions
 
-A workflow `.github/workflows/crm-b4-authenticated.yml` roda em PRs da branch B4 contra `main`. Enquanto `CRM_B4_QA_ENABLED` (variável de repositório) não for explicitamente ativada, o job de preparação **falha com BLOCKED**; isso é intencional e nunca representa E2E aprovado.
+O gate remoto protegido (`crm-b4-authenticated.yml`) foi removido em 2026-12-07. Os scripts `prepare-qa-preview.mjs`, `provision-qa-auth.mjs` e `verify-vercel-preview.mjs` continuam disponíveis para execução manual contra um preview isolado.
 
 **Pré-requisito de isolamento:** o projeto Vercel `crm-infodive` atualmente tem as mesmas entradas de variáveis `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY` e `SESSION_SECRET` dirigidas a Preview e Production, sem ambiente customizado. Não ativar o job nem publicar Preview de QA até separar backend, tenant, credenciais e recursos/quotas. Não é seguro presumir que Preview está isolado por ser URL diferente.
 
@@ -76,7 +76,7 @@ A etapa `test/e2e/prepare-qa-preview.mjs prepare` descobre o deployment **READY 
 
 ## Pré-gate real local antes de nova aprovação (#218)
 
-A workflow `crm-b4-local-authenticated.yml` inicia Supabase real num diretório temporário, aplica os três scripts QA sintéticos (sem tocar nas migrations hospedadas), cria os quatro perfis via Auth local, compila Next.js e roda `run-authenticated-smoke.mjs` autenticando com usuários legítimos. Cobre a mesma matriz real do gate remoto, incluindo layout e barra lateral.
+A workflow `crm-e2e-local.yml` inicia Supabase real num diretório temporário, aplica os três scripts QA sintéticos (sem tocar nas migrations hospedadas), cria os quatro perfis via Auth local, compila Next.js e roda `run-authenticated-smoke.mjs` autenticando com usuários legítimos. Cobre a mesma matriz real do gate remoto, incluindo layout e barra lateral.
 
 A workflow protegida agora tem o job `local-parity-preflight` sem segredos: só libera `crm-ui-qa` depois de encontrar **SUCCESS** do job real local no SHA idêntico. O simples sucesso do teste sintético de Vite ou do TypeScript não pode liberar mais uma solicitação de revisão.
 

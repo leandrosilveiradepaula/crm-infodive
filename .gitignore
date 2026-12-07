@@ -37,3 +37,19 @@ __pycache__/
 playwright-report/
 test-results/
 .tmp/
+
+# Arquivos locais de agentes de IA (não versionar)
+.claude/
+.agent/
+.agents/
+.codex/
+.cursor/
+.gemini/
+.windsurf/
+.continue/
+.aider*
+.mcp.json
+CLAUDE.md
+CLAUDE.local.md
+GEMINI.md
+MEMORY.md

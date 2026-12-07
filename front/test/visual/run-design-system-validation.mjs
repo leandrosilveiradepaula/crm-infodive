@@ -7,7 +7,7 @@ const { chromium } = process.env.PLAYWRIGHT_CORE_PATH
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const baseUrl = process.env.VISUAL_BASE_URL ?? 'http://127.0.0.1:4173/test/visual/harness/';
-const artifactDir = resolve(repoRoot, process.env.VISUAL_ARTIFACT_DIR ?? 'docs/ui/evidence/49226af');
+const artifactDir = resolve(repoRoot, process.env.VISUAL_ARTIFACT_DIR ?? 'front/test/visual/.artifacts');
 const chromePath = process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const axeSource = await readFile(process.env.CRM_QA_AXE_MIN_PATH ?? resolve(repoRoot, 'node_modules/axe-core/axe.min.js'), 'utf8');
 

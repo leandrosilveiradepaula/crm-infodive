@@ -146,7 +146,7 @@ describe('Central design system — source propagation and strict migrated famil
 
   it('keeps compiled Next.js runtime packages unchanged when installing browser QA tools', () => {
     const installer = read('scripts/install-isolated-browser-qa.mjs');
-    const local = read('.github/workflows/crm-b4-local-authenticated.yml');
+    const local = read('.github/workflows/crm-e2e-local.yml');
     const validation = read('.github/workflows/crm-validation.yml');
     for (const source of [local, validation]) {
       expect(source).toMatch(/node (?:front\/)?scripts\/install-isolated-browser-qa\.mjs/);

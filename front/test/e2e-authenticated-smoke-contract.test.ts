@@ -150,32 +150,6 @@ describe('authenticated E2E smoke contract', () => {
         expect(required.stderr).toContain('E2E_AUTHENTICATED_SMOKE=BLOCKED');
     });
 
-    it('ships a protected PR-specific E2E workflow that fails while QA is unconfigured', () => {
-        const workflow = readFileSync(resolve(repoRoot, '.github/workflows/crm-b4-authenticated.yml'), 'utf8');
-        expect(workflow).toContain('github.head_ref == vars.CRM_B4_APPROVED_BRANCH');
-        expect(workflow).toContain('environment: crm-ui-qa');
-        expect(workflow).toContain("format('{0}', github.event.number) == vars.CRM_B4_APPROVED_PR_NUMBER");
-        expect(workflow).toContain('CRM_B4_APPROVED_VERCEL_PROJECT_ID: ${{ vars.CRM_B4_APPROVED_VERCEL_PROJECT_ID }}');
-        expect(workflow).toContain('CRM_B4_APPROVED_VERCEL_TEAM_ID: ${{ vars.CRM_B4_APPROVED_VERCEL_TEAM_ID }}');
-        expect(workflow).toContain('CRM_B4_APPROVED_SUPABASE_URL: ${{ vars.CRM_B4_APPROVED_SUPABASE_URL }}');
-        expect(workflow).toContain('CRM_B4_SUPABASE_URL: ${{ vars.CRM_B4_SUPABASE_URL }}');
-        expect(workflow).not.toContain('lwpjiufsetnpjuoyline');
-        expect(workflow).toContain('cancel-in-progress: false');
-        expect(workflow).toContain('node test/e2e/prepare-qa-preview.mjs prepare');
-        expect(workflow).toContain('node test/e2e/prepare-qa-preview.mjs cleanup');
-        expect(workflow).toContain('if: always()');
-        expect(workflow).not.toContain('CRM_B4_QA_ENABLED');
-        expect(workflow).toContain("CRM_E2E_ENFORCE_PASS: 'true'");
-        expect(workflow).not.toContain('CRM_E2E_ACCOUNTS_FILE: ${{ env.');
-        expect(workflow).toContain('node test/e2e/provision-qa-auth.mjs');
-        expect(workflow).toContain('CRM_B4_SUPABASE_SERVICE_ROLE_KEY:');
-        expect(workflow).toContain('npm run test:e2e');
-        expect(workflow).toContain('crm-b4-e2e-');
-        expect(workflow).toContain("CRM_E2E_CAPTURE_SANITIZED: 'false'");
-        expect(workflow).toContain('results.json');
-        expect(workflow).not.toContain('vercel deploy');
-    });
-
     it('requires independent Vercel deployment verification before contacting a remote target', () => {
         expect(source).toContain('await verifyVercelPreview({');
         expect(source).toContain('Local Next.js can still point at a live backend.');
@@ -256,15 +230,8 @@ describe('authenticated E2E smoke contract', () => {
         expect(source).toContain('Provide exactly one E2E account source');
     });
 
-    it('blocks protected GitHub environment approval until real local Next.js E2E passed for the same SHA', () => {
-        const wf = readFileSync(resolve(repoRoot, '.github/workflows/crm-b4-authenticated.yml'), 'utf8');
-        expect(wf).toContain('local-parity-preflight:');
-        expect(wf).toContain('needs: local-parity-preflight');
-        expect(wf).toContain('CRM B4 real local authenticated QA');
-        expect(wf).toContain('REVIEWED_SHA:');
-        expect(wf).toContain('conclusion == "success"');
-        expect(wf).toContain('environment: crm-ui-qa');
-        const local = readFileSync(resolve(repoRoot, '.github/workflows/crm-b4-local-authenticated.yml'), 'utf8');
+    it('runs the real local Next.js E2E against a disposable Supabase stack', () => {
+        const local = readFileSync(resolve(repoRoot, '.github/workflows/crm-e2e-local.yml'), 'utf8');
         expect(local).toContain('Start pristine ephemeral Supabase');
         expect(local).toContain('ref: ${{ github.event.pull_request.head.sha }}');
         expect(local).toContain('Compile real Next.js application');
@@ -287,7 +254,7 @@ describe('authenticated E2E smoke contract', () => {
     });
 
     it('keeps the local synthetic schema compatible with QA Auth provisioner ownership fields', () => {
-        const sql = readFileSync(resolve(repoRoot, 'docs/ui/QA_SUPABASE_COMMERCIAL_SCHEMA.sql'), 'utf8');
+        const sql = readFileSync(resolve(repoRoot, 'test/fixtures/sql/QA_SUPABASE_COMMERCIAL_SCHEMA.sql'), 'utf8');
         const scenario = sql.split('CREATE TABLE public.scenarios (')[1]?.split(');')[0] || '';
         expect(scenario).toContain('user_id uuid REFERENCES auth.users(id)');
         const provisioner = readFileSync(resolve(repoRoot, 'test/e2e/local-qa/provision-local-auth.mjs'), 'utf8');
@@ -297,7 +264,7 @@ describe('authenticated E2E smoke contract', () => {
 
 
     it('retries only temporary local PostgREST schema-cache unavailability after SQL seed', () => {
-        const wf = readFileSync(resolve(repoRoot, '.github/workflows/crm-b4-local-authenticated.yml'), 'utf8');
+        const wf = readFileSync(resolve(repoRoot, '.github/workflows/crm-e2e-local.yml'), 'utf8');
         expect(wf).toContain("NOTIFY pgrst, 'reload schema'");
         const auth = readFileSync(resolve(repoRoot, 'test/e2e/local-qa/provision-local-auth.mjs'), 'utf8');
         expect(auth).toContain("'PGRST205'");

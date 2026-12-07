@@ -1,36 +1,52 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CRM Infodive
 
-## Getting Started
+CRM B2B interno da Infodive: leads, oportunidades e pipeline, propostas e contratos (PDF/DOCX), vendas e parcelas, metas e comissões, catálogo e listas de preço, Service Desk, automações e relatórios.
 
-First, run the development server:
+## Stack
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- **Front:** Next.js 16 (App Router), React 19, Tailwind CSS 4, Radix UI, TanStack Query
+- **Back:** TypeScript (pacote `@crm/back`), Supabase (PostgreSQL + Auth + Storage), iron-session
+- **Testes:** Vitest, Testing Library, E2E com Playwright contra Supabase local
+- **Deploy:** Vercel (`vercel.json`)
+
+## Estrutura
+
+```text
+back/    domínio, regras de negócio, migrations SQL (@crm/back)
+front/   aplicação Next.js (@crm/front)
+test/    E2E e fixtures SQL compartilhados
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+O detalhamento das camadas e as regras de desenvolvimento estão em [AGENTS.md](AGENTS.md).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Rodando localmente
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Requisitos: Node.js 22 e npm.
 
-## Learn More
+```bash
+npm ci
+cp .env.example front/.env.local   # preencha com as credenciais do Supabase
+npm run dev                        # http://localhost:3000
+```
 
-To learn more about Next.js, take a look at the following resources:
+## Scripts (na raiz)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Comando | O que faz |
+| --- | --- |
+| `npm run dev` | sobe o front em modo desenvolvimento |
+| `npm run build` | build de produção do front |
+| `npm run lint` | ESLint em back e front |
+| `npm run typecheck` | `tsc --noEmit` em back e front |
+| `npm test` | testes unitários de back e front |
+| `npm run lint:design-system` | impede novas cores e estilos fora dos tokens |
+| `npm run test:e2e` | E2E autenticado (ver `test/e2e/README.md`) |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Antes de abrir um PR: `npm run lint && npm run typecheck && npm test && npm run build`.
 
-## Deploy on Vercel
+## Variáveis de ambiente
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+A lista completa está em [`.env.example`](.env.example). Segredos (`SUPABASE_SERVICE_ROLE_KEY`, `SESSION_SECRET`, chaves de IA e da Azure) ficam apenas no servidor e nunca são versionados.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Banco de dados
+
+As migrations ficam em `back/supabase/migrations/`. O estado de produção, o passo a passo de release e as pendências estão em [docs/OPERATIONS.md](docs/OPERATIONS.md). Mudança de schema entra sempre como migration nova. Nunca aplique migration num banco hospedado a partir de uma máquina local ou de um agente.
