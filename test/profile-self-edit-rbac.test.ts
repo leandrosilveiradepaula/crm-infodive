@@ -35,7 +35,9 @@ describe('self-service profile update cannot escalate through service_role',()=>
 
   it('permits only the allowlisted display fields scoped to own tenant',async ()=>{
     const eq=vi.fn();
-    eq.mockReturnValueOnce({eq}).mockResolvedValueOnce({error:null});
+    const maybeSingle=vi.fn().mockResolvedValue({data:{id:USER,organization_id:ORG},error:null});
+    const select=vi.fn().mockReturnValue({maybeSingle});
+    eq.mockReturnValueOnce({eq}).mockReturnValueOnce({select});
     const update=vi.fn().mockReturnValue({eq});
     const from=vi.fn().mockReturnValue({update});
     mocked.createAdminClient.mockReturnValue({from});
