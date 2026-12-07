@@ -176,15 +176,22 @@ def counts():
         (SELECT count(*) FROM public.sales_orders),(SELECT count(*) FROM public.sales_order_items),
         (SELECT count(*) FROM public.sales_order_installments),(SELECT count(*) FROM crm_internal.commercial_transaction_receipts)""")
 
-def inject(table, event, predicate):
+def inject(table, event, predicate, schema="public"):
     # Controlled synthetic failure AFTER earlier writes in the same transaction.
     mutate(sql.SQL("CREATE FUNCTION public.qa_transaction_failure() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''QA_INJECTED_FAILURE''; END;'"))
-    mutate(sql.SQL("CREATE TRIGGER qa_transaction_failure BEFORE {} ON public.{} FOR EACH ROW WHEN ({}) EXECUTE FUNCTION public.qa_transaction_failure()").format(
-        sql.SQL(event),sql.Identifier(table),predicate))
+    mutate(sql.SQL("CREATE TRIGGER qa_transaction_failure BEFORE {} ON {}.{} FOR EACH ROW WHEN ({}) EXECUTE FUNCTION public.qa_transaction_failure()").format(
+        sql.SQL(event),sql.Identifier(schema),sql.Identifier(table),predicate))
 
-def uninject(table):
-    mutate(sql.SQL("DROP TRIGGER qa_transaction_failure ON public.{}").format(sql.Identifier(table)))
+def uninject(table, schema="public"):
+    mutate(sql.SQL("DROP TRIGGER qa_transaction_failure ON {}.{}").format(sql.Identifier(schema),sql.Identifier(table)))
     mutate("DROP FUNCTION public.qa_transaction_failure()")
+
+def exact_injected_failure(name, *args):
+    try:
+        rpc(name, *args)
+    except psycopg.Error as e:
+        return e.sqlstate == "P0001" and e.diag.message_primary == "QA_INJECTED_FAILURE"
+    return False
 
 rpc_names = {
  "crm_convert_lead_atomic": "uuid,uuid,uuid,jsonb",
@@ -257,12 +264,18 @@ check(denied("crm_convert_lead_atomic",ORG,SUPPORT,l,details,code="42501"),"supp
 check(denied("crm_convert_lead_atomic",OTHER,FOREIGN,l,details,code="42501"),"foreign lead denied")
 check(denied("crm_convert_lead_atomic",ORG,SELLER,l,Jsonb({"cnpj":"11111111000111","value":10000})),"forged amount denied")
 check(counts()==before,"lead denials no writes")
-inject("account_contacts","INSERT",sql.SQL("NEW.name = 'Synthetic contact'"))
-try:
-    check(denied("crm_convert_lead_atomic",ORG,SELLER,l,details),"injected contact failure")
-    check(counts()==before and query("SELECT status FROM public.leads WHERE id=%s",(l,))[0]=="Novo","lead rollback removes account and preserves status")
-finally:
-    uninject("account_contacts")
+lead_before=query("SELECT to_jsonb(l) FROM public.leads l WHERE id=%s",(l,))[0]
+for schema,table,event in (
+    ("public","accounts","INSERT"), ("public","account_contacts","INSERT"),
+    ("public","deals","INSERT"), ("public","leads","UPDATE"),
+    ("crm_internal","commercial_transaction_receipts","INSERT"),
+):
+    inject(table,event,sql.SQL("true"),schema)
+    try:
+        check(exact_injected_failure("crm_convert_lead_atomic",ORG,SELLER,l,details),"lead failpoint reached: "+table)
+        check(counts()==before and query("SELECT to_jsonb(l) FROM public.leads l WHERE id=%s",(l,))[0]==lead_before,"lead complete rollback: "+table)
+    finally:
+        uninject(table,schema)
 r=race(lambda:rpc("crm_convert_lead_atomic",ORG,SELLER,l,details),lambda:rpc("crm_convert_lead_atomic",ORG,SELLER,l,details))
 check(all(x[0]=="ok" for x in r),"same lead concurrent replay succeeds")
 a,b=r[0][1],r[1][1]
@@ -931,6 +944,28 @@ check(query("SELECT NOT has_table_privilege('authenticated','public.contracts','
 mutate("INSERT INTO public.contracts(organization_id,title,company_name,deal_id) SELECT %s,'QA list '||g,'QA',%s FROM generate_series(1,1100) g",(ORG,contract_deal))
 large=rpc("crm_read_contracts",ORG,SELLER,None)
 check(large["count"]==len(large["contracts"]) and large["count"]>=1101,"complete scoped list beyond 1000")
+# Fill the seller's actual scoped list to the existing explicit limit. Use a
+# unique fixture marker and remove only the additional disposable records.
+contract_cap_extra=5000-large["count"]
+check(contract_cap_extra>0,"contract limit fixture has room")
+try:
+    mutate("INSERT INTO public.contracts(organization_id,title,company_name,deal_id,created_at) SELECT %s,'QA cap '||g,'QA',%s,'2000-01-01T00:00:00Z' FROM generate_series(1,%s) g",(ORG,contract_deal,contract_cap_extra))
+    at_cap=rpc("crm_read_contracts",ORG,SELLER,None)
+    ids=[x["id"] for x in at_cap["contracts"]]
+    expected=query("SELECT array_agg(c.id::text ORDER BY c.created_at DESC NULLS LAST,c.id DESC) FROM public.contracts c JOIN public.deals d ON d.id=c.deal_id AND d.organization_id=c.organization_id WHERE c.organization_id=%s AND d.owner_id=%s AND (c.proposal_id IS NULL OR EXISTS(SELECT 1 FROM public.proposals p WHERE p.id=c.proposal_id AND p.organization_id=c.organization_id AND p.deal_id IS NOT DISTINCT FROM c.deal_id))",(ORG,SELLER))[0]
+    check(at_cap["count"]==len(ids)==len(set(ids))==5000 and ids==expected,"contract cap complete unique stable scoped list")
+    check(all(x["organization_id"]==str(ORG) for x in at_cap["contracts"]) and colleague["id"] not in ids,"contract cap preserves owner and tenant isolation")
+    check(rpc("crm_read_contracts",ORG,SELLER,None)["contracts"]==at_cap["contracts"],"contract cap repeat snapshot stable")
+    mutate("INSERT INTO public.contracts(organization_id,title,company_name,deal_id) VALUES(%s,'QA cap overflow','QA',%s)",(ORG,contract_deal))
+    try:
+        rpc("crm_read_contracts",ORG,SELLER,None)
+    except psycopg.Error as e:
+        check(e.diag.message_primary=="CRM_CONTRACT_LIST_LIMIT","contract 5001 rejects entire list")
+    else:
+        raise AssertionError("contract 5001 must reject instead of truncate")
+finally:
+    mutate("DELETE FROM public.contracts WHERE organization_id=%s AND deal_id=%s AND title LIKE 'QA cap %%'",(ORG,contract_deal))
+
 
 # Real runtime v1: actual committed deal events, scoped task writes, authoritative
 # receipts, atomic per-rule actions, no-op/retry safety and preserved legacy.
@@ -1430,6 +1465,31 @@ try:
     check(account_revision()==current and query("SELECT name FROM public.accounts WHERE id=%s",(revision_id,))[0]==before_name,"failed aggregate save preserves revision and name")
 finally:
     uninject("account_branches")
+# Exercise every aggregate edit stage with a precise injected exception and
+# compare all three persisted rows, including the revision and timestamps.
+def revision_snapshot():
+    return query("SELECT (SELECT to_jsonb(a) FROM public.accounts a WHERE id=%s),(SELECT to_jsonb(c) FROM public.account_contacts c WHERE id=%s),(SELECT to_jsonb(b) FROM public.account_branches b WHERE id=%s)",(revision_id,revision_contact,revision_branch))
+for table in ("accounts","account_contacts","account_branches"):
+    snapshot=revision_snapshot(); revision=account_revision()
+    inject(table,"UPDATE",sql.SQL("true"))
+    try:
+        check(exact_injected_failure("crm_save_account_revisioned",ORG,SELLER,"update",revision_id,revision,
+            Jsonb({"name":"QA failure parent"}),Jsonb([{"id":str(revision_contact),"name":"QA failure contact"}]),
+            Jsonb([{"id":str(revision_branch),"name":"QA failure branch"}])),"aggregate edit failpoint reached: "+table)
+        check(revision_snapshot()==snapshot,"aggregate exact rollback: "+table)
+    finally:
+        uninject(table)
+# The creation path must not leave an orphan parent, contact, or branch.
+for table in ("accounts","account_contacts","account_branches"):
+    before_create=counts(); branch_count=query("SELECT count(*) FROM public.account_branches")[0]
+    inject(table,"INSERT",sql.SQL("true"))
+    try:
+        check(exact_injected_failure("crm_save_account_revisioned",ORG,SELLER,"create",None,None,
+            Jsonb({"name":"QA rejected aggregate"}),Jsonb([{"name":"QA reject contact","email":"qa-rejected@example.invalid"}]),
+            Jsonb([{"name":"QA reject branch"}])),"aggregate create failpoint reached: "+table)
+        check(counts()==before_create and query("SELECT count(*) FROM public.account_branches")[0]==branch_count,"aggregate create leaves no orphan: "+table)
+    finally:
+        uninject(table)
 legacy_saved=rpc("crm_save_account_atomic",ORG,SELLER,"update",revision_id,Jsonb({"name":"QA legacy writer"}),None,None)
 check(legacy_saved["success"] and account_revision()!=current,"prior deployed writer remains compatible and advances revision")
 # Catalog authorization must not be bypassable through the Data API.

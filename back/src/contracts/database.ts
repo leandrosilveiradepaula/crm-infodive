@@ -2783,6 +2783,14 @@ export type Database = {
         Args: { p_org: string; p_actor: string; p_target: string; p_new_owner: string | null };
         Returns: JsonObject;
       };
+      crm_create_invitation_atomic: {
+        Args: { p_org: string; p_actor: string; p_email: string; p_role: string };
+        Returns: JsonObject;
+      };
+      crm_redeem_invitation_atomic: {
+        Args: { p_invite: string; p_user: string; p_email: string };
+        Returns: JsonObject;
+      };
       crm_attach_document: {
         Args: { p_org: string; p_actor: string; p_type: string; p_entity: string; p_doc: JsonObject };
         Returns: JsonObject;

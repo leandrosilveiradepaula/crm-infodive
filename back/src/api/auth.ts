@@ -2,7 +2,7 @@ import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { createAdminClient } from '../lib/supabase/admin';
 import { getSession } from '../lib/session';
 import { getRequestContext } from '../lib/request-context';
-import { UserService } from '../services/UserService';
+import { isInvitationId, redeemInvitedLogin, startInvitedSignup } from '../lib/invitation-onboarding';
 import { logOperationalError } from '../lib/operational-telemetry';
 
 export type LoginResult =
@@ -14,7 +14,6 @@ export type SignupResult =
     | { ok: false; error: string };
 
 const NO_STORE_HEADERS = { 'Cache-Control': 'private, no-store' };
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function readAuthFormData(request: Request): Promise<FormData> {
     const contentType = request.headers.get('content-type') || '';
@@ -33,16 +32,13 @@ async function readAuthFormData(request: Request): Promise<FormData> {
     return await request.formData();
 }
 
-export async function validateInvite(token: string) {
-    if (!token) return { success: false as const, error: 'Token não fornecido.' };
-    return await UserService.validateInvitation(token);
-}
-
 export async function loginUser(formData: FormData): Promise<LoginResult> {
     const email = formData.get('email');
     const password = formData.get('password');
+    const inviteToken = formData.get('invite_token');
 
-    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
+    if (typeof email !== 'string' || !email.trim() || email.length > 254 ||
+        typeof password !== 'string' || !password || password.length > 1024) {
         return { ok: false, error: 'Email ou senha incorretos.' };
     }
 
@@ -74,22 +70,22 @@ export async function loginUser(formData: FormData): Promise<LoginResult> {
     // Fetch tenant and revocation status from the server-owned profile only.
     // JWT user_metadata is user-editable and MUST NEVER control organization.
     const adminClient = createAdminClient();
-    const { data: profile, error: profileError } = await adminClient
-        .from('profiles')
-        .select('organization_id,status')
-        .eq('id', data.user.id)
-        .maybeSingle();
+    const loadProfile = () => adminClient.from('profiles')
+        .select('organization_id,status').eq('id', data.user.id).maybeSingle();
+    let { data: profile, error: profileError } = await loadProfile();
 
-    if (
-        profileError ||
-        !profile ||
-        profile.status !== 'active' ||
-        typeof profile.organization_id !== 'string' ||
-        !UUID.test(profile.organization_id)
-    ) {
+    // Only an unassigned, active profile may redeem a token. Existing tenant
+    // membership and archived profiles must never be overwritten by an invite.
+    if (!profileError && profile?.status === 'active' && profile.organization_id === null && isInvitationId(inviteToken)) {
+        const redeemedOrg = await redeemInvitedLogin(supabase, inviteToken, data.user.id, data.session.access_token, email);
+        if (!redeemedOrg) return { ok: false, error: 'Não foi possível ativar o convite. Procure o administrador.' };
+        ({ data: profile, error: profileError } = await loadProfile());
+        if (profile?.organization_id !== redeemedOrg) return { ok: false, error: 'Vínculo do convite não confirmado.' };
+    }
+    if (profileError || !profile || profile.status !== 'active' || !isInvitationId(profile.organization_id)) {
         return {
             ok: false,
-            error: 'Conta sem organização ativa. Entre em contato com o administrador.',
+            error: 'Conta sem organização ativa. Use o link de convite válido ou procure o administrador.',
         };
     }
     const organizationId = profile.organization_id;
@@ -126,78 +122,18 @@ export async function loginUser(formData: FormData): Promise<LoginResult> {
 }
 
 export async function signupUser(formData: FormData): Promise<SignupResult> {
-    const rawInviteToken = formData.get('invite_token');
-    const rawPassword = formData.get('password');
-    const rawName = formData.get('name');
-
-    const invite_token = typeof rawInviteToken === 'string' ? rawInviteToken : '';
-    const password = typeof rawPassword === 'string' ? rawPassword : '';
-    const name = typeof rawName === 'string' ? rawName : '';
-
-    if (!invite_token) {
-        return {
-            ok: false,
-            error: 'Este sistema é exclusivo para convidados. Utilize um link de convite válido.',
-        };
-    }
-
-    // 1. Validate the invite token securely on the server
-    const inviteRes = await validateInvite(invite_token);
-
-    if (!inviteRes.success || !('data' in inviteRes) || !inviteRes.data) {
-        return { ok: false, error: inviteRes.error || 'Convite inválido' };
-    }
-
-    const { email, role, organization_id } = inviteRes.data as {
-        email: string;
-        role: string;
-        organization_id: string;
-    };
-
     const supabase = createSupabaseClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-        { auth: { persistSession: false } },
+        { auth: { persistSession: false, autoRefreshToken: false } },
     );
-
-    // Full name is for display only. Role and organization stay exclusively
-    // on the server-owned profile, derived from a verified invitation.
-    const userMetadata = { full_name: name };
-
-    // 2. Create user in Supabase Auth
-    const { data, error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-            data: userMetadata,
-        },
-    });
-
-    if (error) {
-        return { ok: false, error: 'Não foi possível concluir a autenticação.' };
-    }
-
-    if (data.user) {
-        // 3. Create the profile in public.profiles using admin privileges
-        const adminClient = createAdminClient();
-        const { error: profileError } = await adminClient.from('profiles').upsert({
-            id: data.user.id,
-            full_name: name,
-            role,
-            organization_id,
-            status: 'active',
-            updated_at: new Date().toISOString(),
-        });
-
-        if (profileError) {
-            logOperationalError('actions.login.signup_profile', profileError);
-        } else {
-            // 4. Mark invite as accepted only if profile is created successfully
-            await UserService.acceptInvitation(invite_token);
-        }
-    }
-
-    return { ok: true, success: 'Conta criada! Verifique seu email ou faça login.' };
+    const result = await startInvitedSignup(
+        supabase,
+        formData.get('invite_token'),
+        formData.get('name'),
+        formData.get('password'),
+    );
+    return result.error ? { ok: false, error: result.error } : { ok: true, success: result.success ?? '' };
 }
 
 export async function handleLoginApi(request: Request): Promise<Response> {

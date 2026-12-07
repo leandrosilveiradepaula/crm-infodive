@@ -9,6 +9,8 @@ import { getAuditLogs, createAuditLog, type AuditLog } from '../services/AuditSe
 import type { OrgSettings } from '../contracts/settings';
 import type { Profile } from '../contracts/profile';
 import type { UserProfile } from '../contracts/user';
+import { issueInvitation } from '../lib/invitation-onboarding';
+import { adminProfilePatch, displayRole } from '../lib/profile-write-contract';
 import { createDomainRpcHandler } from './rpc-handler';
 
 export type { AuditLog };
@@ -52,20 +54,13 @@ export async function getUserProfiles(): Promise<
 
         if (error) throw error;
 
-        const mapRole = (r: string): UserProfile['role'] => {
-            if (r === 'vendedor') return 'sales';
-            if (r === 'admin') return 'admin';
-            if (r === 'manager') return 'manager';
-            return 'sales';
-        };
-
         const mapped: UserProfile[] = (data || []).map((item) => ({
             id: item.id,
             name: item.full_name || 'Usuário Sem Nome',
             email: item.email || (typeof item.raw_user_meta_data?.email === 'string' ? item.raw_user_meta_data.email : ''),
             phone: item.phone || '',
-            role: mapRole(item.role),
-            roles: (item.roles || []).map((r: string) => mapRole(r)),
+            role: displayRole(item.role) as UserProfile['role'],
+            roles: (item.roles || []).map((r: string) => displayRole(r)) as UserProfile['roles'],
             status: item.status === 'inactive' ? 'inactive' : 'active',
             lastLogin: item.updated_at ? new Date(item.updated_at).toLocaleDateString() : 'N/A',
             avatar: item.full_name
@@ -129,39 +124,19 @@ export async function updateUserAction(updateId: string, updates: Partial<UserPr
     const supabase = createAdminClient();
 
     try {
-        const dbUpdates: Record<string, unknown> = {
-            full_name: updates.name,
-            phone: updates.phone,
-            email: updates.email,
-        };
-
-        if (updates.role) {
-            if (updates.role === 'sales') dbUpdates.role = 'vendedor';
-            else dbUpdates.role = updates.role;
-        }
-
-        if (updates.roles) {
-            const mappedRoles = updates.roles.map((r) => (r === 'sales' ? 'vendedor' : r));
-            dbUpdates.roles = mappedRoles;
-            dbUpdates.role = mappedRoles[0] || 'vendedor';
-        }
-
-        if (updates.status) dbUpdates.status = updates.status;
-
-        Object.keys(dbUpdates).forEach((key) => {
-            if (dbUpdates[key] === undefined) delete dbUpdates[key];
-        });
+        const dbUpdates = adminProfilePatch(updates, true);
+        if (!dbUpdates) return { success: false, error: 'Campos de perfil inválidos.' };
 
         const { data: updatedProfile, error } = await supabase
             .from('profiles')
             .update(dbUpdates)
             .eq('id', updateId)
             .eq('organization_id', organizationId)
-            .select('id')
+            .select('id,organization_id')
             .maybeSingle();
 
         if (error) throw error;
-        if (!updatedProfile || updatedProfile.id !== updateId) {
+        if (!updatedProfile || updatedProfile.id !== updateId || updatedProfile.organization_id !== organizationId) {
             return { success: false, error: 'User not found in organization' };
         }
 
@@ -175,7 +150,7 @@ export async function updateUserAction(updateId: string, updates: Partial<UserPr
 
 export async function createInvitationAction(email: string, role: string) {
     const { organizationId, userId } = await requireAuditedAdminAction('users.invite');
-    return await UserService.createInvitation(email, role, organizationId, userId);
+    return await issueInvitation(email, role, organizationId, userId);
 }
 
 // ─── MY PROFILE ─────────────────────────────────────────────────────────────

@@ -20,18 +20,18 @@ export class SettingsService {
     }
 
     static async saveOrgSettings(organizationId: string, settings: OrgSettings) {
-        const supabase = createAdminClient();
-        const { error } = await supabase
-            .from('app_settings')
-            .upsert({
-                key: 'organization',
-                value: settings as unknown as Database['public']['Tables']['app_settings']['Insert']['value'],
-                organization_id: organizationId,
-                updated_at: new Date().toISOString()
-            }, { onConflict: 'organization_id,key' });
-
-        if (error) return { success: false, error: 'Não foi possível salvar as configurações da organização.' };
-        return { success: true };
+        try {
+            const { data, error } = await createAdminClient().from('app_settings').upsert({
+                key: 'organization', value: settings as unknown as Database['public']['Tables']['app_settings']['Insert']['value'], organization_id: organizationId,
+                updated_at: new Date().toISOString(),
+            }, { onConflict: 'organization_id,key' }).select('id,organization_id,key').maybeSingle();
+            if (error || typeof data?.id !== 'string' || !data.id || data.organization_id !== organizationId || data.key !== 'organization') {
+                return { success: false, error: 'Gravação das configurações não confirmada.' };
+            }
+            return { success: true };
+        } catch {
+            return { success: false, error: 'Gravação das configurações não confirmada.' };
+        }
     }
 
     static async getPipelineStages(userId: string, organizationId: string): Promise<PipelineOrderSnapshot> {

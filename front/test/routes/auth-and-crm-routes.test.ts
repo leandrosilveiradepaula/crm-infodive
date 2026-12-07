@@ -61,14 +61,12 @@ const mocks = vi.hoisted(() => ({
     getUserProfile: vi.fn<
         (userId: string, organizationId: string) => Promise<{ success: boolean; data?: Record<string, unknown> }>
     >(),
-    validateInvitation: vi.fn<
-        (token: string) => Promise<{
-            success: boolean;
-            data?: { email: string; role: string; organization_id: string };
-            error?: string;
-        }>
+    startInvitedSignup: vi.fn<
+        (client: unknown, token: unknown, name: unknown, password: unknown) => Promise<{ error?: string; success?: string }>
     >(),
-    acceptInvitation: vi.fn<(token: string) => Promise<{ success: boolean }>>(),
+    redeemInvitedLogin: vi.fn<
+        (client: unknown, token: unknown, userId: string, accessToken: string, email: unknown) => Promise<string | null>
+    >(),
     logOperationalError: vi.fn<(operation: string, error?: unknown) => void>(),
     themeUpdateUser: vi.fn<(theme: 'light' | 'dark') => Promise<{ success: boolean }>>(),
     themeUpdateOrg: vi.fn<(theme: 'light' | 'dark') => Promise<{ success: boolean }>>(),
@@ -127,9 +125,13 @@ vi.mock('@crm/back/lib/server-authorization', () => ({
 vi.mock('@crm/back/services/UserService', () => ({
     UserService: {
         getUserProfile: mocks.getUserProfile,
-        validateInvitation: mocks.validateInvitation,
-        acceptInvitation: mocks.acceptInvitation,
     },
+}));
+
+vi.mock('@crm/back/lib/invitation-onboarding', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@crm/back/lib/invitation-onboarding')>()),
+    startInvitedSignup: mocks.startInvitedSignup,
+    redeemInvitedLogin: mocks.redeemInvitedLogin,
 }));
 
 vi.mock('@crm/back/lib/operational-telemetry', () => ({
@@ -327,8 +329,58 @@ describe('auth API routes', () => {
             expect(response.status).toBe(401);
             expect(await response.json()).toEqual({
                 ok: false,
-                error: 'Conta sem organização ativa. Entre em contato com o administrador.',
+                error: 'Conta sem organização ativa. Use o link de convite válido ou procure o administrador.',
             });
+            expect(mocks.getSession).not.toHaveBeenCalled();
+            expect(mocks.redeemInvitedLogin).not.toHaveBeenCalled();
+        });
+
+        it('redeems an invite only for an unassigned profile and refuses login when redemption is not confirmed', async () => {
+            const invite = '22222222-2222-4222-8222-222222222222';
+            mocks.signInWithPassword.mockResolvedValue({
+                data: { user: { id: TEST_USER_ID }, session: { access_token: 'jwt-access-token' } },
+                error: null,
+            });
+            createProfileAdminClient({ profileResult: { data: { organization_id: null, status: 'active' }, error: null } });
+            mocks.redeemInvitedLogin.mockResolvedValue(null);
+
+            const response = await loginPost(
+                jsonRequest('http://localhost/api/auth/login', {
+                    email: 'invited@infodive.com.br', password: 'secret-password', invite_token: invite,
+                }),
+            );
+
+            expect(response.status).toBe(401);
+            expect(await response.json()).toEqual({
+                ok: false,
+                error: 'Não foi possível ativar o convite. Procure o administrador.',
+            });
+            expect(mocks.redeemInvitedLogin).toHaveBeenCalledWith(
+                expect.anything(), invite, TEST_USER_ID, 'jwt-access-token', 'invited@infodive.com.br',
+            );
+            expect(mocks.getSession).not.toHaveBeenCalled();
+        });
+
+        it('refuses login when the reloaded profile does not carry the redeemed organization', async () => {
+            mocks.signInWithPassword.mockResolvedValue({
+                data: { user: { id: TEST_USER_ID }, session: { access_token: 'jwt-access-token' } },
+                error: null,
+            });
+            const { table } = createProfileAdminClient({
+                profileResult: { data: { organization_id: null, status: 'active' }, error: null },
+            });
+            mocks.redeemInvitedLogin.mockResolvedValue(TEST_ORG_ID);
+
+            const response = await loginPost(
+                jsonRequest('http://localhost/api/auth/login', {
+                    email: 'invited@infodive.com.br', password: 'secret-password',
+                    invite_token: '22222222-2222-4222-8222-222222222222',
+                }),
+            );
+
+            expect(response.status).toBe(401);
+            expect(await response.json()).toEqual({ ok: false, error: 'Vínculo do convite não confirmado.' });
+            expect(table.maybeSingle).toHaveBeenCalledTimes(2);
             expect(mocks.getSession).not.toHaveBeenCalled();
         });
 
@@ -403,164 +455,44 @@ describe('auth API routes', () => {
     });
 
     describe('POST /api/auth/signup', () => {
-        it('returns 400 when invite_token is missing', async () => {
-            const response = await signupPost(
-                jsonRequest('http://localhost/api/auth/signup', {
-                    name: 'New User',
-                    password: 'strong-password',
-                }),
-            );
+        const body = { invite_token: '22222222-2222-4222-8222-222222222222', name: 'Invited Seller', password: 'strong-password' };
 
-            expect(response.status).toBe(400);
-            expect(await response.json()).toEqual({
-                ok: false,
-                error: 'Este sistema é exclusivo para convidados. Utilize um link de convite válido.',
-            });
-            expect(mocks.validateInvitation).not.toHaveBeenCalled();
-        });
+        it('delegates to the invitation module and never writes a profile directly', async () => {
+            mocks.startInvitedSignup.mockResolvedValue({ success: 'Conta criada! Confirme seu email.' });
 
-        it('returns 400 when invite validation fails', async () => {
-            mocks.validateInvitation.mockResolvedValue({
-                success: false,
-                error: 'Convite expirado.',
-            });
-
-            const response = await signupPost(
-                jsonRequest('http://localhost/api/auth/signup', {
-                    invite_token: 'expired-token',
-                    name: 'New User',
-                    password: 'strong-password',
-                }),
-            );
-
-            expect(response.status).toBe(400);
-            expect(await response.json()).toEqual({ ok: false, error: 'Convite expirado.' });
-            expect(mocks.signUp).not.toHaveBeenCalled();
-        });
-
-        it('returns 400 when Supabase signUp fails', async () => {
-            mocks.validateInvitation.mockResolvedValue({
-                success: true,
-                data: {
-                    email: 'invited@infodive.com.br',
-                    role: 'vendedor',
-                    organization_id: TEST_ORG_ID,
-                },
-            });
-            mocks.signUp.mockResolvedValue({
-                data: { user: null },
-                error: { message: 'User already registered' },
-            });
-
-            const response = await signupPost(
-                jsonRequest('http://localhost/api/auth/signup', {
-                    invite_token: 'valid-invite-token',
-                    name: 'Invited User',
-                    password: 'strong-password',
-                }),
-            );
-
-            expect(response.status).toBe(400);
-            expect(await response.json()).toEqual({
-                ok: false,
-                error: 'Não foi possível concluir a autenticação.',
-            });
-        });
-
-        it('creates user, upserts server-owned profile, and accepts invitation on valid signup', async () => {
-            mocks.validateInvitation.mockResolvedValue({
-                success: true,
-                data: {
-                    email: 'invited@infodive.com.br',
-                    role: 'vendedor',
-                    organization_id: TEST_ORG_ID,
-                },
-            });
-            mocks.signUp.mockResolvedValue({
-                data: { user: { id: TEST_USER_ID } },
-                error: null,
-            });
-            const { client, table } = createProfileAdminClient({ upsertResult: { error: null } });
-            mocks.acceptInvitation.mockResolvedValue({ success: true });
-
-            const response = await signupPost(
-                jsonRequest('http://localhost/api/auth/signup', {
-                    invite_token: 'valid-invite-token',
-                    name: 'Invited Seller',
-                    password: 'strong-password',
-                }),
-            );
+            const response = await signupPost(jsonRequest('http://localhost/api/auth/signup', body));
 
             expect(response.status).toBe(200);
-            expect(await response.json()).toEqual({
-                ok: true,
-                success: 'Conta criada! Verifique seu email ou faça login.',
-            });
-            expect(mocks.signUp).toHaveBeenCalledWith({
-                email: 'invited@infodive.com.br',
-                password: 'strong-password',
-                options: { data: { full_name: 'Invited Seller' } },
-            });
-            expect(client.from).toHaveBeenCalledWith('profiles');
-            expect(table.upsert).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    id: TEST_USER_ID,
-                    full_name: 'Invited Seller',
-                    role: 'vendedor',
-                    organization_id: TEST_ORG_ID,
-                    status: 'active',
-                }),
+            expect(await response.json()).toEqual({ ok: true, success: 'Conta criada! Confirme seu email.' });
+            expect(mocks.startInvitedSignup).toHaveBeenCalledWith(
+                expect.anything(), body.invite_token, body.name, body.password,
             );
-            expect(mocks.acceptInvitation).toHaveBeenCalledWith('valid-invite-token');
+            expect(mocks.createAdminClient).not.toHaveBeenCalled();
         });
 
-        it('does not mark invitation accepted when profile upsert fails', async () => {
-            mocks.validateInvitation.mockResolvedValue({
-                success: true,
-                data: {
-                    email: 'invited@infodive.com.br',
-                    role: 'vendedor',
-                    organization_id: TEST_ORG_ID,
-                },
-            });
-            mocks.signUp.mockResolvedValue({
-                data: { user: { id: TEST_USER_ID } },
-                error: null,
-            });
-            createProfileAdminClient({ upsertResult: { error: { message: 'constraint error' } } });
+        it('passes a missing invite_token through as null and returns 400 on refusal', async () => {
+            mocks.startInvitedSignup.mockResolvedValue({ error: 'Convite inválido.' });
 
             const response = await signupPost(
-                jsonRequest('http://localhost/api/auth/signup', {
-                    invite_token: 'valid-invite-token',
-                    name: 'Invited Seller',
-                    password: 'strong-password',
-                }),
+                jsonRequest('http://localhost/api/auth/signup', { name: 'New User', password: 'strong-password' }),
             );
 
-            expect(response.status).toBe(200);
-            expect(mocks.acceptInvitation).not.toHaveBeenCalled();
-            expect(mocks.logOperationalError).toHaveBeenCalledWith(
-                'actions.login.signup_profile',
-                { message: 'constraint error' },
-            );
+            expect(response.status).toBe(400);
+            expect(await response.json()).toEqual({ ok: false, error: 'Convite inválido.' });
+            expect(mocks.startInvitedSignup).toHaveBeenCalledWith(expect.anything(), null, 'New User', 'strong-password');
         });
 
         it('returns 500 when an unexpected error is thrown during signup', async () => {
-            mocks.validateInvitation.mockRejectedValue(new Error('db unreachable'));
+            mocks.startInvitedSignup.mockRejectedValue(new Error('db unreachable'));
 
-            const response = await signupPost(
-                jsonRequest('http://localhost/api/auth/signup', {
-                    invite_token: 'valid-invite-token',
-                    name: 'Invited Seller',
-                    password: 'strong-password',
-                }),
-            );
+            const response = await signupPost(jsonRequest('http://localhost/api/auth/signup', body));
 
             expect(response.status).toBe(500);
             expect(await response.json()).toEqual({
                 ok: false,
                 error: 'Não foi possível concluir a autenticação.',
             });
+            expect(mocks.logOperationalError).toHaveBeenCalledWith('api.auth.signup', expect.any(Error));
         });
     });
 

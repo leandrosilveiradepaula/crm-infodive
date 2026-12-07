@@ -1,9 +1,8 @@
 import { createAdminClient } from '../lib/supabase/admin';
-import { USER_ROLES } from '../contracts/constants';
 import type { Profile } from '../contracts/profile';
 import type { UserProfile } from '../contracts/user';
-import type { Database } from '../contracts/database';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
+import { adminProfilePatch, assignableRole, displayRole } from '../lib/profile-write-contract';
 
 export class UserService {
     static async getUserProfile(userId: string, organizationId: string) {
@@ -29,21 +28,13 @@ export class UserService {
 
         if (error) return { users: [], error: 'Não foi possível carregar os usuários.' };
 
-        const mapRole = (r: string): UserProfile['role'] => {
-            if (r === USER_ROLES.VENDEDOR) return USER_ROLES.SALES;
-            if (r === USER_ROLES.ADMIN) return USER_ROLES.ADMIN;
-            if (r === USER_ROLES.MANAGER) return USER_ROLES.MANAGER;
-            if (r === 'support') return 'support';
-            return USER_ROLES.SALES;
-        };
-
         const users: UserProfile[] = (data || []).map((item) => ({
             id: item.id,
             name: item.full_name || 'Usuário Sem Nome',
             email: item.email || '',
             phone: item.phone || '',
-            role: mapRole(item.role || ''),
-            roles: (item.roles || []).map((r) => mapRole(r)),
+            role: displayRole(item.role || '') as UserProfile['role'],
+            roles: Array.isArray(item.roles) ? (item.roles.map(displayRole) as UserProfile['roles']) : [],
             status: item.status === 'inactive' ? 'inactive' : 'active',
             lastLogin: item.updated_at ? new Date(item.updated_at).toLocaleDateString('pt-BR') : 'N/A',
             avatar: item.full_name
@@ -67,41 +58,30 @@ export class UserService {
         return { users, error: null };
     }
 
-    static async updateUserRole(userId: string, organizationId: string, role: string) {
-        const supabase = createAdminClient();
-        const dbRole = role === USER_ROLES.SALES ? USER_ROLES.VENDEDOR : role;
-        const { error } = await supabase
-            .from('profiles')
-            .update({ role: dbRole })
-            .eq('id', userId)
-            .eq('organization_id', organizationId);
-        if (error) return { success: false, error: 'Não foi possível atualizar o usuário.' };
-        return { success: true };
+    private static async writeProfile(userId: string, organizationId: string, fields: Record<string, unknown>) {
+        try {
+            const { data, error } = await createAdminClient().from('profiles')
+                .update(fields).eq('id', userId).eq('organization_id', organizationId)
+                .select('id,organization_id').maybeSingle();
+            if (error || data?.id !== userId || data.organization_id !== organizationId) {
+                return { success: false, error: 'Atualização do perfil não confirmada.' };
+            }
+            return { success: true };
+        } catch {
+            return { success: false, error: 'Atualização do perfil não confirmada.' };
+        }
     }
 
-    static async updateUserProfile(userId: string, organizationId: string, updates: Partial<Profile>) {
-        const supabase = createAdminClient();
-        const dbUpdates: Database['public']['Tables']['profiles']['Update'] = { updated_at: new Date().toISOString() };
-        if (updates.full_name !== undefined) dbUpdates.full_name = updates.full_name;
-        if (updates.phone !== undefined) dbUpdates.phone = updates.phone;
-        if (updates.email !== undefined) dbUpdates.email = updates.email;
-        if (updates.role !== undefined) {
-            dbUpdates.role = updates.role === USER_ROLES.SALES ? USER_ROLES.VENDEDOR : updates.role;
-        }
-        if (updates.roles !== undefined) {
-            dbUpdates.roles = updates.roles;
-            // Sincronizar compatibilidade caso o array venha primeiro
-            if (updates.roles.length > 0) {
-                dbUpdates.role = updates.roles[0] === USER_ROLES.SALES ? USER_ROLES.VENDEDOR : updates.roles[0];
-            }
-        }
-        const { error } = await supabase
-            .from('profiles')
-            .update(dbUpdates)
-            .eq('id', userId)
-            .eq('organization_id', organizationId);
-        if (error) return { success: false, error: 'Não foi possível atualizar o perfil.' };
-        return { success: true };
+    static async updateUserRole(userId: string, organizationId: string, role: string) {
+        const dbRole = assignableRole(role);
+        if (!dbRole) return { success: false, error: 'Função de acesso inválida.' };
+        return this.writeProfile(userId, organizationId, { role: dbRole });
+    }
+
+    static async updateUserProfile(userId: string, organizationId: string, updates: Partial<Profile> & {name?: string}) {
+        const patch = adminProfilePatch(updates);
+        if (!patch) return { success: false, error: 'Campos de perfil inválidos.' };
+        return this.writeProfile(userId, organizationId, { ...patch, updated_at: new Date().toISOString() });
     }
 
     // The Server Action's TypeScript argument is NOT runtime validation.
@@ -119,15 +99,7 @@ export class UserService {
         };
         if (data.full_name !== undefined) safeUpdates.full_name = data.full_name;
         if (data.phone !== undefined) safeUpdates.phone = data.phone;
-        const supabase = createAdminClient();
-        const { error } = await supabase
-            .from('profiles')
-            .update(safeUpdates)
-            .eq('id', userId)
-            .eq('organization_id', organizationId);
-
-        if (error) return { success: false, error: 'Não foi possível atualizar o perfil.' };
-        return { success: true };
+        return this.writeProfile(userId, organizationId, safeUpdates);
     }
 
     static async archiveUser(userId: string, organizationId: string, actorId: string, newOwnerId?: string) {
@@ -146,37 +118,30 @@ export class UserService {
     }
 
     static async createInvitation(email: string, role: string, organizationId: string, invitedBy: string) {
-        const supabase = createAdminClient();
-        
-        // Check if user already exists
-        const { data: existingUser } = await supabase
-            .from('profiles')
-            .select('id')
-            .eq('email', email)
-            .single();
-            
-        if (existingUser) {
-            return { success: false, error: 'Usuário já cadastrado no sistema.' };
+        const dbRole = assignableRole(role);
+        if (!dbRole || typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+            return { success: false, error: 'E-mail ou função de acesso inválidos.' };
         }
-
-        // Set expiration to 7 days from now
-        const expiresAt = new Date();
-        expiresAt.setDate(expiresAt.getDate() + 7);
-
-        const { data, error } = await supabase
-            .from('invitations')
-            .insert({
-                email,
-                role,
-                organization_id: organizationId,
-                invited_by: invitedBy,
+        const address = email.trim();
+        try {
+            const supabase = createAdminClient();
+            // Zero matches are not a database error; a failed lookup is not proof of absence.
+            const existing = await supabase.from('profiles').select('id').eq('email', address).maybeSingle();
+            if (existing.error) return { success: false, error: 'Não foi possível verificar o cadastro.' };
+            if (existing.data) return { success: false, error: 'Usuário já cadastrado no sistema.' };
+            const expiresAt = new Date();
+            expiresAt.setDate(expiresAt.getDate() + 7);
+            const { data, error } = await supabase.from('invitations').insert({
+                email: address, role: dbRole, organization_id: organizationId, invited_by: invitedBy,
                 expires_at: expiresAt.toISOString(),
-            })
-            .select('id')
-            .single();
-
-        if (error) return { success: false, error: 'Não foi possível enviar o convite.' };
-        return { success: true, inviteId: data.id };
+            }).select('id,organization_id,role').single();
+            if (error || typeof data?.id !== 'string' || !data.id || data.organization_id !== organizationId || data.role !== dbRole) {
+                return { success: false, error: 'Geração do convite não confirmada.' };
+            }
+            return { success: true, inviteId: data.id };
+        } catch {
+            return { success: false, error: 'Geração do convite não confirmada.' };
+        }
     }
 
     static async validateInvitation(inviteId: string) {
@@ -197,7 +162,9 @@ export class UserService {
             return { success: false, error: 'Este convite expirou.' };
         }
 
-        return { success: true, data };
+        const role = assignableRole(data.role);
+        if (!role) return { success: false, error: 'Função do convite inválida.' };
+        return { success: true, data: { ...data, role } };
     }
 
     static async acceptInvitation(inviteId: string) {
