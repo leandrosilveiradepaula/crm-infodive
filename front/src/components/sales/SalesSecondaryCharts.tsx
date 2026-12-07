@@ -1,6 +1,5 @@
 'use client';
 
-import { BarChart3, Target } from 'lucide-react';
 import {
     Bar,
     BarChart,
@@ -14,6 +13,7 @@ import {
     YAxis,
 } from 'recharts';
 import { AccessibleChart } from '@/components/charts/AccessibleChart';
+import { WorkspaceGrid, WorkspacePanel, WorkspacePanelHeader } from '@/components/layout/WorkspaceComposition';
 import { formatCurrency } from '@/utils/format';
 import type { EntityDataPoint, StatusDataPoint } from '@/app/(dashboard)/sales/tabs/dashboard-metrics';
 
@@ -24,16 +24,11 @@ interface SalesSecondaryChartsProps {
 
 export function SalesSecondaryCharts({ statusData, entityData }: SalesSecondaryChartsProps) {
     return (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+        <WorkspaceGrid>
             {/* Status Distribution (Pie) */}
-            <div className="lg:col-span-2 rounded-[var(--radius-panel)] border border-border bg-card p-8 flex flex-col shadow-control-ui transition-all hover:shadow-card-ui">
-                <div className="flex items-center gap-2 mb-6">
-                    <div className="p-2 rounded-[var(--radius-panel)] bg-warning-subtle">
-                        <Target className="w-4 h-4 text-warning-readable" />
-                    </div>
-                    <h3 className="text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground">Distribuição por Status</h3>
-                </div>
-                <div className="h-[240px] w-full">
+            <WorkspacePanel span="aside">
+                <WorkspacePanelHeader as="h3" title="Distribuição por status" />
+                <div className="h-[var(--ds-workspace-chart-height)] min-w-0 w-full">
                     <AccessibleChart
                         label="Pedidos por situação"
                         entries={statusData.map((point) => `${point.name}: ${point.value} pedidos`)}
@@ -72,17 +67,12 @@ export function SalesSecondaryCharts({ statusData, entityData }: SalesSecondaryC
                         </ResponsiveContainer>
                     </AccessibleChart>
                 </div>
-            </div>
+            </WorkspacePanel>
 
             {/* Sales Volume by Entity (Bar) */}
-            <div className="lg:col-span-3 rounded-[var(--radius-panel)] border border-border bg-card p-8 flex flex-col shadow-control-ui transition-all hover:shadow-card-ui">
-                <div className="flex items-center gap-2 mb-6">
-                    <div className="p-2 rounded-[var(--radius-panel)] bg-success-subtle">
-                        <BarChart3 className="w-4 h-4 text-success-readable" />
-                    </div>
-                    <h3 className="text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground">Volume por Faturamento</h3>
-                </div>
-                <div className="h-[240px] w-full">
+            <WorkspacePanel span="main">
+                <WorkspacePanelHeader as="h3" title="Volume por faturamento" />
+                <div className="h-[var(--ds-workspace-chart-height)] min-w-0 w-full">
                     <AccessibleChart
                         label="Volume de vendas por faturamento"
                         entries={entityData.map((point) => `${point.name}: ${formatCurrency(point.value)}`)}
@@ -129,7 +119,7 @@ export function SalesSecondaryCharts({ statusData, entityData }: SalesSecondaryC
                         </ResponsiveContainer>
                     </AccessibleChart>
                 </div>
-            </div>
-        </div>
+            </WorkspacePanel>
+        </WorkspaceGrid>
     );
 }

@@ -572,7 +572,7 @@ describe('mail, AI, sales, proposals, and contracts API routes', () => {
             );
             expect(disabled.status).toBe(503);
 
-            vi.stubEnv('CRM_ALLOW_EXTERNAL_AI_FEATURES', 'sales-analysis');
+            vi.stubEnv('CRM_ALLOW_EXTERNAL_DEAL_ANALYSIS', 'true');
             const invalidInput = await salesAlertsPost(
                 makeNextRequest('/api/sales/alerts', {
                     method: 'POST',
@@ -798,17 +798,25 @@ describe('mail, AI, sales, proposals, and contracts API routes', () => {
             );
             expect(invalidInput.status).toBe(400);
 
-            mocks.getGenerativeModel.mockReturnValue({
-                generateContent: async () => ({
-                    response: {
-                        text: () =>
-                            JSON.stringify({
-                                mappedData: [{ name: 'Alpha', cnpj: '00000000000191', contacts: [] }],
-                                stats: { totalDetected: 1, confidenceScore: 0.95 },
-                            }),
-                    },
+            mocks.fetch.mockResolvedValueOnce(
+                Response.json({
+                    candidates: [
+                        {
+                            finishReason: 'STOP',
+                            content: {
+                                parts: [
+                                    {
+                                        text: JSON.stringify({
+                                            mappedData: [{ name: 'Alpha', cnpj: '00000000000191', contacts: [] }],
+                                            stats: { totalDetected: 1, confidenceScore: 0.95 },
+                                        }),
+                                    },
+                                ],
+                            },
+                        },
+                    ],
                 }),
-            });
+            );
 
             const ok = await customersImportPost(
                 new Request('http://localhost/api/customers/import', {
@@ -934,20 +942,33 @@ describe('mail, AI, sales, proposals, and contracts API routes', () => {
             );
             expect(badMime.status).toBe(400);
 
-            mocks.genaiGenerateContent.mockResolvedValueOnce({
-                text: JSON.stringify([
-                    { name: 'Valor Total', sku: '', quantity: 1, unit_price: 1000, total: 1000 },
-                    {
-                        name: 'Servidor Rack 2U',
-                        sku: 'SRV-2U',
-                        quantity: 2,
-                        unit_price: 25000,
-                        total: 50000,
-                        category: 'Hardware',
-                        subcategory: 'Servidor',
-                    },
-                ]),
-            });
+            mocks.fetch.mockResolvedValueOnce(
+                Response.json({
+                    candidates: [
+                        {
+                            finishReason: 'STOP',
+                            content: {
+                                parts: [
+                                    {
+                                        text: JSON.stringify([
+                                            { name: 'Valor Total', sku: '', quantity: 1, unit_price: 1000, total: 1000 },
+                                            {
+                                                name: 'Servidor Rack 2U',
+                                                sku: 'SRV-2U',
+                                                quantity: 2,
+                                                unit_price: 25000,
+                                                total: 50000,
+                                                category: 'Hardware',
+                                                subcategory: 'Servidor',
+                                            },
+                                        ]),
+                                    },
+                                ],
+                            },
+                        },
+                    ],
+                }),
+            );
 
             const ok = await geminiExtractPost(
                 new Request('http://localhost/api/gemini/extract', {

@@ -1,6 +1,11 @@
-import {externalAiDenied,readAiInput} from '@crm/back/lib/external-ai-policy';
-import { logOperationalError } from '@crm/back/lib/operational-telemetry';
-import { GoogleGenerativeAI, type Part } from '@google/generative-ai';
+import { observeApi, logOperationalError } from '@crm/back/lib/operational-telemetry';
+import {
+    externalAiDenied,
+    readAiInput,
+    AiPayloadError,
+    generateExternalPartsJson,
+    type AiPart,
+} from '@crm/back/lib/external-ai-policy';
 import { requireSessionContext } from '@crm/back/lib/auth-server';
 import { runWithNextContext } from '@/lib/next-request-adapter';
 import { NextResponse } from 'next/server';
@@ -11,23 +16,23 @@ async function handlePOST(req: Request) {
     } catch {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    const denied=externalAiDenied('signature-extraction');if(denied)return denied;
+    const denied = externalAiDenied('signature-extraction');
+    if (denied) return denied;
 
     try {
-        const apiKey = process.env.GEMINI_API_KEY;
-        if (!apiKey) {
-            return NextResponse.json({ error: 'Server configuration error: GEMINI_API_KEY missing' }, { status: 500 });
-        }
-        const genAI = new GoogleGenerativeAI(apiKey);
-        const { signature, image } = await readAiInput(req,4200000);
+        const { signature, image } = await readAiInput(req, 4200000);
 
-        if ((!signature&&!image)||(signature!=null&&(typeof signature!=='string'||signature.length>50000))||(image!=null&&(typeof image!=='string'||!/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(image)))) {
+        if (
+            (!signature && !image) ||
+            (signature != null && (typeof signature !== 'string' || signature.length > 50000)) ||
+            (image != null &&
+                (typeof image !== 'string' ||
+                    !/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(image)))
+        ) {
             return NextResponse.json({ error: 'Signature text or image is required' }, { status: 400 });
         }
 
-        const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
-
-        const promptParts: Array<string | Part> = [];
+        const promptParts: AiPart[] = [];
 
         if (image) {
             // Image is expected to be a base64 string (data:image/png;base64,...)
@@ -38,8 +43,8 @@ async function handlePOST(req: Request) {
                 promptParts.push({
                     inlineData: {
                         data: matches[2],
-                        mimeType: matches[1]
-                    }
+                        mimeType: matches[1],
+                    },
                 });
                 promptParts.push('Analise esta imagem de assinatura/cartão de visitas.');
             }
@@ -82,25 +87,34 @@ async function handlePOST(req: Request) {
         }
         `);
 
-        const result = await model.generateContent(promptParts);
-        const response = await result.response;
-        const text = response.text();
-
-        // Limpar markdown se houver
-        const jsonString = text.replace(/```json\n|\n```/g, '').trim();
-
+        const parsed = await generateExternalPartsJson('signature-extraction', promptParts, 4096);
         try {
-            const parsed=JSON.parse(jsonString);
-            if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw Error('Extração inválida.');
-            const fields=['name','email','mobile_phone','landline_phone','whatsapp','role','company','address','linkedin','website'];
-            const data=Object.fromEntries(fields.map(k=>[k,typeof parsed[k]==='string'?parsed[k].slice(0,1000):null]));
-            return NextResponse.json({data,requiresReview:true});
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw Error('Extração inválida.');
+            const record = parsed as Record<string, unknown>;
+            const fields = [
+                'name',
+                'email',
+                'mobile_phone',
+                'landline_phone',
+                'whatsapp',
+                'role',
+                'company',
+                'address',
+                'linkedin',
+                'website',
+            ];
+            const data = Object.fromEntries(
+                fields.map((k) => [k, typeof record[k] === 'string' ? record[k].slice(0, 1000) : null]),
+            );
+            return NextResponse.json({ data, requiresReview: true });
         } catch (error) {
             logOperationalError('api.gemini.parse_signature.response_parse', error);
             return NextResponse.json({ error: 'Falha ao processar resposta da IA' }, { status: 500 });
         }
-
     } catch (error) {
+        if (error instanceof AiPayloadError) {
+            return NextResponse.json({ error: error.message }, { status: error.status });
+        }
         logOperationalError('api.gemini.parse_signature', error);
 
         return NextResponse.json({ error: 'Erro ao processar assinatura' }, { status: 500 });
@@ -108,5 +122,5 @@ async function handlePOST(req: Request) {
 }
 
 export async function POST(req: Request) {
-    return runWithNextContext(() => handlePOST(req), req);
+    return runWithNextContext(() => observeApi('ai.signature-extraction', () => handlePOST(req)), req);
 }

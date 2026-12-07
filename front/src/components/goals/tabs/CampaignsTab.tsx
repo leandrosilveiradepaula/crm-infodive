@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Campaign } from '@/types/goal';
@@ -126,14 +127,9 @@ function CampaignRow({ campaign }: { campaign: Campaign }) {
                         </button>
                     </>
                 ) : (
-                    <button
-                        onClick={handleDelete}
-                        aria-label={`Excluir campanha ${campaign.name}`}
-                        className="p-2.5 text-muted-foreground hover:text-destructive-readable hover:bg-destructive-subtle rounded-[var(--radius-panel)] transition-all border border-transparent hover:border-destructive/20 opacity-0 group-hover:opacity-100"
-                        title="Excluir Campanha"
-                    >
-                        <Trash2 className="h-4 w-4" />
-                    </button>
+                    <RowActionsMenu label={`Ações da campanha ${campaign.name}`} actions={[
+                        {label:'Excluir campanha',ariaLabel:`Excluir campanha ${campaign.name}`,icon:Trash2,destructive:true,onAction:()=>void handleDelete()}
+                    ]} />
                 )}
             </div>
         </div>
@@ -265,4 +261,3 @@ export function CampaignsTab({ campaigns }: CampaignsTabProps) {
         </div>
     );
 }
-

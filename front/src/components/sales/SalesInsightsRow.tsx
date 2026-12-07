@@ -1,7 +1,8 @@
 'use client';
 
-import { ArrowUpRight, Calendar, Target, Zap } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { formatCurrency } from '@/utils/format';
+import { WorkspaceGrid, WorkspacePanel, WorkspacePanelHeader } from '@/components/layout/WorkspaceComposition';
 import type { HeatmapWeek } from '@/app/(dashboard)/sales/tabs/dashboard-metrics';
 
 interface SalesInsightsRowProps {
@@ -22,15 +23,10 @@ export function SalesInsightsRow({
     onNavigateToOrders,
 }: SalesInsightsRowProps) {
     return (
-        <div className="grid gap-4 md:grid-cols-4">
+        <WorkspaceGrid>
             {/* Receivables Heatmap Area */}
-            <div className="md:col-span-2 rounded-[var(--radius-panel)] border border-border bg-card p-8 flex flex-col shadow-control-ui transition-all hover:shadow-card-ui">
-                <div className="flex items-center gap-2 mb-6">
-                    <div className="p-2 rounded-[var(--radius-panel)] bg-warning-subtle">
-                        <Calendar className="w-4 h-4 text-warning-readable" />
-                    </div>
-                    <h3 className="text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground">Heatmap de Recebíveis (8 Semanas)</h3>
-                </div>
+            <WorkspacePanel span="half">
+                <WorkspacePanelHeader as="h3" title="Recebíveis · próximas 8 semanas" />
                 <div className="grid grid-cols-4 gap-2 h-full">
                     {heatmapWeeks.map((week, idx) => {
                         const tintPercent = Math.round((0.05 + week.intensity * 0.2) * 100);
@@ -55,16 +51,11 @@ export function SalesInsightsRow({
                         );
                     })}
                 </div>
-            </div>
+            </WorkspacePanel>
 
             {/* Health Indicator */}
-            <div className="rounded-[var(--radius-panel)] border border-border bg-card p-8 space-y-4 shadow-control-ui transition-all hover:shadow-card-ui">
-                <div className="flex items-center gap-2">
-                    <div className="p-2 rounded-[var(--radius-panel)] bg-success-subtle">
-                        <Target className="w-4 h-4 text-success-readable" />
-                    </div>
-                    <h3 className="text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground">Saúde do Pipeline</h3>
-                </div>
+            <WorkspacePanel span="quarter">
+                <WorkspacePanelHeader as="h3" title="Saúde do pipeline" />
                 <div className="space-y-3">
                     <div className="flex justify-between items-center">
                         <span className="text-metadata-ui text-muted-foreground">Ciclo Completo</span>
@@ -81,16 +72,11 @@ export function SalesInsightsRow({
                         <span className="text-metadata-ui font-semibold text-foreground">{overdueInstallments}</span>
                     </div>
                 </div>
-            </div>
+            </WorkspacePanel>
 
             {/* Quick Actions */}
-            <div className="rounded-[var(--radius-panel)] border border-border bg-card p-8 space-y-4 shadow-control-ui transition-all hover:shadow-card-ui">
-                <div className="flex items-center gap-2">
-                    <div className="p-2 rounded-[var(--radius-panel)] bg-warning-subtle">
-                        <Zap className="w-4 h-4 text-warning-readable" />
-                    </div>
-                    <h3 className="text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground">Ações Rápidas</h3>
-                </div>
+            <WorkspacePanel span="quarter">
+                <WorkspacePanelHeader as="h3" title="Ações rápidas" />
                 <div className="space-y-2">
                     {pendingInvoicesCount > 0 && (
                         <button
@@ -113,7 +99,7 @@ export function SalesInsightsRow({
                         </button>
                     )}
                 </div>
-            </div>
-        </div>
+            </WorkspacePanel>
+        </WorkspaceGrid>
     );
 }

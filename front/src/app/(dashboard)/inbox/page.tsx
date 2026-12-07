@@ -1,3 +1,4 @@
+import { WorkspaceFrame } from '@/components/layout/WorkspaceComposition';
 import {cookies} from 'next/headers';
 import {EmailClient,EmailConnectionRequired} from '@/components/email/EmailClient';
 import {PageHeader} from '@/components/layout/PageHeader';
@@ -18,12 +19,12 @@ export default async function InboxPage({searchParams}:{searchParams:Promise<{ma
                 store.get(MAIL_COOKIES.access)?.value,store.get(MAIL_COOKIES.refresh)?.value,store.get(MAIL_COOKIES.connection)?.value);
         });
     }catch{
-        return <div className="space-y-6"><PageHeader title="Caixa de Entrada"/>
-            <UnavailableWorkspaceState description="Não foi possível verificar a sessão e a conexão de e-mail."/></div>;
+        return <WorkspaceFrame><PageHeader title="Caixa de Entrada"/>
+            <UnavailableWorkspaceState description="Não foi possível verificar a sessão e a conexão de e-mail."/></WorkspaceFrame>;
     }
-    return <div className="flex-1 ds-workspace-stack">
+    return <WorkspaceFrame className="flex-1">
         <PageHeader title="Caixa de Entrada" description="Gerencie suas mensagens da conta Microsoft vinculada."/>
         {query.mail_error==='connection'&&<p role="alert" className="rounded-[var(--radius-control)] border border-border bg-card p-3 text-body-ui text-destructive-readable">Não foi possível concluir a conexão Microsoft. Confirme a identidade vinculada ao CRM e tente novamente.</p>}
         {connected?<EmailClient/>:<EmailConnectionRequired/>}
-    </div>;
+    </WorkspaceFrame>;
 }

@@ -1,27 +1,29 @@
-import {externalAiDenied} from '@crm/back/lib/external-ai-policy';
-import { logOperationalError } from '@crm/back/lib/operational-telemetry';
-import { GoogleGenerativeAI, type Part } from '@google/generative-ai';
+import { observeApi, logOperationalError } from '@crm/back/lib/operational-telemetry';
+import {
+    externalAiDenied,
+    readAiInput,
+    AiPayloadError,
+    generateExternalPartsJson,
+    type AiPart,
+} from '@crm/back/lib/external-ai-policy';
 import { NextResponse } from 'next/server';
 import { requireSessionContext } from '@crm/back/lib/auth-server';
 import { runWithNextContext } from '@/lib/next-request-adapter';
 
 async function handlePOST(req: Request) {
-    try { await requireSessionContext(); }
-    catch { return NextResponse.json({ error: 'Unauthorized' }, { status: 401 }); }
-    const denied=externalAiDenied('company-extraction');if(denied)return denied;
     try {
-        const apiKey = process.env.GEMINI_API_KEY;
-        if (!apiKey) {
-            return NextResponse.json({ error: 'Server configuration error: GEMINI_API_KEY missing' }, { status: 500 });
-        }
-        const genAI = new GoogleGenerativeAI(apiKey);
-        if (Number(req.headers.get('content-length')) > 4200000) return NextResponse.json({ error: 'Arquivo muito grande.' }, { status: 413 });
-        const raw = await req.text();
-        if (raw.length > 4200000) return NextResponse.json({ error: 'Arquivo muito grande.' }, { status: 413 });
-        let input;
-        try { input = JSON.parse(raw); } catch { return NextResponse.json({ error: 'Dados inválidos.' }, { status: 400 }); }
-        const { text, image } = input || {};
-        if ((text != null && (typeof text !== 'string' || text.length > 50000)) || (image != null && typeof image !== 'string')) {
+        await requireSessionContext();
+    } catch {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    const denied = externalAiDenied('company-extraction');
+    if (denied) return denied;
+    try {
+        const { text, image } = await readAiInput(req, 4200000);
+        if (
+            (text != null && (typeof text !== 'string' || text.length > 50000)) ||
+            (image != null && typeof image !== 'string')
+        ) {
             return NextResponse.json({ error: 'Dados inválidos.' }, { status: 400 });
         }
 
@@ -29,9 +31,7 @@ async function handlePOST(req: Request) {
             return NextResponse.json({ error: 'Text or image is required' }, { status: 400 });
         }
 
-        const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
-
-        const promptParts: Array<string | Part> = [];
+        const promptParts: AiPart[] = [];
 
         if (image) {
             const matches = image.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/]+={0,2})$/);
@@ -40,8 +40,8 @@ async function handlePOST(req: Request) {
                 promptParts.push({
                     inlineData: {
                         data: matches[2],
-                        mimeType: matches[1]
-                    }
+                        mimeType: matches[1],
+                    },
                 });
                 promptParts.push('Analise este documento/imagem de empresa (Cartão CNPJ, Cartão de Visitas, etc).');
             } else {
@@ -90,24 +90,37 @@ async function handlePOST(req: Request) {
         }
         `);
 
-        const result = await model.generateContent(promptParts);
-        const response = await result.response;
-        const responseText = response.text();
-
-        const jsonString = responseText.replace(/```json\n|\n```/g, '').trim();
-
+        const parsed = await generateExternalPartsJson('company-extraction', promptParts, 4096);
         try {
-            const parsed = JSON.parse(jsonString);
             if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid extraction');
-            const fields = ['name','cnpj','ie','zip','street','number','complement','neighborhood','city','state','email','phone','website'];
-            const data = Object.fromEntries(fields.map(key => [key, typeof parsed[key] === 'string' ? parsed[key].slice(0,1000) : '']));
+            const record = parsed as Record<string, unknown>;
+            const fields = [
+                'name',
+                'cnpj',
+                'ie',
+                'zip',
+                'street',
+                'number',
+                'complement',
+                'neighborhood',
+                'city',
+                'state',
+                'email',
+                'phone',
+                'website',
+            ];
+            const data = Object.fromEntries(
+                fields.map((key) => [key, typeof record[key] === 'string' ? record[key].slice(0, 1000) : '']),
+            );
             return NextResponse.json({ data });
         } catch (error) {
             logOperationalError('api.gemini.parse_company.response_parse', error);
             return NextResponse.json({ error: 'Falha ao processar resposta da IA' }, { status: 500 });
         }
-
     } catch (error) {
+        if (error instanceof AiPayloadError) {
+            return NextResponse.json({ error: error.message }, { status: error.status });
+        }
         logOperationalError('api.gemini.parse_company', error);
 
         return NextResponse.json({ error: 'Erro ao processar dados da empresa' }, { status: 500 });
@@ -115,5 +128,5 @@ async function handlePOST(req: Request) {
 }
 
 export async function POST(req: Request) {
-    return runWithNextContext(() => handlePOST(req), req);
+    return runWithNextContext(() => observeApi('ai.company-extraction', () => handlePOST(req)), req);
 }

@@ -1,8 +1,9 @@
 'use client';
 
-import { AlertTriangle, Brain, ChevronRight, Loader2, X, Zap } from 'lucide-react';
+import { Brain, ChevronRight, Loader2, X, Zap } from 'lucide-react';
 import { toast } from 'sonner';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
+import { WorkspacePanel, WorkspacePanelHeader } from '@/components/layout/WorkspaceComposition';
 import type { SalesAlertAnalysis, SalesRiskAlert } from '@/app/(dashboard)/sales/tabs/dashboard-metrics';
 
 interface SalesRiskAlertsPanelProps {
@@ -26,18 +27,16 @@ export function SalesRiskAlertsPanel({
 }: SalesRiskAlertsPanelProps) {
     return (
         <>
-            <div className="rounded-[var(--radius-panel)] border border-border bg-card p-8 flex flex-col space-y-6 shadow-control-ui transition-all hover:shadow-card-ui">
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                        <div className="p-2 rounded-[var(--radius-panel)] bg-destructive-subtle">
-                            <AlertTriangle className="w-4 h-4 text-destructive-readable" />
-                        </div>
-                        <h3 className="text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground">Alertas de Risco AI</h3>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-full bg-destructive-subtle text-metadata-ui font-semibold text-foreground border border-border">
-                        {alerts.length} ATIVOS
-                    </span>
-                </div>
+            <WorkspacePanel span="aside">
+                <WorkspacePanelHeader
+                    as="h3"
+                    title="Alertas de risco"
+                    action={
+                        <span className="ds-type-badge rounded-[var(--radius-control)] bg-destructive-subtle text-foreground px-2 py-1">
+                            {alerts.length} ativos
+                        </span>
+                    }
+                />
 
                 <div className="flex-1 overflow-y-auto space-y-3 pr-2 scrollbar-thin scrollbar-thumb-muted max-h-[400px]">
                     {isLoadingAlerts ? (
@@ -85,7 +84,7 @@ export function SalesRiskAlertsPanel({
                         ))
                     )}
                 </div>
-            </div>
+            </WorkspacePanel>
 
             {selectedAlert && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-300">

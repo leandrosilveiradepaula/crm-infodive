@@ -1,15 +1,9 @@
 'use client';
 
-import { Mail, Phone, MapPin, MoreHorizontal, User, Edit, Trash2 } from 'lucide-react';
-import { type Account } from '@/types/account';
-import { Button } from '@/components/ui/button';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
+import { Mail, Phone, MapPin, User, Edit, Trash2 } from 'lucide-react';
+import { type Account } from '@crm/back/contracts/account';
 import { Badge } from '@/components/ui/badge';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 
 interface CustomerCardProps {
     customer: Account;
@@ -32,21 +26,11 @@ export function CustomerCard({ customer, onEdit, onDelete, onView }: CustomerCar
                     )}
                 </div>
 
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <Button aria-label="Opções da empresa" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground hover:bg-muted rounded-full">
-                            <MoreHorizontal className="h-5 w-5" />
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="bg-card border-border text-foreground">
-                        <DropdownMenuItem onClick={() => onEdit(customer)} className="hover:bg-muted cursor-pointer text-metadata-ui font-bold ds-case-default tracking-normal py-2">
-                            <Edit className="mr-2 h-3.5 w-3.5" /> Editar
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => onDelete(customer.id)} className="text-destructive-readable hover:bg-destructive/10 cursor-pointer text-metadata-ui font-bold ds-case-default tracking-normal py-2">
-                            <Trash2 className="mr-2 h-3.5 w-3.5" /> Remover
-                        </DropdownMenuItem>
-                    </DropdownMenuContent>
-                </DropdownMenu>
+                <RowActionsMenu label={`Ações da empresa ${customer.name}`} actions={[
+                    onView && {label:'Abrir detalhes',onAction:()=>onView(customer)},
+                    {label:'Editar',icon:Edit,onAction:()=>onEdit(customer)},
+                    {label:'Excluir',icon:Trash2,destructive:true,onAction:()=>onDelete(customer.id)}
+                ]} />
             </div>
 
             <div className="flex-1 relative z-10">
@@ -84,4 +68,3 @@ export function CustomerCard({ customer, onEdit, onDelete, onView }: CustomerCar
         </div>
     );
 }
-

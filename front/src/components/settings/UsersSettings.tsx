@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { getUsers, updateUserProfile } from '@/api-clients/settings';
@@ -166,29 +167,10 @@ export function UsersSettings() {
                                             </div>
                                         </div>
                                         <div className="w-px h-8 bg-border hidden md:block" />
-                                        <div className="flex items-center gap-2">
-                                            <Button 
-                                                variant="outline" 
-                                                size="sm" 
-                                                className="h-9 text-metadata-ui font-bold border-border hover:bg-muted text-foreground transition-colors px-3 flex items-center"
-                                                onClick={() => setEditingUser(user)}
-                                                disabled={user.status === 'inactive'}
-                                            >
-                                                <Edit2 className="h-3.5 w-3.5 mr-2" />
-                                                Editar
-                                            </Button>
-                                            
-                                            <Button 
-                                                variant="ghost" 
-                                                size="icon" 
-                                                className="h-9 w-9 rounded-[var(--radius-control)] text-muted-foreground hover:text-destructive-readable hover:bg-destructive/10 transition-all"
-                                                onClick={() => setArchivingUser(user)}
-                                                disabled={user.id === currentUser?.id || user.status === 'inactive'}
-                                                title="Arquivar Usuário"
-                                            >
-                                                <UserMinus className="h-4 w-4" />
-                                            </Button>
-                                        </div>
+                                        <RowActionsMenu label={`Ações do usuário ${user.name}`} actions={[
+                                            {label:'Editar usuário',icon:Edit2,disabled:user.status === 'inactive',onAction:()=>setEditingUser(user)},
+                                            {label:'Arquivar usuário',icon:UserMinus,destructive:true,disabled:user.id === currentUser?.id || user.status === 'inactive',onAction:()=>setArchivingUser(user)}
+                                        ]} />
                                     </div>
                                 </div>
                             ))}

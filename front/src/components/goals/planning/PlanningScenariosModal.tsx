@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { FolderOpen, Save, Target, Trash2, TrendingUp, X } from 'lucide-react';
 import type { Scenario } from '@/types/goal';
 
@@ -32,7 +33,7 @@ export function PlanningScenariosModal({
 }: PlanningScenariosModalProps) {
     return (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-            <div className="bg-card border border-border rounded-[var(--radius-panel)] shadow-overlay-ui w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
+            <div data-row-menu-scope="" className="bg-card border border-border rounded-[var(--radius-panel)] shadow-overlay-ui w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
                 <div className="px-6 py-4 border-b border-border flex justify-between items-center bg-muted/30">
                     <div>
                         <h3 className="text-section-title font-semibold text-foreground flex items-center gap-2">
@@ -86,29 +87,35 @@ export function PlanningScenariosModal({
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                         {scenarios.map((scenario) => (
                             <div key={scenario.id} className="bg-card hover:border-primary/50 border border-border rounded-[var(--radius-panel)] p-5 transition-all group relative shadow-control-ui">
-                                <button
-                                    type="button"
-                                    onClick={async (e) => {
-                                        e.stopPropagation();
-                                        await onDeleteScenario(scenario.id);
-                                    }}
-                                    className="absolute top-3 right-3 text-muted-foreground hover:text-destructive-readable opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-[var(--radius-control)] hover:bg-destructive-subtle"
-                                    title="Excluir cenário"
-                                >
-                                    <Trash2 className="h-4 w-4" />
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        onToggleCompare(scenario.id);
-                                        onClose();
-                                    }}
-                                    className={`absolute top-3 right-10 p-1.5 transition-opacity rounded-[var(--radius-control)] ${compareScenarioId === scenario.id ? 'text-primary bg-primary/10 opacity-100' : 'text-muted-foreground hover:text-primary hover:bg-primary/10 opacity-0 group-hover:opacity-100'}`}
-                                    title={compareScenarioId === scenario.id ? 'Parar comparação visual' : 'Comparar no gráfico'}
-                                >
-                                    {compareScenarioId === scenario.id ? <X className="h-4 w-4" /> : <TrendingUp className="h-4 w-4" />}
-                                </button>
+                                <div className="absolute top-3 right-3">
+                                    <RowActionsMenu
+                                        label={`Ações do cenário ${scenario.name}`}
+                                        actions={[
+                                            {
+                                                label: 'Carregar cenário',
+                                                icon: FolderOpen,
+                                                onAction: () => {
+                                                    onLoadScenario(scenario.id);
+                                                    onClose();
+                                                },
+                                            },
+                                            {
+                                                label: compareScenarioId === scenario.id ? 'Parar comparação visual' : 'Comparar no gráfico',
+                                                icon: compareScenarioId === scenario.id ? X : TrendingUp,
+                                                onAction: () => {
+                                                    onToggleCompare(scenario.id);
+                                                    onClose();
+                                                },
+                                            },
+                                            {
+                                                label: 'Excluir cenário',
+                                                icon: Trash2,
+                                                destructive: true,
+                                                onAction: () => void onDeleteScenario(scenario.id),
+                                            },
+                                        ]}
+                                    />
+                                </div>
 
                                 <div
                                     onClick={() => {

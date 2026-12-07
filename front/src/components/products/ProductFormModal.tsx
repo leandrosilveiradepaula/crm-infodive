@@ -1,17 +1,19 @@
 'use client';
 
-import { useState, useEffect,useRef } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { useState, useEffect, useRef, useId } from 'react';
+import { Dialog } from '@/components/ui/dialog';
+import { FormDialogContent, FormDialogHeader, FormDialogForm, FormDialogFields, FormDialogFooter } from '@/components/layout/FormDialogComposition';
+import { useDialogBackgroundInert } from '@/components/ui/useDialogBackgroundInert';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { createProduct, updateProduct } from '@/api-clients/products';
-import { Loader2, Package, Server, Laptop, Cloud, Shield, Database, Layout, HardDrive, Cpu, DatabaseBackup, Archive, Network, Smartphone } from 'lucide-react';
+import { Loader2, Server, Laptop, Cloud, Shield, Database, Layout, HardDrive, Cpu, DatabaseBackup, Archive, Network, Smartphone } from 'lucide-react';
 import { ThemeInput, ThemeLabel, ThemeSectionHeader } from '@/components/ui/theme/ThemeComponents';
 import { Switch } from '@/components/ui/switch';
-import { type Product } from '@/types/product';
+import { type Product } from '@crm/back/contracts/product';
 import { useRouter } from 'next/navigation';
-import { pickCatalogProductFields } from '@/lib/product-mutation-validation';
+import { pickCatalogProductFields } from '@crm/back/contracts/product-mutation-validation';
 
 interface ProductFormModalProps {
     open: boolean;
@@ -47,6 +49,8 @@ const defaultSubcategories: Record<string, string[]> = {
 
 export function ProductFormModal({ open, onOpenChange, product, existingBrands, existingCategories, existingSubcategories = {}, registeredManufacturers = [] }: ProductFormModalProps) {
     const router = useRouter();
+    const formId = useId();
+    useDialogBackgroundInert(open);
     const [loading, setLoading] = useState(false);
     const [saveError,setSaveError]=useState<string|null>(null);
     const pending=useRef(false);
@@ -126,28 +130,21 @@ export function ProductFormModal({ open, onOpenChange, product, existingBrands, 
 
     return (
         <Dialog open={open} onOpenChange={next=>{if(!pending.current){setSaveError(null);onOpenChange(next);}}}>
-            <DialogContent className="sm:max-w-3xl bg-card border-border text-foreground p-0 overflow-hidden rounded-[2rem] shadow-card-ui animate-in zoom-in-95 duration-300">
-                <DialogHeader className="bg-surface-subtle p-10 border-b border-border relative">
-                    <div className="absolute top-0 right-0 w-32 h-full bg-primary/5 blur-3xl rounded-full -mr-16 pointer-events-none" />
-                    <DialogTitle className="text-page-title font-semibold tracking-normal text-foreground flex items-center gap-3 relative z-10">
-                        <div className="p-2.5 bg-primary/20 rounded-[var(--radius-panel)]">
-                            <Package className="h-5 w-5 text-primary" />
-                        </div>
-                        {product ? 'Editar Produto' : 'Novo Produto'}
-                    </DialogTitle>
-                    <DialogDescription className="text-muted-foreground text-metadata-ui font-semibold ds-case-default tracking-normal mt-2 relative z-10">
-                        Gerencie as especificações técnicas do seu catálogo
-                    </DialogDescription>
-                </DialogHeader>
+            <FormDialogContent width="wide">
+                <FormDialogHeader
+                    title={product ? 'Editar Produto' : 'Novo Produto'}
+                    description="Gerencie as especificações técnicas do seu catálogo"
+                />
 
-                <form onSubmit={handleSubmit} className="space-y-8 p-10 max-h-[70vh] overflow-y-auto">
+                <FormDialogForm onSubmit={handleSubmit}>
+                    <FormDialogFields>
                     <div className="space-y-4">
                         <ThemeSectionHeader title="Identificação" />
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-[var(--ds-form-dialog-field-gap)]">
                             <div className="space-y-1">
-                                <ThemeLabel>Nome do Produto</ThemeLabel>
+                                <ThemeLabel htmlFor={`${formId}-name`}>Nome do Produto</ThemeLabel>
                                 <ThemeInput
-                                    aria-label="Nome do Produto"
+                                    id={`${formId}-name`} aria-label="Nome do Produto"
                                     value={formData.name}
                                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                                     required
@@ -155,9 +152,9 @@ export function ProductFormModal({ open, onOpenChange, product, existingBrands, 
                                 />
                             </div>
                             <div className="space-y-1">
-                                <ThemeLabel>SKU / Part Number</ThemeLabel>
+                                <ThemeLabel htmlFor={`${formId}-sku`}>SKU / Part Number</ThemeLabel>
                                 <ThemeInput
-                                    aria-label="SKU / Part Number"
+                                    id={`${formId}-sku`} aria-label="SKU / Part Number"
                                     value={formData.sku}
                                     onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
                                     className="font-mono"
@@ -168,10 +165,10 @@ export function ProductFormModal({ open, onOpenChange, product, existingBrands, 
                         </div>
                         <div className="flex items-center justify-between p-3 bg-muted/30 rounded-[var(--radius-panel)] border border-border/50">
                             <div className="space-y-0.5">
-                                <ThemeLabel className="mb-0">Exibir SKU na Proposta</ThemeLabel>
+                                <ThemeLabel className="mb-0" htmlFor={`${formId}-show-sku`}>Exibir SKU na Proposta</ThemeLabel>
                                 <p className="text-metadata-ui text-muted-foreground">O SKU/Partnumber será visível na tabela de investimentos da proposta PDF e no portal.</p>
                             </div>
-                            <Switch
+                            <Switch id={`${formId}-show-sku`}
                                 checked={formData.show_sku_on_proposal !== false}
                                 onCheckedChange={(checked) => setFormData({ ...formData, show_sku_on_proposal: checked })}
                             />
@@ -180,18 +177,18 @@ export function ProductFormModal({ open, onOpenChange, product, existingBrands, 
 
                     <div className="space-y-4 pt-2">
                         <ThemeSectionHeader title="Classificação" iconColor="bg-stage-proposal" />
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-[var(--ds-form-dialog-field-gap)]">
                             {/* Category */}
                             <div className="space-y-1">
-                                <ThemeLabel>Categoria</ThemeLabel>
+                                <ThemeLabel htmlFor={`${formId}-category`}>Categoria</ThemeLabel>
                                 {isCustomCategory ? (
-                                    <div className="flex gap-2">
-                                        <ThemeInput
+                                    <div className="flex flex-wrap gap-2">
+                                        <ThemeInput id={`${formId}-category`}
                                             value={formData.category}
                                             onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                                             placeholder="Nova categoria..."
                                         />
-                                        <Button type="button" variant="outline" size="sm" onClick={() => setIsCustomCategory(false)} className="bg-muted text-foreground border-border hover:bg-muted/80 h-[34px]">Listar</Button>
+                                        <Button type="button" variant="outline" size="sm" onClick={() => setIsCustomCategory(false)} className="shrink-0">Listar</Button>
                                     </div>
                                 ) : (
                                     <Select
@@ -205,7 +202,7 @@ export function ProductFormModal({ open, onOpenChange, product, existingBrands, 
                                             }
                                         }}
                                     >
-                                        <SelectTrigger className="bg-background border-border text-foreground h-[34px] rounded-[var(--radius-panel)] text-metadata-ui font-bold focus:ring-1 focus:ring-primary border">
+                                        <SelectTrigger id={`${formId}-category`} aria-label="Categoria" className="w-full h-[var(--ds-control-height-default)]">
                                             <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent className="bg-popover border-border text-popover-foreground">
@@ -221,15 +218,15 @@ export function ProductFormModal({ open, onOpenChange, product, existingBrands, 
 
                             {/* Subcategory */}
                             <div className="space-y-1">
-                                <ThemeLabel>Subcategoria</ThemeLabel>
+                                <ThemeLabel htmlFor={`${formId}-subcategory`}>Subcategoria</ThemeLabel>
                                 {isCustomSubcategory ? (
-                                    <div className="flex gap-2">
-                                        <ThemeInput
+                                    <div className="flex flex-wrap gap-2">
+                                        <ThemeInput id={`${formId}-subcategory`}
                                             value={formData.subcategory}
                                             onChange={(e) => setFormData({ ...formData, subcategory: e.target.value })}
                                             placeholder="Nova subcategoria..."
                                         />
-                                        <Button type="button" variant="outline" size="sm" onClick={() => setIsCustomSubcategory(false)} className="bg-muted text-foreground border-border hover:bg-muted/80 h-[34px]">Listar</Button>
+                                        <Button type="button" variant="outline" size="sm" onClick={() => setIsCustomSubcategory(false)} className="shrink-0">Listar</Button>
                                     </div>
                                 ) : (
                                     <Select
@@ -243,7 +240,7 @@ export function ProductFormModal({ open, onOpenChange, product, existingBrands, 
                                             }
                                         }}
                                     >
-                                        <SelectTrigger className="bg-background border-border text-foreground h-[34px] rounded-[var(--radius-panel)] text-metadata-ui font-bold focus:ring-1 focus:ring-primary border">
+                                        <SelectTrigger id={`${formId}-subcategory`} aria-label="Subcategoria" className="w-full h-[var(--ds-control-height-default)]">
                                             <SelectValue placeholder="Selecione..." />
                                         </SelectTrigger>
                                         <SelectContent className="bg-popover border-border text-popover-foreground">
@@ -257,15 +254,15 @@ export function ProductFormModal({ open, onOpenChange, product, existingBrands, 
 
                         {/* Brand */}
                         <div className="space-y-1">
-                            <ThemeLabel>Fabricante</ThemeLabel>
+                            <ThemeLabel htmlFor={`${formId}-brand`}>Fabricante</ThemeLabel>
                             {isCustomBrand ? (
-                                <div className="flex gap-2">
-                                    <ThemeInput
+                                <div className="flex flex-wrap gap-2">
+                                    <ThemeInput id={`${formId}-brand`}
                                         value={formData.brand}
                                         onChange={(e) => setFormData({ ...formData, brand: e.target.value })}
                                         placeholder="Novo fabricante..."
                                     />
-                                    <Button type="button" variant="outline" size="sm" onClick={() => setIsCustomBrand(false)} className="bg-muted text-foreground border-border hover:bg-muted/80 h-[34px]">Listar</Button>
+                                    <Button type="button" variant="outline" size="sm" onClick={() => setIsCustomBrand(false)} className="shrink-0">Listar</Button>
                                 </div>
                             ) : (
                                 <Select
@@ -279,7 +276,7 @@ export function ProductFormModal({ open, onOpenChange, product, existingBrands, 
                                         }
                                     }}
                                 >
-                                    <SelectTrigger aria-label="Fabricante" className="bg-background border-border text-foreground h-[34px] rounded-[var(--radius-panel)] text-metadata-ui font-bold focus:ring-1 focus:ring-primary border">
+                                    <SelectTrigger id={`${formId}-brand`} aria-label="Fabricante" className="w-full h-[var(--ds-control-height-default)]">
                                         <SelectValue placeholder="Selecione..." />
                                     </SelectTrigger>
                                     <SelectContent className="bg-popover border-border text-popover-foreground">
@@ -294,23 +291,27 @@ export function ProductFormModal({ open, onOpenChange, product, existingBrands, 
                     <div className="space-y-4 pt-2">
                         <ThemeSectionHeader title="Detalhes" iconColor="bg-success" />
                         <div className="space-y-2">
-                            <ThemeLabel>Ícone</ThemeLabel>
-                            <div className="flex gap-2 flex-wrap">
+                            <p id={`${formId}-icon-label`} className="ds-type-label text-muted-foreground">Ícone</p>
+                            <div role="group" aria-labelledby={`${formId}-icon-label`} className="flex gap-2 flex-wrap">
                                 {iconOptions.map((opt) => (
-                                    <div
+                                    <Button
                                         key={opt.value}
+                                        type="button"
+                                        size="icon"
+                                        variant={formData.icon === opt.value ? 'default' : 'outline'}
+                                        aria-label={opt.label}
+                                        aria-pressed={formData.icon === opt.value}
                                         onClick={() => setFormData({ ...formData, icon: opt.value })}
-                                        className={`p-2.5 rounded-[var(--radius-panel)] border cursor-pointer transition-all ${formData.icon === opt.value ? 'bg-primary border-primary text-white shadow-card-ui shadow-primary/20' : 'bg-card border-border hover:border-muted-foreground/30 text-muted-foreground hover:text-foreground'}`}
                                     >
-                                        <opt.icon className="h-4 w-4" />
-                                    </div>
+                                        <opt.icon aria-hidden="true" />
+                                    </Button>
                                 ))}
                             </div>
                         </div>
 
                         <div className="space-y-1">
-                            <ThemeLabel>Descrição</ThemeLabel>
-                            <Textarea
+                            <ThemeLabel htmlFor={`${formId}-description`}>Descrição</ThemeLabel>
+                            <Textarea id={`${formId}-description`}
                                 value={formData.description}
                                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                                 className="bg-background border-border text-foreground h-24 rounded-[var(--radius-panel)] text-metadata-ui shadow-none resize-none"
@@ -320,23 +321,18 @@ export function ProductFormModal({ open, onOpenChange, product, existingBrands, 
                     </div>
 
                     {saveError&&<p ref={errorRef} tabIndex={-1} role="alert" className="text-body-ui text-destructive-readable">{saveError}</p>}
-                    <DialogFooter className="border-t border-border p-10 bg-muted/20 flex items-center justify-end gap-3">
-                        <Button type="button" variant="ghost" disabled={loading} onClick={() => onOpenChange(false)} className="h-12 px-6 text-muted-foreground hover:text-foreground hover:bg-muted font-bold rounded-[var(--radius-panel)] transition-all">
+                    </FormDialogFields>
+                    <FormDialogFooter>
+                        <Button type="button" variant="ghost" size="lg" disabled={loading} onClick={() => onOpenChange(false)}>
                             Cancelar
                         </Button>
-                        <Button type="submit" disabled={loading} className="h-12 px-10 bg-primary hover:bg-primary/90 text-white font-semibold rounded-[var(--radius-panel)] shadow-card-ui shadow-primary/20 min-w-[180px] transition-all active:scale-95 ds-case-default text-metadata-ui tracking-normal flex items-center gap-2">
-                            {loading ? (
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                            ) : (
-                                <div className="p-1 bg-white/20 rounded-[var(--radius-control)] group-hover:scale-110 transition-transform">
-                                    <Package className="h-3 w-3" />
-                                </div>
-                            )}
+                        <Button type="submit" disabled={loading} size="lg">
+                            {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
                             {product ? 'Salvar Alterações' : 'Criar Produto'}
                         </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
+                    </FormDialogFooter>
+                </FormDialogForm>
+            </FormDialogContent>
         </Dialog >
     );
 }

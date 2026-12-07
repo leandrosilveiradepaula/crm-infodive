@@ -1,7 +1,8 @@
 'use client';
 
-import { Contact } from '@/types/contact';
-import { Button } from '@/components/ui/button';
+import type { Contact } from '@crm/back/contracts/contact';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
+import { DirectoryMobileDetails } from '@/components/layout/DirectoryMobileDetails';
 import { Pencil, Trash2, Mail, Phone } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -14,7 +15,7 @@ interface ContactsTableProps {
 export function ContactsTable({ contacts, onEdit, onDelete }: ContactsTableProps) {
     return (
         <div role="region" aria-label="Tabela de contatos" tabIndex={0} data-qa-region="directory-table" className="min-w-0 max-w-full overflow-x-auto focus-ring bg-card border border-border rounded-[var(--radius-panel)]">
-            <table aria-label="Contatos" className="w-full min-w-[var(--ds-directory-table-min-width)] ds-directory-data ds-type-table">
+            <table aria-label="Contatos" className="w-full md:min-w-[var(--ds-directory-table-min-width)] ds-directory-data ds-type-table ds-directory-responsive">
                 <thead>
                     <tr className="border-b border-border bg-muted/30">
                         <th scope="col" className="text-left ds-type-table-heading text-muted-foreground">Nome</th>
@@ -34,6 +35,18 @@ export function ContactsTable({ contacts, onEdit, onDelete }: ContactsTableProps
                             .join('')
                             .toUpperCase();
 
+                        const email = contact.email ? (
+                            <a href={`mailto:${contact.email}`} className="flex items-center gap-1.5 text-metadata-ui text-muted-foreground hover:text-primary transition-colors">
+                                <Mail className="h-3 w-3 shrink-0" />
+                                <span className="ds-directory-field">{contact.email}</span>
+                            </a>
+                        ) : <span className="text-metadata-ui text-muted-foreground">—</span>;
+                        const phone = contact.mobile_phone ? (
+                            <a href={`tel:${contact.mobile_phone}`} className="flex items-center gap-1.5 text-metadata-ui text-muted-foreground hover:text-foreground transition-colors">
+                                <Phone className="h-3 w-3 shrink-0" />
+                                <span className="ds-directory-field">{contact.mobile_phone}</span>
+                            </a>
+                        ) : <span className="text-metadata-ui text-muted-foreground">—</span>;
                         return (
                             <tr
                                 key={contact.id}
@@ -49,22 +62,16 @@ export function ContactsTable({ contacts, onEdit, onDelete }: ContactsTableProps
                                         </div>
                                         <p className="font-bold text-foreground text-body-ui ds-directory-field">{contact.name}</p>
                                     </div>
+                                    <DirectoryMobileDetails fields={[
+                                        ['E-mail', email], ['Telefone', phone],
+                                        ['Empresa', contact.account?.name || '—'], ['Cargo', contact.role || '—'],
+                                    ]} />
                                 </td>
                                 <td>
-                                    {contact.email ? (
-                                        <a href={`mailto:${contact.email}`} className="flex items-center gap-1.5 text-metadata-ui text-muted-foreground hover:text-primary transition-colors">
-                                            <Mail className="h-3 w-3 shrink-0" />
-                                            <span className="ds-directory-field">{contact.email}</span>
-                                        </a>
-                                    ) : <span className="text-metadata-ui text-muted-foreground">—</span>}
+                                    {email}
                                 </td>
                                 <td>
-                                    {contact.mobile_phone ? (
-                                        <a href={`tel:${contact.mobile_phone}`} className="flex items-center gap-1.5 text-metadata-ui text-muted-foreground hover:text-foreground transition-colors">
-                                            <Phone className="h-3 w-3 shrink-0" />
-                                            {contact.mobile_phone}
-                                        </a>
-                                    ) : <span className="text-metadata-ui text-muted-foreground">—</span>}
+                                    {phone}
                                 </td>
                                 <td className="text-metadata-ui text-muted-foreground font-medium ds-directory-field">
                                     {contact.account?.name || '—'}
@@ -73,14 +80,10 @@ export function ContactsTable({ contacts, onEdit, onDelete }: ContactsTableProps
                                     {contact.role || '—'}
                                 </td>
                                 <td>
-                                    <div className="flex items-center gap-1 justify-end">
-                                        <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground" aria-label={`Editar contato ${contact.name}`} onClick={() => onEdit(contact)}>
-                                            <Pencil className="h-3.5 w-3.5" />
-                                        </Button>
-                                        <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive-readable" aria-label={`Excluir contato ${contact.name}`} onClick={() => onDelete(contact.id)}>
-                                            <Trash2 className="h-3.5 w-3.5" />
-                                        </Button>
-                                    </div>
+                                    <div className="flex justify-end"><RowActionsMenu label={`Ações do contato ${contact.name}`} actions={[
+                                    {label:'Editar', ariaLabel:`Editar contato ${contact.name}`, icon:Pencil, onAction:()=>onEdit(contact)},
+                                    {label:'Excluir', ariaLabel:`Excluir contato ${contact.name}`, icon:Trash2, destructive:true, onAction:()=>onDelete(contact.id)}
+                                ]} /></div>
                                 </td>
                             </tr>
                         );

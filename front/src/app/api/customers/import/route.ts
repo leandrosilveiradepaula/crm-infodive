@@ -1,29 +1,51 @@
-import { externalAiDenied, readAiInput, externalAiConfig } from '@crm/back/lib/external-ai-policy';
-import { logOperationalError } from '@crm/back/lib/operational-telemetry';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { observeApi, logOperationalError } from '@crm/back/lib/operational-telemetry';
+import { externalAiDenied, readAiInput, AiPayloadError, generateExternalJson } from '@crm/back/lib/external-ai-policy';
 import { NextResponse } from 'next/server';
 import { requireSessionContext } from '@crm/back/lib/auth-server';
 import { runWithNextContext } from '@/lib/next-request-adapter';
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
+interface CustomerImportStats {
+    totalDetected?: unknown;
+    confidenceScore?: unknown;
+}
+
+interface CustomerImportPayload {
+    mappedData?: unknown;
+    stats?: CustomerImportStats;
+}
+
+function isValidImportRow(row: unknown): boolean {
+    if (!row || typeof row !== 'object') return false;
+    const item = row as Record<string, unknown>;
+    return (
+        typeof item.name === 'string' &&
+        Boolean(item.name.trim()) &&
+        typeof item.cnpj === 'string' &&
+        Boolean(item.cnpj.trim())
+    );
+}
 
 async function handlePOST(req: Request) {
     try {
         await requireSessionContext();
+    } catch {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    try {
         const denied = externalAiDenied('customer-import');
         if (denied) return denied;
-        const { fileName, fileContent, contentType } = await readAiInput(req, 300000) as Record<string,unknown>;
+        const { fileName, fileContent, contentType } = await readAiInput(req, 300000);
 
-        if (typeof fileContent !== 'string' || !fileContent.trim() || typeof fileName !== 'string' || fileName.length > 300 || typeof contentType !== 'string' || contentType.length > 150) {
+        if (
+            typeof fileContent !== 'string' ||
+            !fileContent.trim() ||
+            typeof fileName !== 'string' ||
+            fileName.length > 300 ||
+            typeof contentType !== 'string' ||
+            contentType.length > 150
+        ) {
             return NextResponse.json({ error: 'Conteúdo do arquivo é obrigatório' }, { status: 400 });
         }
-
-        const model = genAI.getGenerativeModel({ 
-            model: externalAiConfig('customer-import').model,
-            generationConfig: {
-                responseMimeType: "application/json",
-            }
-        });
 
         const prompt = `
         Você é um especialista em análise de dados de CRM. 
@@ -96,24 +118,40 @@ async function handlePOST(req: Request) {
         4. Retorne APENAS o JSON, sem markdown.
         `;
 
-        const result = await model.generateContent(prompt);
-        const response = await result.response;
-        const responseText = response.text();
-
+        const raw = await generateExternalJson('customer-import', prompt, 8192);
         try {
-            const data = JSON.parse(responseText);
+            const data = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as CustomerImportPayload) : null;
+            const stats = data?.stats && typeof data.stats === 'object' ? data.stats : null;
+            if (
+                !data ||
+                !Array.isArray(data.mappedData) ||
+                data.mappedData.length > 500 ||
+                data.mappedData.some((row) => !isValidImportRow(row)) ||
+                !stats ||
+                typeof stats.totalDetected !== 'number' ||
+                !Number.isSafeInteger(stats.totalDetected) ||
+                stats.totalDetected < data.mappedData.length ||
+                typeof stats.confidenceScore !== 'number' ||
+                !Number.isFinite(stats.confidenceScore) ||
+                stats.confidenceScore < 0 ||
+                stats.confidenceScore > 1
+            ) {
+                throw Error('Importação inválida.');
+            }
             return NextResponse.json(data);
         } catch (error) {
             logOperationalError('api.customers.import.response_parse', error);
             return NextResponse.json({ error: 'Falha ao processar os dados com IA' }, { status: 500 });
         }
-
     } catch (error) {
+        if (error instanceof AiPayloadError) {
+            return NextResponse.json({ error: error.message }, { status: error.status });
+        }
         logOperationalError('api.customers.import', error);
         return NextResponse.json({ error: 'Erro ao importar clientes' }, { status: 500 });
     }
 }
 
 export async function POST(req: Request) {
-    return runWithNextContext(() => handlePOST(req), req);
+    return runWithNextContext(() => observeApi('ai.customer-import', () => handlePOST(req)), req);
 }

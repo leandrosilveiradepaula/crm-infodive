@@ -1,8 +1,8 @@
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import React from 'react';
 import { FileText, Calendar, Eye, CheckCircle2, TrendingUp, Send, AlertCircle, Clock } from 'lucide-react';
-import { formatCurrency } from '@/utils/format';
-import type { Proposal } from '@/types/proposal';
-import { Button } from '@/components/ui/button';
+import { formatCurrency } from '@crm/back/contracts/format';
+import type { Proposal } from '@crm/back/contracts/proposal';
 
 interface ProposalRowProps {
     proposal: Proposal;
@@ -42,7 +42,8 @@ export function ProposalRow({ proposal, onView }: ProposalRowProps) {
                             </span>
                         </div>
                         <h4 className="text-body-ui font-bold text-foreground mb-1 break-words tracking-normal">
-                            {proposal.title}
+                            <button type="button" className="focus-ring text-left break-words hover:text-primary"
+                                aria-label={`Abrir proposta ${proposal.title || proposal.number}`} onClick={() => onView(proposal)}>{proposal.title}</button>
                         </h4>
                         <div className="flex flex-wrap items-center gap-3 text-metadata-ui text-muted-foreground font-medium">
                             <span className="flex items-center gap-1">
@@ -68,9 +69,9 @@ export function ProposalRow({ proposal, onView }: ProposalRowProps) {
                             {formatCurrency(proposal.total)}
                         </p>
                     </div>
-                    <Button type="button" variant="outline" size="sm" aria-label={`Abrir proposta ${proposal.title || proposal.number}`} onClick={() => onView(proposal)}>
-                        <Eye aria-hidden="true" /> Abrir
-                    </Button>
+                    <RowActionsMenu label={`Ações da proposta ${proposal.title || proposal.number}`} actions={[
+                        {label:'Abrir proposta',icon:Eye,onAction:()=>onView(proposal)}
+                    ]} />
                 </div>
             </div>
         </article>

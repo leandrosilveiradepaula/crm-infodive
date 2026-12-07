@@ -57,6 +57,14 @@ export default function DashboardShell({ children }: { children: React.ReactNode
 
     return (
         <div data-slot="crm-dashboard-shell" className="flex h-dvh overflow-hidden bg-background transition-colors">
+            <a href="#crm-workspace-content" data-slot="crm-skip-navigation" inert={isMobileMenuOpen}
+                className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-[var(--radius-control)] focus:bg-surface-raised focus:text-foreground focus:shadow-overlay-ui ds-type-label focus-ring"
+                onClick={event => {
+                    const content = document.getElementById('crm-workspace-content');
+                    if (content) { event.preventDefault(); content.focus(); }
+                }}>
+                Ir para o conteúdo principal
+            </a>
             <Sidebar
                 isMobileMenuOpen={isMobileMenuOpen}
                 setIsMobileMenuOpen={setIsMobileMenuOpen}
@@ -81,7 +89,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                     isSidebarCollapsed={isSidebarCollapsed}
                     onToggleSidebar={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
                 />
-                <div className="flex-1 overflow-auto px-3 pb-3 sm:px-4 lg:px-6 lg:pb-6 w-full">
+                <div id="crm-workspace-content" tabIndex={-1} className="flex-1 overflow-auto px-3 pb-3 sm:px-4 lg:px-6 lg:pb-6 w-full focus-ring">
                     <div className="app-content">{children}</div>
                 </div>
             </main>

@@ -1,18 +1,12 @@
 'use client';
 
-import { Lead } from '@/types/lead';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
+import type { Lead } from '@crm/back/contracts/lead';
 import { Mail, Phone, Building, Briefcase, CheckCircle, Trash2, Edit, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { MoreVertical } from 'lucide-react';
 
 interface LeadCardProps {
     lead: Lead;
@@ -34,24 +28,11 @@ export function LeadCard({ lead, onEdit, onDelete, onConvert, onEnrich }: LeadCa
         <Card className="bg-card border-border hover:border-primary/30 transition-all duration-300 group relative overflow-hidden rounded-[var(--radius-panel)] hover:-translate-y-0.5 hover:shadow-card-ui">
             <CardContent className="p-3 relative z-10">
                 <div className="absolute top-2 right-2">
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button aria-label="Opções do lead" variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground hover:bg-muted rounded-[var(--radius-control)]">
-                                <MoreVertical className="h-4 w-4" />
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="bg-popover border-border text-popover-foreground">
-                            <DropdownMenuItem onClick={() => onEnrich(lead)} className="hover:bg-muted hover:text-foreground cursor-pointer text-metadata-ui font-medium py-1.5 text-foreground">
-                                <Sparkles className="h-3 w-3 mr-2" /> Pesquisa comercial
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => onEdit(lead)} className="hover:bg-muted hover:text-foreground cursor-pointer text-metadata-ui font-bold ds-case-default tracking-normal py-1.5">
-                                <Edit className="h-3 w-3 mr-2" /> Editar
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => onDelete(lead)} className="text-destructive-readable hover:bg-destructive/10 hover:text-destructive-readable cursor-pointer text-metadata-ui font-bold ds-case-default tracking-normal py-1.5">
-                                <Trash2 className="h-3 w-3 mr-2" /> Remover
-                            </DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
+                    <RowActionsMenu label={`Ações do lead ${lead.contact_name || lead.company || ''}`} actions={[
+                        {label:'Pesquisar empresa',icon:Sparkles,onAction:()=>onEnrich(lead)},
+                        {label:'Editar',icon:Edit,onAction:()=>onEdit(lead)},
+                        {label:'Excluir',icon:Trash2,destructive:true,onAction:()=>onDelete(lead)}
+                    ]} />
                 </div>
 
                 <div className="flex items-center gap-2.5 mb-2">
@@ -60,7 +41,7 @@ export function LeadCard({ lead, onEdit, onDelete, onConvert, onEnrich }: LeadCa
                             {lead.contact_name ? lead.contact_name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase() : 'L'}
                         </AvatarFallback>
                     </Avatar>
-                    <div className="pr-6 overflow-hidden">
+                    <div className="pr-10 overflow-hidden">
                         <h3 className="text-foreground font-bold text-metadata-ui leading-tight line-clamp-1 group-hover:text-primary transition-colors">{lead.contact_name}</h3>
                         <p className="text-foreground text-metadata-ui font-semibold ds-case-default tracking-normal flex items-center gap-1 mt-0.5">
                             <Building className="h-2.5 w-2.5" />
@@ -112,4 +93,3 @@ export function LeadCard({ lead, onEdit, onDelete, onConvert, onEnrich }: LeadCa
         </Card>
     );
 }
-

@@ -1,8 +1,12 @@
-import {externalAiDenied,readAiInput} from '@crm/back/lib/external-ai-policy';
-import { logOperationalError } from '@crm/back/lib/operational-telemetry';
+import { observeApi, logOperationalError } from '@crm/back/lib/operational-telemetry';
+import {
+    externalAiDenied,
+    readAiInput,
+    AiPayloadError,
+    generateExternalPartsJson,
+} from '@crm/back/lib/external-ai-policy';
 import { requireSessionContext } from '@crm/back/lib/auth-server';
 import { runWithNextContext } from '@/lib/next-request-adapter';
-import { GoogleGenAI } from '@google/genai';
 import { NextResponse } from 'next/server';
 
 type ExtractedProduct = {
@@ -20,20 +24,21 @@ async function handlePOST(request: Request) {
     } catch {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    const denied=externalAiDenied('product-extraction');if(denied)return denied;
-
-    // 2. Validation
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-        return NextResponse.json({ error: 'Server configuration error: GEMINI_API_KEY missing' }, { status: 500 });
-    }
+    const denied = externalAiDenied('product-extraction');
+    if (denied) return denied;
 
     try {
-        const client = new GoogleGenAI({ apiKey });
-        const payload = await readAiInput(request,7000000);
+        const payload = await readAiInput(request, 7000000);
         const { imageData, mimeType } = payload;
 
-        if (typeof imageData!=='string'||!imageData||imageData.length>6500000||!/^[A-Za-z0-9+/]+={0,2}$/.test(imageData)||!['image/png','image/jpeg','image/webp','application/pdf'].includes(mimeType)) {
+        if (
+            typeof imageData !== 'string' ||
+            !imageData ||
+            imageData.length > 6500000 ||
+            !/^[A-Za-z0-9+/]+={0,2}$/.test(imageData) ||
+            typeof mimeType !== 'string' ||
+            !['image/png', 'image/jpeg', 'image/webp', 'application/pdf'].includes(mimeType)
+        ) {
             return NextResponse.json({ error: "Os campos 'imageData' e 'mimeType' são obrigatórios." }, { status: 400 });
         }
 
@@ -54,79 +59,67 @@ REGRAS IMPORTANTES:
 3. Se não houver cabeçalhos claros, infira pelo conteúdo. 
 4. Apenas devolva o JSON, sem markdown.`;
 
-        let lastError: unknown;
-
-        // One configured model only: no automatic fallback charges.
-        const configuredModel=process.env.CRM_GEMINI_MODEL;
-        if(!configuredModel||!/^gemini-[a-z0-9.-]{1,80}$/.test(configuredModel))throw Error('Modelo não configurado.');
-        for (const modelName of [configuredModel]) {
-            try {
-                const result = await client.models.generateContent({
-                    model: modelName,
-                    contents: [{
-                        role: "user",
-                        parts: [
-                            { text: prompt },
-                            { inlineData: { data: imageData, mimeType } }
-                        ]
-                    }]
-                });
-
-                const text = result.text;
-                if (!text) throw new Error('Resposta vazia do modelo');
-
-                // Match JSON array
-                let parsedData: ExtractedProduct[];
-                const jsonMatch = text.match(/\[[\s\S]*\]/);
-                if (jsonMatch) {
-                    parsedData = JSON.parse(jsonMatch[0]);
-                } else {
-                    parsedData = JSON.parse(text);
-                }
-
-                // POST-PROCESSING blacklist
-                const BLACKLIST_PATTERNS = [
-                    /configura[çc][ãa]o por/i,
-                    /infraestrutura/i,
-                    /especifica[çc][ãa]o unit[áa]ria/i,
-                    /valor total/i,
-                    /total venda/i
-                ];
-
-                parsedData = parsedData.filter((item: ExtractedProduct) => {
-                    const name = typeof item.name === 'string' ? item.name : '';
-                    if (BLACKLIST_PATTERNS.some(pattern => pattern.test(name))) {
-                        return false;
-                    }
-                    // Remove if price/quantity/name are all effectively empty/zero
-                    if (!item.name && !item.sku && (!item.quantity || item.quantity === 0)) {
-                        return false;
-                    }
-                    return true;
-                });
-
-                if(!Array.isArray(parsedData)||parsedData.length>500||parsedData.some((p: ExtractedProduct)=>
-                    typeof p.name!=='string'||!p.name.trim()||p.name.length>2000||
-                    typeof p.quantity!=='number'||!Number.isFinite(p.quantity)||p.quantity<=0||
-                    typeof p.unit_price!=='number'||!Number.isFinite(p.unit_price)||p.unit_price<0||
-                    typeof p.total!=='number'||!Number.isFinite(p.total)||p.total<0))
-                    throw Error('Itens extraídos incompletos ou inválidos.');
-                return NextResponse.json({ products: parsedData,source:'external_draft',requiresReview:true });
-
-            } catch (error: unknown) {
-                logOperationalError('api.gemini.extract.model', error);
-                lastError = error;
-            }
+        const raw = await generateExternalPartsJson(
+            'product-extraction',
+            [prompt, { inlineData: { data: imageData, mimeType } }],
+            8192,
+        );
+        if (!Array.isArray(raw) || raw.length > 500 || raw.some((p) => !p || typeof p !== 'object' || Array.isArray(p))) {
+            throw Error('Itens extraídos inválidos.');
         }
+        let parsedData: ExtractedProduct[] = raw as ExtractedProduct[];
+        // POST-PROCESSING blacklist
+        const BLACKLIST_PATTERNS = [
+            /configura[çc][ãa]o por/i,
+            /infraestrutura/i,
+            /especifica[çc][ãa]o unit[áa]ria/i,
+            /valor total/i,
+            /total venda/i,
+        ];
 
-        throw lastError || new Error('Todos os modelos falharam');
+        parsedData = parsedData.filter((item: ExtractedProduct) => {
+            const name = typeof item.name === 'string' ? item.name : '';
+            if (BLACKLIST_PATTERNS.some((pattern) => pattern.test(name))) {
+                return false;
+            }
+            // Remove if price/quantity/name are all effectively empty/zero
+            if (!item.name && !item.sku && (!item.quantity || item.quantity === 0)) {
+                return false;
+            }
+            return true;
+        });
 
+        if (
+            !Array.isArray(parsedData) ||
+            parsedData.length > 500 ||
+            parsedData.some(
+                (p: ExtractedProduct) =>
+                    typeof p.name !== 'string' ||
+                    !p.name.trim() ||
+                    p.name.length > 2000 ||
+                    typeof p.quantity !== 'number' ||
+                    !Number.isFinite(p.quantity) ||
+                    p.quantity <= 0 ||
+                    typeof p.unit_price !== 'number' ||
+                    !Number.isFinite(p.unit_price) ||
+                    p.unit_price < 0 ||
+                    typeof p.total !== 'number' ||
+                    !Number.isFinite(p.total) ||
+                    p.total < 0,
+            )
+        ) {
+            throw Error('Itens extraídos incompletos ou inválidos.');
+        }
+        return NextResponse.json({ products: parsedData, source: 'external_draft', requiresReview: true });
     } catch (error) {
+        if (error instanceof AiPayloadError) {
+            return NextResponse.json({ error: error.message }, { status: error.status });
+        }
         logOperationalError('api.gemini.extract', error);
         return NextResponse.json({ error: 'Erro ao processar imagem' }, { status: 500 });
     }
 }
 
 export async function POST(request: Request) {
-    return runWithNextContext(() => handlePOST(request), request);
+    return runWithNextContext(() => observeApi('ai.product-extraction', () => handlePOST(request)), request);
 }

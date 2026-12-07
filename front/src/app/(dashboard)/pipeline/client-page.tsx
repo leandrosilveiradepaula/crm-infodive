@@ -1,19 +1,20 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { useState, useMemo, useEffect, useSyncExternalStore } from 'react';
 import { DragDropContext, Droppable, DropResult } from '@hello-pangea/dnd';
-import { Plus, Search, TrendingUp, Loader2, CalendarDays, DollarSign, Sparkles } from 'lucide-react';
+import { Plus, TrendingUp, Loader2, CalendarDays, DollarSign, Sparkles } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { DealCard } from '@/components/pipeline/DealCard';
 import { updateDealStage } from '@/api-clients/pipeline';
 import { toast } from 'sonner';
 import { ViewDealModal } from '@/components/pipeline/ViewDealModal';
 import { DealFormModal } from '@/components/pipeline/DealFormModal';
-import { ThemeInput } from '@/components/ui/theme/ThemeComponents';
 import { useDeals } from '@/hooks/useDeals';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { statToneClasses } from '@/design-system/stat-tones';
-import { FilterBar } from '@/components/layout/FilterBar';
+import { StatsGrid } from '@/components/layout/StatsGrid';
+import { WorkspaceFrame } from '@/components/layout/WorkspaceComposition';
+import { FilterBar, FilterSearch } from '@/components/layout/FilterBar';
 import { DirectoryResults } from '@/components/layout/DirectoryResults';
 import { Button } from '@/components/ui/button';
 import { ViewToggle, type ViewMode } from '@/components/ui/ViewToggle';
@@ -154,7 +155,7 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
     ] as const;
 
     return (
-        <div className="min-h-full flex flex-col relative space-y-4 pb-6">
+        <WorkspaceFrame className="min-h-full flex flex-col relative">
             <PageHeader
                 title="Funil de Vendas"
                 description="Gestão de Pipeline estratégico e acompanhamento de metas."
@@ -169,43 +170,19 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
                 </p>
             )}
 
-            <section
-                aria-label="Resumo do pipeline"
-                data-qa-region="pipeline-summary"
-                className="grid grid-cols-2 overflow-hidden rounded-[var(--radius-panel)] border border-border bg-card shadow-[var(--shadow-card)] lg:grid-cols-4"
-            >
-                {stats.map((stat, index) => {
-                    const Icon = stat.icon;
-                    return (
-                        <div
-                            key={stat.label}
-                            className={`flex min-w-0 items-center gap-2 px-3 py-2 ${index > 0 ? 'border-l border-border' : ''} ${index === 2 ? 'border-t lg:border-t-0' : ''} ${index === 3 ? 'border-l-0 border-t lg:border-l lg:border-t-0' : ''}`}
-                        >
-                            <div className={`hidden sm:grid size-8 shrink-0 place-items-center rounded-[var(--radius-control)] ${statToneClasses[stat.tone]}`}>
-                                <Icon className="size-4" />
-                            </div>
-                            <div className="min-w-0">
-                                <p className="[overflow-wrap:anywhere] ds-type-label text-muted-foreground">{stat.label}</p>
-                                <p className="mt-0.5 [overflow-wrap:anywhere] ds-type-section-title tracking-normal text-foreground">{stat.value}</p>
-                                <p className="[overflow-wrap:anywhere] ds-type-label text-muted-foreground">{stat.description}</p>
-                            </div>
-                        </div>
-                    );
-                })}
-            </section>
+            <div data-qa-region="pipeline-summary">
+                <StatsGrid items={stats} density="compact" label="Resumo do pipeline" />
+            </div>
 
             <FilterBar>
-                <div className="relative flex-1 w-full group">
-                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
-                    <ThemeInput
-                        placeholder="Buscar por oportunidade ou empresa..."
-                        aria-label="Buscar oportunidades"
-                        className="pl-11 w-full"
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                    />
-                </div>
+                <FilterSearch
+                    placeholder="Buscar por oportunidade ou empresa..."
+                    aria-label="Buscar oportunidades"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                />
 
+                {/* Advanced Multi-Year Pill Selector */}
                 <div className="flex flex-col sm:flex-row gap-2 bg-surface-subtle p-1 rounded-[var(--radius-panel)] border border-border w-full sm:w-auto h-auto sm:h-[var(--ds-control-height-default)] items-center">
                     <div className="flex items-center gap-1 px-3 border-r border-border shrink-0 h-full">
                         <CalendarDays className="h-4 w-4 text-primary opacity-50" />
@@ -274,6 +251,7 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
                                 <th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]">Etapa</th>
                                 <th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]">Probabilidade</th>
                                 <th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-right">Valor</th>
+                                <th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-right">Ações</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border">
@@ -293,11 +271,17 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
                                         </td>
                                         <td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-muted-foreground">{deal.probability || 0}%</td>
                                         <td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-right font-medium text-foreground">{formatPipelineCompactCurrency(Number(deal.value || 0))}</td>
+                                        <td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-right">
+                                            <RowActionsMenu
+                                                label={`Ações da oportunidade ${deal.title}`}
+                                                actions={[{ label: 'Abrir detalhes', ariaLabel: `Abrir oportunidade ${deal.title}`, onAction: () => setSelectedDeal(deal) }]}
+                                            />
+                                        </td>
                                     </tr>
                                 );
                             })}
                             {filteredDeals.length === 0 && (
-                                <tr><td colSpan={5} className="px-4 py-12 text-center ds-type-body text-muted-foreground">Nenhuma oportunidade corresponde aos filtros atuais.</td></tr>
+                                <tr><td colSpan={6} className="px-4 py-12 text-center ds-type-body text-muted-foreground">Nenhuma oportunidade corresponde aos filtros atuais.</td></tr>
                             )}
                         </tbody>
                     </table>
@@ -368,6 +352,6 @@ export const PipelineClientPage = ({ initialDeals, userProfile, distributors, al
                     initialTab={searchParams.get('tab') || 'overview'}
                 />
             )}
-        </div>
+        </WorkspaceFrame>
     );
 };

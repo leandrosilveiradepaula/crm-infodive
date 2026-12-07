@@ -48,3 +48,17 @@ describe('Existing operation and administration modules use centralized semantic
     expect(read('src/components/settings/UsersSettings.tsx')).toContain('getUsers');
   });
 });
+
+describe('Administrative security is not a simulation',()=>{
+  it('does not collect credentials or display fake 2FA, password or session confirmations',()=>{
+    const security=read('src/components/settings/SecurityTab.tsx');
+    expect(security).toContain('Esta tela não confirma o estado de segurança');
+    expect(security).toContain('Nenhuma senha será solicitada ou alterada');
+    expect(security).not.toContain('Senha atualizada com sucesso');
+    expect(security).not.toContain('2FA está ativado');
+    expect(security).not.toContain('Windows PC - Chrome');
+    expect(security).not.toContain('iPhone 14');
+    expect(security).not.toContain('useState');
+    expect(security).not.toMatch(/<(?:input|button|ThemeInput|Button)\b/);
+  });
+});

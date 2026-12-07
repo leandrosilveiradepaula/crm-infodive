@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useEffect, useId } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { Dialog } from '@/components/ui/dialog';
+import { FormDialogContent, FormDialogHeader, FormDialogForm, FormDialogFields, FormDialogFooter } from '@/components/layout/FormDialogComposition';
 import { Button } from '@/components/ui/button';
 import { User, Mail, Phone, Building, Loader2 } from 'lucide-react';
-import { Lead } from '@/types/lead';
+import type { Lead } from '@crm/back/contracts/lead';
 import { ThemeInput, ThemeLabel, ThemeSelect } from '@/components/ui/theme/ThemeComponents';
 import { useDialogBackgroundInert } from '@/components/ui/useDialogBackgroundInert';
 import { createLead, updateLead } from '@/api-clients/leads';
@@ -72,20 +73,14 @@ export function LeadFormModal({ isOpen, onClose, lead }: LeadFormModalProps) {
 
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
-            <DialogContent className="sm:max-w-xl bg-card border-border text-foreground p-0 max-h-[var(--ds-form-dialog-max-height)] overflow-y-auto rounded-[var(--radius-panel)] shadow-card-ui">
-                <DialogHeader className="bg-surface-subtle p-[var(--ds-form-dialog-gutter)] border-b border-border relative">
-                    <DialogTitle className="text-page-title font-semibold tracking-normal text-foreground flex items-center gap-3">
-                        <div className="p-2.5 bg-primary/20 rounded-[var(--radius-panel)]">
-                            <User className="w-5 h-5 text-primary" />
-                        </div>
-                        {lead ? 'Editar Lead' : 'Novo Lead'}
-                    </DialogTitle>
-                    <DialogDescription className="ds-type-body text-muted-foreground mt-2">
-                        Gerencie as informações do seu potencial cliente
-                    </DialogDescription>
-                </DialogHeader>
+            <FormDialogContent width="compact">
+                <FormDialogHeader
+                    title={lead ? 'Editar Lead' : 'Novo Lead'}
+                    description="Gerencie as informações do seu potencial cliente"
+                />
 
-                <form onSubmit={handleSubmit} className="p-[var(--ds-form-dialog-gutter)] grid grid-cols-2 gap-4">
+                <FormDialogForm onSubmit={handleSubmit}>
+                    <FormDialogFields layout="two-column">
                     <div className="col-span-2 space-y-1">
                         <ThemeLabel htmlFor={`${formId}-company`}>Empresa *</ThemeLabel>
                         <div className="relative">
@@ -157,8 +152,9 @@ export function LeadFormModal({ isOpen, onClose, lead }: LeadFormModalProps) {
                         </ThemeSelect>
                     </div>
 
-                    <DialogFooter className="col-span-2 border-t border-border pt-4 mt-2 flex items-center justify-end gap-3">
-                        <Button variant="ghost" type="button" onClick={onClose} className="h-12 px-6 text-muted-foreground hover:text-foreground hover:bg-muted font-bold rounded-[var(--radius-panel)] transition-all">
+                    </FormDialogFields>
+                    <FormDialogFooter>
+                        <Button variant="ghost" type="button" size="lg" onClick={onClose}>
                             Cancelar
                         </Button>
                         <Button type="submit" disabled={loading} size="lg" className="w-full sm:w-auto">
@@ -169,9 +165,9 @@ export function LeadFormModal({ isOpen, onClose, lead }: LeadFormModalProps) {
                             )}
                             {lead ? 'Salvar Alterações' : 'Cadastrar Lead'}
                         </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
+                    </FormDialogFooter>
+                </FormDialogForm>
+            </FormDialogContent>
         </Dialog>
     );
 }

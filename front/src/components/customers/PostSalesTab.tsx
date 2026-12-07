@@ -1,7 +1,8 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { useState, useEffect, useCallback } from 'react';
-import { CustomerAsset, ServiceContract } from '@/types/postSales';
+import type { CustomerAsset, ServiceContract } from '@crm/back/contracts/postSales';
 import { Button } from '@/components/ui/button';
 import { Plus, Shield, Laptop, RefreshCw, Trash2, Edit2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -146,12 +147,10 @@ export function PostSalesTab({ accountId, getAssets, getContracts }: PostSalesTa
                                     <p className="font-mono mt-2 truncate">{contract.deal?.title || 'Contrato Manual'}</p>
                                 </div>
                                 <div className="flex justify-end gap-1 mt-3 pt-3 border-t border-border">
-                                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => { setEditingContract(contract); setIsContractModalOpen(true); }}>
-                                        <Edit2 className="h-3.5 w-3.5" />
-                                    </Button>
-                                    <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive-readable hover:text-destructive-readable hover:bg-destructive-subtle dark:hover:bg-destructive" onClick={() => handleDeleteContract(contract.id, contract.title)}>
-                                        <Trash2 className="h-3.5 w-3.5" />
-                                    </Button>
+                                    <RowActionsMenu label={`Ações do contrato de suporte ${contract.title}`} actions={[
+                                        {label:'Editar',icon:Edit2,onAction:()=>{setEditingContract(contract); setIsContractModalOpen(true);}},
+                                        {label:'Excluir',icon:Trash2,destructive:true,onAction:()=>void handleDeleteContract(contract.id, contract.title)}
+                                    ]} />
                                 </div>
                             </div>
                         ))}
@@ -198,12 +197,10 @@ export function PostSalesTab({ accountId, getAssets, getContracts }: PostSalesTa
                                     )}
                                 </div>
                                 <div className="flex justify-end gap-1 mt-3 pt-3 border-t border-border">
-                                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => { setEditingAsset(asset); setIsAssetModalOpen(true); }}>
-                                        <Edit2 className="h-3.5 w-3.5" />
-                                    </Button>
-                                    <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive-readable hover:text-destructive-readable hover:bg-destructive-subtle dark:hover:bg-destructive" onClick={() => handleDeleteAsset(asset.id, asset.name_model)}>
-                                        <Trash2 className="h-3.5 w-3.5" />
-                                    </Button>
+                                    <RowActionsMenu label={`Ações do ativo ${asset.name_model}`} actions={[
+                                        {label:'Editar',icon:Edit2,onAction:()=>{setEditingAsset(asset); setIsAssetModalOpen(true);}},
+                                        {label:'Excluir',icon:Trash2,destructive:true,onAction:()=>void handleDeleteAsset(asset.id, asset.name_model)}
+                                    ]} />
                                 </div>
                             </div>
                         ))}

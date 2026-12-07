@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { Building2, FileText, Package, Plus, Trash2, Truck, User } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Button } from '@/components/ui/button';
@@ -170,8 +171,8 @@ export function StepOrderReview({ formData, setFormData }: StepOrderReviewProps)
 
                         <div className="space-y-2">
                             {formData.products.map((product, idx) => (
-                                <div key={idx} className="grid grid-cols-12 gap-2 items-end p-2 border rounded-[var(--radius-panel)] bg-muted/30">
-                                    <div className="col-span-6 space-y-1">
+                                <div key={idx} className="grid grid-cols-6 gap-2 items-end p-2 border rounded-[var(--radius-panel)] bg-muted/30 sm:grid-cols-12">
+                                    <div className="col-span-6 min-w-0 space-y-1 sm:col-span-5">
                                         <Label className="text-metadata-ui ds-case-default font-bold">Part Number / Nome</Label>
                                         <Input
                                             value={product.sku}
@@ -206,15 +207,21 @@ export function StepOrderReview({ formData, setFormData }: StepOrderReviewProps)
                                             className="h-7 text-metadata-ui"
                                         />
                                     </div>
-                                    <div className="col-span-1 flex justify-center pb-1">
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            className="h-6 w-6 text-destructive hover:bg-destructive/10"
-                                            onClick={() => setFormData({ ...formData, products: formData.products.filter((_, i) => i !== idx) })}
-                                        >
-                                            <Trash2 className="w-3 h-3" />
-                                        </Button>
+                                    <div className="col-span-1 flex justify-end pb-1 sm:col-span-2">
+                                        <RowActionsMenu
+                                            label={`Ações do produto ${product.sku || idx + 1}`}
+                                            actions={[
+                                                {
+                                                    label: 'Remover produto',
+                                                    icon: Trash2,
+                                                    destructive: true,
+                                                    onAction: () => {
+                                                        const newProducts = formData.products.filter((_, i) => i !== idx);
+                                                        setFormData({ ...formData, products: newProducts });
+                                                    },
+                                                },
+                                            ]}
+                                        />
                                     </div>
                                 </div>
                             ))}

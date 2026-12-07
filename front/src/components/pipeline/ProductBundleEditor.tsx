@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { Edit2, Trash2, Package, ChevronDown, ChevronUp, Plus, X, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ThemeCurrencyInput } from '@/components/ui/theme/ThemeComponents';
@@ -32,7 +33,7 @@ export function SubItemEditor({ items, onSave, onClose }: SubItemEditorProps) {
 
     return (
         <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-            <div className="bg-card border border-border rounded-[var(--radius-panel)] w-full max-w-2xl shadow-overlay-ui overflow-hidden flex flex-col max-h-[80vh]">
+            <div data-row-menu-scope="" className="bg-card border border-border rounded-[var(--radius-panel)] w-full max-w-2xl shadow-overlay-ui overflow-hidden flex flex-col max-h-[80vh]">
                 <div className="p-5 border-b border-border flex items-center justify-between">
                     <div className="flex items-center gap-2">
                         <Settings className="h-4 w-4 text-primary" />
@@ -85,14 +86,14 @@ export function SubItemEditor({ items, onSave, onClose }: SubItemEditorProps) {
                                     />
                                 </div>
                             </div>
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => handleRemoveItem(idx)}
-                                className="mt-6 h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                            >
-                                <Trash2 className="h-4 w-4" />
-                            </Button>
+                            <div className="mt-6 shrink-0">
+                                <RowActionsMenu
+                                    label={`Ações do subitem ${item.sku || item.description || idx + 1}`}
+                                    actions={[
+                                        { label: 'Remover subitem', icon: Trash2, destructive: true, onAction: () => handleRemoveItem(idx) },
+                                    ]}
+                                />
+                            </div>
                         </div>
                     ))}
 

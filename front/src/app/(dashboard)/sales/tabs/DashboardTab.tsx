@@ -16,6 +16,7 @@ import {
 import { AccessibleChart } from '@/components/charts/AccessibleChart';
 import { toast } from 'sonner';
 import { StatsGrid, type StatItem } from '@/components/layout/StatsGrid';
+import { WorkspaceFrame, WorkspaceGrid, WorkspacePanel, WorkspacePanelHeader } from '@/components/layout/WorkspaceComposition';
 import { SalesRiskAlertsPanel } from '@/components/sales/SalesRiskAlertsPanel';
 import { SalesSecondaryCharts } from '@/components/sales/SalesSecondaryCharts';
 import { SalesInsightsRow } from '@/components/sales/SalesInsightsRow';
@@ -113,30 +114,25 @@ export function DashboardTab({ orders, onNavigateToOrders }: DashboardTabProps) 
     ];
 
     return (
-        <div className="space-y-8 animate-in fade-in duration-500">
+        <WorkspaceFrame>
             <StatsGrid items={stats} />
 
-            <div className="grid gap-8 lg:grid-cols-3">
+            <WorkspaceGrid>
                 {/* MAIN ANALYTICS: Cash Flow Projection */}
-                <div className="lg:col-span-2 space-y-8">
-                    <div className="rounded-[var(--radius-panel)] border border-border bg-card p-8 flex flex-col shadow-control-ui transition-all hover:shadow-card-ui">
-                        <div className="flex items-center justify-between mb-8">
-                            <div className="flex items-center gap-2">
-                                <div className="p-2 rounded-[var(--radius-panel)] bg-primary/10">
-                                    <TrendingUp className="w-4 h-4 text-primary" />
+                <div data-workspace-span="main" className="min-w-0">
+                    <WorkspacePanel>
+                        <WorkspacePanelHeader
+                            as="h3"
+                            title="Projeção de fluxo de caixa"
+                            description="Expectativa de recebimento acumulado para os próximos 90 dias"
+                            action={
+                                <div className="text-right">
+                                    <p className="ds-type-metadata text-muted-foreground">Total projetado</p>
+                                    <p className="ds-type-emphasis tabular-nums text-foreground">{formatCurrency(metrics.currentCumulative)}</p>
                                 </div>
-                                <div>
-                                    <h3 className="text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground">Projeção de Fluxo de Caixa</h3>
-                                    <p className="text-metadata-ui text-muted-foreground mt-0.5">Expectativa de recebimento acumulado para os próximos 90 dias</p>
-                                </div>
-                            </div>
-                            <div className="text-right">
-                                <span className="text-metadata-ui font-semibold ds-case-default text-muted-foreground">Total Projetado</span>
-                                <div className="text-section-title font-semibold text-primary">{formatCurrency(metrics.currentCumulative)}</div>
-                            </div>
-                        </div>
-
-                        <div className="h-[320px] w-full">
+                            }
+                        />
+                        <div className="h-[var(--ds-workspace-chart-height)] min-w-0 w-full">
                             <AccessibleChart
                                 label="Fluxo de caixa por semana"
                                 entries={metrics.cashFlowData.map(
@@ -200,7 +196,7 @@ export function DashboardTab({ orders, onNavigateToOrders }: DashboardTabProps) 
                                 </ResponsiveContainer>
                             </AccessibleChart>
                         </div>
-                    </div>
+                    </WorkspacePanel>
                 </div>
 
                 {/* AI RISK ALERTS SECTION */}
@@ -213,7 +209,7 @@ export function DashboardTab({ orders, onNavigateToOrders }: DashboardTabProps) 
                     onAnalyzeAlert={handleDeepAnalysis}
                     onCloseModal={() => setSelectedAlert(null)}
                 />
-            </div>
+            </WorkspaceGrid>
 
             <SalesSecondaryCharts statusData={metrics.statusData} entityData={metrics.entityData} />
 
@@ -225,6 +221,6 @@ export function DashboardTab({ orders, onNavigateToOrders }: DashboardTabProps) 
                 pendingInvoicesCount={metrics.pendingInvoicesCount}
                 onNavigateToOrders={onNavigateToOrders}
             />
-        </div>
+        </WorkspaceFrame>
     );
 }

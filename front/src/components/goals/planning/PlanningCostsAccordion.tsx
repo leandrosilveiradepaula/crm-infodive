@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { ChevronDown, ChevronUp, Plus, Target, Trash2 } from 'lucide-react';
 import { ThemeCurrencyInput } from '@/components/ui/theme/ThemeComponents';
 import type { PlanningCostItem } from '@/utils/planningCalculations';
@@ -88,14 +89,17 @@ export function PlanningCostsAccordion({
                                             }}
                                         />
                                     </div>
-                                    <button
-                                        type="button"
-                                        aria-label={`Remover custo fixo ${item.name}`}
-                                        onClick={() => onFixedCostsChange(fixedCostItems.filter((_, i) => i !== idx))}
-                                        className="text-muted-foreground hover:text-destructive-readable opacity-0 group-hover:opacity-100 transition-opacity px-1"
-                                    >
-                                        <Trash2 className="h-3 w-3" />
-                                    </button>
+                                    <RowActionsMenu
+                                        label={`Ações do custo fixo ${item.name}`}
+                                        actions={[
+                                            {
+                                                label: 'Remover custo fixo',
+                                                icon: Trash2,
+                                                destructive: true,
+                                                onAction: () => onFixedCostsChange(fixedCostItems.filter((_, i) => i !== idx)),
+                                            },
+                                        ]}
+                                    />
                                 </div>
                             ))}
                         </div>
@@ -149,14 +153,17 @@ export function PlanningCostsAccordion({
                                         />
                                         <span className="absolute right-0 top-1 text-muted-foreground text-metadata-ui">%</span>
                                     </div>
-                                    <button
-                                        type="button"
-                                        aria-label={`Remover custo variável ${item.name}`}
-                                        onClick={() => onVariableCostsChange(variableCostItems.filter((_, i) => i !== idx))}
-                                        className="text-muted-foreground hover:text-destructive-readable opacity-0 group-hover:opacity-100 transition-opacity px-1"
-                                    >
-                                        <Trash2 className="h-3 w-3" />
-                                    </button>
+                                    <RowActionsMenu
+                                        label={`Ações do custo variável ${item.name}`}
+                                        actions={[
+                                            {
+                                                label: 'Remover custo variável',
+                                                icon: Trash2,
+                                                destructive: true,
+                                                onAction: () => onVariableCostsChange(variableCostItems.filter((_, i) => i !== idx)),
+                                            },
+                                        ]}
+                                    />
                                 </div>
                             ))}
                         </div>

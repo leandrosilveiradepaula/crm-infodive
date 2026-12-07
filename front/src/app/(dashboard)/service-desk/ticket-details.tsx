@@ -1,11 +1,11 @@
 'use client';
 import {useState,useRef,useEffect} from 'react';
 import {Button} from '@/components/ui/button';
-import {Card,CardContent,CardHeader,CardTitle} from '@/components/ui/card';
+import {WorkspacePanel,WorkspacePanelHeader,WorkspaceDetailSection} from '@/components/layout/WorkspaceComposition';
 import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
 import {ThemeSelect} from '@/components/ui/theme/ThemeComponents';
-import type {ServiceDeskDetail,ServiceDeskAccountContext,ServiceDeskSlaState,ServiceDeskMilestone} from '@/types/serviceDesk';
+import type {ServiceDeskDetail,ServiceDeskAccountContext,ServiceDeskSlaState,ServiceDeskMilestone} from '@crm/back/contracts/serviceDesk';
 import {getServiceDeskTicketDetail,getServiceDeskAccountContext,assignServiceDeskTicket,transitionServiceDeskTicket,addServiceDeskComment,recordServiceDeskTime,linkServiceDeskKnowledge,requestServiceDeskAttachmentUpload,completeServiceDeskAttachmentUpload,getServiceDeskAttachmentUrl,acknowledgeServiceDeskEscalation} from '@/api-clients/service-desk';
 
 const statuses:Record<string,string>={new:'Novo',open:'Aberto',in_progress:'Em andamento',waiting_customer:'Aguardando cliente',waiting_third_party:'Aguardando terceiro',resolved:'Resolvido',closed:'Fechado',reopened:'Reaberto'};
@@ -118,15 +118,15 @@ export function TicketDetails({initial,onChanged,onClose}:{initial:ServiceDeskDe
  const disabled=busy||stale;
  const canChoose=ticket.can_assign&&(ticket.can_manage_assignment||!ticket.assignee_id||ticket.assignee_id===ticket.actor_id);
  const assignees=ticket.can_manage_assignment?ticket.assignees:ticket.assignees.filter(a=>a.id===ticket.actor_id);
- return <Card className="min-w-0"><CardHeader><CardTitle className="break-words" role="heading" aria-level={2}>Chamado #{ticket.ticket_number} — {ticket.subject}</CardTitle>
-   <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={reload}>Atualizar histórico</Button><Button variant="outline" disabled={busy} onClick={onClose}>Fechar detalhes</Button></div></CardHeader>
-  <CardContent className="space-y-5">
+ return <WorkspacePanel className="min-w-0">
+   <WorkspacePanelHeader title={<>Chamado #{ticket.ticket_number} — {ticket.subject}</>} action={<div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={reload}>Atualizar histórico</Button><Button variant="outline" disabled={busy} onClick={onClose}>Fechar detalhes</Button></div>}/>
+  <div data-slot="operational-detail" className="grid gap-[var(--ds-workspace-gap)]">
    <p className="text-body-ui">{statusLabel(ticket.status)} · Prioridade {priorityLabel(ticket.priority)}</p>
    <p className="text-body-ui">Solicitante: {ticket.requester||'Usuário histórico'} · Responsável: {ticket.assignee||'Não atribuído'}</p>
    {ticket.description&&<p className="whitespace-pre-wrap break-words text-body-ui">{ticket.description}</p>}
    {feedback&&<p role={error?'alert':'status'} className="text-body-ui">{feedback}</p>}
    {context?<CustomerContext context={context}/>:contextError?<div role="alert"><p>Contexto do cliente indisponível.</p><Button variant="outline" onClick={()=>setContextRevision(n=>n+1)}>Consultar novamente</Button></div>:<p role="status" className="text-body-ui">Consultando contexto do cliente...</p>}
-   <section aria-label="Prazos do SLA" className="space-y-2 border-t border-border pt-3"><h3 className="text-section-title font-semibold">Prazos de SLA</h3>
+   <WorkspaceDetailSection aria-label="Prazos do SLA" heading="Prazos de SLA">
      {ticket.sla?<div className="text-body-ui space-y-2">
        {ticket.sla_review?(['first_response','update','resolution'] as const).map(key=>{
          const item=ticket.sla_review![key];
@@ -135,9 +135,8 @@ export function TicketDetails({initial,onChanged,onClose}:{initial:ServiceDeskDe
        {ticket.sla_review&&<p className="text-metadata-ui text-muted-foreground">Consulta em {time(ticket.sla_review.checked_at)}.</p>}
      </div>:<p className="text-body-ui text-muted-foreground">Nenhum prazo de SLA configurado para este chamado.</p>}
      <p className="text-metadata-ui text-muted-foreground">Indicadores operacionais: dois primeiros comentários públicos registrados e primeira transição para resolvido; não comprovam entrega ao cliente nem cumprimento contratual. Pausas, esperas e reaberturas exigem revisão manual. Escalonamentos internos dependem do executor operacional configurado. Não há envio externo.</p>
-   </section>
-   <section aria-label="Escalonamentos de SLA" className="space-y-3 border-t border-border pt-3">
-     <h3 className="text-section-title font-semibold">Escalonamentos de SLA</h3>
+   </WorkspaceDetailSection>
+   <WorkspaceDetailSection aria-label="Escalonamentos de SLA" heading="Escalonamentos de SLA">
      <p className="text-body-ui text-muted-foreground">Fila gerencial interna. Registrar ciência não encerra o chamado nem certifica o SLA.</p>
      {!ticket.escalations.length&&<p className="text-body-ui text-muted-foreground">Nenhum escalonamento registrado.</p>}
      {ticket.escalations.map(e=><article key={e.id} className="space-y-1 border-b border-border pb-3 text-body-ui">
@@ -147,9 +146,8 @@ export function TicketDetails({initial,onChanged,onClose}:{initial:ServiceDeskDe
        {e.acknowledged_at?<p>Ciência: {e.acknowledger} · {time(e.acknowledged_at)}</p>:
         ticket.can_manage_assignment&&<Button variant="outline" disabled={disabled} onClick={()=>execute(()=>acknowledgeServiceDeskEscalation(ticket.id,e.id),'Ciência do escalonamento confirmada.')}>Registrar ciência — {milestoneLabels[e.milestone]}</Button>}
      </article>)}
-   </section>
-   <section className="space-y-2 border-t border-border pt-3" aria-label="Atendimento">
-     <h3 className="text-section-title font-semibold">Atendimento</h3>
+   </WorkspaceDetailSection>
+   <WorkspaceDetailSection aria-label="Atendimento" heading="Atendimento">
      {canChoose&&<div className="flex flex-wrap gap-2 items-end">
        <label className="text-body-ui flex-1">Responsável pelo chamado<ThemeSelect className="mt-1" value={assignee} disabled={disabled} onChange={e=>setAssignee(e.target.value)}>
          <option value="">Não atribuído</option>
@@ -161,8 +159,8 @@ export function TicketDetails({initial,onChanged,onClose}:{initial:ServiceDeskDe
      <div className="flex flex-wrap items-end gap-2"><label className="text-body-ui flex-1">Nova situação
        <ThemeSelect className="mt-1" value={next} disabled={disabled} onChange={e=>setNext(e.target.value)}><option value="">Selecione</option>{(transitions[ticket.status]||[]).map(s=><option key={s} value={s}>{statusLabel(s)}</option>)}</ThemeSelect></label>
        <Button disabled={disabled||!next} onClick={()=>execute(()=>transitionServiceDeskTicket({id:ticket.id,expected:ticket.status,next}),'Situação atualizada.')}>Alterar situação</Button></div>
-   </section>
-   <section aria-label="Comentários registrados" className="border-t border-border pt-3 space-y-3"><h3 className="text-section-title font-semibold">Comentários</h3>
+   </WorkspaceDetailSection>
+   <WorkspaceDetailSection aria-label="Comentários registrados" heading="Comentários">
      {!ticket.comments.length&&<p className="text-body-ui text-muted-foreground">Nenhum comentário registrado.</p>}
      {ticket.comments.map(c=><article key={c.id} className="border-b border-border pb-2 text-body-ui"><p className="font-medium">{c.author} · {time(c.created_at)}</p><p className="whitespace-pre-wrap break-words">{c.body}</p><p className="text-metadata-ui text-muted-foreground">{c.visibility==='internal'?'Interno':'Compartilhável na organização'}</p></article>)}
      <label className="text-body-ui block">Tipo de registro<ThemeSelect className="mt-1" value={visibility} disabled={disabled} onChange={e=>setVisibility(e.target.value==='public'?'public':'internal')}>
@@ -171,29 +169,29 @@ export function TicketDetails({initial,onChanged,onClose}:{initial:ServiceDeskDe
      {visibility==='public'&&<p className="text-metadata-ui text-muted-foreground">Registre uma comunicação que ocorreu. O CRM não enviará mensagem ao cliente.</p>}
      <label className="text-body-ui block">{visibility==='internal'?'Comentário interno':'Registro de comunicação'}<Textarea className="mt-1" value={comment} disabled={disabled} maxLength={5000} onChange={e=>setComment(e.target.value)}/></label>
      <Button variant="outline" disabled={disabled||!comment.trim()} onClick={()=>execute(()=>addServiceDeskComment({ticketId:ticket.id,body:comment,visibility}),visibility==='internal'?'Comentário interno registrado.':'Comunicação registrada.',()=>{setComment('');setVisibility('internal');})}>Registrar comentário</Button>
-   </section>
-   <section aria-label="Tempo registrado" className="border-t border-border pt-3 space-y-3"><h3 className="text-section-title font-semibold">Tempo trabalhado</h3><p className="text-body-ui font-medium">Total: {ticket.total_minutes} minutos</p>
+   </WorkspaceDetailSection>
+   <WorkspaceDetailSection aria-label="Tempo registrado" heading="Tempo trabalhado"><p className="text-body-ui font-medium">Total: {ticket.total_minutes} minutos</p>
      {ticket.time_entries.map(t=><article key={t.id} className="border-b border-border pb-2 text-body-ui"><p className="font-medium">{t.minutes} min · {t.author} · {time(t.created_at)}</p><p className="whitespace-pre-wrap break-words">{t.description}</p></article>)}
      <label className="text-body-ui block">Minutos trabalhados<Input type="number" className="mt-1" min={1} max={1440} step={1} value={minutes} disabled={disabled} onChange={e=>setMinutes(e.target.value)}/></label>
      <label className="text-body-ui block">Descrição do trabalho<Textarea className="mt-1" value={work} maxLength={5000} disabled={disabled} onChange={e=>setWork(e.target.value)}/></label>
      <Button variant="outline" disabled={disabled||!Number.isInteger(Number(minutes))||Number(minutes)<1||Number(minutes)>1440||!work.trim()}
        onClick={()=>execute(()=>recordServiceDeskTime({ticketId:ticket.id,minutes:Number(minutes),description:work}),'Tempo registrado.',()=>{setMinutes('');setWork('');})}>Registrar tempo</Button>
-   </section>
-   <section aria-label="Artigos vinculados" className="border-t border-border pt-3 space-y-3"><h3 className="text-section-title font-semibold">Base de conhecimento</h3>
+   </WorkspaceDetailSection>
+   <WorkspaceDetailSection aria-label="Artigos vinculados" heading="Base de conhecimento">
      {ticket.knowledge.filter(a=>a.linked).map(a=><p key={a.id} className="text-body-ui break-words">{a.title} · revisão atual {a.revision} · {a.status}</p>)}
      {!ticket.knowledge.some(a=>a.linked)&&<p className="text-body-ui text-muted-foreground">Nenhum artigo acessível vinculado.</p>}
      <label className="text-body-ui block">Artigo publicado<ThemeSelect className="mt-1" value={article} disabled={disabled} onChange={e=>setArticle(e.target.value)}>
        <option value="">Selecione</option>{ticket.knowledge.filter(a=>!a.linked&&a.status==='published').map(a=><option key={a.id} value={a.id}>{a.title}</option>)}</ThemeSelect></label>
      <Button variant="outline" disabled={disabled||!article} onClick={()=>execute(()=>linkServiceDeskKnowledge({ticketId:ticket.id,articleId:article}),'Artigo vinculado.')}>Vincular artigo</Button>
-   </section>
-   <section aria-label="Anexos privados" className="border-t border-border pt-3 space-y-3"><h3 className="text-section-title font-semibold">Anexos privados</h3>
+   </WorkspaceDetailSection>
+   <WorkspaceDetailSection aria-label="Anexos privados" heading="Anexos privados">
      {!ticket.attachments.length&&<p className="text-body-ui text-muted-foreground">Nenhum anexo registrado.</p>}
      {ticket.attachments.map(a=><Button key={a.id} variant="outline" onClick={()=>download(a.id)}>{a.filename}</Button>)}
      <label className="text-body-ui block">Arquivo (PDF, PNG, JPEG ou TXT, até 5 MB)<input key={fileKey} type="file" disabled={disabled} accept=".pdf,.png,.jpg,.jpeg,.txt" onChange={e=>setFile(e.target.files?.[0]||null)} className="mt-1 w-full rounded-[var(--radius-control)] border border-input bg-surface-raised p-2 text-body-ui"/></label>
      <Button variant="outline" disabled={disabled||!file||file.size<1||file.size>5*1024*1024} onClick={upload}>Enviar anexo</Button>
-   </section>
-   <section aria-label="Histórico de eventos" className="border-t border-border pt-3 space-y-2"><h3 className="text-section-title font-semibold">Histórico de eventos</h3>
+   </WorkspaceDetailSection>
+   <WorkspaceDetailSection aria-label="Histórico de eventos" heading="Histórico de eventos">
      {ticket.events.map(e=><p key={e.id} className="text-body-ui border-b border-border pb-2">{eventNames[e.event_type]||e.event_type} · {e.author} · {time(e.occurred_at)}{e.from_status&&e.to_status?' · '+statusLabel(e.from_status)+' → '+statusLabel(e.to_status):''}</p>)}
-   </section>
-  </CardContent></Card>;
+   </WorkspaceDetailSection>
+  </div></WorkspacePanel>;
 }

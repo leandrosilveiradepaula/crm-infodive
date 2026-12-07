@@ -27,7 +27,7 @@ export function CustomerFormSelect({
             <SelectTrigger
                 id={id}
                 aria-label={ariaLabel}
-                className="bg-background border-border text-foreground h-[34px] rounded-[var(--radius-panel)] text-metadata-ui font-bold focus:ring-1 focus:ring-primary border"
+                className="w-full h-[var(--ds-control-height-default)]"
             >
                 <SelectValue />
             </SelectTrigger>

@@ -22,7 +22,7 @@ export function AutomationRecipeCard({
             aria-label={`Usar modelo ${recipe.title}`}
             disabled={disabled}
             onClick={() => onSelect(recipe)}
-            className="flex min-w-0 flex-col justify-between gap-3 rounded-[var(--radius-panel)] border border-border bg-card p-4 text-left shadow-control-ui transition-colors hover:border-primary/40 focus-ring"
+            className="ds-workspace-panel justify-between gap-[var(--ds-card-gap)] text-left transition-colors hover:border-primary/40 focus-ring"
         >
             <div className="flex items-start gap-3">
                 <span className={`grid size-10 shrink-0 place-items-center rounded-[var(--radius-control)] ${recipe.bg}`}>

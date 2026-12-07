@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import React from 'react';
 import { SalesOrder } from '@/hooks/useSalesOrders';
 import { formatCurrency } from '@/utils/format';
@@ -66,6 +67,7 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
 
     // AI Reconciliation State
     const [isAIOpen, setIsAIOpen] = React.useState(false);
+    const reconciliationDialogId = React.useId();
     const [statementText, setStatementText] = React.useState('');
     const [isAnalyzing, setIsAnalyzing] = React.useState(false);
     const [aiMatches, setAiMatches] = React.useState<ReconciliationMatch[]>([]);
@@ -227,13 +229,13 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
                 </div>
 
                 <Dialog open={isAIOpen} onOpenChange={setIsAIOpen}>
-                    <DialogTrigger asChild>
+                    <DialogTrigger asChild aria-controls={isAIOpen ? reconciliationDialogId : undefined}>
                         <Button variant="outline" className="h-10 gap-2 border-primary/20 hover:bg-primary/5 text-primary group rounded-[var(--radius-panel)]">
                             <Sparkles className="w-3.5 h-3.5 transition-transform group-hover:scale-110" />
                             <span className="text-metadata-ui font-semibold ds-case-default tracking-normal">Reconciliação IA</span>
                         </Button>
                     </DialogTrigger>
-                    <DialogContent className="max-w-2xl bg-card border-border shadow-overlay-ui rounded-[2rem]">
+                    <DialogContent id={reconciliationDialogId} className="max-w-2xl bg-card border-border shadow-overlay-ui rounded-[2rem]">
                         <DialogHeader>
                             <DialogTitle className="flex items-center gap-2 text-section-title font-semibold">
                                 <Sparkles className="w-6 h-6 text-primary" />
@@ -372,27 +374,11 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
                                             </div>
                                         </TableCell>
                                         <TableCell className="py-5 text-right">
-                                            <div className="flex justify-end gap-1 translate-x-2 opacity-0 group-hover:opacity-100 group-hover:translate-x-0 transition-all">
-                                                {i.status !== 'paid' ? (
-                                                    <Button
-                                                        size="sm"
-                                                        variant="ghost"
-                                                        className="h-9 w-9 p-0 text-success-readable hover:text-success-readable hover:bg-success-subtle rounded-[var(--radius-panel)]"
-                                                        onClick={() => onUpdateStatus(i.id, 'paid')}
-                                                    >
-                                                        <CheckCircle2 className="w-4 h-4" />
-                                                    </Button>
-                                                ) : (
-                                                    <Button
-                                                        size="sm"
-                                                        variant="ghost"
-                                                        className="h-9 w-9 p-0 text-muted-foreground hover:text-foreground hover:bg-muted rounded-[var(--radius-panel)]"
-                                                        onClick={() => onUpdateStatus(i.id, 'pending')}
-                                                    >
-                                                        <Undo2 className="w-4 h-4" />
-                                                    </Button>
-                                                )}
-                                            </div>
+                                            <RowActionsMenu label={`Ações da parcela ${i.dealTitle || i.customerName}`} actions={[
+                                                i.status !== 'paid'
+                                                    ? {label:'Marcar como pago', icon:CheckCircle2, onAction:()=>void onUpdateStatus(i.id,'paid')}
+                                                    : {label:'Reverter para pendente', icon:Undo2, onAction:()=>void onUpdateStatus(i.id,'pending')}
+                                            ]} />
                                         </TableCell>
                                     </TableRow>
                                 );

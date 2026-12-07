@@ -320,7 +320,7 @@ export function DealProductsTab({
                                 <th className="px-4 py-5 text-center text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal w-24">Qtd</th>
                                 <th className="px-4 py-5 text-right text-metadata-ui font-bold text-muted-foreground ds-case-default tracking-normal w-32">Preço Unit.</th>
                                 <th className="px-6 py-5 text-right text-metadata-ui font-bold text-foreground ds-case-default tracking-normal w-32">Total</th>
-                                <th className="w-10" />
+                                <th scope="col" className="w-16 text-center">Ações</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border">

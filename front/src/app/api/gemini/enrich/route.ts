@@ -1,8 +1,7 @@
-import {externalAiDenied,readAiInput} from '@crm/back/lib/external-ai-policy';
-import { logOperationalError } from '@crm/back/lib/operational-telemetry';
+import { observeApi, logOperationalError } from '@crm/back/lib/operational-telemetry';
+import { externalAiDenied, readAiInput, AiPayloadError, generateExternalJson } from '@crm/back/lib/external-ai-policy';
 import { requireSessionContext } from '@crm/back/lib/auth-server';
 import { runWithNextContext } from '@/lib/next-request-adapter';
-import { GoogleGenAI } from '@google/genai';
 import { NextResponse } from 'next/server';
 
 async function handlePOST(request: Request) {
@@ -11,18 +10,18 @@ async function handlePOST(request: Request) {
     } catch {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    const denied=externalAiDenied('lead-enrichment');if(denied)return denied;
-
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-        return NextResponse.json({ error: 'Server configuration error: GEMINI_API_KEY missing' }, { status: 500 });
-    }
+    const denied = externalAiDenied('lead-enrichment');
+    if (denied) return denied;
 
     try {
-        const client = new GoogleGenAI({ apiKey });
-        const { company, website } = await readAiInput(request,6000);
+        const { company, website } = await readAiInput(request, 6000);
 
-        if (typeof company!=='string'||!company.trim()||company.length>500||(website!=null&&(typeof website!=='string'||website.length>1000))) {
+        if (
+            typeof company !== 'string' ||
+            !company.trim() ||
+            company.length > 500 ||
+            (website != null && (typeof website !== 'string' || website.length > 1000))
+        ) {
             return NextResponse.json({ error: "O campo 'company' é obrigatório" }, { status: 400 });
         }
 
@@ -46,34 +45,42 @@ Formato de resposta esperado (JSON puro, sem markdown):
 }
 `;
 
-        const result = await client.models.generateContent({
-            model: 'gemini-2.0-flash',
-            contents: [{
-                role: "user",
-                parts: [{ text: prompt }]
-            }],
-            config: {
-                responseMimeType: "application/json"
-            }
-        });
-
-        const text = result.text;
-        if (!text) throw new Error('Resposta vazia do modelo');
-
-        const enrichedData=JSON.parse(text);
-        const list=(v:unknown)=>Array.isArray(v)&&v.length<=5&&v.every(x=>typeof x==='string'&&x.trim()&&x.length<=500);
-        if(typeof enrichedData?.summary!=='string'||!enrichedData.summary.trim()||enrichedData.summary.length>1500||
-            !list(enrichedData.tags)||!list(enrichedData.talking_points))throw Error('Resposta inválida.');
-        return NextResponse.json({summary:enrichedData.summary,tags:enrichedData.tags,talking_points:enrichedData.talking_points});
-
-    } catch (error: unknown) {
-        logOperationalError('api.gemini.enrich', error);
+        const raw = await generateExternalJson('lead-enrichment', prompt, 2000);
+        const enrichedData =
+            raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+        const list = (v: unknown): v is string[] =>
+            Array.isArray(v) &&
+            v.length <= 5 &&
+            v.every((x) => typeof x === 'string' && Boolean(x.trim()) && x.length <= 500);
+        if (
+            !enrichedData ||
+            typeof enrichedData.summary !== 'string' ||
+            !enrichedData.summary.trim() ||
+            enrichedData.summary.length > 1500 ||
+            !list(enrichedData.tags) ||
+            !list(enrichedData.talking_points)
+        ) {
+            throw Error('Resposta inválida.');
+        }
         return NextResponse.json({
-            error: 'Não foi possível confirmar as sugestões de pesquisa comercial.'
-        }, { status: 500 });
+            summary: enrichedData.summary,
+            tags: enrichedData.tags,
+            talking_points: enrichedData.talking_points,
+        });
+    } catch (error: unknown) {
+        if (error instanceof AiPayloadError) {
+            return NextResponse.json({ error: error.message }, { status: error.status });
+        }
+        logOperationalError('api.gemini.enrich', error);
+        return NextResponse.json(
+            {
+                error: 'Não foi possível confirmar as sugestões de pesquisa comercial.',
+            },
+            { status: 500 },
+        );
     }
 }
 
 export async function POST(request: Request) {
-    return runWithNextContext(() => handlePOST(request), request);
+    return runWithNextContext(() => observeApi('ai.lead-enrichment', () => handlePOST(request)), request);
 }

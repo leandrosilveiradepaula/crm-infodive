@@ -1,10 +1,12 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import type { DashboardRecentDeal } from '@/types/deal';
+import type { DashboardRecentDeal } from '@crm/back/contracts/deal';
 import { reorderVisibleDashboardWidgets } from '@/lib/dashboard-layout';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
-import { X, Settings, RotateCcw, GripHorizontal, CalendarDays, Layout as LayoutIcon } from 'lucide-react';
+import { X, Settings, RotateCcw, GripHorizontal, CalendarDays } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { WorkspaceFrame, WorkspaceGrid, WorkspacePanel, type WorkspaceSpan } from '@/components/layout/WorkspaceComposition';
 
 // Widget Imports
 import { StatsWidget } from '@/components/dashboard/StatsWidget';
@@ -17,25 +19,25 @@ import { TasksWidget } from '@/components/dashboard/TasksWidget';
 import { ContactSuggestionsWidget } from '@/components/email/ContactSuggestionsWidget';
 import { AiActionsWidget } from '@/components/dashboard/AiActionsWidget';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { calculateDashboardMetrics, reportingQuarter, type DashboardMetrics, type ReportingDeal } from '@/utils/analytics';
+import { calculateDashboardMetrics, reportingQuarter, type DashboardMetrics, type ReportingDeal } from '@crm/back/contracts/analytics';
 
 interface DashboardWidget {
     id: string;
     isVisible: boolean;
-    colSpan: string;
+    span: WorkspaceSpan;
 }
 
 // Keep the same widgets and explicit order for keyboard and drag navigation.
 const DEFAULT_LAYOUT: DashboardWidget[] = [
-    { id: 'stats', isVisible: true, colSpan: 'md:col-span-2 xl:col-span-3' },
-    { id: 'tasks', isVisible: true, colSpan: 'xl:col-span-1' },
-    { id: 'recent_deals', isVisible: true, colSpan: 'xl:col-span-1' },
-    { id: 'performers', isVisible: true, colSpan: 'md:col-span-2 xl:col-span-1' },
-    { id: 'chart', isVisible: true, colSpan: 'md:col-span-2 xl:col-span-2' },
-    { id: 'funnel', isVisible: true, colSpan: 'xl:col-span-1' },
-    { id: 'health', isVisible: true, colSpan: 'xl:col-span-1' },
-    { id: 'ai_actions', isVisible: true, colSpan: 'md:col-span-2 xl:col-span-2' },
-    { id: 'ai_suggestions', isVisible: true, colSpan: 'md:col-span-2 xl:col-span-3' }
+    { id: 'stats', isVisible: true, span: 'full' },
+    { id: 'chart', isVisible: true, span: 'main' },
+    { id: 'funnel', isVisible: true, span: 'aside' },
+    { id: 'tasks', isVisible: true, span: 'half' },
+    { id: 'recent_deals', isVisible: true, span: 'half' },
+    { id: 'performers', isVisible: true, span: 'half' },
+    { id: 'health', isVisible: true, span: 'half' },
+    { id: 'ai_actions', isVisible: true, span: 'half' },
+    { id: 'ai_suggestions', isVisible: true, span: 'half' }
 ];
 
 interface DashboardUpcomingTask {
@@ -105,9 +107,9 @@ export const DashboardClientPage = ({ initialRecentDeals, initialDeals }: Dashbo
             ai_actions: 'Ações Sugeridas (IA)',
             stats: 'Estatísticas Principais',
             chart: 'Gráfico de Desempenho',
-            recent_deals: 'Deals Recentes',
+            recent_deals: 'Oportunidades recentes',
             tasks: 'Minhas Tarefas',
-            performers: 'Top Performers',
+            performers: 'Desempenho por responsável',
             funnel: 'Funil de Vendas',
             health: 'Saúde do Pipeline'
         };
@@ -115,13 +117,13 @@ export const DashboardClientPage = ({ initialRecentDeals, initialDeals }: Dashbo
     };
 
     return (
-        <div className="space-y-4 pb-6">
+        <WorkspaceFrame data-slot="sales-dashboard" data-dashboard-mode={showConfig ? "customize" : "view"}>
             {/* Header Section */}
             <PageHeader
                 title="Visão Geral"
-                description="Acompanhe o desempenho das suas vendas."
+                description={selectedQuarters.length ? "Indicadores: " + selectedQuarters.join(" · ") : "Indicadores de todos os períodos · gráfico: últimos 6 meses."}
             >
-                <div className="relative flex flex-wrap items-center gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                     {/* Year + Quarter Pill Selector — same as Pipeline */}
                     <div className="flex max-w-full flex-wrap items-center gap-2 rounded-[var(--radius-control)] border border-border bg-card p-1">
                         {/* Year Selector */}
@@ -148,7 +150,7 @@ export const DashboardClientPage = ({ initialRecentDeals, initialDeals }: Dashbo
                                 onClick={() => setSelectedQuarters([])}
                                 className={`focus-ring min-h-[var(--ds-control-height-small)] whitespace-nowrap rounded-[var(--radius-control)] px-3 ds-type-control transition-colors ${selectedQuarters.length === 0 ? 'bg-primary text-primary-foreground shadow-control-ui' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
                             >
-                                Tempo Todo
+                                Todos os períodos
                             </button>
                             {[
                                 { id: 'Q1', label: 'Q1' },
@@ -190,77 +192,67 @@ export const DashboardClientPage = ({ initialRecentDeals, initialDeals }: Dashbo
                         </div>
                     </div>
 
-                    <div className="mx-1 hidden h-6 w-px bg-border sm:block"></div>
-
-                    {/* Config Button */}
-                    <button
-                        aria-label="Configurar layout do Dashboard"
-                        onClick={() => setShowConfig(!showConfig)}
+                    <Button type="button" variant="outline" size="sm"
+                        data-slot="dashboard-layout-toggle"
+                        aria-label={showConfig ? "Concluir personalização do dashboard" : "Personalizar dashboard"}
                         aria-expanded={showConfig}
-                        aria-controls="dashboard-layout-options"
-                        className={`focus-ring rounded-[var(--radius-control)] p-2 transition-colors ${showConfig ? 'bg-primary text-primary-foreground shadow-control-ui' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
-                        title="Configurar Layout"
-                    >
-                        <Settings className="h-4 w-4" />
-                    </button>
-
-                    {/* Config Popover */}
-                    {showConfig && (
-                        <div id="dashboard-layout-options" className="absolute right-0 top-full z-50 mt-2 w-80 rounded-[var(--radius-panel)] border border-border bg-popover p-4 text-popover-foreground shadow-[var(--shadow-overlay)]">
-                            <div className="mb-4 flex items-center justify-between">
-                                <h3 className="flex items-center gap-2 text-section-title font-semibold text-foreground">
-                                    <LayoutIcon className="h-4 w-4 text-primary" /> Personalizar
-                                </h3>
-                                <button aria-label="Fechar configuração de layout" onClick={() => setShowConfig(false)} className="text-muted-foreground hover:text-foreground p-1 hover:bg-muted rounded-[var(--radius-control)] transition-colors"><X className="h-4 w-4" /></button>
-                            </div>
-
-                            <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1 custom-scrollbar">
-                                {widgets.map((widget) => (
-                                    <label key={widget.id} className="group flex cursor-pointer items-center justify-between rounded-[var(--radius-control)] border border-border p-3 transition-colors hover:bg-muted">
-                                        <span className="ds-type-control text-muted-foreground group-hover:text-foreground">{getWidgetLabel(widget.id)}</span>
-                                        <div className="relative inline-flex items-center cursor-pointer">
-                                            <input
-                                                type="checkbox"
-                                                className="sr-only peer"
-                                                checked={widget.isVisible}
-                                                onChange={() => toggleWidget(widget.id)}
-                                            />
-                                            <div className="w-10 h-6 bg-muted peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-muted-foreground after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary peer-checked:after:bg-white"></div>
-                                        </div>
-                                    </label>
-                                ))}
-                            </div>
-
-                            <button
-                                onClick={resetLayout}
-                                className="focus-ring mt-4 flex w-full items-center justify-center gap-2 border-t border-border py-3 ds-type-control text-muted-foreground transition-colors hover:text-foreground"
-                            >
-                                <RotateCcw className="h-3 w-3" /> Restaurar Padrão
-                            </button>
-                        </div>
-                    )}
+                        aria-controls={showConfig ? "dashboard-layout-options" : undefined}
+                        onClick={() => setShowConfig(value => !value)}>
+                        <Settings aria-hidden="true" />
+                        {showConfig ? 'Concluir personalização' : 'Personalizar'}
+                    </Button>
                 </div>
             </PageHeader>
+
+            {showConfig && (
+                <WorkspacePanel id="dashboard-layout-options" role="region" aria-label="Personalizar dashboard">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                            <h2 className="ds-type-section-title">Personalizar dashboard</h2>
+                            <p className="ds-type-body text-muted-foreground">Escolha os painéis e use os controles de mover para ajustar a ordem. Conclua para voltar à visualização.</p>
+                        </div>
+                        <Button type="button" variant="outline" size="sm" onClick={() => setShowConfig(false)} aria-label="Concluir personalização">
+                            <X aria-hidden="true" /> Concluir
+                        </Button>
+                    </div>
+                    <div className="grid gap-2 mt-3 sm:grid-cols-2 xl:grid-cols-3">
+                        {widgets.map(widget => (
+                            <label key={widget.id} className="flex min-w-0 items-center gap-2 rounded-[var(--radius-control)] border border-border px-3 py-2 cursor-pointer hover:bg-surface-subtle">
+                                <input type="checkbox" className="size-4 shrink-0 accent-primary focus-ring"
+                                    checked={widget.isVisible} onChange={() => toggleWidget(widget.id)} />
+                                <span className="ds-type-control text-foreground">{getWidgetLabel(widget.id)}</span>
+                            </label>
+                        ))}
+                    </div>
+                    <div className="flex flex-wrap justify-between items-center gap-2 mt-3">
+                        <p className="ds-type-metadata text-muted-foreground">{widgets.filter(widget=>widget.isVisible).length} de {widgets.length} painéis visíveis. Configuração desta sessão.</p>
+                        <Button type="button" variant="outline" size="sm" onClick={resetLayout}>
+                            <RotateCcw aria-hidden="true" /> Restaurar Padrão
+                        </Button>
+                    </div>
+                </WorkspacePanel>
+            )}
 
             {/* Draggable Dashboard Grid */}
             <DragDropContext onDragEnd={onDragEnd}>
                 <Droppable droppableId="dashboard-grid">
                     {(provided) => (
-                        <div
+                        <WorkspaceGrid
                             {...provided.droppableProps}
                             ref={provided.innerRef}
-                            className="ds-dashboard-grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3"
+                            className="ds-dashboard-grid"
                         >
                             {widgets.filter(widget => widget.isVisible).map((widget, index) => (
-                                    <Draggable key={widget.id} draggableId={widget.id} index={index}>
+                                    <Draggable key={widget.id} draggableId={widget.id} index={index} isDragDisabled={!showConfig}>
                                         {(provided, snapshot) => (
                                             <div
                                                 ref={provided.innerRef}
                                                 {...provided.draggableProps}
                                                 data-qa-region={widget.id === 'stats' ? 'dashboard-stats-widget' : widget.id}
-                                                className={`${widget.colSpan} relative group transition-transform ${snapshot.isDragging ? 'z-50 shadow-overlay-ui' : ''}`}
+                                                data-workspace-span={widget.span}
+                                                className={`relative min-w-0 ${snapshot.isDragging ? 'z-50 shadow-overlay-ui' : ''}`}
                                             >
-                                                <>
+                                                {showConfig && <>
                                                     <span
                                                         id={`dashboard-drag-instructions-${widget.id}`}
                                                         className="sr-only"
@@ -271,12 +263,13 @@ export const DashboardClientPage = ({ initialRecentDeals, initialDeals }: Dashbo
                                                         {...provided.dragHandleProps}
                                                         aria-label={`Mover widget ${getWidgetLabel(widget.id)}`}
                                                         aria-describedby={`dashboard-drag-instructions-${widget.id}`}
-                                                        className="absolute -top-3 left-1/2 -translate-x-1/2 z-50 rounded-full border border-border bg-card p-1.5 text-foreground shadow-overlay-ui cursor-grab active:cursor-grabbing opacity-100 transition-opacity lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                                        className="focus-ring mb-2 flex min-w-0 items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface-raised px-3 py-2 text-muted-foreground cursor-grab active:cursor-grabbing ds-type-control"
                                                         title="Arrastar Widget"
                                                     >
-                                                        <GripHorizontal className="h-4 w-4" aria-hidden="true" />
+                                                        <GripHorizontal className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                                        <span className="min-w-0">Mover widget {getWidgetLabel(widget.id)}</span>
                                                     </div>
-                                                </>
+                                                </>}
                                                 <div data-slot="dashboard-widget-content" className="min-w-0">
                                                     {renderWidget(widget.id)}
                                                 </div>
@@ -285,10 +278,10 @@ export const DashboardClientPage = ({ initialRecentDeals, initialDeals }: Dashbo
                                     </Draggable>
                             ))}
                             {provided.placeholder}
-                        </div>
+                        </WorkspaceGrid>
                     )}
                 </Droppable>
             </DragDropContext>
-        </div>
+        </WorkspaceFrame>
     );
 };

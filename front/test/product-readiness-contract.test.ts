@@ -65,7 +65,7 @@ describe('Complementary product readiness contract', () => {
         expect(source('docs/ui/QA_SUPABASE_COMMERCIAL_SCHEMA.sql')).toContain('REVOKE ALL ON TABLE public.%I FROM PUBLIC, anon, authenticated');
     });
     it('preserves contrast and accessible real order actions in complementary pages', () => {
-        expect(source('src/app/(dashboard)/sales/tabs/OrdersTab.tsx')).toContain('aria-label="Ações do pedido"');
+        expect(source('src/app/(dashboard)/sales/tabs/OrdersTab.tsx')).toContain('label={`Ações do pedido ${order.deal?.title || order.id}`}');
         const editor = source('src/components/proposals/editor/ProposalEditorClient.tsx');
         const primaryButton = editor.match(/<Button\s+variant="default"\s+size="sm"\s+onClick=\{handleGenerate\}[^>]*>/)?.[0];
         expect(primaryButton).toBeDefined();

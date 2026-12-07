@@ -367,9 +367,11 @@ describe('Central design system — source propagation and strict migrated famil
     expect(runner).toContain("['/leads', '/contacts', '/activities']");
     expect(runner).toContain("state: 'design-token-propagation'");
     expect(runner).toContain('root.style.removeProperty(token)');
-    expect(runner).toContain("directory ? summary : tile");
+    expect(runner).toContain("['panel-radius', '--ds-base-radius-panel', '1.625rem', summary, 'borderTopLeftRadius']");
+    expect(runner).toContain("dataset.presentation === 'band'");
     expect(runner).toContain("before === 'none' && after === 'none'");
-    expect(runner).toContain("directory ? '--ds-directory-summary-gap' : '--ds-stat-gap'");
+    expect(runner).toContain("['summary-gap', '--ds-summary-separator', '1.375rem', summary, 'rowGap']");
+    expect(runner).toContain("['summary-column-gap', '--ds-summary-separator', '1.375rem', summary, 'columnGap']");
     for (const probe of ['directory-summary-padding', 'directory-summary-radius', 'directory-filter-height', 'directory-table-padding']) expect(runner).toContain(probe);
   });
 });

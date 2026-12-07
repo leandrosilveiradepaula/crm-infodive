@@ -220,6 +220,11 @@ export const fullyMigratedModules = Object.freeze([
   'front/src/components/proposals/editor/ProposalPreviewPane.tsx',
   'front/src/components/proposals/editor/ProposalSectionEditor.tsx',
   'front/src/components/proposals/editor/SortableSectionItem.tsx',
+  'front/src/components/ui/row-actions-menu.tsx',
+  'front/src/components/layout/DirectoryMobileDetails.tsx',
+  'front/src/components/layout/WorkspaceComposition.tsx',
+  'front/src/components/layout/DetailDialogComposition.tsx',
+  'front/src/components/layout/FormDialogComposition.tsx',
 ]);
 
 export function countViolations(source) {

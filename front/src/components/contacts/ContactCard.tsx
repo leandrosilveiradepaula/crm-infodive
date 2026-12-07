@@ -1,14 +1,9 @@
 'use client';
 
-import { Contact } from '@/types/contact';
-import { Mail, Phone, Building2, MoreVertical, Edit, Trash2, Copy, Linkedin } from 'lucide-react';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
+import type { Contact } from '@crm/back/contracts/contact';
+import { Mail, Phone, Building2, Edit, Trash2, Copy, Linkedin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Card, CardContent } from '@/components/ui/card';
 
@@ -23,21 +18,10 @@ export function ContactCard({ contact, onEdit, onDelete }: ContactCardProps) {
         <Card className="bg-card border-border hover:border-primary/30 transition-all duration-300 group relative overflow-hidden rounded-[var(--radius-panel)] hover:-translate-y-0.5 hover:shadow-card-ui">
             <CardContent className="p-3 relative z-10">
                 <div className="absolute top-2 right-2">
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button aria-label="Opções do contato" variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground hover:bg-accent rounded-[var(--radius-control)]">
-                                <MoreVertical className="h-4 w-4" />
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="bg-popover border-border text-popover-foreground">
-                            <DropdownMenuItem onClick={() => onEdit(contact)} className="hover:bg-accent hover:text-accent-foreground cursor-pointer text-metadata-ui font-bold ds-case-default tracking-normal py-1.5">
-                                <Edit className="h-3 w-3 mr-2" /> Editar
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => onDelete(contact.id)} className="text-destructive hover:bg-destructive/10 hover:text-destructive cursor-pointer text-metadata-ui font-bold ds-case-default tracking-normal py-1.5">
-                                <Trash2 className="h-3 w-3 mr-2" /> Remover
-                            </DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
+                    <RowActionsMenu label={`Ações do contato ${contact.name}`} actions={[
+                        {label:'Editar',icon:Edit,onAction:()=>onEdit(contact)},
+                        {label:'Excluir',icon:Trash2,destructive:true,onAction:()=>onDelete(contact.id)}
+                    ]} />
                 </div>
 
                 <div className="flex items-start gap-2.5 mb-2.5">
@@ -46,7 +30,7 @@ export function ContactCard({ contact, onEdit, onDelete }: ContactCardProps) {
                             {contact.name?.charAt(0).toUpperCase() || 'C'}
                         </AvatarFallback>
                     </Avatar>
-                    <div className="pr-6">
+                    <div className="pr-10">
                         <h3 className="text-foreground font-bold text-body-ui leading-tight line-clamp-1 group-hover:text-primary transition-colors">{contact.name}</h3>
                         <p className="text-foreground text-metadata-ui font-bold ds-case-default tracking-normal line-clamp-1 mt-0.5">{contact.role || 'Sem cargo'}</p>
                     </div>
@@ -95,4 +79,3 @@ export function ContactCard({ contact, onEdit, onDelete }: ContactCardProps) {
         </Card>
     );
 }
-

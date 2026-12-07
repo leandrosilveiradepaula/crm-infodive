@@ -1,18 +1,19 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { useState,useEffect } from 'react';
-import { FileText, Plus, Search, CheckCircle2, Clock, Eye, TrendingUp } from 'lucide-react';
-import type { Contract } from '@/types/contract';
+import { FileText, Plus, CheckCircle2, Clock, Eye, TrendingUp } from 'lucide-react';
+import type { Contract } from '@crm/back/contracts/contract';
 import { getContract, acceptContract, deleteContract } from '@/api-clients/contracts';
 import { ContractBuilder } from '@/components/contracts/ContractBuilder';
 import { ContractViewer, contractStatusLabel } from '@/components/contracts/ContractViewer';
 import { SignatureModal } from '@/components/contracts/SignatureModal';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { ThemeInput, ThemeSelect } from '@/components/ui/theme/ThemeComponents';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatsGrid } from '@/components/layout/StatsGrid';
-import { FilterBar } from '@/components/layout/FilterBar';
+import { FilterBar, FilterSearch, FilterControls, FilterSelect } from '@/components/layout/FilterBar';
+import { WorkspaceFrame } from '@/components/layout/WorkspaceComposition';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 
 const money=(value:number)=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(value);
@@ -60,7 +61,7 @@ export function ContractsClientPage({initialContracts,canCreateStandalone,initia
     const statusColor=(status:Contract['status'])=>status==='signed'?'bg-success/10 text-success-readable border-success/20'
         :status==='declined'?'bg-destructive/10 text-destructive-readable border-destructive/20'
         :status==='sent'||status==='viewed'?'bg-info/10 text-info border-info/20':'bg-muted text-muted-foreground border-border';
-    return <div className="flex-1 ds-workspace-stack">
+    return <WorkspaceFrame className="flex-1">
         <PageHeader title="Gestão de Contratos" description="Gerencie rascunhos, documentos e aceites internos registrados.">
             {canCreateStandalone&&!initialError&&<Button onClick={create} size="lg"><Plus/> Novo Contrato</Button>}
         </PageHeader>
@@ -74,14 +75,13 @@ export function ContractsClientPage({initialContracts,canCreateStandalone,initia
                 {label:'Valor Total',value:money(contracts.reduce((total,c)=>total+c.value,0)),description:'Volume financeiro',icon:TrendingUp,tone:'primary'}
             ]}/>
             <FilterBar>
-                <div className="relative flex-1 w-full">
-                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" aria-hidden="true"/>
-                    <ThemeInput aria-label="Buscar contratos" placeholder="Buscar por título ou empresa..." className="pl-11" value={searchTerm} onChange={e=>setSearchTerm(e.target.value)}/>
-                </div>
-                <ThemeSelect aria-label="Filtrar contratos por status" value={filterStatus} onChange={e=>setFilterStatus(e.target.value)} fullWidth={false}>
+                <FilterSearch aria-label="Buscar contratos" placeholder="Buscar por título ou empresa..." value={searchTerm} onChange={e=>setSearchTerm(e.target.value)}/>
+                <FilterControls layout="single">
+                    <FilterSelect aria-label="Filtrar contratos por status" value={filterStatus} onChange={e=>setFilterStatus(e.target.value)}>
                     <option value="all">Status: Todos</option><option value="draft">Rascunho</option><option value="sent">Enviado</option>
                     <option value="viewed">Visualizado</option><option value="signed">Assinado / aceite</option><option value="declined">Declinado</option>
-                </ThemeSelect>
+                </FilterSelect>
+                </FilterControls>
             </FilterBar>
             {error&&<p role="alert" className="text-body-ui text-destructive-readable">{error}</p>}
             <div className="overflow-hidden rounded-[var(--radius-panel)] border border-border bg-card shadow-card-ui">
@@ -97,9 +97,7 @@ export function ContractsClientPage({initialContracts,canCreateStandalone,initia
                             <td className="py-3 px-4 text-body-ui">{money(c.value)}</td>
                             <td className="py-3 px-4"><span className={'inline-flex px-2 py-1 rounded-[var(--radius-control)] border text-metadata-ui '+statusColor(c.status)}>{contractStatusLabel(c)}</span></td>
                             <td className="py-3 px-4 text-body-ui">{c.createdAt?new Date(c.createdAt).toLocaleDateString('pt-BR'):'—'}</td>
-                            <td className="py-3 px-4 text-right"><div className="flex items-center justify-end gap-2 opacity-100 transition-all md:translate-x-2 md:group-hover:translate-x-0 md:group-focus-within:translate-x-0">
-                                <Button size="icon-sm" variant="ghost" disabled={loading} aria-label={'Abrir contrato '+c.title} onClick={()=>openContract(c.id)}><Eye/></Button>
-                            </div></td>
+                            <td className="py-3 px-4 text-right"><RowActionsMenu label={'Ações do contrato '+c.title} disabled={loading} actions={[{label:'Abrir contrato', ariaLabel:'Abrir contrato '+c.title, icon:Eye, onAction:()=>void openContract(c.id)}]}/></td>
                         </tr>)}</tbody>
                     </table>
                 </div>
@@ -111,5 +109,5 @@ export function ContractsClientPage({initialContracts,canCreateStandalone,initia
         {mode==='edit'&&selected&&<ContractBuilder key={selected.id} contract={selected} onClose={()=>setMode('view')} onSaved={saved}/>}
         {mode==='view'&&selected&&<ContractViewer key={selected.id+selected.versionToken} contract={selected} onClose={close} onEdit={()=>setMode('edit')} onAccept={()=>setMode('accept')} onDelete={remove}/>}
         {mode==='accept'&&selected&&<SignatureModal contract={selected} onClose={()=>setMode('view')} onAccept={registerAcceptance}/>}
-    </div>;
+    </WorkspaceFrame>;
 }

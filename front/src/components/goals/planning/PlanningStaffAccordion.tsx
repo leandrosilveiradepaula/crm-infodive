@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { ChevronDown, ChevronUp, Plus, Trash2, Users } from 'lucide-react';
 import { ThemeCurrencyInput } from '@/components/ui/theme/ThemeComponents';
 import type { PlanningStaffItem } from '@/utils/planningCalculations';
@@ -71,8 +72,8 @@ export function PlanningStaffAccordion({
 
                     <div className="space-y-4">
                         {staff.map((item) => (
-                            <div key={item.id} className="grid grid-cols-12 gap-3 items-center group bg-muted/10 p-3 rounded-[var(--radius-panel)] border border-border/40 hover:border-border transition-all">
-                                <div className="col-span-4 translate-y-[2px]">
+                            <div key={item.id} className="grid grid-cols-6 gap-3 items-center group bg-muted/10 p-3 rounded-[var(--radius-panel)] border border-border/40 hover:border-border transition-all">
+                                <div className="col-span-6 min-w-0 translate-y-[2px]">
                                     <input
                                         aria-label={`Cargo de ${item.role}`}
                                         className="w-full bg-transparent border-none text-foreground focus:ring-0 outline-none pb-1 ds-type-control"
@@ -82,7 +83,7 @@ export function PlanningStaffAccordion({
                                     />
                                     <div className="h-[1px] w-full bg-border group-focus-within:bg-primary transition-colors"></div>
                                 </div>
-                                <div className="col-span-3">
+                                <div className="col-span-3 min-w-0">
                                     <ThemeCurrencyInput
                                         aria-label={`Salário mensal de ${item.role}`}
                                         className="w-full bg-muted/40 border border-border rounded-[var(--radius-panel)] px-3 h-9 text-right text-metadata-ui font-semibold text-foreground focus:ring-1 focus:ring-primary outline-none pl-7 transition-all"
@@ -90,7 +91,7 @@ export function PlanningStaffAccordion({
                                         onChange={(e) => onUpdateStaff(item.id, 'salary', Number(e.target.value))}
                                     />
                                 </div>
-                                <div className="col-span-2 flex items-center gap-2">
+                                <div className="col-span-3 min-w-0 flex items-center gap-2">
                                     <span className="text-metadata-ui font-semibold text-muted-foreground ds-case-default">x</span>
                                     <input
                                         type="number"
@@ -100,7 +101,7 @@ export function PlanningStaffAccordion({
                                         onChange={(e) => onUpdateStaff(item.id, 'count', Number(e.target.value))}
                                     />
                                 </div>
-                                <div className="col-span-2 relative">
+                                <div className="col-span-4 min-w-0 relative">
                                     <input
                                         type="number"
                                         aria-label={`Meses de ramp-up de ${item.role}`}
@@ -111,15 +112,13 @@ export function PlanningStaffAccordion({
                                     />
                                     <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-metadata-ui font-semibold text-warning-readable ds-case-default">M</span>
                                 </div>
-                                <div className="col-span-1 flex justify-end">
-                                    <button
-                                        type="button"
-                                        aria-label={`Remover cargo ${item.role}`}
-                                        onClick={() => onRemoveStaff(item.id)}
-                                        className="p-2 text-muted-foreground hover:text-destructive-readable hover:bg-destructive-subtle rounded-[var(--radius-panel)] transition-all opacity-0 group-hover:opacity-100"
-                                    >
-                                        <Trash2 className="h-4 w-4" />
-                                    </button>
+                                <div className="col-span-2 flex justify-end">
+                                    <RowActionsMenu
+                                        label={`Ações do cargo ${item.role}`}
+                                        actions={[
+                                            { label: 'Remover cargo', icon: Trash2, destructive: true, onAction: () => onRemoveStaff(item.id) },
+                                        ]}
+                                    />
                                 </div>
                             </div>
                         ))}

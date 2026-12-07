@@ -6,7 +6,8 @@ import {
     X, Save, Package, DollarSign, FileText, Building2,
     Edit2, Scroll, CheckSquare, Copy, LayoutDashboard,
 } from 'lucide-react';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Dialog, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { DetailDialogContent, DetailDialogHeader, DetailDialogActions } from '@/components/layout/DetailDialogComposition';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -132,9 +133,9 @@ export function ViewDealModal({
 
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
-            <DialogContent
+            <DetailDialogContent
                 data-qa-region="deal-dialog"
-                placement="opportunity"
+                layout="inspector"
                 showCloseButton={false}
                 aria-label={`Detalhes da oportunidade: ${deal.title}`}
                 aria-labelledby={undefined}
@@ -155,10 +156,9 @@ export function ViewDealModal({
                         }
                     });
                 }}
-                className="w-[var(--ds-deal-dialog-responsive-width)] max-w-[var(--ds-deal-dialog-responsive-width)] h-[var(--ds-deal-dialog-height)] rounded-[var(--ds-deal-dialog-radius)] p-0 gap-0 bg-card border-border text-foreground overflow-hidden flex flex-col"
             >
                 {/* Header */}
-                <div data-qa-region="deal-header" className="ds-deal-header border-b border-border bg-card">
+                <DetailDialogHeader data-qa-region="deal-header">
                     <div className="flex min-w-0 items-center gap-3">
                         <div className={`shrink-0 rounded-[var(--radius-panel)] p-[var(--ds-deal-header-icon-padding)] flex items-center justify-center shadow-control-ui ${deal.stage === 'won' ? 'bg-success-subtle text-success-readable' :
                             deal.stage === 'lost' ? 'bg-destructive-subtle text-destructive-readable' : 'bg-primary/20 text-info'
@@ -203,7 +203,7 @@ export function ViewDealModal({
                         </div>
                     </div>
 
-                    <div className="ds-deal-header-actions flex flex-wrap items-center gap-2">
+                    <DetailDialogActions>
                         <div className="flex items-center gap-2">
                             <span className="ds-type-metadata-emphasis text-muted-foreground">Etapa</span>
                             <Select value={deal.stage} onValueChange={handleStageChange}>
@@ -230,8 +230,8 @@ export function ViewDealModal({
                         <Button variant="ghost" size="icon" onClick={onClose} aria-label="Fechar detalhes da oportunidade">
                             <X className="h-5 w-5" />
                         </Button>
-                    </div>
-                </div>
+                    </DetailDialogActions>
+                </DetailDialogHeader>
 
                 {/* Main Content Grid */}
                 <div className="ds-deal-body">
@@ -422,7 +422,7 @@ export function ViewDealModal({
                 </div>
 
                 <DealSubModals controller={controller} distributors={distributors} onContractSaved={() => router.refresh()} />
-            </DialogContent>
+            </DetailDialogContent>
         </Dialog>
     );
 }
