@@ -2,7 +2,6 @@
 
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireSessionContext } from '@/lib/auth-server';
-import { revalidatePath } from 'next/cache';
 import { SettingsService } from '@/services/SettingsService';
 
 export async function updateUserTheme(theme: 'light' | 'dark') {
@@ -55,22 +54,9 @@ export async function updateUserTheme(theme: 'light' | 'dark') {
     return { success: true };
 }
 
-export async function updateOrgTheme(theme: 'light' | 'dark') {
-    const { userId, organizationId } = await requireSessionContext();
-    
-    try {
-        const settings = await SettingsService.getOrgSettings(organizationId);
-        await SettingsService.saveOrgSettings(organizationId, {
-            ...settings,
-            // primary_color: settings.primary_color, // Keep existing
-        });
-        
-        revalidatePath('/');
-        return { success: true };
-    } catch (error) {
-        console.error('Error updating org theme:', error);
-        throw new Error('Failed to update organization theme');
-    }
+// No global theme persistence exists. Do not write organization settings or report a fictitious success.
+export async function updateOrgTheme(_theme: 'light' | 'dark') {
+    throw new Error('A alteração global de tema não está disponível.');
 }
 
 export async function getUserTheme() {

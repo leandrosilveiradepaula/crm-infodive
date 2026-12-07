@@ -8,9 +8,10 @@ export function assignableRole(value: unknown): Role | null {
         ? role as Role : null;
 }
 
-export function adminProfilePatch(value: unknown, allowStatus = false): Record<string, unknown> | null {
+export function adminProfilePatch(value: unknown): Record<string, unknown> | null {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
     const input = value as Record<string, unknown>;
+    if (Object.prototype.hasOwnProperty.call(input, 'status')) return null;
     const patch: Record<string, unknown> = {};
     if (input.full_name !== undefined && input.name !== undefined && input.full_name !== input.name) return null;
     const name = input.full_name !== undefined ? input.full_name : input.name;
@@ -33,10 +34,6 @@ export function adminProfilePatch(value: unknown, allowStatus = false): Record<s
         // Preserve the existing first-selected-role authority. Never invent a fallback role.
         patch.roles = roles;
         patch.role = roles[0];
-    }
-    if (allowStatus && input.status !== undefined) {
-        if (input.status !== 'active' && input.status !== 'inactive') return null;
-        patch.status = input.status;
     }
     return Object.keys(patch).length ? patch : null;
 }

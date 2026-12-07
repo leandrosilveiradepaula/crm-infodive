@@ -16,8 +16,8 @@ export async function getUsers() {
 }
 
 export async function updateUserRole(userId: string, role: string) {
-    const { organizationId } = await requireAuditedAdminAction('users.update_role');
-    const result = await UserService.updateUserRole(userId, organizationId, role);
+    const { organizationId, userId: actorId } = await requireAuditedAdminAction('users.update_role');
+    const result = await UserService.updateUserRole(userId, organizationId, actorId, role);
     if (result.success) revalidatePath('/settings');
     return result;
 }
@@ -40,8 +40,8 @@ export async function updateUserProfile(userId: string, updates: {
     role?: string;
     roles?: string[];
 }) {
-    const { organizationId } = await requireAuditedAdminAction('users.update');
-    const result = await UserService.updateUserProfile(userId, organizationId, updates);
+    const { organizationId, userId: actorId } = await requireAuditedAdminAction('users.update');
+    const result = await UserService.updateUserProfile(userId, organizationId, actorId, updates);
     if (result.success) revalidatePath('/settings');
     return result;
 }
@@ -69,8 +69,8 @@ export async function getOrgSettings() {
 }
 
 export async function saveOrgSettings(settings: any) {
-    const { organizationId } = await requireAuditedAdminAction('organization.save');
-    const result = await SettingsService.saveOrgSettings(organizationId, settings);
+    const { organizationId, userId: actorId } = await requireAuditedAdminAction('organization.save');
+    const result = await SettingsService.saveOrgSettings(organizationId, actorId, settings);
     if (result.success) revalidatePath('/settings');
     return result;
 }

@@ -1,5 +1,4 @@
 import { createAdminClient } from '@/lib/supabase/admin';
-import type { Profile } from '@/types/profile';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
 import { adminProfilePatch, assignableRole, displayRole } from '../lib/profile-write-contract';
 
@@ -62,16 +61,33 @@ export class UserService {
         }
     }
 
-    static async updateUserRole(userId: string, organizationId: string, role: string) {
-        const dbRole = assignableRole(role);
-        if (!dbRole) return { success: false, error: 'Função de acesso inválida.' };
-        return this.writeProfile(userId, organizationId, { role: dbRole });
+    private static async writeAdminProfile(userId: string, organizationId: string, actorId: string, operation: 'users.update' | 'users.update_role', patch: Record<string, unknown>) {
+        try {
+            const { data, error } = await createAdminClient().rpc('crm_update_admin_profile_atomic', {
+                p_org: organizationId, p_actor: actorId, p_target: userId, p_operation: operation, p_patch: patch,
+            });
+            if (error || data?.success !== true || data.id !== userId || data.organization_id !== organizationId) {
+                return { success: false, error: 'Atualização administrativa não confirmada.' };
+            }
+            return { success: true };
+        } catch {
+            return { success: false, error: 'Atualização administrativa não confirmada.' };
+        }
     }
 
-    static async updateUserProfile(userId: string, organizationId: string, updates: Partial<Profile> & {name?: string}) {
+    static async updateUserRole(userId: string, organizationId: string, actorId: string, role: string) {
+        const dbRole = assignableRole(role);
+        if (!dbRole) return { success: false, error: 'Função de acesso inválida.' };
+        return this.writeAdminProfile(userId, organizationId, actorId, 'users.update_role', { role: dbRole });
+    }
+
+    static async updateUserProfile(userId: string, organizationId: string, actorId: string, updates: unknown) {
+        if (updates && typeof updates === 'object' && Object.prototype.hasOwnProperty.call(updates, 'status')) {
+            return { success: false, error: 'Use o fluxo de arquivamento para alterar o status.' };
+        }
         const patch = adminProfilePatch(updates);
         if (!patch) return { success: false, error: 'Campos de perfil inválidos.' };
-        return this.writeProfile(userId, organizationId, { ...patch, updated_at: new Date().toISOString() });
+        return this.writeAdminProfile(userId, organizationId, actorId, 'users.update', patch);
     }
 
     // The Server Action's TypeScript argument is NOT runtime validation.
@@ -105,67 +121,5 @@ export class UserService {
         } catch {
             return { success: false, error: 'Não foi possível arquivar o usuário.' };
         }
-    }
-
-    static async createInvitation(email: string, role: string, organizationId: string, invitedBy: string) {
-        const dbRole = assignableRole(role);
-        if (!dbRole || typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-            return { success: false, error: 'E-mail ou função de acesso inválidos.' };
-        }
-        const address = email.trim();
-        try {
-            const supabase = createAdminClient();
-            // Zero matches are not a database error; a failed lookup is not proof of absence.
-            const existing = await supabase.from('profiles').select('id').eq('email', address).maybeSingle();
-            if (existing.error) return { success: false, error: 'Não foi possível verificar o cadastro.' };
-            if (existing.data) return { success: false, error: 'Usuário já cadastrado no sistema.' };
-            const expiresAt = new Date();
-            expiresAt.setDate(expiresAt.getDate() + 7);
-            const { data, error } = await supabase.from('invitations').insert({
-                email: address, role: dbRole, organization_id: organizationId, invited_by: invitedBy,
-                expires_at: expiresAt.toISOString(),
-            }).select('id,organization_id,role').single();
-            if (error || typeof data?.id !== 'string' || !data.id || data.organization_id !== organizationId || data.role !== dbRole) {
-                return { success: false, error: 'Geração do convite não confirmada.' };
-            }
-            return { success: true, inviteId: data.id };
-        } catch {
-            return { success: false, error: 'Geração do convite não confirmada.' };
-        }
-    }
-
-    static async validateInvitation(inviteId: string) {
-        const supabase = createAdminClient();
-        
-        const { data, error } = await supabase
-            .from('invitations')
-            .select('*')
-            .eq('id', inviteId)
-            .eq('status', 'pending')
-            .single();
-
-        if (error || !data) {
-            return { success: false, error: 'Convite inválido ou não encontrado.' };
-        }
-
-        if (new Date(data.expires_at) < new Date()) {
-            return { success: false, error: 'Este convite expirou.' };
-        }
-
-        const role = assignableRole(data.role);
-        if (!role) return { success: false, error: 'Função do convite inválida.' };
-        return { success: true, data: { ...data, role } };
-    }
-
-    static async acceptInvitation(inviteId: string) {
-        const supabase = createAdminClient();
-        
-        const { error } = await supabase
-            .from('invitations')
-            .update({ status: 'accepted', updated_at: new Date().toISOString() })
-            .eq('id', inviteId);
-
-        if (error) return { success: false, error: 'Não foi possível aceitar o convite.' };
-        return { success: true };
     }
 }
