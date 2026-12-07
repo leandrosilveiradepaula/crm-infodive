@@ -7,7 +7,7 @@ const mocked = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
   userService: {
     getUsers:vi.fn(),updateUserRole:vi.fn(),archiveUser:vi.fn(),
-    updateUserProfile:vi.fn(),createInvitation:vi.fn(),updateMyProfile:vi.fn(),
+    updateUserProfile:vi.fn(),updateMyProfile:vi.fn(),
     getUserProfile:vi.fn(),
   },
   settingsService: {
@@ -180,32 +180,26 @@ describe('tenant-scoped user mutation receipts', () => {
     mocked.requireAuditedAdminAction.mockResolvedValue({ userId: OTHER_ID, organizationId: ORG });
   });
 
-  it.each(['missing target', 'cross-tenant target'])('fails an update with an empty receipt for a %s', async () => {
-    const update = query({ data: null, error: null });
-    mocked.createAdminClient.mockReturnValue(adminClient(update));
-
-    await expect(users.updateUserAction(ID, { role: 'admin' })).resolves.toMatchObject({ success: false });
-    expect(update.update).toHaveBeenCalledWith({ role: 'admin' });
-    expect(update.select).toHaveBeenCalledWith('id,organization_id');
-    expect(update.maybeSingle).toHaveBeenCalled();
+  it.each(['missing target','cross-tenant target','database unavailable'])('fails both administrative entry points for %s',async reason=>{
+    mocked.userService.updateUserProfile.mockResolvedValue({success:false,error:reason});
+    await expect(users.updateUserAction(ID,{role:'admin'})).resolves.toEqual({success:false,error:reason});
+    await expect(settings.updateUserProfile(ID,{role:'admin'})).resolves.toEqual({success:false,error:reason});
+    expect(mocked.userService.updateUserProfile).toHaveBeenNthCalledWith(1,ID,ORG,OTHER_ID,{role:'admin'});
+    expect(mocked.userService.updateUserProfile).toHaveBeenNthCalledWith(2,ID,ORG,OTHER_ID,{role:'admin'});
+    expect(mocked.createAdminClient).not.toHaveBeenCalled();
   });
 
-  it('fails an update when its database mutation returns an error', async () => {
-    const update = query({ data: null, error: new Error('database unavailable') });
-    mocked.createAdminClient.mockReturnValue(adminClient(update));
-
-    await expect(users.updateUserAction(ID, { role: 'admin' })).resolves.toMatchObject({
-      success: false,
-      error: 'database unavailable',
-    });
-  });
-
-  it('keeps role mapping and returns success only for the requested update receipt', async () => {
-    const update = query({ data: { id: ID, organization_id: ORG }, error: null });
-    mocked.createAdminClient.mockReturnValue(adminClient(update));
-
-    await expect(users.updateUserAction(ID, { roles: ['sales', 'manager'] })).resolves.toEqual({ success: true });
-    expect(update.update).toHaveBeenCalledWith({ roles: ['vendedor', 'manager'], role: 'vendedor' });
+  it('passes the authenticated actor and tenant, never input context, to all administrative writes',async()=>{
+    mocked.userService.updateUserProfile.mockResolvedValue({success:true});
+    mocked.userService.updateUserRole.mockResolvedValue({success:true});
+    mocked.settingsService.saveOrgSettings.mockResolvedValue({success:true});
+    await expect(users.updateUserAction(ID,{roles:['sales','manager']})).resolves.toEqual({success:true});
+    await expect(settings.updateUserRole(ID,'manager')).resolves.toEqual({success:true});
+    await expect(settings.saveOrgSettings({name:'QA'})).resolves.toEqual({success:true});
+    expect(mocked.userService.updateUserProfile).toHaveBeenCalledWith(ID,ORG,OTHER_ID,{roles:['sales','manager']});
+    expect(mocked.userService.updateUserRole).toHaveBeenCalledWith(ID,ORG,OTHER_ID,'manager');
+    expect(mocked.settingsService.saveOrgSettings).toHaveBeenCalledWith(ORG,OTHER_ID,{name:'QA'});
+    expect(mocked.createAdminClient).not.toHaveBeenCalled();
   });
 
   it.each([undefined, OTHER_ID])('delegates both archive entry points to the same actor-scoped transaction', async (newOwner) => {

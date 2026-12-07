@@ -53,8 +53,6 @@ export const useUsers = () => {
 
     const updateUser = async (userId: string, updates: Partial<UserProfile>) => {
         try {
-            console.log('Attempting to update user:', userId, updates);
-
             // Optimistic update
             setUsers(currentUsers => currentUsers.map(u =>
                 u.id === userId ? { ...u, ...updates } : u

@@ -6,7 +6,7 @@ import { requirePermission } from '@/lib/server-authorization';
 import { requireAuditedAdminAction } from '@/lib/admin-audit';
 import { UserService } from '@/services/UserService';
 import { revalidatePath } from 'next/cache';
-import { adminProfilePatch, displayRole } from '../../../lib/profile-write-contract';
+import { displayRole } from '../../../lib/profile-write-contract';
 
 export async function getUsers() {
     const { organizationId } = await requirePermission('settings:manage_users');
@@ -50,31 +50,10 @@ export async function getUsers() {
 }
 
 export async function updateUserAction(updateId: string, updates: Partial<UserProfile>) {
-    const { organizationId } = await requireAuditedAdminAction('users.update');
-    const supabase = createAdminClient();
-
-    try {
-        const dbUpdates = adminProfilePatch(updates, true);
-        if (!dbUpdates) return { success: false, error: 'Campos de perfil inválidos.' };
-
-        const { data: updatedProfile, error } = await supabase
-            .from('profiles')
-            .update(dbUpdates)
-            .eq('id', updateId)
-            .eq('organization_id', organizationId)
-            .select('id,organization_id')
-            .maybeSingle();
-
-        if (error) throw error;
-        if (!updatedProfile || updatedProfile.id !== updateId || updatedProfile.organization_id !== organizationId) {
-            return { success: false, error: 'User not found in organization' };
-        }
-
-        return { success: true };
-    } catch (error: any) {
-        console.error('Error updating user caught in action:', error);
-        return { success: false, error: error.message };
-    }
+    const { organizationId, userId: actorId } = await requireAuditedAdminAction('users.update');
+    const result = await UserService.updateUserProfile(updateId, organizationId, actorId, updates);
+    if (result.success) revalidatePath('/settings');
+    return result;
 }
 
 export async function archiveUserAction(archiveId: string, newOwnerId?: string) {

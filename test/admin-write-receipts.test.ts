@@ -19,49 +19,42 @@ describe('administrative write contract',()=>{
         expect(displayRole('vendedor')).toBe('sales');expect(displayRole('support')).toBe('support');expect(displayRole('legacy')).toBe('legacy');
         expect(adminProfilePatch({name:'QA',roles:['sales','manager'],organization_id:OTHER,commission_rate:99})).toEqual({full_name:'QA',roles:['vendedor','manager'],role:'vendedor'});
     });
-    it.each([{}, {role:'unknown'}, {roles:[]}, {roles:['sales','vendedor']}, {roles:['admin',null]}, {name:'A',full_name:'B'}, {name:42}, {status:'unknown'}, {organization_id:OTHER}])('rejects invalid/no writable payload %j',input=>expect(adminProfilePatch(input,true)).toBeNull());
-    it.each([null,{id:OTHER,organization_id:ORG},{id:ID,organization_id:OTHER}])('never reports success for a missing or mismatched receipt %j',async data=>{
+    it.each([{}, {role:'unknown'}, {roles:[]}, {roles:['sales','vendedor']}, {roles:['admin',null]}, {name:'A',full_name:'B'}, {name:42}, {status:'unknown'}, {organization_id:OTHER}])('rejects invalid/no writable payload %j',input=>expect(adminProfilePatch(input)).toBeNull());
+    it.each([null,{success:true,id:OTHER,organization_id:ORG},{success:true,id:ID,organization_id:OTHER},{success:false,id:ID,organization_id:ORG}])('never reports administrative success for invalid receipts %j',async data=>{
+        const rpc=vi.fn(async()=>({data,error:null}));mock.client.mockReturnValue({rpc});
+        expect((await UserService.updateUserRole(ID,ORG,OTHER,'manager')).success).toBe(false);
+        expect((await UserService.updateUserProfile(ID,ORG,OTHER,{name:'QA'})).success).toBe(false);
+        expect(rpc).toHaveBeenCalledWith('crm_update_admin_profile_atomic',{p_org:ORG,p_actor:OTHER,p_target:ID,p_operation:'users.update_role',p_patch:{role:'manager'}});
+    });
+    it('preserves a verified receipt and maps both name aliases and roles',async()=>{
+        const rpc=vi.fn(async()=>({data:{success:true,id:ID,organization_id:ORG},error:null}));mock.client.mockReturnValue({rpc});
+        expect(await UserService.updateUserProfile(ID,ORG,OTHER,{name:'QA',roles:['sales','support']})).toEqual({success:true});
+        expect(rpc).toHaveBeenCalledWith('crm_update_admin_profile_atomic',{p_org:ORG,p_actor:OTHER,p_target:ID,p_operation:'users.update',p_patch:{full_name:'QA',role:'vendedor',roles:['vendedor','support']}});
+        expect(await UserService.updateUserRole(ID,ORG,OTHER,'support')).toEqual({success:true});
+        expect(rpc).toHaveBeenLastCalledWith('crm_update_admin_profile_atomic',{p_org:ORG,p_actor:OTHER,p_target:ID,p_operation:'users.update_role',p_patch:{role:'support'}});
+    });
+    it('rejects unknown roles, invalid profiles and direct status changes before accessing the database',async()=>{
+        expect((await UserService.updateUserRole(ID,ORG,OTHER,'__proto__')).success).toBe(false);
+        expect((await UserService.updateUserProfile(ID,ORG,OTHER,{roles:[]})).success).toBe(false);
+        expect((await UserService.updateUserProfile(ID,ORG,OTHER,{name:'QA',status:'inactive'})).success).toBe(false);
+        expect(mock.client).not.toHaveBeenCalled();
+    });
+    it.each([null,{id:OTHER,organization_id:ORG},{id:ID,organization_id:OTHER}])('keeps own-profile receipt verification %j',async data=>{
         const q=chain({data,error:null});mock.client.mockReturnValue({from:()=>q});
-        expect((await UserService.updateUserRole(ID,ORG,'manager')).success).toBe(false);
-        expect((await UserService.updateUserProfile(ID,ORG,{name:'QA'})).success).toBe(false);
         expect((await UserService.updateMyProfile(ID,ORG,{full_name:'QA'})).success).toBe(false);
         expect(q.eq).toHaveBeenCalledWith('id',ID);expect(q.eq).toHaveBeenCalledWith('organization_id',ORG);
         expect(q.select).toHaveBeenCalledWith('id,organization_id');
     });
-    it('preserves a verified receipt and maps both name aliases',async()=>{
-        const q=chain({data:{id:ID,organization_id:ORG},error:null});mock.client.mockReturnValue({from:()=>q});
-        expect(await UserService.updateUserProfile(ID,ORG,{name:'QA',roles:['sales','support']})).toEqual({success:true});
-        expect(q.update).toHaveBeenCalledWith(expect.objectContaining({full_name:'QA',role:'vendedor',roles:['vendedor','support']}));
-        expect(await UserService.updateUserRole(ID,ORG,'support')).toEqual({success:true});
-        expect(q.update).toHaveBeenLastCalledWith({role:'support'});
+    it.each([null,{success:true,id:ID,organization_id:OTHER,key:'organization'},{success:true,id:ID,organization_id:ORG,key:'other'},{success:false,id:ID,organization_id:ORG,key:'organization'}])('requires the organization settings receipt %j',async data=>{
+        const rpc=vi.fn(async()=>({data,error:null}));mock.client.mockReturnValue({rpc});
+        expect((await SettingsService.saveOrgSettings(ORG,OTHER,{name:'QA',support_email:''})).success).toBe(false);
     });
-    it('rejects unknown roles and invalid profile data before accessing the database',async()=>{
-        expect((await UserService.updateUserRole(ID,ORG,'__proto__')).success).toBe(false);
-        expect((await UserService.updateUserProfile(ID,ORG,{roles:[]})).success).toBe(false);
-        expect(mock.client).not.toHaveBeenCalled();
+    it('returns true for correct organization settings receipt and derives actor from caller',async()=>{
+        const rpc=vi.fn(async()=>({data:{success:true,id:ID,organization_id:ORG,key:'organization'},error:null}));mock.client.mockReturnValue({rpc});
+        expect(await SettingsService.saveOrgSettings(ORG,OTHER,{name:'QA',support_email:''})).toEqual({success:true});
+        expect(rpc).toHaveBeenCalledExactlyOnceWith('crm_save_organization_settings_atomic',{p_org:ORG,p_actor:OTHER,p_settings:{name:'QA',support_email:''}});
     });
-    it.each([null,{id:ID,organization_id:OTHER,key:'organization'},{id:ID,organization_id:ORG,key:'other'}])('requires the organization settings receipt %j',async data=>{
-        const q=chain({data,error:null});mock.client.mockReturnValue({from:()=>q});
-        expect((await SettingsService.saveOrgSettings(ORG,{name:'QA',support_email:''})).success).toBe(false);
-    });
-    it('returns true for the correct organization settings receipt',async()=>{
-        const q=chain({data:{id:ID,organization_id:ORG,key:'organization'},error:null});mock.client.mockReturnValue({from:()=>q});
-        expect(await SettingsService.saveOrgSettings(ORG,{name:'QA',support_email:''})).toEqual({success:true});
-    });
-    it('does not create invitations if profile lookup fails or matches an existing identity',async()=>{
-        for(const result of [{data:null,error:{code:'offline'}},{data:{id:ID},error:null}]){
-            const q=chain(result),from=vi.fn(()=>q);mock.client.mockReturnValue({from});
-            expect((await UserService.createInvitation('qa@example.invalid','sales',ORG,ID)).success).toBe(false);
-            expect(from).toHaveBeenCalledTimes(1);expect(q.insert).not.toHaveBeenCalled();
-        }
-    });
-    it('uses canonical roles for new invitations and rejects missing/foreign receipts',async()=>{
-        const profile=chain({data:null,error:null});
-        for(const data of [null,{id:ID,organization_id:OTHER,role:'vendedor'},{id:ID,organization_id:ORG,role:'admin'},{id:ID,organization_id:ORG,role:'vendedor'}]){
-            const invite=chain({data,error:null});mock.client.mockReturnValue({from:(table:string)=>table==='profiles'?profile:invite});
-            const result=await UserService.createInvitation('qa@example.invalid','sales',ORG,ID);
-            expect(result.success).toBe(data?.organization_id===ORG&&data?.role==='vendedor');
-            expect(invite.insert).toHaveBeenCalledWith(expect.objectContaining({role:'vendedor',organization_id:ORG,invited_by:ID}));
-        }
+    it('removes the obsolete direct invitation methods; the atomic invitation suite covers issuance and redemption',()=>{
+        for(const name of ['createInvitation','validateInvitation','acceptInvitation']) expect(name in UserService).toBe(false);
     });
 });

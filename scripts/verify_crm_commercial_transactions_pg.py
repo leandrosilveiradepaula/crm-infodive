@@ -1581,4 +1581,49 @@ for role in ("anon","authenticated"):
 for table in ("crm_price_list_batches","crm_price_list_items"):
     for privilege in ("UPDATE","DELETE","TRUNCATE"):
         check(not query("SELECT has_table_privilege('service_role',%s,%s)",("public."+table,privilege))[0],"price list history immutable to service role "+table+" "+privilege)
+# Administrative operations: exact versioned migration in the disposable schema after all predecessors.
+with connect() as c:
+    c.execute((ROOT / "supabase/migrations/20261207154015_crm_admin_atomic_audit.sql").read_text(encoding="utf-8"))
+admin_target=uid()
+mutate("INSERT INTO auth.users(id) VALUES(%s)",(admin_target,))
+mutate("INSERT INTO public.profiles(id,organization_id,role,status,full_name) VALUES(%s,%s,'vendedor','active','QA admin target')",(admin_target,ORG))
+profile_patch=Jsonb({"full_name":"Updated QA","role":"manager","roles":["manager","support"]})
+profile_args=(ORG,ADMIN,admin_target,"users.update",profile_patch)
+for actor in (SELLER,SUPPORT,FOREIGN):
+    check(denied("crm_update_admin_profile_atomic",ORG,actor,admin_target,"users.update",profile_patch,code="42501"),"admin profile current actor role verified")
+    check(denied("crm_save_organization_settings_atomic",ORG,actor,Jsonb({"name":"QA"}),code="42501"),"organization current actor role verified")
+check(denied("crm_update_admin_profile_atomic",ORG,ADMIN,FOREIGN,"users.update",profile_patch,code="42501"),"foreign target denied")
+for bad in ({"organization_id":str(OTHER)},{"status":"inactive"},{"role":"unknown"},{"role":"admin","roles":["manager"]},{"role":"manager","roles":["manager","manager"]},{"roles":[]},{"phone":42}):
+    check(denied("crm_update_admin_profile_atomic",ORG,ADMIN,admin_target,"users.update",Jsonb(bad),code="22023"),"malformed or forbidden profile fields denied")
+for role in ("anon","authenticated"):
+    check(denied("crm_update_admin_profile_atomic",*profile_args,role=role,code="42501"),"profile RPC browser denied")
+    check(denied("crm_save_organization_settings_atomic",ORG,ADMIN,Jsonb({"name":"QA"}),role=role,code="42501"),"organization RPC browser denied")
+profile_before=query("SELECT full_name,role,roles,status,updated_at FROM public.profiles WHERE id=%s",(admin_target,))
+org_before=query("SELECT value,updated_at FROM public.app_settings WHERE organization_id=%s AND key='organization'",(ORG,))
+pipeline_before=rpc("crm_read_pipeline_order",ORG,ADMIN)
+pipeline_revision=uuid.UUID(pipeline_before["revision"])
+audit_before=query("SELECT count(*) FROM public.audit_logs WHERE organization_id=%s AND user_name=%s AND action LIKE 'admin.%%.committed'",(ORG,str(ADMIN)))[0]
+archive_deal,_=make_deal(owner=admin_target,products=False)
+org_args=(ORG,ADMIN,Jsonb({"name":"QA atomic org","support_email":"qa@example.invalid"}))
+# Avoid a literal percent in a psycopg parameterized DDL statement.
+inject("audit_logs","INSERT",sql.SQL("left(NEW.action,6) = 'admin.' AND right(NEW.action,10) = '.committed'"))
+try:
+    check(exact_injected_failure("crm_update_admin_profile_atomic",*profile_args),"profile audit failure reached")
+    check(exact_injected_failure("crm_save_organization_settings_atomic",*org_args),"organization audit failure reached")
+    check(exact_injected_failure("crm_archive_user_atomic",ORG,ADMIN,admin_target,SELLER),"archive audit failure reached")
+    check(exact_injected_failure("crm_save_pipeline_order",ORG,ADMIN,pipeline_revision,Jsonb(order0)),"pipeline audit failure reached")
+finally:
+    uninject("audit_logs")
+check(query("SELECT full_name,role,roles,status,updated_at FROM public.profiles WHERE id=%s",(admin_target,))==profile_before,"profile and archive rollback on audit failure")
+check(query("SELECT value,updated_at FROM public.app_settings WHERE organization_id=%s AND key='organization'",(ORG,))==org_before,"organization rollback on audit failure")
+check(query("SELECT owner_id FROM public.deals WHERE id=%s",(archive_deal,))[0]==admin_target,"portfolio handoff rolled back on audit failure")
+check(rpc("crm_read_pipeline_order",ORG,ADMIN)==pipeline_before,"pipeline revision rolled back on audit failure")
+check(query("SELECT count(*) FROM public.audit_logs WHERE organization_id=%s AND user_name=%s AND action LIKE 'admin.%%.committed'",(ORG,str(ADMIN)))[0]==audit_before,"no false committed audit on rollback")
+check(rpc("crm_update_admin_profile_atomic",*profile_args)["id"]==str(admin_target),"profile transaction receipt")
+check(query("SELECT full_name,role,roles FROM public.profiles WHERE id=%s",(admin_target,))==("Updated QA","manager",["manager","support"]),"profile persisted exact fields")
+check(rpc("crm_update_admin_profile_atomic",ORG,ADMIN,admin_target,"users.update_role",Jsonb({"role":"vendedor"}))["success"],"role-only transaction")
+check(rpc("crm_save_organization_settings_atomic",*org_args)["key"]=="organization","organization transaction receipt")
+check(rpc("crm_save_pipeline_order",ORG,ADMIN,pipeline_revision,Jsonb(order0))["success"],"pipeline transaction receipt")
+check(rpc("crm_archive_user_atomic",ORG,ADMIN,admin_target,SELLER)["success"],"archive transaction receipt")
+check(query("SELECT count(*) FROM public.audit_logs WHERE organization_id=%s AND user_name=%s AND action LIKE 'admin.%%.committed'",(ORG,str(ADMIN)))[0]==audit_before+5,"one committed audit per successful administrative mutation")
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":postgres_major,"schema_shape":shape,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))

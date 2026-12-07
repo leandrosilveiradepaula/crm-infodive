@@ -33,13 +33,12 @@ export class SettingsService {
         return data.value as OrgSettings;
     }
 
-    static async saveOrgSettings(organizationId: string, settings: OrgSettings) {
+    static async saveOrgSettings(organizationId: string, actorId: string, settings: OrgSettings) {
         try {
-            const { data, error } = await createAdminClient().from('app_settings').upsert({
-                key: 'organization', value: settings, organization_id: organizationId,
-                updated_at: new Date().toISOString(),
-            }, { onConflict: 'organization_id,key' }).select('id,organization_id,key').maybeSingle();
-            if (error || typeof data?.id !== 'string' || !data.id || data.organization_id !== organizationId || data.key !== 'organization') {
+            const { data, error } = await createAdminClient().rpc('crm_save_organization_settings_atomic', {
+                p_org: organizationId, p_actor: actorId, p_settings: settings,
+            });
+            if (error || data?.success !== true || typeof data.id !== 'string' || !data.id || data.organization_id !== organizationId || data.key !== 'organization') {
                 return { success: false, error: 'Gravação das configurações não confirmada.' };
             }
             return { success: true };
