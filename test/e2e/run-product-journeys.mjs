@@ -391,6 +391,11 @@ try {
         await page.getByRole('status').filter({hasText:'Importação confirmada: 2 itens'}).waitFor();
         const batch=await persisted(()=>db.from('crm_price_list_batches').select('id,currency,total_products,created_products').eq('organization_id',org).eq('name',listName),'PRICE_LIST_BATCH');
         check(batch.currency==='USD'&&batch.total_products===2&&batch.created_products===1,'PRICE_LIST_BATCH_RECEIPT');
+        const committedActor=await one(db.from('profiles').select('id').eq('email',adminAccount.email).eq('organization_id',org),'PRICE_LIST_AUDIT_ACTOR');
+        const committedAudit=await db.from('audit_logs').select('id',{count:'exact',head:true})
+            .eq('organization_id',org).eq('user_name',committedActor.id).eq('category','security')
+            .eq('action','admin.products.pricelist.update.committed').eq('details','batch='+batch.id);
+        check(!committedAudit.error&&committedAudit.count===1,'PRICE_LIST_COMMITTED_AUDIT');
         const items=read(await db.from('crm_price_list_items').select('sku,amount,product_id').eq('organization_id',org).eq('batch_id',batch.id),'PRICE_LIST_ITEMS');
         check(items.length===2&&items.some(x=>x.sku===sku&&Number(x.amount)===12.5&&x.product_id===product.id),'PRICE_LIST_ITEM_RECEIPTS');
         const existing=await one(db.from('products').select('name,price').eq('id',product.id).eq('organization_id',org),'PRICE_LIST_EXISTING_READBACK');
@@ -439,7 +444,12 @@ try {
             await audit(page,'journey-price-list-'+mode+'-preview');
             await page.getByRole('button',{name:'Confirmar importação',exact:true}).click();
             await page.getByRole('status').filter({hasText:'Importação confirmada: 2 itens'}).waitFor();
-            return await persisted(()=>db.from('crm_price_list_batches').select('id,currency,total_products,created_products').eq('organization_id',org).eq('name',name),'OPTIONAL_COST_BATCH');
+            const batch=await persisted(()=>db.from('crm_price_list_batches').select('id,currency,total_products,created_products').eq('organization_id',org).eq('name',name),'OPTIONAL_COST_BATCH');
+            const actor=await one(db.from('profiles').select('id').eq('email',adminAccount.email).eq('organization_id',org),'OPTIONAL_COST_AUDIT_ACTOR');
+            const committed=await db.from('audit_logs').select('id',{count:'exact',head:true}).eq('organization_id',org)
+                .eq('user_name',actor.id).eq('category','security').eq('action','admin.products.pricelist.update.committed').eq('details','batch='+batch.id);
+            check(!committed.error&&committed.count===1,'OPTIONAL_COST_COMMITTED_AUDIT');
+            return batch;
         };
         const catalog=await importFile(catalogName,'catalog','SKU;Nome;Categoria\n'+existingSku+';Produto existente;Hardware\n'+newSku+';Produto cadastral;Hardware\n',false);
         check(catalog.currency===null&&catalog.created_products===1&&catalog.total_products===2,'CATALOG_BATCH_RECEIPT');

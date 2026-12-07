@@ -1626,4 +1626,88 @@ check(rpc("crm_save_organization_settings_atomic",*org_args)["key"]=="organizati
 check(rpc("crm_save_pipeline_order",ORG,ADMIN,pipeline_revision,Jsonb(order0))["success"],"pipeline transaction receipt")
 check(rpc("crm_archive_user_atomic",ORG,ADMIN,admin_target,SELLER)["success"],"archive transaction receipt")
 check(query("SELECT count(*) FROM public.audit_logs WHERE organization_id=%s AND user_name=%s AND action LIKE 'admin.%%.committed'",(ORG,str(ADMIN)))[0]==audit_before+5,"one committed audit per successful administrative mutation")
+# Integration registrations and supplier imports: transactional committed audit.
+with connect() as c:
+    c.execute((ROOT / "supabase/preflight/crm_integration_import_atomic_audit_candidate.sql").read_text(encoding="utf-8"))
+reg2,key2,legacy2,draft2=uid(),uid(),uid(),uid()
+mutate("INSERT INTO public.integrations(id,organization_id,name,provider,status,config_json) VALUES(%s,%s,'QA audit','qa','connected',%s)",(reg2,ORG,Jsonb({"synthetic_secret":"not in audit"})))
+mutate("INSERT INTO public.api_keys(id,organization_id,name,token_prefix,status) VALUES(%s,%s,'QA audit key','synthetic-audit-prefix','active')",(key2,ORG))
+mutate("INSERT INTO public.webhooks(id,organization_id,url,events,status,configuration_version) VALUES(%s,%s,'https://audit-legacy.example.invalid/private',ARRAY['deal.created'],'active',0),(%s,%s,'https://audit-draft.example.invalid/private',ARRAY['deal.created'],'inactive',1)",(legacy2,ORG,draft2,ORG))
+fields2={"url":"https://audit-new.example.invalid/private","events":["deal.updated"]}
+registration_cases=[
+    ("integration","disconnect",reg2,{"expected_status":"connected"},"toggle","disconnected"),
+    ("api_key","revoke",key2,{},"apikey.revoke","revoked"),
+    ("webhook","create_draft",None,fields2,"webhook.create","inactive"),
+    ("webhook","pause",legacy2,{},"webhook.pause","inactive"),
+    ("webhook","delete_draft",draft2,{},"webhook.delete","deleted"),
+]
+import_sku="QA-AUDIT-"+str(uid())
+import_raw={**raw,"name":"QA audit supplier list","rows":[raw["rows"][0],{"sku":import_sku,"name":"Audit new product","category":"Hardware","amount":"10.0000"}]}
+import_preview=rpc("crm_preview_price_list",ORG,SELLER,Jsonb(import_raw))
+import_request=uid()
+import_args=(ORG,SELLER,import_request,Jsonb(import_raw),Jsonb(import_preview))
+def new_audit_count():
+    return query("SELECT count(*) FROM public.audit_logs WHERE organization_id=%s AND (left(action,19)='admin.integrations.' OR action='admin.products.pricelist.update.committed') AND right(action,10)='.committed'",(ORG,))[0]
+def registration_snapshot():
+    return query("""SELECT (SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM public.integrations t WHERE organization_id=%s),
+       (SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM public.api_keys t WHERE organization_id=%s),
+       (SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM public.webhooks t WHERE organization_id=%s)""",(ORG,ORG,ORG))
+def import_snapshot():
+    return query("""SELECT (SELECT count(*) FROM public.crm_price_list_batches WHERE organization_id=%s),
+       (SELECT count(*) FROM public.crm_price_list_items WHERE organization_id=%s),
+       (SELECT count(*) FROM public.products WHERE organization_id=%s),
+       (SELECT count(*) FROM public.products WHERE organization_id=%s AND sku=%s)""",(ORG,ORG,ORG,ORG,import_sku))
+audit_count_before=new_audit_count()
+reg_before=registration_snapshot(); imp_before=import_snapshot()
+for role in ("anon","authenticated"):
+    check(denied("crm_manage_integration_registration",ORG,ADMIN,"integration","disconnect",reg2,Jsonb({"expected_status":"connected"}),role=role,code="42501"),"registration committed audit RPC denied "+role)
+    check(denied("crm_import_price_list",*import_args,role=role,code="42501"),"supplier committed audit RPC denied "+role)
+check(denied("crm_manage_integration_registration",ORG,SELLER,"integration","disconnect",reg2,Jsonb({"expected_status":"connected"}),code="42501"),"registration actor role remains enforced")
+check(denied("crm_manage_integration_registration",OTHER,FOREIGN,"integration","disconnect",reg2,Jsonb({"expected_status":"connected"})),"registration cross tenant remains denied")
+check(denied("crm_import_price_list",ORG,SUPPORT,import_request,Jsonb(import_raw),Jsonb(import_preview),code="42501"),"supplier actor role remains enforced")
+check(denied("crm_import_price_list",OTHER,SELLER,import_request,Jsonb(import_raw),Jsonb(import_preview),code="42501"),"supplier cross tenant remains denied")
+# Failure must be reached at the audit INSERT after the actual business write.
+inject("audit_logs","INSERT",sql.SQL("(left(NEW.action,19)='admin.integrations.' OR NEW.action='admin.products.pricelist.update.committed') AND right(NEW.action,10)='.committed'"))
+try:
+    for kind,mode,key,fields,action,_ in registration_cases:
+        check(exact_injected_failure("crm_manage_integration_registration",ORG,ADMIN,kind,mode,key,Jsonb(fields)),"registration audit failure reached "+action)
+        check(registration_snapshot()==reg_before,"registration audit failure rolled back "+action)
+    check(exact_injected_failure("crm_import_price_list",*import_args),"supplier audit failure reached")
+    check(import_snapshot()==imp_before,"supplier audit failure rolled back batch, lines and products")
+    check(new_audit_count()==audit_count_before,"no false committed integration or supplier audit on rollback")
+finally:
+    uninject("audit_logs")
+for kind,mode,key,fields,action,status in registration_cases:
+    if mode=="create_draft":
+        # Only the single successful concurrent creation may emit a committed event.
+        results=race(lambda:registration_rpc(kind,mode,key,fields),lambda:registration_rpc(kind,mode,key,fields))
+        check(sum(result[0]=="ok" for result in results)==1,"audit candidate concurrent draft creation is unique")
+        registration_receipt=next(result[1] for result in results if result[0]=="ok")
+    else:
+        registration_receipt=registration_rpc(kind,mode,key,fields)
+    check(registration_receipt["status"]==status,"registration confirmed "+action)
+    check(query("SELECT count(*) FROM public.audit_logs WHERE organization_id=%s AND user_name=%s AND action=%s AND category='security' AND details=%s",(ORG,str(ADMIN),"admin.integrations."+action+".committed","target="+registration_receipt["id"]))[0]==1,"registration exact payload-free audit "+action)
+check(query("SELECT status FROM public.integrations WHERE id=%s",(reg2,))[0]=="disconnected","audit disconnection persisted")
+check(query("SELECT status,token_prefix FROM public.api_keys WHERE id=%s",(key2,))==("revoked","synthetic-audit-prefix"),"audit revocation preserved legacy credential record")
+check(query("SELECT status,configuration_version,last_triggered FROM public.webhooks WHERE organization_id=%s AND url=%s",(ORG,fields2["url"]))==("inactive",1,None),"audit draft remains inactive and undelivered")
+check(query("SELECT status FROM public.webhooks WHERE id=%s",(legacy2,))[0]=="inactive","audit webhook pause persisted")
+check(query("SELECT count(*) FROM public.webhooks WHERE id=%s",(draft2,))[0]==0,"audit draft deletion persisted")
+check(denied("crm_manage_integration_registration",ORG,ADMIN,"webhook","delete_draft",legacy2,Jsonb({})),"protected legacy webhook still cannot delete")
+check(new_audit_count()==audit_count_before+5,"exactly five successful registration audits")
+# Historical import receipts predate this migration; replay must not backfill an invented event.
+check(rpc("crm_import_price_list",ORG,SELLER,request,Jsonb(raw),Jsonb(preview))["replayed"],"existing supplier receipt replay retained")
+check(new_audit_count()==audit_count_before+5,"old import replay does not invent audit history")
+import_replies=race(lambda:rpc("crm_import_price_list",*import_args),lambda:rpc("crm_import_price_list",*import_args))
+check(all(result[0]=="ok" for result in import_replies),"supplier audited concurrent retries both return receipt")
+import_receipts=[result[1] for result in import_replies]
+check(len({r["id"] for r in import_receipts})==1 and sorted(r["replayed"] for r in import_receipts)==[False,True],"one supplier import and one exact replay")
+import_id=import_receipts[0]["id"]
+check(query("SELECT count(*) FROM public.crm_price_list_batches WHERE organization_id=%s AND request_id=%s",(ORG,import_request))[0]==1,"audited supplier batch persisted once")
+check(query("SELECT count(*) FROM public.crm_price_list_items WHERE batch_id=%s",(import_id,))[0]==2,"audited supplier items persisted")
+check(query("SELECT count(*) FROM public.products WHERE organization_id=%s AND sku=%s",(ORG,import_sku))[0]==1,"audited supplier new product persisted once")
+check(query("SELECT count(*) FROM public.audit_logs WHERE organization_id=%s AND user_name=%s AND action='admin.products.pricelist.update.committed' AND category='security' AND details=%s",(ORG,str(SELLER),"batch="+import_id))[0]==1,"supplier one exact payload-free audit")
+check(rpc("crm_import_price_list",*import_args)["replayed"],"audited supplier replay remains idempotent")
+check(denied("crm_import_price_list",ORG,SELLER,import_request,Jsonb({**import_raw,"name":"Changed"}),Jsonb(import_preview),code="22023"),"audited supplier changed replay rejected")
+check(new_audit_count()==audit_count_before+6,"exactly one supplier audit despite retries and conflict")
+
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":postgres_major,"schema_shape":shape,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))
