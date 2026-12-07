@@ -186,7 +186,7 @@ describe('tenant-scoped user mutation receipts', () => {
 
     await expect(users.updateUserAction(ID, { role: 'admin' })).resolves.toMatchObject({ success: false });
     expect(update.update).toHaveBeenCalledWith({ role: 'admin' });
-    expect(update.select).toHaveBeenCalledWith('id');
+    expect(update.select).toHaveBeenCalledWith('id,organization_id');
     expect(update.maybeSingle).toHaveBeenCalled();
   });
 
@@ -201,7 +201,7 @@ describe('tenant-scoped user mutation receipts', () => {
   });
 
   it('keeps role mapping and returns success only for the requested update receipt', async () => {
-    const update = query({ data: { id: ID }, error: null });
+    const update = query({ data: { id: ID, organization_id: ORG }, error: null });
     mocked.createAdminClient.mockReturnValue(adminClient(update));
 
     await expect(users.updateUserAction(ID, { roles: ['sales', 'manager'] })).resolves.toEqual({ success: true });
