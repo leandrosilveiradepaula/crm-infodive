@@ -1628,7 +1628,7 @@ check(rpc("crm_archive_user_atomic",ORG,ADMIN,admin_target,SELLER)["success"],"a
 check(query("SELECT count(*) FROM public.audit_logs WHERE organization_id=%s AND user_name=%s AND action LIKE 'admin.%%.committed'",(ORG,str(ADMIN)))[0]==audit_before+5,"one committed audit per successful administrative mutation")
 # Integration registrations and supplier imports: transactional committed audit.
 with connect() as c:
-    c.execute((ROOT / "supabase/preflight/crm_integration_import_atomic_audit_candidate.sql").read_text(encoding="utf-8"))
+    c.execute((ROOT / "supabase/migrations/20261207185117_crm_integration_import_atomic_audit.sql").read_text(encoding="utf-8"))
 reg2,key2,legacy2,draft2=uid(),uid(),uid(),uid()
 mutate("INSERT INTO public.integrations(id,organization_id,name,provider,status,config_json) VALUES(%s,%s,'QA audit','qa','connected',%s)",(reg2,ORG,Jsonb({"synthetic_secret":"not in audit"})))
 mutate("INSERT INTO public.api_keys(id,organization_id,name,token_prefix,status) VALUES(%s,%s,'QA audit key','synthetic-audit-prefix','active')",(key2,ORG))
