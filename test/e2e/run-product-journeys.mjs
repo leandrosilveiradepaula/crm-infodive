@@ -237,6 +237,61 @@ try {
         const unauthenticated=await anonymous.request.get(base+'/api/health');
         check(unauthenticated.status()===401,'HEALTH_ANONYMOUS_DENIED');
     });
+    await scenario('audit-history-authorized-filtered-stable-pagination',async()=>{
+        check(page&&org&&otherOrg,'AUDIT_DEPENDENCY');
+        const term='qa.audit_%'+suffix;
+        const at=new Date(Date.now()-86400000).toISOString();
+        const oldAt=new Date(Date.now()-120*86400000).toISOString();
+        const seed=read(await db.from('audit_logs').insert(Array.from({length:53},()=>({organization_id:org,user_name:'QA Audit',action:term,category:'security',details:'Registro sintético',ip_address:'0.0.0.0',created_at:at}))).select('id'),'AUDIT_FIXTURES');
+        read(await db.from('audit_logs').insert([
+            {organization_id:org,user_name:'QA Audit',action:term,category:'auth',created_at:at},
+            {organization_id:org,user_name:'QA Audit',action:term,category:'security',created_at:oldAt},
+            {organization_id:otherOrg,user_name:'Foreign Audit',action:term,category:'security',created_at:at},
+            {organization_id:org,user_name:'QA Audit',action:term.replace('_','Z').replace('%','Z'),category:'security',created_at:at},
+        ]),'AUDIT_OTHER_FIXTURES');
+        await go(page,'/settings');await page.getByRole('tab',{name:'Auditoria',exact:true}).click();
+        const list=page.locator('[data-audit-id]');
+        const ids=()=>list.evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-audit-id')));
+        const search=page.getByLabel('Buscar por usuário ou ação'),category=page.getByLabel('Categoria da auditoria'),period=page.getByLabel('Período da auditoria');
+        const apply=()=>page.getByRole('button',{name:'Filtrar',exact:true}).click();
+        await search.fill(term);await category.selectOption('security');await period.selectOption('30');await apply();
+        await page.getByText('Página 1 · 50 registros exibidos',{exact:true}).waitFor();
+        const ordered=seed.map(row=>row.id).sort().reverse();
+        check(JSON.stringify(await ids())===JSON.stringify(ordered.slice(0,50)),'AUDIT_PAGE_ONE');
+        await page.getByText('IP: Não registrado',{exact:true}).first().waitFor();
+        await page.getByRole('button',{name:'Próxima',exact:true}).click();
+        await page.getByText('Página 2 · 3 registros exibidos',{exact:true}).waitFor();
+        check(JSON.stringify(await ids())===JSON.stringify(ordered.slice(50)),'AUDIT_PAGE_TWO');
+        check(await page.getByRole('button',{name:'Próxima',exact:true}).isDisabled(),'AUDIT_FINAL_PAGE');
+        await page.getByRole('button',{name:'Anterior',exact:true}).click();
+        await page.getByText('Página 1 · 50 registros exibidos',{exact:true}).waitFor();
+        check(JSON.stringify(await ids())===JSON.stringify(ordered.slice(0,50)),'AUDIT_PREVIOUS_PAGE');
+        await category.selectOption('auth');await apply();
+        await page.getByText('Página 1 · 1 registros exibidos',{exact:true}).waitFor();
+        const originalViewport=page.viewportSize();const originalTheme=await page.locator('html').evaluate(el=>el.classList.contains('dark')?'dark':'light');
+        try {
+            for (const device of devices) for(const wanted of ['light','dark']) {
+                await page.setViewportSize({width:device.width,height:device.height});await theme(page,wanted,true);
+                await audit(page,'journey-audit-history-'+device.name+'-'+wanted);
+            }
+        } finally {if(originalViewport)await page.setViewportSize(originalViewport);await theme(page,originalTheme,true);}
+        await period.selectOption('all');await category.selectOption('security');await apply();
+        await page.getByText('Página 1 · 50 registros exibidos',{exact:true}).waitFor();
+        await page.getByRole('button',{name:'Próxima',exact:true}).click();
+        await page.getByText('Página 2 · 4 registros exibidos',{exact:true}).waitFor();
+        await search.fill('no-such-audit-'+suffix);await apply();
+        await page.getByText('Nenhum registro corresponde aos filtros.',{exact:true}).waitFor();
+        check(await list.count()===0,'AUDIT_TRUE_EMPTY');
+        const seller=findAccount('qa-sales@example.invalid');check(seller,'AUDIT_SELLER_FIXTURE');
+        const anonKey=env.NEXT_PUBLIC_SUPABASE_ANON_KEY;check(anonKey,'AUDIT_ANON_KEY');
+        const client=createClient(env.NEXT_PUBLIC_SUPABASE_URL,anonKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+        const signed=await client.auth.signInWithPassword({email:seller.email,password:seller.password});check(!signed.error&&signed.data.user,'AUDIT_REAL_AUTH');
+        const direct=await client.from('audit_logs').select('id').limit(1);check(!!direct.error&&direct.error.code==='42501','AUDIT_DIRECT_DENIED');
+        const rpcDenied=await client.rpc('crm_read_audit_history',{p_org:org,p_actor:signed.data.user.id,p_period:'30',p_category:'all',p_search:'',p_as_of:null,p_before_at:null,p_before_id:null});
+        check(!!rpcDenied.error,'AUDIT_BROWSER_RPC_DENIED');
+        await client.auth.signOut();
+        return {records:53,older:1,isolated:true,viewports:6};
+    });
     await scenario('configure-pipeline-order-and-apply-to-board',async()=>{
         check(page&&org&&seedDeal,'DEPENDENCY');
         const baseline=['qualification','proposal','negotiation','won','lost'];

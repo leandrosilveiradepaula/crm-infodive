@@ -3,6 +3,7 @@ Auth fixture is deliberately minimal; the separate Supabase browser gate verifie
 actual Auth/PostgREST. Every transactional function is the application SQL source.
 """
 import concurrent.futures
+from datetime import datetime
 import importlib.util
 import json
 import os
@@ -1709,5 +1710,57 @@ check(query("SELECT count(*) FROM public.audit_logs WHERE organization_id=%s AND
 check(rpc("crm_import_price_list",*import_args)["replayed"],"audited supplier replay remains idempotent")
 check(denied("crm_import_price_list",ORG,SELLER,import_request,Jsonb({**import_raw,"name":"Changed"}),Jsonb(import_preview),code="22023"),"audited supplier changed replay rejected")
 check(new_audit_count()==audit_count_before+6,"exactly one supplier audit despite retries and conflict")
+
+# Audit read integrity: reproduce the observed direct table/column grants before hardening.
+with connect() as c:
+    c.execute("GRANT SELECT ON public.audit_logs TO authenticated")
+    c.execute("GRANT SELECT (action) ON public.audit_logs TO anon")
+    c.execute('DROP POLICY IF EXISTS "Users can view logs of their organization" ON public.audit_logs')
+    c.execute('CREATE POLICY "Users can view logs of their organization" ON public.audit_logs FOR SELECT TO authenticated USING (true)')
+    c.execute((ROOT / "supabase/preflight/crm_audit_history_candidate.sql").read_text(encoding="utf-8"))
+for role in ("anon","authenticated"):
+    for privilege in ("SELECT","INSERT","UPDATE","DELETE","TRUNCATE","REFERENCES","TRIGGER"):
+        check(not query("SELECT has_table_privilege(%s,'public.audit_logs',%s)",(role,privilege))[0],"audit history direct table grant denied "+role+" "+privilege)
+    for privilege in ("SELECT","INSERT","UPDATE","REFERENCES"):
+        check(not query("SELECT has_any_column_privilege(%s,'public.audit_logs',%s)",(role,privilege))[0],"audit history direct column grant denied "+role+" "+privilege)
+    check(denied("crm_read_audit_history",ORG,ADMIN,"30","all","",None,None,None,role=role,code="42501"),"audit history RPC denied "+role)
+check(query("SELECT has_table_privilege('service_role','public.audit_logs','SELECT') AND has_table_privilege('service_role','public.audit_logs','INSERT')")[0],"audit service reader/writer preserved")
+check(query("SELECT count(*) FROM public.audit_logs WHERE action='qa.audit.preserve'")[0]==1,"audit history legacy row preserved")
+for actor in (SELLER,SUPPORT,FOREIGN):
+    check(denied("crm_read_audit_history",ORG,actor,"30","all","",None,None,None,code="42501"),"audit history denied non-admin or foreign actor "+str(actor==FOREIGN))
+check(denied("crm_read_audit_history",OTHER,ADMIN,"30","all","",None,None,None,code="42501"),"audit history tenant spoof denied")
+check(denied("crm_read_audit_history",ORG,ADMIN,"365","all","",None,None,None,code="22023"),"audit history invalid period denied")
+check(denied("crm_read_audit_history",ORG,ADMIN,"30","bogus","",None,None,None,code="22023"),"audit history invalid category denied")
+check(denied("crm_read_audit_history",ORG,ADMIN,"30","all","x"*121,None,None,None,code="22023"),"audit history overlong search denied")
+check(denied("crm_read_audit_history",ORG,ADMIN,"30","all","",None,None,uid(),code="22023"),"audit history cursor without anchor denied")
+# >1000 equal-timestamp rows prove stable UUID tie-break, no cap and no duplicate.
+audit_needle="qa.audit_literal_%"+str(uid())
+with connect() as c:
+    c.execute("""INSERT INTO public.audit_logs(organization_id,user_name,action,details,category,ip_address,created_at)
+      SELECT %s,'Synthetic audit',%s,NULL,'security','0.0.0.0',now()-interval '1 day' FROM generate_series(1,1053)""",(ORG,audit_needle))
+    c.execute("""INSERT INTO public.audit_logs(organization_id,user_name,action,category,created_at) VALUES
+      (%s,'Synthetic audit',%s,'security',now()-interval '120 days'),(%s,'Synthetic audit',%s,'auth',now()-interval '1 day'),(%s,'Synthetic audit',%s,'security',now()-interval '1 day'),(%s,'Synthetic audit',%s,'security',now()-interval '1 day')""",(ORG,audit_needle,ORG,audit_needle,OTHER,audit_needle,ORG,audit_needle.replace('_','Z').replace('%','Z')))
+first_page=rpc("crm_read_audit_history",ORG,ADMIN,"30","security",audit_needle,None,None,None)
+check(first_page["success"] and first_page["organization_id"]==str(ORG) and len(first_page["items"])==50 and first_page["has_more"],"audit history first page exact capacity")
+check(all(row["ip_address"] is None and row["organization_id"]==str(ORG) for row in first_page["items"]),"audit history missing IP and tenant projection truthful")
+anchor=first_page["as_of"]
+anchor_dt=datetime.fromisoformat(anchor)
+mutate("INSERT INTO public.audit_logs(organization_id,user_name,action,category,created_at) VALUES(%s,'Synthetic new',%s,'security',%s::timestamptz+interval '1 microsecond')",(ORG,audit_needle,anchor_dt))
+ids=[]; current=first_page
+while True:
+    ids.extend(row["id"] for row in current["items"])
+    check(current["as_of"]==anchor,"audit history anchor retained")
+    if not current["has_more"]: break
+    check(len(ids)<=1053,"audit history pagination bounded")
+    last=current["items"][-1]
+    current=rpc("crm_read_audit_history",ORG,ADMIN,"30","security",audit_needle,anchor_dt,datetime.fromisoformat(last["created_at"]),uuid.UUID(last["id"]))
+check(len(ids)==1053 and len(set(ids))==1053 and ids==sorted(ids,reverse=True),"audit history stable complete 1053 rows without duplicates, literal search and tenant isolation")
+check(len(rpc("crm_read_audit_history",ORG,ADMIN,"30","auth",audit_needle,anchor_dt,None,None)["items"])==1,"audit history category filter real")
+check(len(rpc("crm_read_audit_history",OTHER,FOREIGN,"30","security",audit_needle,anchor_dt,None,None)["items"])==1,"audit history other tenant isolated")
+check(not rpc("crm_read_audit_history",ORG,ADMIN,"30","security","does-not-exist",anchor_dt,None,None)["items"],"audit history real empty result")
+all_time=rpc("crm_read_audit_history",ORG,ADMIN,"all","security",audit_needle,anchor_dt,None,None)
+check(all_time["has_more"],"audit history all period available")
+old=rpc("crm_read_audit_history",ORG,ADMIN,"all","security",audit_needle,anchor_dt,datetime.fromisoformat(first_page["items"][0]["created_at"]),uuid.UUID(ids[-1]))
+check(len(old["items"])==1 and old["items"][0]["id"] not in ids,"audit history older entry reachable after recent pages")
 
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":postgres_major,"schema_shape":shape,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))

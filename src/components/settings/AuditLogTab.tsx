@@ -1,113 +1,59 @@
 import { useState } from 'react';
-import { Filter, Search, Calendar, FileText, UserCircle, Shield, Database, Lock } from 'lucide-react';
+import { FileText, UserCircle, Shield, Database, Lock } from 'lucide-react';
 import { useAuditLogs } from '../../hooks/useAuditLogs';
+import { defaultAuditFilters, type AuditFilters, type AuditPeriod, type AuditCategory } from '@/lib/audit-history';
+import { FilterBar, FilterControls, FilterSearch, FilterSelect } from '@/components/layout/FilterBar';
+import { WorkspaceFrame, WorkspacePanel, WorkspacePanelHeader } from '@/components/layout/WorkspaceComposition';
+import { Button } from '@/components/ui/button';
+import { Typography } from '@/components/ui/typography';
+
+const categories: Record<string, string> = {auth:'Autenticação',system:'Sistema',security:'Segurança',lead:'Leads',deal:'Oportunidades',other:'Outras categorias'};
+const categoryIcon = (category: string | null) => {
+    switch (category) {
+        case 'auth': return <Lock aria-hidden="true" className="h-4 w-4 text-warning-readable" />;
+        case 'system': return <Database aria-hidden="true" className="h-4 w-4 text-primary" />;
+        case 'security': return <Shield aria-hidden="true" className="h-4 w-4 text-destructive-readable" />;
+        default: return <FileText aria-hidden="true" className="h-4 w-4 text-muted-foreground" />;
+    }
+};
 
 export const AuditLogTab = () => {
-    const { logs, loading, error } = useAuditLogs();
-    const [searchTerm, setSearchTerm] = useState('');
-
-    const getCategoryIcon = (category: string) => {
-        switch (category) {
-            case 'auth': return <Lock className="h-4 w-4 text-warning-readable" />;
-            case 'system': return <Database className="h-4 w-4 text-primary" />;
-            case 'security': return <Shield className="h-4 w-4 text-destructive-readable" />;
-            default: return <FileText className="h-4 w-4 text-muted-foreground" />;
-        }
-    };
-
-    const getCategoryColor = (category: string) => {
-        switch (category) {
-            case 'auth': return 'bg-warning/10 border-warning/20';
-            case 'system': return 'bg-primary/10 border-primary/20';
-            case 'security': return 'bg-destructive/10 border-destructive/20';
-            default: return 'bg-muted/50 border-border/50';
-        }
-    };
-
-    const filteredLogs = logs.filter(log =>
-        log.user.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        log.action.toLowerCase().includes(searchTerm.toLowerCase())
-    );
-
-    if (loading) return (
-        <div className="flex items-center justify-center p-8">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-        </div>
-    );
-    if (error) return <div className="p-8 text-center text-destructive-readable">Erro: {error}</div>;
-
-    return (
-        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-            {/* Filters */}
-            <div className="flex flex-col md:flex-row gap-4 bg-card p-2.5 px-4 rounded-[var(--radius-panel)] border border-border shadow-control-ui items-center">
-                <div className="relative flex-1 w-full group">
-                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
-                    <input
-                        type="text"
-                        placeholder="Buscar logs por usuário ou ação..."
-                        className="w-full pl-12 pr-4 h-[38px] bg-muted/30 border border-border rounded-[var(--radius-panel)] text-foreground focus:outline-none focus:ring-1 focus:ring-primary transition-all placeholder-muted-foreground/60 ds-type-control"
-                        value={searchTerm}
-                        onChange={e => setSearchTerm(e.target.value)}
-                    />
-                </div>
-                <div className="flex items-center gap-3 px-4 h-[38px] bg-muted/30 border border-border rounded-[var(--radius-panel)] text-metadata-ui font-semibold text-muted-foreground cursor-pointer hover:bg-muted hover:text-foreground transition-all ds-case-default tracking-normal">
-                    <Calendar className="h-4 w-4 text-primary" />
-                    <span>Últimos 30 dias</span>
-                </div>
-                <div className="flex items-center gap-3 px-4 h-[38px] bg-muted/30 border border-border rounded-[var(--radius-panel)] text-metadata-ui font-semibold text-muted-foreground cursor-pointer hover:bg-muted hover:text-foreground transition-all ds-case-default tracking-normal">
-                    <Filter className="h-4 w-4 text-primary" />
-                    <span>Todas Categorias</span>
-                </div>
-            </div>
-
-            {/* Timeline / List */}
-            <div className="bg-muted/10 rounded-[var(--radius-panel)] border border-border overflow-hidden">
-                <div className="p-4 border-b border-border bg-muted/30">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                            <div className="p-2 bg-primary/10 rounded-[var(--radius-control)]">
-                                <Database className="h-4 w-4 text-primary" />
+    const history = useAuditLogs();
+    const [filters, setFilters] = useState<AuditFilters>({ ...defaultAuditFilters });
+    return <WorkspaceFrame>
+        <form onSubmit={e => { e.preventDefault(); history.applyFilters(filters); }}>
+            <FilterBar>
+                <FilterSearch aria-label="Buscar por usuário ou ação" placeholder="Buscar por usuário ou ação..." value={filters.search} maxLength={120} onChange={e => setFilters(f => ({...f, search:e.target.value}))} />
+                <FilterControls>
+                    <FilterSelect aria-label="Período da auditoria" value={filters.period} onChange={e => setFilters(f => ({...f, period:e.target.value as AuditPeriod}))}>
+                        <option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="all">Todo o histórico</option>
+                    </FilterSelect>
+                    <FilterSelect aria-label="Categoria da auditoria" value={filters.category} onChange={e => setFilters(f => ({...f, category:e.target.value as AuditCategory}))}>
+                        <option value="all">Todas as categorias</option>{Object.entries(categories).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+                    </FilterSelect>
+                </FilterControls>
+                <Button type="submit">Filtrar</Button>
+                <Button type="button" variant="outline" onClick={() => {setFilters({...defaultAuditFilters});history.applyFilters(defaultAuditFilters);}}>Limpar filtros</Button>
+            </FilterBar>
+        </form>
+        <WorkspacePanel aria-busy={history.loading}>
+            <WorkspacePanelHeader title="Registro de Atividades" description="Até 50 registros por página, do mais recente ao mais antigo." />
+            {history.loading ? <p role="status" className="text-body-ui text-muted-foreground">Consultando registros...</p> : history.error ?
+                <div className="space-y-3"><p role="alert" className="text-body-ui text-destructive-readable">Não foi possível confirmar a consulta de auditoria.</p><Button variant="outline" onClick={history.retry}>Tentar novamente</Button></div> : <>
+                <p role="status" className="text-metadata-ui text-muted-foreground">Página {history.page} · {history.logs.length} registros exibidos</p>
+                {history.logs.length === 0 ? <div className="py-8 text-center"><Typography as="p" variant="body">Nenhum registro corresponde aos filtros.</Typography><Typography as="p" variant="metadata">Altere o período, a categoria ou a busca para consultar outros registros.</Typography></div> :
+                    <ul aria-label="Registros de auditoria" className="divide-y divide-border">
+                        {history.logs.map(log => <li key={log.id} data-audit-id={log.id} className="flex min-w-0 items-start gap-3 py-3">
+                            <div className="rounded-[var(--radius-control)] border border-border bg-muted p-2">{categoryIcon(log.category)}</div>
+                            <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-start justify-between gap-2"><p className="text-body-ui font-semibold text-foreground [overflow-wrap:anywhere]">{log.action}</p><span className="text-metadata-ui text-muted-foreground">{log.timestamp ? new Date(log.timestamp).toLocaleString('pt-BR') : 'Data não registrada'}</span></div>
+                                {log.details && <p className="text-body-ui text-muted-foreground mt-2 [overflow-wrap:anywhere]">{log.details}</p>}
+                                <div className="mt-2 flex flex-wrap items-center gap-2 text-metadata-ui text-muted-foreground [overflow-wrap:anywhere]"><span className="inline-flex min-w-0 items-center gap-1"><UserCircle aria-hidden="true" className="h-4 w-4 shrink-0" /><span className="min-w-0 [overflow-wrap:anywhere]">{log.user}</span></span><span>IP: {log.ip ?? 'Não registrado'}</span><span>{log.category && Object.prototype.hasOwnProperty.call(categories, log.category) ? categories[log.category] : log.category || 'Sem categoria'}</span></div>
                             </div>
-                            <h3 className="font-semibold text-foreground text-body-ui ds-case-default tracking-normal">Registro de Atividades</h3>
-                        </div>
-                        <span className="text-metadata-ui font-semibold text-muted-foreground/50 ds-case-default tracking-normal">{filteredLogs.length} Entradas Encontradas</span>
-                    </div>
-                </div>
-                <div className="divide-y divide-border">
-                    {filteredLogs.map(log => (
-                        <div key={log.id} className="p-4 transition-all flex items-start gap-4 hover:bg-muted/20 group relative">
-                            <div className="absolute left-0 top-0 bottom-0 w-1 bg-primary scale-y-0 group-hover:scale-y-100 transition-transform origin-top duration-300" />
-                            <div className={`p-3 rounded-[var(--radius-panel)] border flex-shrink-0 ${getCategoryColor(log.category)}`}>
-                                {getCategoryIcon(log.category)}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                                <div className="flex justify-between items-start gap-4">
-                                    <p className="text-body-ui font-semibold text-foreground tracking-normal group-hover:text-primary transition-colors leading-tight">{log.action}</p>
-                                    <span className="flex-shrink-0 text-metadata-ui text-muted-foreground font-semibold ds-case-default tracking-normal bg-muted/40 px-2.5 py-1 rounded-[var(--radius-control)] border border-border">{new Date(log.timestamp).toLocaleString('pt-BR')}</span>
-                                </div>
-                                <p className="text-body-ui text-muted-foreground mt-2 font-medium leading-relaxed max-w-3xl">{log.details}</p>
-                                <div className="flex items-center gap-4 mt-3 text-metadata-ui text-muted-foreground">
-                                    <span className="flex items-center gap-2 font-semibold text-foreground bg-muted/40 px-2.5 py-1 rounded-[var(--radius-control)] border border-border">
-                                        <UserCircle className="h-4 w-4 text-primary" /> {log.user.toUpperCase()}
-                                    </span>
-                                    <div className="w-1.5 h-1.5 bg-border rounded-full" />
-                                    <span className="font-mono font-bold opacity-60 tracking-normal">IP: {log.ip}</span>
-                                    <div className="w-1.5 h-1.5 bg-border rounded-full" />
-                                    <span className="ds-case-default tracking-normal font-semibold bg-primary/5 text-primary/70 px-2.5 py-1 rounded-[var(--radius-control)] border border-primary/10">{log.category}</span>
-                                </div>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-                {filteredLogs.length === 0 && (
-                    <div className="p-12 text-center">
-                        <div className="h-16 w-16 bg-muted/10 rounded-[var(--radius-panel)] flex items-center justify-center border border-border mx-auto mb-4">
-                            <FileText className="h-8 w-8 text-muted-foreground opacity-30" />
-                        </div>
-                        <p className="text-muted-foreground font-bold text-body-ui ds-case-default tracking-normal opacity-50">Nenhum log encontrado</p>
-                    </div>
-                )}
-            </div>
-        </div>
-    );
+                        </li>)}
+                    </ul>}
+                <nav aria-label="Paginação da auditoria" className="flex flex-wrap items-center justify-end gap-2"><Button variant="outline" disabled={!history.hasPrevious} onClick={history.previous}>Anterior</Button><Button variant="outline" disabled={!history.hasNext} onClick={history.next}>Próxima</Button></nav>
+            </>}
+        </WorkspacePanel>
+    </WorkspaceFrame>;
 };
