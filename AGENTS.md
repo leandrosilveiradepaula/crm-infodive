@@ -85,7 +85,8 @@ componente -> front/src/api-clients/<domínio>.ts -> front/src/app/api/crm/<dom�
 
 - Nada de diário de sessão, `MEMORY.md`, `CURRENT_TASK.md`, plano de tarefa, relatório de auditoria, "evidências", JSON de resultado ou print de tela.
 - Contexto da mudança vai na **descrição do PR**. Decisão de arquitetura relevante vai num comentário curto no código ou neste arquivo.
-- Markdown permitido: `README.md` (raiz), `AGENTS.md`, `docs/OPERATIONS.md` (estado de produção, migrations e operação; atualize ao mudar algo disso) e `README.md` dentro de um módulo, quando realmente explicar como usar aquele módulo.
+- Planejamento (PRD, UX, arquitetura, épicos, histórias, inventários) é feito com o BMAD e fica em `_bmad-output/`. Esses artefatos são a fonte dos requisitos: leia os relevantes antes de implementar uma história.
+- Markdown permitido fora do `_bmad-output/`: `README.md` (raiz), `AGENTS.md`, `docs/OPERATIONS.md` (estado de produção, migrations e operação; atualize ao mudar algo disso) e `README.md` dentro de um módulo, quando realmente explicar como usar aquele módulo.
 - Arquivos locais de agentes (`.claude/`, `.codex/`, `.cursor/`, `CLAUDE.md` etc.) estão no `.gitignore` e não são versionados.
 
 ## 9. Git e Pull Requests
