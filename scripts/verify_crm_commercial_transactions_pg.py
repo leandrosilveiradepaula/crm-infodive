@@ -1605,7 +1605,8 @@ pipeline_revision=uuid.UUID(pipeline_before["revision"])
 audit_before=query("SELECT count(*) FROM public.audit_logs WHERE organization_id=%s AND user_name=%s AND action LIKE 'admin.%%.committed'",(ORG,str(ADMIN)))[0]
 archive_deal,_=make_deal(owner=admin_target,products=False)
 org_args=(ORG,ADMIN,Jsonb({"name":"QA atomic org","support_email":"qa@example.invalid"}))
-inject("audit_logs","INSERT",sql.SQL("NEW.action LIKE 'admin.%.committed'"))
+# Avoid a literal percent in a psycopg parameterized DDL statement.
+inject("audit_logs","INSERT",sql.SQL("left(NEW.action,6) = 'admin.' AND right(NEW.action,10) = '.committed'"))
 try:
     check(exact_injected_failure("crm_update_admin_profile_atomic",*profile_args),"profile audit failure reached")
     check(exact_injected_failure("crm_save_organization_settings_atomic",*org_args),"organization audit failure reached")
