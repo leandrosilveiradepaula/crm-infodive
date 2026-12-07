@@ -1581,9 +1581,9 @@ for role in ("anon","authenticated"):
 for table in ("crm_price_list_batches","crm_price_list_items"):
     for privilege in ("UPDATE","DELETE","TRUNCATE"):
         check(not query("SELECT has_table_privilege('service_role',%s,%s)",("public."+table,privilege))[0],"price list history immutable to service role "+table+" "+privilege)
-# Administrative operations: candidate only, apply against the disposable schema after all predecessors.
+# Administrative operations: exact versioned migration in the disposable schema after all predecessors.
 with connect() as c:
-    c.execute((ROOT / "supabase/preflight/crm_admin_atomic_candidate.sql").read_text(encoding="utf-8"))
+    c.execute((ROOT / "supabase/migrations/20261207154015_crm_admin_atomic_audit.sql").read_text(encoding="utf-8"))
 admin_target=uid()
 mutate("INSERT INTO auth.users(id) VALUES(%s)",(admin_target,))
 mutate("INSERT INTO public.profiles(id,organization_id,role,status,full_name) VALUES(%s,%s,'vendedor','active','QA admin target')",(admin_target,ORG))
