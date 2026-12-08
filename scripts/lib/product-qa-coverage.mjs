@@ -4,6 +4,7 @@ const baseJourneys=[
     'synthetic-fixture-boundaries',
     'authenticate-administrator',
     'operational-readiness-and-authorization',
+    'audit-history-authorized-filtered-stable-pagination',
     'configure-pipeline-order-and-apply-to-board',
     'catalog-form-receipts-and-role-boundaries',
     'supplier-price-list-preview-confirm-history',
