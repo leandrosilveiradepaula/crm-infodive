@@ -1,3 +1,11 @@
+## Owner-enabled CRM autonomous backlog — Operacao, integracoes e limites de IA
+
+The owner enabled the resident CRM agent to perform cohesive development blocks without repetitive approvals. This task is generated from the root-owned installed campaign policy; it authorizes isolated work, commits and one same-repository draft PR for this block only. Human merge, production/migration, cost-expansion and role-policy gates remain mandatory. Source snapshot: `f3389ec9136d3a6f75143c46e04cfa9131a1c243`; candidate branch: `codex/crm-autonomo-operations-f3389ec9136d`. References (historical; revalidate): #23, #24, #20.
+
+Goal: Revalidate existing local/remote provider boundaries, failure telemetry, no-op and HTTP response behavior. Fix demonstrated defects with regression tests, preserve disabled-by-default external providers, zero production actions, existing request limits, secrecy and permissions. No real provider calls, dependency changes or new integrations.
+
+Model may edit only the exact source paths listed in the controller task receipt and its dedicated regression test. No UI/UX restyling, migrations, dependencies, production, secrets, role expansion, external providers, force push, automatic merge, or deployment. Controller alone may add the exact branch to isolated QA allowlists and register evidence in task documentation. Required exact-head gates: CRM validation, both commercial PostgreSQL fixtures, real local authenticated QA. Keep draft until evidence and owner review. Report actual local tests and limitations; do not assert product or visual acceptance.
+
 ## Owner-enabled CRM autonomous backlog — Integridade funcional de contratos e automacoes
 
 The owner enabled the resident CRM agent to perform cohesive development blocks without repetitive approvals. This task is generated from the root-owned installed campaign policy; it authorizes isolated work, commits and one same-repository draft PR for this block only. Human merge, production/migration, cost-expansion and role-policy gates remain mandatory. Source snapshot: `7c3cca3d5cd8b7163e10c945352bce38eccd77b8`; candidate branch: `codex/crm-autonomo-contracts-automations-7c3cca3d5cd8`. References (historical; revalidate): #209, #33, #24, #20.
