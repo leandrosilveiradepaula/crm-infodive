@@ -1,5 +1,5 @@
 import { Document, Packer } from 'docx';
-import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
 import type { DealProduct, ProductTechDetail } from '@crm/back/contracts/deal';
 import { detectColumns } from '@crm/back/contracts/excel';
@@ -19,6 +19,7 @@ import {
 } from '@crm/back/contracts/productClassification';
 import { sortProductsHierarchically } from '@crm/back/contracts/productSorting';
 import {
+    LEGACY_XLS_UNSUPPORTED_ERROR,
     applyMapping,
     findHeaderRow,
     parseCSV,
@@ -425,7 +426,7 @@ describe('contracts/excel and utils/excelParser', () => {
         ]);
     });
 
-    it('parses CSV and real XLSX File inputs into 2D arrays', async () => {
+    it('parses CSV and real XLSX File inputs into 2D arrays and rejects legacy XLS', async () => {
         const csvFile = new File(
             ['"SKU","Produto","Preço"\n"PN-1","Switch Core","5000"\n"PN-2","Firewall","8200"'],
             'lista.csv',
@@ -438,15 +439,13 @@ describe('contracts/excel and utils/excelParser', () => {
             ['PN-2', 'Firewall', '8200'],
         ]);
 
-        const worksheet = XLSX.utils.aoa_to_sheet([
-            ['SKU', 'Produto', 'Custo'],
-            ['XLS-1', 'Storage Array', 42000],
-            ['XLS-2', 'Rack 42U', 6500],
-        ]);
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, 'Tabela');
-        const xlsxBytes = XLSX.write(workbook, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
-        const xlsxFile = new File([xlsxBytes], 'lista.xlsx', {
+        const workbook = new ExcelJS.Workbook();
+        const worksheet = workbook.addWorksheet('Tabela');
+        worksheet.addRow(['SKU', 'Produto', 'Custo']);
+        worksheet.addRow(['XLS-1', 'Storage Array', 42000]);
+        worksheet.addRow(['XLS-2', { richText: [{ text: 'Rack ' }, { text: '42U' }] }, { formula: '6000+500', result: 6500 }]);
+        const xlsxBuffer = await workbook.xlsx.writeBuffer();
+        const xlsxFile = new File([xlsxBuffer], 'lista.xlsx', {
             type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         });
 
@@ -456,6 +455,11 @@ describe('contracts/excel and utils/excelParser', () => {
             ['XLS-1', 'Storage Array', 42000],
             ['XLS-2', 'Rack 42U', 6500],
         ]);
+
+        const legacyXlsFile = new File(['legacy-biff-bytes'], 'lista.xls', {
+            type: 'application/vnd.ms-excel',
+        });
+        await expect(parseExcel(legacyXlsFile)).rejects.toThrow(LEGACY_XLS_UNSUPPORTED_ERROR);
     });
 });
 

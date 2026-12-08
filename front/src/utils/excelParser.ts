@@ -1,4 +1,5 @@
 
+import type { CellValue } from 'exceljs';
 import type { ColumnMapping, ParsedRow } from '@crm/back/contracts/excel';
 import { detectColumns } from '@crm/back/contracts/excel';
 
@@ -7,34 +8,104 @@ export { detectColumns, type ColumnMapping, type ParsedRow };
 export type ExcelCell = string | number | boolean | null | undefined;
 export type ExcelRow = ExcelCell[];
 
-/**
- * Parse Excel file and return rows as 2D array
- */
-export const parseExcel = async (file: File): Promise<ExcelRow[]> => {
-    // Dynamic import to avoid build errors if package is missing
-    let XLSX;
-    try {
-        XLSX = await import('xlsx');
-    } catch {
-        throw new Error('Biblioteca XLSX não encontrada. Por favor, instale com "npm install xlsx"');
+export const LEGACY_XLS_UNSUPPORTED_ERROR =
+    'Formato .xls legado não é suportado. Salve a planilha como .xlsx ou .csv e tente novamente.';
+
+const readFileAsArrayBuffer = async (file: File): Promise<ArrayBuffer> => {
+    if (typeof file.arrayBuffer === 'function') {
+        return file.arrayBuffer();
     }
 
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = (e) => {
-            try {
-                const data = new Uint8Array(e.target?.result as ArrayBuffer);
-                const workbook = XLSX.read(data, { type: 'array' });
-                const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-                const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1 });
-                resolve(rows as ExcelRow[]);
-            } catch (error) {
-                reject(error);
+            if (e.target?.result instanceof ArrayBuffer) {
+                resolve(e.target.result);
+                return;
             }
+            reject(new Error('Não foi possível ler o arquivo de planilha.'));
         };
-        reader.onerror = reject;
+        reader.onerror = () => reject(reader.error ?? new Error('Erro ao ler o arquivo de planilha.'));
         reader.readAsArrayBuffer(file);
     });
+};
+
+const normalizeCellValue = (value: CellValue): ExcelCell => {
+    if (value === null || value === undefined) {
+        return undefined;
+    }
+
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+        return value;
+    }
+
+    if (value instanceof Date) {
+        return value.toISOString();
+    }
+
+    if (typeof value === 'object') {
+        if ('result' in value) {
+            return normalizeCellValue(value.result as CellValue);
+        }
+
+        if ('richText' in value && Array.isArray(value.richText)) {
+            return value.richText.map((part) => part.text ?? '').join('');
+        }
+
+        if ('text' in value && typeof value.text === 'string') {
+            return value.text;
+        }
+
+        if ('error' in value) {
+            return undefined;
+        }
+    }
+
+    return String(value);
+};
+
+/**
+ * Parse Excel (.xlsx) file and return rows as 2D array
+ */
+export const parseExcel = async (file: File): Promise<ExcelRow[]> => {
+    if (/\.xls$/i.test(file.name)) {
+        throw new Error(LEGACY_XLS_UNSUPPORTED_ERROR);
+    }
+
+    if (!/\.xlsx$/i.test(file.name)) {
+        throw new Error('Formato de planilha não suportado. Use arquivos .xlsx ou .csv.');
+    }
+
+    const { Workbook } = await import('exceljs');
+    const workbook = new Workbook();
+    const buffer = await readFileAsArrayBuffer(file);
+    await workbook.xlsx.load(buffer as unknown as Parameters<typeof workbook.xlsx.load>[0]);
+
+    const firstSheet = workbook.worksheets[0];
+    if (!firstSheet) {
+        return [];
+    }
+
+    const rows: ExcelRow[] = [];
+    for (let rowIndex = 1; rowIndex <= firstSheet.rowCount; rowIndex += 1) {
+        const row = firstSheet.getRow(rowIndex);
+        const colCount = Math.max(row.cellCount, firstSheet.columnCount);
+        const values: ExcelRow = [];
+
+        for (let colIndex = 1; colIndex <= colCount; colIndex += 1) {
+            values.push(normalizeCellValue(row.getCell(colIndex).value));
+        }
+
+        while (values.length > 0 && (values[values.length - 1] === undefined || values[values.length - 1] === null)) {
+            values.pop();
+        }
+
+        if (values.length > 0) {
+            rows.push(values);
+        }
+    }
+
+    return rows;
 };
 
 /**

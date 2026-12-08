@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Button } from '@/components/ui/button';
 import { Upload, FileSpreadsheet, Loader2, Sparkles, CheckCircle2, AlertTriangle, X, ArrowRight } from 'lucide-react';
 import { toast } from 'sonner';
-import * as XLSX from 'xlsx';
+import { LEGACY_XLS_UNSUPPORTED_ERROR, parseCSV, parseExcel } from '@/utils/excelParser';
 import { bulkCreateAccounts } from '@/api-clients/customers';
 import { useRouter } from 'next/navigation';
 
@@ -51,37 +51,36 @@ export function ImportCustomersModal({ isOpen, onClose }: ImportCustomersModalPr
 
         setLoading(true);
         try {
-            const reader = new FileReader();
-            reader.onload = async (e) => {
-                const data = e.target?.result;
-                const workbook = XLSX.read(data, { type: 'binary' });
-                const sheetName = workbook.SheetNames[0];
-                const sheet = workbook.Sheets[sheetName];
-                
-                // Pegar apenas as primeiras 20 linhas para a IA analisar a estrutura
-                // Mas enviar o conteúdo total se for razoável, ou chunks
-                const rows = XLSX.utils.sheet_to_json(sheet, { header: 1 });
-                const sampleRows = rows.slice(0, 50); // Amostra de 50 linhas para IA
-                
-                const response = await fetch('/api/customers/import', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        fileName: file.name,
-                        fileContent: JSON.stringify(sampleRows),
-                        contentType: file.type
-                    })
-                });
+            let rows;
+            if (/\.csv$/i.test(file.name)) {
+                rows = await parseCSV(file);
+            } else if (/\.xlsx$/i.test(file.name)) {
+                rows = await parseExcel(file);
+            } else if (/\.xls$/i.test(file.name)) {
+                throw new Error(LEGACY_XLS_UNSUPPORTED_ERROR);
+            } else {
+                throw new Error('Formato não suportado. Use arquivos .xlsx ou .csv.');
+            }
 
-                if (!response.ok) throw new Error('Falha ao processar arquivo');
+            const sampleRows = rows.slice(0, 50); // Amostra de 50 linhas para IA
 
-                const res = await response.json();
-                setParsedData(res.mappedData || []);
-                toast.success('Arquivo analisado com sucesso!');
-            };
-            reader.readAsBinaryString(file);
-        } catch {
-            toast.error('Erro ao processar planilha.');
+            const response = await fetch('/api/customers/import', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    fileName: file.name,
+                    fileContent: JSON.stringify(sampleRows),
+                    contentType: file.type
+                })
+            });
+
+            if (!response.ok) throw new Error('Falha ao processar arquivo');
+
+            const res = await response.json();
+            setParsedData(res.mappedData || []);
+            toast.success('Arquivo analisado com sucesso!');
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Erro ao processar planilha.');
         } finally {
             setLoading(false);
         }
@@ -135,7 +134,7 @@ export function ImportCustomersModal({ isOpen, onClose }: ImportCustomersModalPr
                                     type="file" 
                                     ref={fileInputRef}
                                     onChange={handleFileChange}
-                                    accept=".csv, .xlsx, .xls"
+                                    accept=".csv, .xlsx"
                                     className="hidden"
                                 />
                                 <div className="flex flex-col items-center gap-4">
@@ -147,7 +146,7 @@ export function ImportCustomersModal({ isOpen, onClose }: ImportCustomersModalPr
                                             {file ? file.name : 'Selecione ou arraste sua planilha'}
                                         </p>
                                         <p className="text-metadata-ui text-muted-foreground mt-1">
-                                            Suporta .CSV, .XLSX e .XLS
+                                            Suporta .CSV e .XLSX
                                         </p>
                                     </div>
                                 </div>
