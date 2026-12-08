@@ -4,12 +4,15 @@ import { commercialRpcError } from '../lib/commercial-rpc-errors';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HASH = /^[a-f0-9]{64}$/;
+function isUuid(value: unknown): value is string {
+    return typeof value === 'string' && UUID.test(value);
+}
 function mapContract(row: any, organizationId: string, detail: boolean): Contract {
-    if (!row || row.organization_id !== organizationId || !UUID.test(row.id)
+    if (!row || row.organization_id !== organizationId || !isUuid(row.id)
         || typeof row.title !== 'string' || typeof row.company_name !== 'string'
         || !['draft','sent','viewed','signed','declined'].includes(row.status)
         || !['service','nda','sales'].includes(row.type)
-        || !Number.isFinite(Number(row.value ?? 0))
+        || (row.value !== null && (typeof row.value !== 'number' || !Number.isFinite(row.value)))
         || (detail && (typeof row.version_token !== 'string' || !HASH.test(row.version_token)))) {
         throw new Error('Resposta de contrato inválida.');
     }
@@ -18,7 +21,7 @@ function mapContract(row: any, organizationId: string, detail: boolean): Contrac
         || typeof a.accepted_at !== 'string' || typeof a.document_hash !== 'string' || !HASH.test(a.document_hash)
         || typeof a.matches_document !== 'boolean')) throw new Error('Comprovante de aceite inválido.');
     return {
-        id: row.id, title: row.title, company: row.company_name, value: Number(row.value ?? 0),
+        id: row.id, title: row.title, company: row.company_name, value: row.value ?? 0,
         status: row.status, type: row.type, createdAt: row.created_at ?? '', updatedAt: row.updated_at ?? '',
         dealId: row.deal_id ?? null, proposalId: row.proposal_id ?? null,
         signerName: row.signer_name, signerRole: row.signer_role, content_json: row.content_json,
@@ -56,7 +59,7 @@ export class ContractService {
     }
 
     static async getContract(userId: string, organizationId: string, id: string) {
-        if (!UUID.test(id)) throw new Error('Contrato inválido.');
+        if (!isUuid(id)) throw new Error('Contrato inválido.');
         const canonicalId = id.toLowerCase();
         const { data, error } = await createAdminClient().rpc('crm_read_contracts',
             {p_org:organizationId,p_actor:userId,p_id:canonicalId});
@@ -68,12 +71,12 @@ export class ContractService {
 
     private static async mutate(userId:string, organizationId:string, mode:'create'|'update'|'delete'|'accept',
         id:string|null, version:string|null, payload:Record<string,unknown>) {
-        if (mode!=='create' && (!id || !UUID.test(id) || !version || !HASH.test(version)))
+        if (mode!=='create' && (!id || !isUuid(id) || typeof version !== 'string' || !HASH.test(version)))
             throw new Error('Abra a versão atual do contrato antes de continuar.');
         const canonicalId = id?.toLowerCase() ?? null;
         const {data,error}=await createAdminClient().rpc('crm_mutate_contract_atomic',
             {p_org:organizationId,p_actor:userId,p_mode:mode,p_id:canonicalId,p_version:version,p_fields:payload});
-        if(error || data?.success!==true || typeof data.id !== 'string' || !UUID.test(data.id) || (canonicalId && data.id !== canonicalId))
+        if(error || data?.success!==true || !isUuid(data.id) || (canonicalId && data.id !== canonicalId))
             throw new Error(commercialRpcError(error,'Gravação do contrato não confirmada.'));
         if(mode==='delete') return {id:data.id as string};
         if(data.contract?.id!==data.id) throw new Error('Resposta de contrato inválida.');
