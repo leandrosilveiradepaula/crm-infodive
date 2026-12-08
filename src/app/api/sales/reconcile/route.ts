@@ -2,7 +2,7 @@ import { observeApi } from '@/lib/operational-telemetry';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requirePermission } from '@/lib/server-authorization';
-import { AiPayloadError, readAiInput } from '../../../../lib/external-ai-policy';
+import { AiPayloadError, readAiInput, readProviderJson } from '../../../../lib/external-ai-policy';
 import { validateReconciliationResponse } from '@/lib/reconciliation-validation';
 
 type InstallmentSalesOrder = {
@@ -17,6 +17,7 @@ type InstallmentSalesOrder = {
 const MAX_STATEMENT_LENGTH = 100_000;
 // A JSON escape can use six bytes per UTF-16 code unit, plus the object envelope.
 const MAX_BODY_BYTES = MAX_STATEMENT_LENGTH * 6 + 20;
+const MAX_PROVIDER_RESPONSE_BYTES = 1_000_000;
 
 async function handlePOST(req: NextRequest) {
     try {
@@ -119,14 +120,16 @@ async function handlePOST(req: NextRequest) {
             })
         });
 
-        if (!aiRes.ok) {
-            throw new Error('Gemini API Error');
+        const aiData = await readProviderJson(aiRes, MAX_PROVIDER_RESPONSE_BYTES);
+        const candidates = aiData?.candidates;
+        if (!Array.isArray(candidates) || candidates.length !== 1 || candidates[0]?.finishReason !== 'STOP') {
+            throw new Error('Resposta da conciliação incompleta.');
         }
-
-        const aiData = await aiRes.json();
-        const aiText = aiData.candidates?.[0]?.content?.parts?.[0]?.text;
-        
-        if (typeof aiText !== 'string' || !aiText) throw new Error('Gemini did not return text');
+        const parts: unknown = candidates[0].content?.parts;
+        if (!Array.isArray(parts) || parts.length === 0 || parts.some(part => typeof part?.text !== 'string')) {
+            throw new Error('Resposta da conciliação inválida.');
+        }
+        const aiText = parts.filter(part => part.thought !== true).map(part => part.text).join('');
 
         // Robust JSON parsing
         const jsonMatch = aiText.match(/\{[\s\S]*\}/);
