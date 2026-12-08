@@ -1,25 +1,32 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { Proposal } from '@/types/proposal';
-import { commercialRpcError } from '../lib/commercial-rpc-errors';
+import { commercialRpcError, readCommercialRows } from '../lib/commercial-rpc-errors';
 
 export class ProposalService {
     static async fetchProposals(userId: string, dealId: string, organizationId: string): Promise<Proposal[]> {
         const supabase = createAdminClient();
 
-        // 2. Fetch proposals strictly within the user's organization
-        const { data, error } = await supabase
-            .from('proposals')
-            .select('*')
+        const { data: profile, error: profileError } = await supabase
+            .from('profiles').select('role,status')
+            .eq('id', userId).eq('organization_id', organizationId).single();
+        if (profileError || profile?.status !== 'active') throw new Error('Perfil indisponível.');
+
+        // Apply the same visibility rule as DealService to the linked deal in each read.
+        let query = supabase.from('proposals')
+            .select('*, visible_deal:deals!proposals_deal_id_fkey!inner()')
             .eq('deal_id', dealId)
             .eq('organization_id', organizationId)
-            .order('created_at', { ascending: false });
-
-        if (error) {
-            console.error('[ProposalService] proposals fetch failed');
-            return [];
+            .eq('visible_deal.organization_id', organizationId);
+        if (!['admin', 'manager'].includes(profile.role)) {
+            query = query.eq('visible_deal.owner_id', userId);
         }
 
-        return (data || []).map((p: any) => ({
+        query.order('created_at', { ascending: false }).order('id');
+        const proposals = await readCommercialRows(
+            (from, to) => query.range(from, to),
+            'Não foi possível carregar as propostas.',
+        );
+        return proposals.map(p => ({
             ...p,
             createdAt: p.created_at,
             updatedAt: p.updated_at,

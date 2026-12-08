@@ -1,19 +1,25 @@
 import { createAdminClient } from '@/lib/supabase/admin';
-import { Contact } from '@/types/contact';
-import { commercialRpcError } from '../lib/commercial-rpc-errors';
+import type { Contact } from '@/types/contact';
+import { commercialRpcError, readCommercialRows } from '../lib/commercial-rpc-errors';
 import { normalizeCasing, normalizePhone } from '@/lib/string-utils';
 
 export class ContactService {
     static async getContacts(userId: string, organizationId: string) {
-        const supabase = createAdminClient();
-        const { data, error } = await supabase
-            .from('account_contacts')
+        const query = createAdminClient().from('account_contacts')
             .select('*, account:accounts!account_contacts_account_id_fkey(name)')
             .eq('organization_id', organizationId)
-            .order('name', { ascending: true });
+            .eq('account.organization_id', organizationId)
+            .order('name').order('id');
 
-        if (error) return { contacts: [], error: 'Não foi possível carregar os contatos.' };
-        return { contacts: data as Contact[], error: null };
+        try {
+            const contacts = await readCommercialRows(
+                (from, to) => query.range(from, to),
+                'Não foi possível carregar os contatos.',
+            );
+            return { contacts: contacts.filter(contact => contact.account_id == null || contact.account) as unknown as Contact[], error: null };
+        } catch {
+            return { contacts: [], error: 'Não foi possível carregar os contatos.' };
+        }
     }
 
     /**
@@ -21,35 +27,18 @@ export class ContactService {
      * Optionally filters by account_id — returns all if no accountId provided.
      */
     static async getAccountContacts(userId: string, organizationId: string, accountId?: string | null) {
-        const supabase = createAdminClient();
-
-        let query = supabase
-            .from('account_contacts')
-            .select(`
-                id, 
-                account_id, 
-                name, 
-                email, 
-                mobile_phone, 
-                landline_phone, 
-                role, 
-                is_primary, 
-                account:accounts(id, name)
-            `)
+        let query = createAdminClient().from('account_contacts')
+            .select('id, account_id, name, email, mobile_phone, landline_phone, role, is_primary, account:accounts!account_contacts_account_id_fkey(id, name)')
             .eq('organization_id', organizationId)
-            .order('name');
+            .eq('account.organization_id', organizationId)
+            .order('name').order('id');
+        if (accountId) query = query.eq('account_id', accountId);
 
-        if (accountId) {
-            query = query.eq('account_id', accountId);
-        }
-
-        const { data, error } = await query;
-
-        if (error) {
-            console.error('[ContactService] account contacts fetch failed');
-            return [];
-        }
-        return data || [];
+        const contacts = await readCommercialRows(
+            (from, to) => query.range(from, to),
+            'Não foi possível carregar os contatos da empresa.',
+        );
+        return contacts.filter(contact => contact.account_id == null || contact.account);
     }
 
     private static async mutateContact(userId: string, organizationId: string, mode: 'create' | 'update' | 'delete', id: string | null, input: Partial<Contact>) {

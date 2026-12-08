@@ -1,5 +1,13 @@
 ## Owner-enabled CRM autonomous backlog — Integridade dos fluxos comerciais
 
+The owner enabled the resident CRM agent to perform cohesive development blocks without repetitive approvals. This task is generated from the root-owned installed campaign policy; it authorizes isolated work, commits and one same-repository draft PR for this block only. Human merge, production/migration, cost-expansion and role-policy gates remain mandatory. Source snapshot: `c119e6051e675a8dc76256c228513ca72f3e860a`; candidate branch: `codex/crm-autonomo-commercial-c119e6051e67`. References (historical; revalidate): #20, #24, #61.
+
+Goal: Review actual commercial services, their typed boundaries, error and atomic success receipts, currency handling and existing business rules. Correct evidenced false success, inconsistent financial payloads or validation defects. Never change role matrix, invent rates or prices, mutate historical records or change SQL.
+
+Model may edit only the exact source paths listed in the controller task receipt and its dedicated regression test. No UI/UX restyling, migrations, dependencies, production, secrets, role expansion, external providers, force push, automatic merge, or deployment. Controller alone may add the exact branch to isolated QA allowlists and register evidence in task documentation. Required exact-head gates: CRM validation, both commercial PostgreSQL fixtures, real local authenticated QA. Keep draft until evidence and owner review. Report actual local tests and limitations; do not assert product or visual acceptance.
+
+## Owner-enabled CRM autonomous backlog — Integridade dos fluxos comerciais
+
 The owner enabled the resident CRM agent to perform cohesive development blocks without repetitive approvals. This task is generated from the root-owned installed campaign policy; it authorizes isolated work, commits and one same-repository draft PR for this block only. Human merge, production/migration, cost-expansion and role-policy gates remain mandatory. Source snapshot: `d92b5ed5dddda6a1ba2894ae607fc9c654c5e4b7`; candidate branch: `codex/crm-autonomo-commercial-d92b5ed5dddd`. References (historical; revalidate): #20, #24, #61.
 
 Goal: Review actual commercial services, their typed boundaries, error and atomic success receipts, currency handling and existing business rules. Correct evidenced false success, inconsistent financial payloads or validation defects. Never change role matrix, invent rates or prices, mutate historical records or change SQL.
