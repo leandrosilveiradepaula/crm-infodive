@@ -16,6 +16,7 @@
     "typecheck": "npm --workspace=back run typecheck && npm --workspace=front run typecheck",
     "lint": "npm --workspace=back run lint && npm --workspace=front run lint",
     "test": "npm --workspace=back test && npm --workspace=front test",
+    "audit:deps": "node scripts/check-npm-audit.mjs",
     "test:e2e": "node test/e2e/run-authenticated-smoke.mjs",
     "lint:design-system": "node front/scripts/check-design-token-policy.mjs",
     "design-system:inventory": "node front/scripts/report-design-system-debt.mjs --summary"

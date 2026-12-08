@@ -1,0 +1,49 @@
+{
+  "exceptions": [
+    {
+      "advisory": "GHSA-2756-j7rr-9464",
+      "package": "unzipper",
+      "severity": "high",
+      "reason": "Dependência transitiva de exceljs@4.4.0 sem correção upstream não-breaking (npm audit sugere downgrade para exceljs@1.7.0). Verificado no código (back/src/services/DistributorOrderService.ts, front/src/lib/price-list-file.ts, front/src/utils/excelParser.ts): todos os usos do exceljs carregam planilhas apenas em memória via workbook.xlsx.load(buffer) e exportam via writeBuffer(), nunca extraindo arquivos ZIP para disco via unzipper.Extract.",
+      "owner": "lnss7",
+      "reviewedAt": "2026-12-08",
+      "reviewBy": "2027-03-08"
+    },
+    {
+      "advisory": "GHSA-5p2g-fcmc-qvqq",
+      "package": "image-size",
+      "severity": "high",
+      "reason": "Dependência transitiva de pptxgenjs@4.0.1 sem correção upstream não-breaking (image-size@2.x é breaking). Verificado no código (único uso em front/src/hooks/useProposalPpt.ts): o pptxgenjs roda no navegador recebendo exclusivamente imagens PNG geradas localmente via domToPng (validadas com prefixo data:image/png;base64,) e com dimensões explícitas (w: 10, h: 5.625); nunca processa imagens JXL ou HEIF não confiáveis.",
+      "owner": "lnss7",
+      "reviewedAt": "2026-12-08",
+      "reviewBy": "2027-03-08"
+    },
+    {
+      "advisory": "GHSA-w3rx-r6r6-pgpr",
+      "package": "image-size",
+      "severity": "high",
+      "reason": "Dependência transitiva de pptxgenjs@4.0.1 sem correção upstream não-breaking (image-size@2.x é breaking). Verificado no código (único uso em front/src/hooks/useProposalPpt.ts): o pptxgenjs roda no navegador recebendo exclusivamente imagens PNG geradas localmente via domToPng (validadas com prefixo data:image/png;base64,) e com dimensões explícitas (w: 10, h: 5.625); nunca processa arquivos ICNS não confiáveis.",
+      "owner": "lnss7",
+      "reviewedAt": "2026-12-08",
+      "reviewBy": "2027-03-08"
+    },
+    {
+      "advisory": "GHSA-5gmw-xhrv-c9v3",
+      "package": "tinypool",
+      "severity": "critical",
+      "reason": "Apenas devDependency, transitiva do vitest@3.2.7, usada exclusivamente como runner de testes local e no CI sem entrada não confiável em opções de worker e sem ir para produção. A correção exige upgrade major para vitest@5, adiado pelo ARCHITECTURE-SPINE.md (linha 363).",
+      "owner": "lnss7",
+      "reviewedAt": "2026-12-08",
+      "reviewBy": "2027-03-08"
+    },
+    {
+      "advisory": "GHSA-85c8-ppgw-ccpr",
+      "package": "tinypool",
+      "severity": "critical",
+      "reason": "Apenas devDependency, transitiva do vitest@3.2.7, usada exclusivamente como runner de testes local e no CI sem entrada não confiável em opções de run() e sem ir para produção. A correção exige upgrade major para vitest@5, adiado pelo ARCHITECTURE-SPINE.md (linha 363).",
+      "owner": "lnss7",
+      "reviewedAt": "2026-12-08",
+      "reviewBy": "2027-03-08"
+    }
+  ]
+}

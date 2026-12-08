@@ -1,4 +1,12 @@
-import { parseExcel, parseCSV, detectColumns, applyMapping, findHeaderRow, type ColumnMapping } from '@/utils/excelParser';
+import {
+    LEGACY_XLS_UNSUPPORTED_ERROR,
+    parseExcel,
+    parseCSV,
+    detectColumns,
+    applyMapping,
+    findHeaderRow,
+    type ColumnMapping,
+} from '@/utils/excelParser';
 import { parseXML } from '@/utils/xmlParser';
 import { extractProductsFromImage } from '@/lib/gemini';
 import type { Product } from '@/types/product';
@@ -87,10 +95,12 @@ export async function parseImportFile(
     }
 
     let parsedRows: SpreadsheetRow[] = [];
-    if (selectedFile.name.endsWith('.csv')) {
+    if (/\.csv$/i.test(selectedFile.name)) {
         parsedRows = await parseCSV(selectedFile);
-    } else if (selectedFile.name.match(/\.(xlsx|xls)$/)) {
+    } else if (/\.xlsx$/i.test(selectedFile.name)) {
         parsedRows = await parseExcel(selectedFile);
+    } else if (/\.xls$/i.test(selectedFile.name)) {
+        throw new Error(LEGACY_XLS_UNSUPPORTED_ERROR);
     } else {
         throw new Error('Formato não suportado. Use .xlsx, .csv, .xml, Imagem ou PDF');
     }

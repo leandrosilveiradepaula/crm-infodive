@@ -103,7 +103,7 @@ export const ImportDealProductsModal: React.FC<ImportDealProductsModalProps> = (
                 <div className="p-8 border-b border-border flex justify-between items-center">
                     <div>
                         <h2 className="text-page-title font-semibold text-foreground">Importar Itens</h2>
-                        <p className="text-metadata-ui text-muted-foreground font-bold ds-case-default tracking-normal">Processamento multimodal (XLS, XML, Print, PDF)</p>
+                        <p className="text-metadata-ui text-muted-foreground font-bold ds-case-default tracking-normal">Processamento multimodal (XLSX, CSV, XML, Print, PDF)</p>
                     </div>
                     <button onClick={onClose} className="p-2 hover:bg-muted rounded-[var(--radius-panel)] transition-colors">
                         <X className="text-muted-foreground" />
@@ -130,7 +130,7 @@ export const ImportDealProductsModal: React.FC<ImportDealProductsModalProps> = (
                             <p className="text-section-title font-semibold text-foreground mb-2">Arraste seus arquivos aqui</p>
                             <p className="text-body-ui text-muted-foreground font-bold mb-4">ou clique para selecionar</p>
                             <div className="flex items-center justify-center gap-4 text-metadata-ui text-muted-foreground font-mono">
-                                <span className="flex items-center gap-1"><FileSpreadsheet className="h-3 w-3" /> XLS/CSV</span>
+                                <span className="flex items-center gap-1"><FileSpreadsheet className="h-3 w-3" /> XLSX/CSV</span>
                                 <span className="flex items-center gap-1"><FileCode className="h-3 w-3" /> XML</span>
                                 <span className="flex items-center gap-1"><ImageIcon className="h-3 w-3" /> IMG/PDF</span>
                             </div>
@@ -138,7 +138,7 @@ export const ImportDealProductsModal: React.FC<ImportDealProductsModalProps> = (
                         <input
                             ref={fileInputRef}
                             type="file"
-                            accept=".xlsx,.xls,.csv,.xml,.png,.jpg,.jpeg,.webp,.pdf"
+                            accept=".xlsx,.csv,.xml,.png,.jpg,.jpeg,.webp,.pdf"
                             onChange={(e) => e.target.files?.[0] && handleFileSelect(e.target.files[0])}
                             className="hidden"
                         />
