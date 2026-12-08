@@ -5,6 +5,11 @@ import { SalesService } from '../SalesService';
 
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: vi.fn() }));
 
+// Resolve the Next.js aliases in Vitest using the real implementations.
+vi.mock('@/utils/productSorting', () => import('../../utils/productSorting'));
+vi.mock('@/lib/string-utils', () => import('../../lib/string-utils'));
+vi.mock('@/lib/commercial-rpc-errors', () => import('../../lib/commercial-rpc-errors'));
+
 const ORG = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const ACTOR = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';

@@ -3,7 +3,7 @@ import {NextResponse} from 'next/server';
 import {requireSessionContext} from '@/lib/auth-server';
 import {DashboardService} from '@/services/DashboardService';
 import {assistantSummary} from '@/lib/assistant-summary';
-import {externalAiEnabled,generateExternalJson,readAiInput} from '@/lib/external-ai-policy';
+import {AiPayloadError,externalAiEnabled,generateExternalJson,readAiInput} from '@/lib/external-ai-policy';
 const headers={'Cache-Control':'private, no-store'};
 function result(data:unknown,status=200){return NextResponse.json(data,{status,headers});}
 async function handleGET(){
@@ -29,7 +29,10 @@ async function handlePOST(request:Request){
         const answer=(output as {answer?:unknown}|null)?.answer;
         if(typeof answer!=='string'||!answer.trim()||answer.length>3000)throw Error('Invalid answer');
         return result({success:true,source:'external_ai',answer,summary});
-    }catch{return result({error:'Resposta de IA não confirmada. O resumo local continua disponível.'},502);}
+    }catch(error){
+        if(error instanceof AiPayloadError)return result({error:error.message},error.status);
+        return result({error:'Resposta de IA não confirmada. O resumo local continua disponível.'},502);
+    }
 }
 
 export async function GET() {
