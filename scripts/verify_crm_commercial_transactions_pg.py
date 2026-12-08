@@ -1717,7 +1717,7 @@ with connect() as c:
     c.execute("GRANT SELECT (action) ON public.audit_logs TO anon")
     c.execute('DROP POLICY IF EXISTS "Users can view logs of their organization" ON public.audit_logs')
     c.execute('CREATE POLICY "Users can view logs of their organization" ON public.audit_logs FOR SELECT TO authenticated USING (true)')
-    c.execute((ROOT / "supabase/preflight/crm_audit_history_candidate.sql").read_text(encoding="utf-8"))
+    c.execute((ROOT / "supabase/migrations/20261207233254_crm_audit_history.sql").read_text(encoding="utf-8"))
 for role in ("anon","authenticated"):
     for privilege in ("SELECT","INSERT","UPDATE","DELETE","TRUNCATE","REFERENCES","TRIGGER"):
         check(not query("SELECT has_table_privilege(%s,'public.audit_logs',%s)",(role,privilege))[0],"audit history direct table grant denied "+role+" "+privilege)
