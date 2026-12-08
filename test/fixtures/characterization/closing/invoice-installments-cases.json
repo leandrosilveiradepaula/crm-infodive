@@ -1,0 +1,63 @@
+{
+  "description": "Synthetic characterization cases freezing crm_link_invoice_atomic status transitions and installment persistence (Story 1.2).",
+  "cases": [
+    {
+      "id": "xml-invoice-three-installments-from-pedido-gerado",
+      "description": "Links XML invoice with 3 installments (30/60/90 days), transitions pedido_gerado to nf_emitida, and creates pending installments",
+      "orderTotalValue": 1000,
+      "initialOrderStatus": "pedido_gerado",
+      "fileExtension": "xml",
+      "invoiceNumber": "45001",
+      "installments": [
+        { "dueDate": "2027-01-15", "amount": 333.34 },
+        { "dueDate": "2027-02-15", "amount": 333.33 },
+        { "dueDate": "2027-03-15", "amount": 333.33 }
+      ],
+      "expectedFinalStatus": "nf_emitida",
+      "expectedInstallmentCount": 3,
+      "expectedInstallmentsSum": 1000
+    },
+    {
+      "id": "pdf-invoice-zero-installments-accepted",
+      "description": "Current behavior: links PDF invoice with empty installments array, transitions pedido_gerado to nf_emitida with 0 installments",
+      "orderTotalValue": 500,
+      "initialOrderStatus": "pedido_gerado",
+      "fileExtension": "pdf",
+      "invoiceNumber": "45002",
+      "installments": [],
+      "expectedFinalStatus": "nf_emitida",
+      "expectedInstallmentCount": 0,
+      "expectedInstallmentsSum": 0
+    },
+    {
+      "id": "xml-invoice-installments-sum-diverges-from-order-total",
+      "description": "Current behavior: crm_link_invoice_atomic validates amount > 0 per installment but does not require installments sum to match order total_value",
+      "orderTotalValue": 1000,
+      "initialOrderStatus": "pedido_gerado",
+      "fileExtension": "xml",
+      "invoiceNumber": "45003",
+      "installments": [
+        { "dueDate": "2027-04-10", "amount": 525 },
+        { "dueDate": "2027-05-10", "amount": 525 }
+      ],
+      "expectedFinalStatus": "nf_emitida",
+      "expectedInstallmentCount": 2,
+      "expectedInstallmentsSum": 1050
+    },
+    {
+      "id": "xml-invoice-on-delivered-order-preserves-entregue-status",
+      "description": "Current behavior: linking invoice on an order already in entregue preserves entregue instead of regressing to nf_emitida",
+      "orderTotalValue": 800,
+      "initialOrderStatus": "entregue",
+      "fileExtension": "xml",
+      "invoiceNumber": "45004",
+      "installments": [
+        { "dueDate": "2027-06-01", "amount": 400 },
+        { "dueDate": "2027-07-01", "amount": 400 }
+      ],
+      "expectedFinalStatus": "entregue",
+      "expectedInstallmentCount": 2,
+      "expectedInstallmentsSum": 800
+    }
+  ]
+}

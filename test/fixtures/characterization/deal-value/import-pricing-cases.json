@@ -1,0 +1,178 @@
+{
+  "description": "Synthetic characterization cases freezing importDealProductsHelpers.ts pricing behavior (Story 1.1).",
+  "safeParseFloatCases": [
+    { "id": "number-passthrough", "input": 1234.56, "expected": 1234.56 },
+    { "id": "br-thousands-and-comma", "input": "1.234,56", "expected": 1234.56 },
+    { "id": "br-comma-only", "input": "450,75", "expected": 450.75 },
+    { "id": "us-decimal", "input": "1234.56", "expected": 1234.56 },
+    { "id": "empty-string", "input": "   ", "expected": 0 },
+    { "id": "null-value", "input": null, "expected": 0 }
+  ],
+  "buildImportCases": [
+    {
+      "id": "standard-list-uses-fixed-20-percent-margin",
+      "description": "Default import applies 20% margin (effectiveCost / 0.8) without rounding",
+      "params": {
+        "headers": ["SKU", "Produto", "Qtd", "Custo"],
+        "mapping": { "sku": "SKU", "name": "Produto", "quantity": "Qtd", "cost": "Custo" },
+        "rows": [
+          ["SYN-001", "Synthetic Router", 2, "400,00"],
+          ["SYN-002", "Synthetic Switch", 3, "100,00"]
+        ],
+        "importPrices": true,
+        "importAsSingleUnit": false,
+        "isBundle": false,
+        "selectedBundleProduct": null
+      },
+      "expectedPayload": [
+        { "sku": "SYN-001", "name": "Synthetic Router", "quantity": 2, "cost": 400, "margin": 20, "unit_price": 500, "pricing_model": "one_time" },
+        { "sku": "SYN-002", "name": "Synthetic Switch", "quantity": 3, "cost": 100, "margin": 20, "unit_price": 125, "pricing_model": "one_time" }
+      ]
+    },
+    {
+      "id": "import-as-single-unit-collapses-quantity-into-cost",
+      "description": "importAsSingleUnit multiplies cost by quantity and sets quantity to 1",
+      "params": {
+        "headers": ["SKU", "Produto", "Qtd", "Custo"],
+        "mapping": { "sku": "SKU", "name": "Produto", "quantity": "Qtd", "cost": "Custo" },
+        "rows": [
+          ["SYN-010", "Synthetic Access Point", 4, 250]
+        ],
+        "importPrices": true,
+        "importAsSingleUnit": true,
+        "isBundle": false,
+        "selectedBundleProduct": null
+      },
+      "expectedPayload": [
+        { "sku": "SYN-010", "name": "Synthetic Access Point", "quantity": 1, "cost": 1000, "margin": 20, "unit_price": 1250, "pricing_model": "one_time" }
+      ]
+    },
+    {
+      "id": "import-without-prices-zeros-cost-and-unit-price",
+      "description": "importPrices=false zeros cost and unit_price while preserving quantity",
+      "params": {
+        "headers": ["SKU", "Produto", "Qtd", "Custo"],
+        "mapping": { "sku": "SKU", "name": "Produto", "quantity": "Qtd", "cost": "Custo" },
+        "rows": [
+          ["SYN-020", "Synthetic Rack", 2, 1500]
+        ],
+        "importPrices": false,
+        "importAsSingleUnit": false,
+        "isBundle": false,
+        "selectedBundleProduct": null
+      },
+      "expectedPayload": [
+        { "sku": "SYN-020", "name": "Synthetic Rack", "quantity": 2, "cost": 0, "margin": 20, "unit_price": 0, "pricing_model": "one_time" }
+      ]
+    },
+    {
+      "id": "bundle-uses-catalog-margin",
+      "description": "Bundle sums cost * quantity and divides by (1 - margin/100)",
+      "params": {
+        "headers": ["SKU", "Produto", "Qtd", "Custo"],
+        "mapping": { "sku": "SKU", "name": "Produto", "quantity": "Qtd", "cost": "Custo" },
+        "rows": [
+          ["SUB-A", "Synthetic CPU", 2, 150],
+          ["SUB-B", "Synthetic RAM", 1, 300]
+        ],
+        "importPrices": true,
+        "importAsSingleUnit": false,
+        "isBundle": true,
+        "selectedBundleProduct": {
+          "id": "cat-bundle-1",
+          "name": "Synthetic Server Bundle",
+          "sku": "BND-01",
+          "margin": 25,
+          "category": "Hardware",
+          "subcategory": "Servers"
+        }
+      },
+      "expectedPayload": [
+        { "sku": "BND-01", "name": "Synthetic Server Bundle", "quantity": 1, "cost": 600, "margin": 25, "unit_price": 800, "pricing_model": "one_time" }
+      ]
+    },
+    {
+      "id": "bundle-with-100-percent-margin-falls-back-to-1x-cost",
+      "description": "Current behavior: bundle divisor <= 0 falls back to totalCost (x1.0), differing from x1.5 in calculateSalesPriceFromCost",
+      "params": {
+        "headers": ["SKU", "Produto", "Qtd", "Custo"],
+        "mapping": { "sku": "SKU", "name": "Produto", "quantity": "Qtd", "cost": "Custo" },
+        "rows": [
+          ["SUB-A", "Synthetic Node", 2, 200]
+        ],
+        "importPrices": true,
+        "importAsSingleUnit": false,
+        "isBundle": true,
+        "selectedBundleProduct": {
+          "id": "cat-bundle-2",
+          "name": "Synthetic High Margin Bundle",
+          "sku": "BND-100",
+          "margin": 100,
+          "category": "Hardware",
+          "subcategory": "Servers"
+        }
+      },
+      "expectedPayload": [
+        { "sku": "BND-100", "name": "Synthetic High Margin Bundle", "quantity": 1, "cost": 400, "margin": 100, "unit_price": 400, "pricing_model": "one_time" }
+      ]
+    },
+    {
+      "id": "append-to-target-non-bid-adds-cost-and-recalculates-price",
+      "description": "Appending rows to existing non-BID targetProduct adds totalCost and applies target margin",
+      "params": {
+        "headers": ["SKU", "Produto", "Qtd", "Custo"],
+        "mapping": { "sku": "SKU", "name": "Produto", "quantity": "Qtd", "cost": "Custo" },
+        "rows": [
+          ["ADD-1", "Synthetic Extra Disk", 2, 100]
+        ],
+        "importPrices": true,
+        "importAsSingleUnit": false,
+        "isBundle": false,
+        "selectedBundleProduct": null,
+        "targetProduct": {
+          "id": "target-1",
+          "sku": "TGT-1",
+          "name": "Synthetic Existing Server",
+          "quantity": 1,
+          "cost": 600,
+          "margin": 20,
+          "unit_price": 750,
+          "is_bid": false,
+          "pricing_model": "monthly"
+        }
+      },
+      "expectedPayload": [
+        { "sku": "TGT-1", "name": "Synthetic Existing Server", "quantity": 1, "cost": 800, "margin": 20, "unit_price": 1000, "pricing_model": "monthly" }
+      ]
+    },
+    {
+      "id": "append-to-target-bid-resets-margin-to-zero-current-behavior",
+      "description": "Current behavior: appending rows to a BID targetProduct sets cost = unit_price = oldPrice + importedCost and resets margin to 0",
+      "params": {
+        "headers": ["SKU", "Produto", "Qtd", "Custo"],
+        "mapping": { "sku": "SKU", "name": "Produto", "quantity": "Qtd", "cost": "Custo" },
+        "rows": [
+          ["ADD-2", "Synthetic Extra License", 1, 200]
+        ],
+        "importPrices": true,
+        "importAsSingleUnit": false,
+        "isBundle": false,
+        "selectedBundleProduct": null,
+        "targetProduct": {
+          "id": "target-2",
+          "sku": "TGT-BID",
+          "name": "Synthetic Existing Bid Bundle",
+          "quantity": 1,
+          "cost": 800,
+          "margin": 20,
+          "unit_price": 1000,
+          "is_bid": true,
+          "pricing_model": "one_time"
+        }
+      },
+      "expectedPayload": [
+        { "sku": "TGT-BID", "name": "Synthetic Existing Bid Bundle", "quantity": 1, "cost": 1200, "margin": 0, "unit_price": 1200, "pricing_model": "one_time" }
+      ]
+    }
+  ]
+}
