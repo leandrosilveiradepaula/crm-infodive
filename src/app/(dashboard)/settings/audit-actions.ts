@@ -6,9 +6,9 @@ import { parseAuditQuery, parseAuditPage, type AuditLog, type AuditPage } from '
 
 // Both timestamps have passed the audit parsers. Date.parse handles the offset
 // but drops precision beyond milliseconds, which matters for a fixed anchor.
-function auditAnchorMicros(timestamp: string): bigint {
+function subMillisecondDigits(timestamp: string): string {
     const fraction = timestamp.match(/\.(\d{1,6})/)?.[1] ?? '';
-    return BigInt(Date.parse(timestamp)) * 1000n + BigInt(fraction.padEnd(6, '0').slice(3));
+    return fraction.padEnd(6, '0').slice(3);
 }
 
 export async function getAuditLogs(input?: unknown): Promise<AuditPage> {
@@ -21,7 +21,10 @@ export async function getAuditLogs(input?: unknown): Promise<AuditPage> {
     });
     if (error) throw new Error('Não foi possível consultar a auditoria.');
     const page = parseAuditPage(data, organizationId);
-    if (query.asOf && auditAnchorMicros(page.asOf) !== auditAnchorMicros(query.asOf)) {
+    if (query.asOf && (
+        Date.parse(page.asOf) !== Date.parse(query.asOf) ||
+        subMillisecondDigits(page.asOf) !== subMillisecondDigits(query.asOf)
+    )) {
         throw new Error('Consulta de auditoria não confirmada.');
     }
     return page;

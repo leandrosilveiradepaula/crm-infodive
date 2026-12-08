@@ -51,4 +51,10 @@ describe('audit pagination anchor receipt', () => {
 
         await expect(getAuditLogs(query)).rejects.toThrow('Consulta de auditoria não confirmada.');
     });
+
+    it('rejects a different millisecond even when the sub-millisecond digits match', async () => {
+        reply('2026-12-07T20:01:02.124450+00:00');
+
+        await expect(getAuditLogs(query)).rejects.toThrow('Consulta de auditoria não confirmada.');
+    });
 });
