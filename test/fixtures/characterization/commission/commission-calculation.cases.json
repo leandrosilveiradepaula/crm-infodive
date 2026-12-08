@@ -1,0 +1,600 @@
+{
+  "description": "Synthetic characterization cases freezing current commission calculation behavior (back/src/contracts/commissionCalculator.ts and GoalsCommissionsService snapshot/commit).",
+  "defaultRules": {
+    "hardware": { "base": 8, "new": 12 },
+    "software": { "base": 10, "new": 15 },
+    "services": { "base": 6, "new": 9 }
+  },
+  "calculateDealCommissionCases": [
+    {
+      "name": "hardware-base-default-deduction-21",
+      "deal": {
+        "is_new_client": false,
+        "deal_products": [
+          {
+            "category": "Hardware",
+            "unit_price": 10000,
+            "cost": 7000,
+            "quantity": 2,
+            "pricing_model": "one_time"
+          }
+        ]
+      },
+      "useDefaultRules": true,
+      "legacyRate": 0,
+      "expected": {
+        "netMargin": 4740,
+        "commission": 379.2,
+        "appliedRate": 8,
+        "debug": { "deduction": 0.21, "productsCount": 1, "hasRules": true }
+      }
+    },
+    {
+      "name": "hardware-new-client-default-deduction-21",
+      "deal": {
+        "is_new_client": true,
+        "deal_products": [
+          {
+            "category": "Hardware",
+            "unit_price": 10000,
+            "cost": 7000,
+            "quantity": 2,
+            "pricing_model": "one_time"
+          }
+        ]
+      },
+      "useDefaultRules": true,
+      "legacyRate": 0,
+      "expected": {
+        "netMargin": 4740,
+        "commission": 568.8,
+        "appliedRate": 12,
+        "debug": { "deduction": 0.21, "productsCount": 1, "hasRules": true }
+      }
+    },
+    {
+      "name": "software-base-default-deduction-21",
+      "deal": {
+        "is_new_client": false,
+        "deal_products": [
+          {
+            "category": "Software",
+            "unit_price": 5000,
+            "cost": 3000,
+            "quantity": 4,
+            "pricing_model": "one_time"
+          }
+        ]
+      },
+      "useDefaultRules": true,
+      "legacyRate": 0,
+      "expected": {
+        "netMargin": 6320,
+        "commission": 632,
+        "appliedRate": 10,
+        "debug": { "deduction": 0.21, "productsCount": 1, "hasRules": true }
+      }
+    },
+    {
+      "name": "software-new-client-monthly-recurring-x12",
+      "deal": {
+        "is_new_client": true,
+        "deal_products": [
+          {
+            "category": "Licenciamento",
+            "unit_price": 2500,
+            "cost": 1500,
+            "quantity": 3,
+            "pricing_model": "monthly"
+          }
+        ]
+      },
+      "useDefaultRules": true,
+      "legacyRate": 0,
+      "expected": {
+        "netMargin": 28440,
+        "commission": 4266,
+        "appliedRate": 15,
+        "debug": { "deduction": 0.21, "productsCount": 1, "hasRules": true }
+      }
+    },
+    {
+      "name": "services-base-and-annual-multiplier-1",
+      "deal": {
+        "is_new_client": false,
+        "deal_products": [
+          {
+            "category": "Serviços",
+            "unit_price": 8000,
+            "cost": 4000,
+            "quantity": 1,
+            "pricing_model": "annual"
+          }
+        ]
+      },
+      "useDefaultRules": true,
+      "legacyRate": 0,
+      "expected": {
+        "netMargin": 3160,
+        "commission": 189.6,
+        "appliedRate": 6,
+        "debug": { "deduction": 0.21, "productsCount": 1, "hasRules": true }
+      }
+    },
+    {
+      "name": "services-new-client-singular-portuguese-alias",
+      "deal": {
+        "is_new_client": true,
+        "deal_products": [
+          {
+            "category": "Serviço",
+            "unit_price": 8000,
+            "cost": 4000,
+            "quantity": 1,
+            "pricing_model": "one_time"
+          }
+        ]
+      },
+      "useDefaultRules": true,
+      "legacyRate": 0,
+      "expected": {
+        "netMargin": 3160,
+        "commission": 284.4,
+        "appliedRate": 9,
+        "debug": { "deduction": 0.21, "productsCount": 1, "hasRules": true }
+      }
+    },
+    {
+      "name": "category-aliases-produto-unknown-and-missing-map-to-hardware",
+      "deal": {
+        "is_new_client": false,
+        "deal_products": [
+          { "category": "Produto", "unit_price": 2000, "cost": 1000, "quantity": 1 },
+          { "category": "Categoria Desconhecida", "unit_price": 2000, "cost": 1000, "quantity": 1 },
+          { "unit_price": 2000, "cost": 1000, "quantity": 1 }
+        ]
+      },
+      "useDefaultRules": true,
+      "legacyRate": 0,
+      "expected": {
+        "netMargin": 2370,
+        "commission": 189.6,
+        "appliedRate": 8,
+        "debug": { "deduction": 0.21, "productsCount": 3, "hasRules": true }
+      }
+    },
+    {
+      "name": "no-rules-fallback-reserve-2-percent",
+      "deal": {
+        "is_new_client": true,
+        "deal_products": [
+          {
+            "category": "Hardware",
+            "unit_price": 10000,
+            "cost": 5000,
+            "quantity": 1,
+            "pricing_model": "one_time"
+          }
+        ]
+      },
+      "ownerRules": null,
+      "legacyRate": 0,
+      "expected": {
+        "netMargin": 3950,
+        "commission": 79,
+        "appliedRate": 2,
+        "debug": { "deduction": 0.21, "productsCount": 1, "hasRules": false }
+      }
+    },
+    {
+      "name": "malformed-json-rules-falls-back-to-reserve-2-percent",
+      "deal": {
+        "is_new_client": false,
+        "deal_products": [
+          {
+            "category": "Software",
+            "unit_price": 4000,
+            "cost": 2000,
+            "quantity": 2
+          }
+        ]
+      },
+      "ownerRules": "{malformed-json",
+      "legacyRate": 0,
+      "expected": {
+        "netMargin": 3160,
+        "commission": 63.2,
+        "appliedRate": 2,
+        "debug": { "deduction": 0.21, "productsCount": 1, "hasRules": false }
+      }
+    },
+    {
+      "name": "json-string-rules-parsed-and-applied",
+      "deal": {
+        "is_new_client": true,
+        "deal_products": [
+          {
+            "category": "Software",
+            "unit_price": 6000,
+            "cost": 4000,
+            "quantity": 1
+          }
+        ]
+      },
+      "ownerRules": "{\"hardware\":{\"base\":7,\"new\":11},\"software\":{\"base\":9,\"new\":13},\"services\":{\"base\":5,\"new\":8}}",
+      "legacyRate": 0,
+      "expected": {
+        "netMargin": 1580,
+        "commission": 205.4,
+        "appliedRate": 13,
+        "debug": { "deduction": 0.21, "productsCount": 1, "hasRules": true }
+      }
+    },
+    {
+      "name": "new-client-with-zero-new-rate-falls-back-to-base-rate",
+      "deal": {
+        "is_new_client": true,
+        "deal_products": [
+          {
+            "category": "Hardware",
+            "unit_price": 5000,
+            "cost": 3000,
+            "quantity": 1
+          }
+        ]
+      },
+      "ownerRules": {
+        "hardware": { "base": 6, "new": 0 },
+        "software": { "base": 8, "new": 0 },
+        "services": { "base": 4, "new": 0 }
+      },
+      "legacyRate": 0,
+      "expected": {
+        "netMargin": 1580,
+        "commission": 94.8,
+        "appliedRate": 6,
+        "debug": { "deduction": 0.21, "productsCount": 1, "hasRules": true }
+      }
+    },
+    {
+      "name": "zero-category-rules-fall-back-to-legacy-rate-before-reserve",
+      "deal": {
+        "is_new_client": false,
+        "deal_products": [
+          {
+            "category": "Hardware",
+            "unit_price": 5000,
+            "cost": 3000,
+            "quantity": 1
+          }
+        ]
+      },
+      "ownerRules": {
+        "hardware": { "base": 0, "new": 0 },
+        "software": { "base": 0, "new": 0 },
+        "services": { "base": 0, "new": 0 }
+      },
+      "legacyRate": 4.5,
+      "expected": {
+        "netMargin": 1580,
+        "commission": 71.1,
+        "appliedRate": 4.5,
+        "debug": { "deduction": 0.21, "productsCount": 1, "hasRules": true }
+      }
+    },
+    {
+      "name": "zero-category-rules-and-zero-legacy-rate-fall-back-to-2-percent",
+      "deal": {
+        "is_new_client": false,
+        "deal_products": [
+          {
+            "category": "Services",
+            "unit_price": 5000,
+            "cost": 3000,
+            "quantity": 1
+          }
+        ]
+      },
+      "ownerRules": {
+        "hardware": { "base": 0, "new": 0 },
+        "software": { "base": 0, "new": 0 },
+        "services": { "base": 0, "new": 0 }
+      },
+      "legacyRate": 0,
+      "expected": {
+        "netMargin": 1580,
+        "commission": 31.6,
+        "appliedRate": 2,
+        "debug": { "deduction": 0.21, "productsCount": 1, "hasRules": true }
+      }
+    },
+    {
+      "name": "custom-deduction-zero-percent",
+      "deal": {
+        "commission_deduction": 0,
+        "is_new_client": false,
+        "deal_products": [
+          {
+            "category": "Hardware",
+            "unit_price": 3000,
+            "cost": 2000,
+            "quantity": 2
+          }
+        ]
+      },
+      "useDefaultRules": true,
+      "legacyRate": 0,
+      "expected": {
+        "netMargin": 2000,
+        "commission": 160,
+        "appliedRate": 8,
+        "debug": { "deduction": 0, "productsCount": 1, "hasRules": true }
+      }
+    },
+    {
+      "name": "custom-deduction-15-percent",
+      "deal": {
+        "commission_deduction": 15,
+        "is_new_client": false,
+        "deal_products": [
+          {
+            "category": "Software",
+            "unit_price": 4000,
+            "cost": 2000,
+            "quantity": 1
+          }
+        ]
+      },
+      "useDefaultRules": true,
+      "legacyRate": 0,
+      "expected": {
+        "netMargin": 1700,
+        "commission": 170,
+        "appliedRate": 10,
+        "debug": { "deduction": 0.15, "productsCount": 1, "hasRules": true }
+      }
+    },
+    {
+      "name": "mixed-categories-applied-rate-reflects-last-item",
+      "deal": {
+        "is_new_client": false,
+        "deal_products": [
+          { "category": "Hardware", "unit_price": 2000, "cost": 1000, "quantity": 1 },
+          { "category": "Software", "unit_price": 3000, "cost": 1000, "quantity": 1 },
+          { "category": "Serviços", "unit_price": 1500, "cost": 500, "quantity": 1 }
+        ]
+      },
+      "useDefaultRules": true,
+      "legacyRate": 0,
+      "expected": {
+        "netMargin": 3160,
+        "commission": 268.6,
+        "appliedRate": 6,
+        "debug": { "deduction": 0.21, "productsCount": 3, "hasRules": true }
+      }
+    },
+    {
+      "name": "optional-item-currently-included-in-commission",
+      "deal": {
+        "is_new_client": false,
+        "deal_products": [
+          { "category": "Hardware", "unit_price": 5000, "cost": 3000, "quantity": 1, "is_optional": false },
+          { "category": "Software", "unit_price": 2000, "cost": 1000, "quantity": 1, "is_optional": true }
+        ]
+      },
+      "useDefaultRules": true,
+      "legacyRate": 0,
+      "expected": {
+        "netMargin": 2370,
+        "commission": 205.4,
+        "appliedRate": 10,
+        "debug": { "deduction": 0.21, "productsCount": 2, "hasRules": true }
+      }
+    },
+    {
+      "name": "english-services-category-currently-falls-back-to-hardware",
+      "deal": {
+        "is_new_client": false,
+        "deal_products": [
+          { "category": "services", "unit_price": 5000, "cost": 3000, "quantity": 1 }
+        ]
+      },
+      "useDefaultRules": true,
+      "legacyRate": 0,
+      "expected": {
+        "netMargin": 1580,
+        "commission": 126.4,
+        "appliedRate": 8,
+        "debug": { "deduction": 0.21, "productsCount": 1, "hasRules": true }
+      }
+    },
+    {
+      "name": "negative-margin-yields-negative-commission-without-floor",
+      "deal": {
+        "is_new_client": false,
+        "deal_products": [
+          { "category": "Hardware", "unit_price": 800, "cost": 1000, "quantity": 1 }
+        ]
+      },
+      "useDefaultRules": true,
+      "legacyRate": 0,
+      "expected": {
+        "netMargin": -158,
+        "commission": -12.64,
+        "appliedRate": 8,
+        "debug": { "deduction": 0.21, "productsCount": 1, "hasRules": true }
+      }
+    },
+    {
+      "name": "unrounded-floating-point-precision",
+      "deal": {
+        "is_new_client": false,
+        "deal_products": [
+          { "category": "Hardware", "unit_price": 333.33, "cost": 111.11, "quantity": 3 }
+        ]
+      },
+      "ownerRules": {
+        "hardware": { "base": 7.5, "new": 10 },
+        "software": { "base": 7.5, "new": 10 },
+        "services": { "base": 7.5, "new": 10 }
+      },
+      "legacyRate": 0,
+      "expected": {
+        "netMargin": 526.6614,
+        "commission": 39.499605,
+        "appliedRate": 7.5,
+        "debug": { "deduction": 0.21, "productsCount": 1, "hasRules": true }
+      }
+    },
+    {
+      "name": "empty-products-returns-zero",
+      "deal": {
+        "is_new_client": false,
+        "deal_products": []
+      },
+      "useDefaultRules": true,
+      "legacyRate": 0,
+      "expected": {
+        "netMargin": 0,
+        "commission": 0,
+        "appliedRate": 0,
+        "debug": { "deduction": 0.21, "productsCount": 0, "hasRules": true }
+      }
+    }
+  ],
+  "frozenCommissionValueCases": [
+    { "name": "zero-number-is-preserved", "input": 0, "expected": 0 },
+    { "name": "zero-string-is-preserved", "input": "0", "expected": 0 },
+    { "name": "positive-number", "input": 250.75, "expected": 250.75 },
+    { "name": "numeric-string-with-spaces", "input": " 1234.56 ", "expected": 1234.56 },
+    { "name": "negative-number", "input": -10.5, "expected": -10.5 },
+    { "name": "null-is-missing", "input": null, "expected": null },
+    { "name": "empty-string-is-missing", "input": "", "expected": null },
+    { "name": "whitespace-string-is-missing", "input": "   ", "expected": null },
+    { "name": "non-numeric-string-is-missing", "input": "abc", "expected": null },
+    { "name": "boolean-is-missing", "input": true, "expected": null }
+  ],
+  "serviceSnapshotCommitCases": [
+    {
+      "name": "pending-to-paid-with-category-rules-and-default-21-deduction",
+      "updates": { "commission_status": "paid", "expected_status": "pending" },
+      "snapshot": {
+        "status": "pending",
+        "token": "tok-synth-01",
+        "value": null,
+        "rules": {
+          "hardware": { "base": 8, "new": 12 },
+          "software": { "base": 10, "new": 15 },
+          "services": { "base": 6, "new": 9 }
+        },
+        "deal": {
+          "is_new_client": true,
+          "deal_products": [
+            {
+              "category": "Software",
+              "quantity": 2,
+              "unit_price": 4000,
+              "cost": 2500,
+              "pricing_model": "monthly"
+            }
+          ]
+        }
+      },
+      "expectedCommit": {
+        "p_target": "paid",
+        "p_token": "tok-synth-01",
+        "p_value": 4266
+      }
+    },
+    {
+      "name": "pending-to-paid-without-rules-uses-2-percent-reserve",
+      "updates": { "commission_status": "paid", "expected_status": "pending" },
+      "snapshot": {
+        "status": "pending",
+        "token": "tok-synth-02",
+        "value": null,
+        "rules": null,
+        "deal": {
+          "is_new_client": false,
+          "deal_products": [
+            {
+              "category": "Hardware",
+              "quantity": 1,
+              "unit_price": 10000,
+              "cost": 5000,
+              "pricing_model": "one_time"
+            }
+          ]
+        }
+      },
+      "expectedCommit": {
+        "p_target": "paid",
+        "p_token": "tok-synth-02",
+        "p_value": 79
+      }
+    },
+    {
+      "name": "paid-replay-preserves-frozen-zero-without-recalculating",
+      "updates": { "commission_status": "paid", "expected_status": "paid" },
+      "snapshot": {
+        "status": "paid",
+        "token": "tok-synth-03",
+        "value": 0,
+        "rules": {
+          "hardware": { "base": 50, "new": 50 },
+          "software": { "base": 50, "new": 50 },
+          "services": { "base": 50, "new": 50 }
+        },
+        "deal": {
+          "is_new_client": true,
+          "deal_products": [
+            {
+              "category": "Hardware",
+              "quantity": 5,
+              "unit_price": 20000,
+              "cost": 1000,
+              "pricing_model": "one_time"
+            }
+          ]
+        }
+      },
+      "expectedCommit": {
+        "p_target": "paid",
+        "p_token": "tok-synth-03",
+        "p_value": 0
+      }
+    },
+    {
+      "name": "paid-replay-preserves-frozen-string-value",
+      "updates": { "commission_status": "paid", "expected_status": "paid" },
+      "snapshot": {
+        "status": "paid",
+        "token": "tok-synth-04",
+        "value": "450.25",
+        "rules": null,
+        "deal": { "deal_products": [] }
+      },
+      "expectedCommit": {
+        "p_target": "paid",
+        "p_token": "tok-synth-04",
+        "p_value": 450.25
+      }
+    },
+    {
+      "name": "paid-to-pending-reversal-clears-value-to-null",
+      "updates": { "commission_status": "pending", "expected_status": "paid" },
+      "snapshot": {
+        "status": "paid",
+        "token": "tok-synth-05",
+        "value": 379.2,
+        "rules": null,
+        "deal": { "deal_products": [] }
+      },
+      "expectedCommit": {
+        "p_target": "pending",
+        "p_token": "tok-synth-05",
+        "p_value": null
+      }
+    }
+  ]
+}

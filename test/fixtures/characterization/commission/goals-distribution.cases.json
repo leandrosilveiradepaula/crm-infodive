@@ -1,0 +1,175 @@
+{
+  "description": "Synthetic characterization cases freezing current TypeScript behavior for goal weight distribution (back/src/contracts/goal-mutation-validation.ts, GoalsCommissionsService.applyScenarioToGoals, and front DistributionModal).",
+  "syntheticUsers": [
+    { "user_id": "11111111-1111-4111-8111-111111111111", "name": "Vendedor Alfa", "avatar": "A" },
+    { "user_id": "22222222-2222-4222-8222-222222222222", "name": "Vendedor Beta", "avatar": "B" },
+    { "user_id": "33333333-3333-4333-8333-333333333333", "name": "Vendedor Gama", "avatar": "G" }
+  ],
+  "validateDistributionWeightsCases": [
+    {
+      "name": "valid-equal-split-three-sellers-33-33-34",
+      "userIds": [
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222",
+        "33333333-3333-4333-8333-333333333333"
+      ],
+      "weights": [
+        { "user_id": "11111111-1111-4111-8111-111111111111", "weight": 33.33 },
+        { "user_id": "22222222-2222-4222-8222-222222222222", "weight": 33.33 },
+        { "user_id": "33333333-3333-4333-8333-333333333333", "weight": 33.34 }
+      ],
+      "expectedValid": true
+    },
+    {
+      "name": "valid-custom-weights-with-zero-share-allowed",
+      "userIds": [
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222",
+        "33333333-3333-4333-8333-333333333333"
+      ],
+      "weights": [
+        { "user_id": "11111111-1111-4111-8111-111111111111", "weight": 60 },
+        { "user_id": "22222222-2222-4222-8222-222222222222", "weight": 40 },
+        { "user_id": "33333333-3333-4333-8333-333333333333", "weight": 0 }
+      ],
+      "expectedValid": true
+    },
+    {
+      "name": "tolerance-divergence-sum-99-8-accepted-by-back-0-5-threshold",
+      "userIds": [
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222"
+      ],
+      "weights": [
+        { "user_id": "11111111-1111-4111-8111-111111111111", "weight": 50 },
+        { "user_id": "22222222-2222-4222-8222-222222222222", "weight": 49.8 }
+      ],
+      "expectedValid": true
+    },
+    {
+      "name": "tolerance-boundary-sum-99-51-accepted-by-back",
+      "userIds": [
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222"
+      ],
+      "weights": [
+        { "user_id": "11111111-1111-4111-8111-111111111111", "weight": 50 },
+        { "user_id": "22222222-2222-4222-8222-222222222222", "weight": 49.51 }
+      ],
+      "expectedValid": true
+    },
+    {
+      "name": "tolerance-boundary-sum-100-49-accepted-by-back",
+      "userIds": [
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222"
+      ],
+      "weights": [
+        { "user_id": "11111111-1111-4111-8111-111111111111", "weight": 50 },
+        { "user_id": "22222222-2222-4222-8222-222222222222", "weight": 50.49 }
+      ],
+      "expectedValid": true
+    },
+    {
+      "name": "tolerance-boundary-sum-99-5-rejected-by-back",
+      "userIds": [
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222"
+      ],
+      "weights": [
+        { "user_id": "11111111-1111-4111-8111-111111111111", "weight": 50 },
+        { "user_id": "22222222-2222-4222-8222-222222222222", "weight": 49.5 }
+      ],
+      "expectedValid": false
+    },
+    {
+      "name": "tolerance-boundary-sum-100-5-rejected-by-back",
+      "userIds": [
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222"
+      ],
+      "weights": [
+        { "user_id": "11111111-1111-4111-8111-111111111111", "weight": 50 },
+        { "user_id": "22222222-2222-4222-8222-222222222222", "weight": 50.5 }
+      ],
+      "expectedValid": false
+    },
+    {
+      "name": "rejects-duplicate-user-id",
+      "userIds": [
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222"
+      ],
+      "weights": [
+        { "user_id": "11111111-1111-4111-8111-111111111111", "weight": 50 },
+        { "user_id": "11111111-1111-4111-8111-111111111111", "weight": 50 }
+      ],
+      "expectedValid": false
+    },
+    {
+      "name": "rejects-missing-recipient",
+      "userIds": [
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222"
+      ],
+      "weights": [
+        { "user_id": "11111111-1111-4111-8111-111111111111", "weight": 100 }
+      ],
+      "expectedValid": false
+    },
+    {
+      "name": "rejects-unknown-recipient",
+      "userIds": [
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222"
+      ],
+      "weights": [
+        { "user_id": "11111111-1111-4111-8111-111111111111", "weight": 50 },
+        { "user_id": "99999999-9999-4999-8999-999999999999", "weight": 50 }
+      ],
+      "expectedValid": false
+    },
+    {
+      "name": "rejects-negative-weight",
+      "userIds": [
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222"
+      ],
+      "weights": [
+        { "user_id": "11111111-1111-4111-8111-111111111111", "weight": -10 },
+        { "user_id": "22222222-2222-4222-8222-222222222222", "weight": 110 }
+      ],
+      "expectedValid": false
+    },
+    {
+      "name": "rejects-empty-weights",
+      "userIds": [],
+      "weights": [],
+      "expectedValid": false
+    }
+  ],
+  "distributionModalCases": {
+    "revenueGoal": 120000,
+    "scenarioName": "Cenário Sintético 2026",
+    "equalSplitThreeSellersExpected": [
+      { "user_id": "11111111-1111-4111-8111-111111111111", "weight": 33.33, "monthly": 39996, "yearly": 479952 },
+      { "user_id": "22222222-2222-4222-8222-222222222222", "weight": 33.33, "monthly": 39996, "yearly": 479952 },
+      { "user_id": "33333333-3333-4333-8333-333333333333", "weight": 33.34, "monthly": 40008, "yearly": 480096 }
+    ],
+    "customSplitThreeSellers": [
+      { "user_id": "11111111-1111-4111-8111-111111111111", "weight": 50, "monthly": 60000, "yearly": 720000 },
+      { "user_id": "22222222-2222-4222-8222-222222222222", "weight": 30, "monthly": 36000, "yearly": 432000 },
+      { "user_id": "33333333-3333-4333-8333-333333333333", "weight": 20, "monthly": 24000, "yearly": 288000 }
+    ],
+    "toleranceDivergenceFrontRejects": {
+      "weights": [50, 49.8],
+      "expectedTotalWeight": 99.8,
+      "expectedConfirmDisabled": true
+    },
+    "toleranceFrontAcceptsWithinPointOne": {
+      "weights": [50, 49.95],
+      "expectedTotalWeight": 99.95,
+      "expectedConfirmDisabled": false
+    }
+  }
+}
