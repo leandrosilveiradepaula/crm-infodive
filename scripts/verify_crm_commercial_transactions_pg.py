@@ -1780,7 +1780,7 @@ with connect() as c:
     # Model a verified JWT subject in the synthetic auth.uid fixture only.
     c.execute("""CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE
        AS $uid$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $uid$""")
-    c.execute((ROOT / "supabase/preflight/crm_profile_audit_candidate.sql").read_text(encoding="utf-8"))
+    c.execute((ROOT / "supabase/migrations/20261208104317_crm_profile_audit.sql").read_text(encoding="utf-8"))
 check(query("SELECT to_regprocedure('public.log_activity()') IS NULL")[0],"obsolete public profile trigger function removed")
 check(query("""SELECT count(*) FROM pg_trigger WHERE tgrelid='public.profiles'::regclass
   AND tgname='audit_profiles_changes' AND tgfoid=to_regprocedure('crm_internal.log_profile_activity()') AND NOT tgisinternal""")[0]==1,"exact private profile trigger installed")
