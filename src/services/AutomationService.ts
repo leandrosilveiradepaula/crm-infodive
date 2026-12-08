@@ -58,10 +58,13 @@ export class AutomationService {
                 throw new Error('Execução inválida.');
             if(r.trigger==='time_based'&&(typeof r.scheduled_for!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(r.scheduled_for))) throw new Error('Data programada inválida.');
             const actionCount=count(r.action_count);
-            if((r.status==='success')!==(actionCount>0)|| (r.status==='success'&&r.reason!==null))
+            const successful = r.status === 'success';
+            if (successful !== (actionCount > 0)
+                || (successful ? r.reason !== null : typeof r.reason !== 'string'))
                 throw new Error('Recibo de execução inválido.');
+            const reason = Object.hasOwn(reasons, r.reason) ? reasons[r.reason] : 'Execução não concluída.';
             return {id:r.id,automationId:id,executedAt:r.executed_at,status:r.status,trigger:r.trigger,
-                actions:[],actionCount,scheduledFor:r.trigger==='time_based'?r.scheduled_for:undefined,error:r.reason?reasons[r.reason]??'Execução não concluída.':undefined};
+                actions:[],actionCount,scheduledFor:r.trigger==='time_based'?r.scheduled_for:undefined,error:successful ? undefined : reason};
         });
         if(history.length>100||history.length>automation.executionCount||new Set(history.map(r=>r.id)).size!==history.length)
             throw new Error('Histórico inconsistente.');
