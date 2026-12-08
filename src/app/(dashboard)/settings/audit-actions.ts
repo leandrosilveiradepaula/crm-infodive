@@ -4,6 +4,13 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { requirePermission } from '@/lib/server-authorization';
 import { parseAuditQuery, parseAuditPage, type AuditLog, type AuditPage } from '../../../lib/audit-history';
 
+// Both timestamps have passed the audit parsers. Date.parse handles the offset
+// but drops precision beyond milliseconds, which matters for a fixed anchor.
+function subMillisecondDigits(timestamp: string): string {
+    const fraction = timestamp.match(/\.(\d{1,6})/)?.[1] ?? '';
+    return fraction.padEnd(6, '0').slice(3);
+}
+
 export async function getAuditLogs(input?: unknown): Promise<AuditPage> {
     const { organizationId, userId } = await requirePermission('audit:view');
     const query = parseAuditQuery(input);
@@ -14,7 +21,12 @@ export async function getAuditLogs(input?: unknown): Promise<AuditPage> {
     });
     if (error) throw new Error('Não foi possível consultar a auditoria.');
     const page = parseAuditPage(data, organizationId);
-    if (query.asOf && page.asOf !== query.asOf) throw new Error('Consulta de auditoria não confirmada.');
+    if (query.asOf && (
+        Date.parse(page.asOf) !== Date.parse(query.asOf) ||
+        subMillisecondDigits(page.asOf) !== subMillisecondDigits(query.asOf)
+    )) {
+        throw new Error('Consulta de auditoria não confirmada.');
+    }
     return page;
 }
 
