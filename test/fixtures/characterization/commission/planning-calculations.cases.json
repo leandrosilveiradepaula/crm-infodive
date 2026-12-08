@@ -1,0 +1,287 @@
+{
+  "description": "Synthetic characterization cases freezing current Planning calculations in front/src/utils/planningCalculations.ts.",
+  "calculatePlanningMetricsCases": [
+    {
+      "name": "default-revenue-mode-with-ramp-up",
+      "input": {
+        "staff": [
+          { "id": "1", "role": "SDR / Pré-vendas", "salary": 3500, "count": 2, "rampUp": 1 },
+          { "id": "2", "role": "Closer / Vendedor", "salary": 6000, "count": 3, "rampUp": 3 },
+          { "id": "3", "role": "Gerente de Vendas", "salary": 12000, "count": 1, "rampUp": 0 }
+        ],
+        "payrollTax": 70,
+        "fixedCostItems": [
+          { "id": "1", "name": "Aluguel & Condomínio", "value": 4500 },
+          { "id": "2", "name": "Software & Licenças", "value": 3500 },
+          { "id": "3", "name": "Marketing (Fixo)", "value": 5000 },
+          { "id": "4", "name": "Contabilidade & Jurídico", "value": 1500 }
+        ],
+        "variableCostItems": [
+          { "id": "1", "name": "Impostos (Simples/Presumido)", "value": 12.5 },
+          { "id": "2", "name": "Comissão (Média)", "value": 5.0 },
+          { "id": "3", "name": "Taxa Adm. Cartão/Boleto", "value": 1.5 }
+        ],
+        "goalMode": "revenue",
+        "goalValue": 150000,
+        "avgTicket": 5000,
+        "conversionRate": 15
+      },
+      "expected": {
+        "totalPayroll": 37000,
+        "totalPayrollWithTaxes": 62900,
+        "totalOpEx": 14500,
+        "effectiveFixedCosts": 77400,
+        "totalVariablePercent": 19,
+        "monthlyRevenueGoal": 150000,
+        "totalHeadcount": 6,
+        "avgMonthlyQuotaPerSeller": 25000,
+        "totalRampUpLostMonths": 5.5,
+        "annualRampUpLoss": 137500,
+        "monthlyRampUpLoss": 11458.333333333334,
+        "grossRevenue": 150000,
+        "projectedGrossRevenue": 138541.66666666666,
+        "variableCostsValue": 26322.916666666664,
+        "grossMargin": 112218.75,
+        "netProfit": 34818.75,
+        "netMargin": 25.13233082706767,
+        "requiredDeals": 30,
+        "requiredOpportunities": 200,
+        "breakEvenPoint": 95555.55555555556
+      }
+    },
+    {
+      "name": "profit-absolute-mode-zero-ramp-up",
+      "input": {
+        "staff": [
+          { "id": "1", "role": "Vendedor Sintético", "salary": 5000, "count": 2, "rampUp": 0 }
+        ],
+        "payrollTax": 50,
+        "fixedCostItems": [
+          { "id": "1", "name": "OpEx Sintético", "value": 5000 }
+        ],
+        "variableCostItems": [
+          { "id": "1", "name": "Custos Variáveis Sintéticos", "value": 20 }
+        ],
+        "goalMode": "profit_absolute",
+        "goalValue": 20000,
+        "avgTicket": 8000,
+        "conversionRate": 25
+      },
+      "expected": {
+        "totalPayroll": 10000,
+        "totalPayrollWithTaxes": 15000,
+        "totalOpEx": 5000,
+        "effectiveFixedCosts": 20000,
+        "totalVariablePercent": 20,
+        "monthlyRevenueGoal": 50000,
+        "totalHeadcount": 2,
+        "avgMonthlyQuotaPerSeller": 25000,
+        "totalRampUpLostMonths": 0,
+        "annualRampUpLoss": 0,
+        "monthlyRampUpLoss": 0,
+        "grossRevenue": 50000,
+        "projectedGrossRevenue": 50000,
+        "variableCostsValue": 10000,
+        "grossMargin": 40000,
+        "netProfit": 20000,
+        "netMargin": 40,
+        "requiredDeals": 7,
+        "requiredOpportunities": 28,
+        "breakEvenPoint": 25000
+      }
+    },
+    {
+      "name": "profit-percent-mode-zero-ramp-up",
+      "input": {
+        "staff": [
+          { "id": "1", "role": "Vendedor Sintético", "salary": 5000, "count": 2, "rampUp": 0 }
+        ],
+        "payrollTax": 50,
+        "fixedCostItems": [
+          { "id": "1", "name": "OpEx Sintético", "value": 5000 }
+        ],
+        "variableCostItems": [
+          { "id": "1", "name": "Custos Variáveis Sintéticos", "value": 20 }
+        ],
+        "goalMode": "profit_percent",
+        "goalValue": 30,
+        "avgTicket": 10000,
+        "conversionRate": 20
+      },
+      "expected": {
+        "totalPayroll": 10000,
+        "totalPayrollWithTaxes": 15000,
+        "totalOpEx": 5000,
+        "effectiveFixedCosts": 20000,
+        "totalVariablePercent": 20,
+        "monthlyRevenueGoal": 40000,
+        "totalHeadcount": 2,
+        "avgMonthlyQuotaPerSeller": 20000,
+        "totalRampUpLostMonths": 0,
+        "annualRampUpLoss": 0,
+        "monthlyRampUpLoss": 0,
+        "grossRevenue": 40000,
+        "projectedGrossRevenue": 40000,
+        "variableCostsValue": 8000,
+        "grossMargin": 32000,
+        "netProfit": 12000,
+        "netMargin": 30,
+        "requiredDeals": 4,
+        "requiredOpportunities": 20,
+        "breakEvenPoint": 25000
+      }
+    },
+    {
+      "name": "profit-percent-degenerate-denominator-non-positive-returns-zero-goal",
+      "input": {
+        "staff": [
+          { "id": "1", "role": "Vendedor Sintético", "salary": 4000, "count": 1, "rampUp": 0 }
+        ],
+        "payrollTax": 50,
+        "fixedCostItems": [
+          { "id": "1", "name": "OpEx Sintético", "value": 4000 }
+        ],
+        "variableCostItems": [
+          { "id": "1", "name": "Custos Variáveis Altos", "value": 85 }
+        ],
+        "goalMode": "profit_percent",
+        "goalValue": 20,
+        "avgTicket": 5000,
+        "conversionRate": 10
+      },
+      "expected": {
+        "totalPayroll": 4000,
+        "totalPayrollWithTaxes": 6000,
+        "totalOpEx": 4000,
+        "effectiveFixedCosts": 10000,
+        "totalVariablePercent": 85,
+        "monthlyRevenueGoal": 0,
+        "totalHeadcount": 1,
+        "avgMonthlyQuotaPerSeller": 0,
+        "totalRampUpLostMonths": 0,
+        "annualRampUpLoss": 0,
+        "monthlyRampUpLoss": 0,
+        "grossRevenue": 0,
+        "projectedGrossRevenue": 0,
+        "variableCostsValue": 0,
+        "grossMargin": 0,
+        "netProfit": -10000,
+        "netMargin": 0,
+        "requiredDeals": 0,
+        "requiredOpportunities": 0,
+        "breakEvenPoint": 66666.66666666666
+      }
+    },
+    {
+      "name": "variable-cost-100-percent-zeroes-profit-goal-and-breakeven",
+      "input": {
+        "staff": [],
+        "payrollTax": 70,
+        "fixedCostItems": [
+          { "id": "1", "name": "OpEx Sintético", "value": 10000 }
+        ],
+        "variableCostItems": [
+          { "id": "1", "name": "Variável Integral", "value": 100 }
+        ],
+        "goalMode": "profit_absolute",
+        "goalValue": 5000,
+        "avgTicket": 0,
+        "conversionRate": 0
+      },
+      "expected": {
+        "totalPayroll": 0,
+        "totalPayrollWithTaxes": 0,
+        "totalOpEx": 10000,
+        "effectiveFixedCosts": 10000,
+        "totalVariablePercent": 100,
+        "monthlyRevenueGoal": 0,
+        "totalHeadcount": 0,
+        "avgMonthlyQuotaPerSeller": 0,
+        "totalRampUpLostMonths": 0,
+        "annualRampUpLoss": 0,
+        "monthlyRampUpLoss": 0,
+        "grossRevenue": 0,
+        "projectedGrossRevenue": 0,
+        "variableCostsValue": 0,
+        "grossMargin": 0,
+        "netProfit": -10000,
+        "netMargin": 0,
+        "requiredDeals": 0,
+        "requiredOpportunities": 0,
+        "breakEvenPoint": 0
+      }
+    },
+    {
+      "name": "zero-avg-ticket-and-conversion-fallback-to-1",
+      "input": {
+        "staff": [],
+        "payrollTax": 0,
+        "fixedCostItems": [],
+        "variableCostItems": [],
+        "goalMode": "revenue",
+        "goalValue": "100",
+        "avgTicket": "",
+        "conversionRate": ""
+      },
+      "expected": {
+        "totalPayroll": 0,
+        "totalPayrollWithTaxes": 0,
+        "totalOpEx": 0,
+        "effectiveFixedCosts": 0,
+        "totalVariablePercent": 0,
+        "monthlyRevenueGoal": 100,
+        "totalHeadcount": 0,
+        "avgMonthlyQuotaPerSeller": 0,
+        "totalRampUpLostMonths": 0,
+        "annualRampUpLoss": 0,
+        "monthlyRampUpLoss": 0,
+        "grossRevenue": 100,
+        "projectedGrossRevenue": 100,
+        "variableCostsValue": 0,
+        "grossMargin": 100,
+        "netProfit": 100,
+        "netMargin": 100,
+        "requiredDeals": 100,
+        "requiredOpportunities": 10000,
+        "breakEvenPoint": 0
+      }
+    }
+  ],
+  "quarterlySumCases": [
+    { "name": "equal-quarters", "qPct": { "q1": 25, "q2": 25, "q3": 25, "q4": 25 }, "expected": 100 },
+    { "name": "seasonal-quarters", "qPct": { "q1": 15, "q2": 25, "q3": 30, "q4": 30 }, "expected": 100 },
+    { "name": "incomplete-quarters", "qPct": { "q1": 20, "q2": 20, "q3": 20, "q4": 20 }, "expected": 80 }
+  ],
+  "comparisonScenario": {
+    "id": "aaaaaaaa-1111-4111-8111-111111111111",
+    "organization_id": "bbbbbbbb-1111-4111-8111-111111111111",
+    "user_id": "cccccccc-1111-4111-8111-111111111111",
+    "name": "Cenário Comparativo Sintético",
+    "fixed_costs": [{ "id": "1", "name": "OpEx", "value": 10000 }],
+    "variable_costs": [{ "id": "1", "name": "Impostos", "value": 15 }, { "id": "2", "name": "Comissão", "value": 5 }],
+    "desired_margin": 20,
+    "headcount": 2,
+    "staff": [{ "role": "Closer", "salary": 5000, "count": 2, "rampUp": 1 }],
+    "quarterly_percentages": { "q1": 20, "q2": 25, "q3": 25, "q4": 30 },
+    "revenue_goal": 100000,
+    "created_at": "2026-01-10T00:00:00.000Z",
+    "expectedComparison": {
+      "name": "Cenário Comparativo Sintético",
+      "fixedCosts": 324000,
+      "variableCostPercent": 20,
+      "targetRevenue": 1200000
+    }
+  },
+  "legacyHydrationScenario": {
+    "id": "dddddddd-1111-4111-8111-111111111111",
+    "organization_id": "bbbbbbbb-1111-4111-8111-111111111111",
+    "user_id": "cccccccc-1111-4111-8111-111111111111",
+    "name": "Cenário Legado Sem Staff",
+    "fixed_costs": [{ "id": "1", "name": "OpEx", "value": 8000 }],
+    "variable_costs": [{ "id": "1", "name": "Impostos", "value": 12 }],
+    "desired_margin": 25,
+    "headcount": 4,
+    "revenue_goal": 90000,
+    "created_at": "2026-01-05T00:00:00.000Z"
+  }
+}

@@ -1,0 +1,369 @@
+{
+  "description": "Synthetic characterization cases freezing current FR-24 order alerts behavior in front/src/app/api/sales/alerts/route.ts.",
+  "referenceNow": "2026-06-15T12:00:00.000Z",
+  "cases": [
+    {
+      "name": "pedido-gerado-2-days-below-3-day-threshold-no-alert",
+      "order": {
+        "id": "10000000-0000-4000-8000-000000000001",
+        "status": "pedido_gerado",
+        "billing_entity": "infodive",
+        "created_at": "2026-06-13T12:00:00.000Z",
+        "updated_at": "2026-06-13T12:00:00.000Z",
+        "installments": [],
+        "customerName": "Conta Sintética A",
+        "dealTitle": "Oportunidade Sintética 1"
+      },
+      "expectedAlerts": []
+    },
+    {
+      "name": "pedido-gerado-3-days-triggers-medium-faturamento-atrasado",
+      "order": {
+        "id": "10000000-0000-4000-8000-000000000002",
+        "status": "pedido_gerado",
+        "billing_entity": "infodive",
+        "created_at": "2026-06-12T12:00:00.000Z",
+        "updated_at": "2026-06-12T12:00:00.000Z",
+        "installments": [],
+        "customerName": "Conta Sintética B",
+        "dealTitle": "Oportunidade Sintética 2"
+      },
+      "expectedAlerts": [
+        {
+          "id": "stuck-inv-10000000-0000-4000-8000-000000000002",
+          "orderId": "10000000-0000-4000-8000-000000000002",
+          "customer": "Conta Sintética B",
+          "title": "Oportunidade Sintética 2",
+          "type": "faturamento_atrasado",
+          "severity": "medium",
+          "message": "Pedido aguardando nota fiscal há 3 dias.",
+          "days": 3
+        }
+      ]
+    },
+    {
+      "name": "pedido-gerado-7-days-boundary-remains-medium-strictly-gt-7-for-high",
+      "order": {
+        "id": "10000000-0000-4000-8000-000000000003",
+        "status": "pedido_gerado",
+        "billing_entity": "infodive",
+        "created_at": "2026-06-08T12:00:00.000Z",
+        "updated_at": "2026-06-08T12:00:00.000Z",
+        "installments": [],
+        "customerName": "Conta Sintética C",
+        "dealTitle": "Oportunidade Sintética 3"
+      },
+      "expectedAlerts": [
+        {
+          "id": "stuck-inv-10000000-0000-4000-8000-000000000003",
+          "orderId": "10000000-0000-4000-8000-000000000003",
+          "customer": "Conta Sintética C",
+          "title": "Oportunidade Sintética 3",
+          "type": "faturamento_atrasado",
+          "severity": "medium",
+          "message": "Pedido aguardando nota fiscal há 7 dias.",
+          "days": 7
+        }
+      ]
+    },
+    {
+      "name": "pedido-gerado-8-days-escalates-to-high-faturamento-atrasado",
+      "order": {
+        "id": "10000000-0000-4000-8000-000000000004",
+        "status": "pedido_gerado",
+        "billing_entity": "infodive",
+        "created_at": "2026-06-07T12:00:00.000Z",
+        "updated_at": "2026-06-07T12:00:00.000Z",
+        "installments": [],
+        "customerName": "Conta Sintética D",
+        "dealTitle": "Oportunidade Sintética 4"
+      },
+      "expectedAlerts": [
+        {
+          "id": "stuck-inv-10000000-0000-4000-8000-000000000004",
+          "orderId": "10000000-0000-4000-8000-000000000004",
+          "customer": "Conta Sintética D",
+          "title": "Oportunidade Sintética 4",
+          "type": "faturamento_atrasado",
+          "severity": "high",
+          "message": "Pedido aguardando nota fiscal há 8 dias.",
+          "days": 8
+        }
+      ]
+    },
+    {
+      "name": "nf-emitida-4-days-below-5-day-threshold-no-alert",
+      "order": {
+        "id": "10000000-0000-4000-8000-000000000005",
+        "status": "nf_emitida",
+        "billing_entity": "infodive",
+        "created_at": "2026-06-11T12:00:00.000Z",
+        "updated_at": "2026-06-11T12:00:00.000Z",
+        "installments": [],
+        "customerName": "Conta Sintética E",
+        "dealTitle": "Oportunidade Sintética 5"
+      },
+      "expectedAlerts": []
+    },
+    {
+      "name": "nf-emitida-5-days-triggers-medium-entrega-pendente",
+      "order": {
+        "id": "10000000-0000-4000-8000-000000000006",
+        "status": "nf_emitida",
+        "billing_entity": "infodive",
+        "created_at": "2026-06-10T12:00:00.000Z",
+        "updated_at": "2026-06-10T12:00:00.000Z",
+        "installments": [],
+        "customerName": "Conta Sintética F",
+        "dealTitle": "Oportunidade Sintética 6"
+      },
+      "expectedAlerts": [
+        {
+          "id": "stuck-ship-10000000-0000-4000-8000-000000000006",
+          "orderId": "10000000-0000-4000-8000-000000000006",
+          "customer": "Conta Sintética F",
+          "title": "Oportunidade Sintética 6",
+          "type": "entrega_pendente",
+          "severity": "medium",
+          "message": "NF emitida há 5 dias, mas sem confirmação de entrega.",
+          "days": 5
+        }
+      ]
+    },
+    {
+      "name": "inactivity-9-days-on-entregue-no-alert",
+      "order": {
+        "id": "10000000-0000-4000-8000-000000000007",
+        "status": "entregue",
+        "billing_entity": "infodive",
+        "created_at": "2026-06-06T12:00:00.000Z",
+        "updated_at": "2026-06-06T12:00:00.000Z",
+        "installments": [],
+        "customerName": "Conta Sintética G",
+        "dealTitle": "Oportunidade Sintética 7"
+      },
+      "expectedAlerts": []
+    },
+    {
+      "name": "inactivity-10-days-on-entregue-triggers-low-inatividade",
+      "order": {
+        "id": "10000000-0000-4000-8000-000000000008",
+        "status": "entregue",
+        "billing_entity": "infodive",
+        "created_at": "2026-06-05T12:00:00.000Z",
+        "updated_at": "2026-06-05T12:00:00.000Z",
+        "installments": [],
+        "customerName": "Conta Sintética H",
+        "dealTitle": "Oportunidade Sintética 8"
+      },
+      "expectedAlerts": [
+        {
+          "id": "stale-10000000-0000-4000-8000-000000000008",
+          "orderId": "10000000-0000-4000-8000-000000000008",
+          "customer": "Conta Sintética H",
+          "title": "Oportunidade Sintética 8",
+          "type": "inatividade",
+          "severity": "low",
+          "message": "Nenhuma atualização neste pedido há 10 dias.",
+          "days": 10
+        }
+      ]
+    },
+    {
+      "name": "overdue-installment-pending-infodive-billing-message",
+      "order": {
+        "id": "10000000-0000-4000-8000-000000000009",
+        "status": "entregue",
+        "billing_entity": "infodive",
+        "created_at": "2026-06-14T12:00:00.000Z",
+        "updated_at": "2026-06-14T12:00:00.000Z",
+        "installments": [
+          { "status": "pending", "due_date": "2026-06-14T12:00:00.000Z" }
+        ],
+        "customerName": "Conta Sintética I",
+        "dealTitle": "Oportunidade Sintética 9"
+      },
+      "expectedAlerts": [
+        {
+          "id": "overdue-10000000-0000-4000-8000-000000000009",
+          "orderId": "10000000-0000-4000-8000-000000000009",
+          "customer": "Conta Sintética I",
+          "title": "Oportunidade Sintética 9",
+          "type": "pagamento_atrasado",
+          "severity": "high",
+          "message": "Parcela vencida com a Infodive. Realize a cobrança direta ou verifique o extrato.",
+          "days": 0
+        }
+      ]
+    },
+    {
+      "name": "overdue-installment-overdue-distributor-billing-message-deduped",
+      "order": {
+        "id": "10000000-0000-4000-8000-000000000010",
+        "status": "entregue",
+        "billing_entity": "distributor",
+        "created_at": "2026-06-14T12:00:00.000Z",
+        "updated_at": "2026-06-14T12:00:00.000Z",
+        "installments": [
+          { "status": "overdue", "due_date": "2026-06-10T12:00:00.000Z" },
+          { "status": "pending", "due_date": "2026-06-12T12:00:00.000Z" }
+        ],
+        "customerName": "Conta Sintética J",
+        "dealTitle": "Oportunidade Sintética 10"
+      },
+      "expectedAlerts": [
+        {
+          "id": "overdue-10000000-0000-4000-8000-000000000010",
+          "orderId": "10000000-0000-4000-8000-000000000010",
+          "customer": "Conta Sintética J",
+          "title": "Oportunidade Sintética 10",
+          "type": "pagamento_atrasado",
+          "severity": "high",
+          "message": "Parcela vencida com o Distribuidor. Verifique se o cliente já enviou o comprovante para liberação.",
+          "days": 0
+        }
+      ]
+    },
+    {
+      "name": "partial-installment-past-due-currently-not-alerted",
+      "order": {
+        "id": "10000000-0000-4000-8000-000000000011",
+        "status": "entregue",
+        "billing_entity": "infodive",
+        "created_at": "2026-06-14T12:00:00.000Z",
+        "updated_at": "2026-06-14T12:00:00.000Z",
+        "installments": [
+          { "status": "partial", "due_date": "2026-06-01T12:00:00.000Z" }
+        ],
+        "customerName": "Conta Sintética K",
+        "dealTitle": "Oportunidade Sintética 11"
+      },
+      "expectedAlerts": []
+    },
+    {
+      "name": "paid-past-due-and-future-pending-or-overdue-do-not-alert",
+      "order": {
+        "id": "10000000-0000-4000-8000-000000000012",
+        "status": "entregue",
+        "billing_entity": "infodive",
+        "created_at": "2026-06-14T12:00:00.000Z",
+        "updated_at": "2026-06-14T12:00:00.000Z",
+        "installments": [
+          { "status": "paid", "due_date": "2026-06-01T12:00:00.000Z" },
+          { "status": "pending", "due_date": "2026-06-20T12:00:00.000Z" },
+          { "status": "overdue", "due_date": "2026-06-20T12:00:00.000Z" }
+        ],
+        "customerName": "Conta Sintética L",
+        "dealTitle": "Oportunidade Sintética 12"
+      },
+      "expectedAlerts": []
+    },
+    {
+      "name": "updated-at-null-falls-back-to-created-at",
+      "order": {
+        "id": "10000000-0000-4000-8000-000000000013",
+        "status": "nf_emitida",
+        "billing_entity": "infodive",
+        "created_at": "2026-06-09T12:00:00.000Z",
+        "updated_at": null,
+        "installments": [],
+        "customerName": "Conta Sintética M",
+        "dealTitle": "Oportunidade Sintética 13"
+      },
+      "expectedAlerts": [
+        {
+          "id": "stuck-ship-10000000-0000-4000-8000-000000000013",
+          "orderId": "10000000-0000-4000-8000-000000000013",
+          "customer": "Conta Sintética M",
+          "title": "Oportunidade Sintética 13",
+          "type": "entrega_pendente",
+          "severity": "medium",
+          "message": "NF emitida há 6 dias, mas sem confirmação de entrega.",
+          "days": 6
+        }
+      ]
+    },
+    {
+      "name": "stacked-pedido-gerado-12-days-with-overdue-emits-all-three-in-order",
+      "order": {
+        "id": "10000000-0000-4000-8000-000000000014",
+        "status": "pedido_gerado",
+        "billing_entity": "distributor",
+        "created_at": "2026-06-03T12:00:00.000Z",
+        "updated_at": "2026-06-03T12:00:00.000Z",
+        "installments": [
+          { "status": "pending", "due_date": "2026-06-10T12:00:00.000Z" }
+        ],
+        "customerName": "Conta Sintética N",
+        "dealTitle": "Oportunidade Sintética 14"
+      },
+      "expectedAlerts": [
+        {
+          "id": "stuck-inv-10000000-0000-4000-8000-000000000014",
+          "orderId": "10000000-0000-4000-8000-000000000014",
+          "customer": "Conta Sintética N",
+          "title": "Oportunidade Sintética 14",
+          "type": "faturamento_atrasado",
+          "severity": "high",
+          "message": "Pedido aguardando nota fiscal há 12 dias.",
+          "days": 12
+        },
+        {
+          "id": "overdue-10000000-0000-4000-8000-000000000014",
+          "orderId": "10000000-0000-4000-8000-000000000014",
+          "customer": "Conta Sintética N",
+          "title": "Oportunidade Sintética 14",
+          "type": "pagamento_atrasado",
+          "severity": "high",
+          "message": "Parcela vencida com o Distribuidor. Verifique se o cliente já enviou o comprovante para liberação.",
+          "days": 0
+        },
+        {
+          "id": "stale-10000000-0000-4000-8000-000000000014",
+          "orderId": "10000000-0000-4000-8000-000000000014",
+          "customer": "Conta Sintética N",
+          "title": "Oportunidade Sintética 14",
+          "type": "inatividade",
+          "severity": "low",
+          "message": "Nenhuma atualização neste pedido há 12 dias.",
+          "days": 12
+        }
+      ]
+    },
+    {
+      "name": "stacked-nf-emitida-10-days-emits-entrega-pendente-and-inatividade",
+      "order": {
+        "id": "10000000-0000-4000-8000-000000000015",
+        "status": "nf_emitida",
+        "billing_entity": "infodive",
+        "created_at": "2026-06-05T12:00:00.000Z",
+        "updated_at": "2026-06-05T12:00:00.000Z",
+        "installments": [],
+        "customerName": "Conta Sintética O",
+        "dealTitle": "Oportunidade Sintética 15"
+      },
+      "expectedAlerts": [
+        {
+          "id": "stuck-ship-10000000-0000-4000-8000-000000000015",
+          "orderId": "10000000-0000-4000-8000-000000000015",
+          "customer": "Conta Sintética O",
+          "title": "Oportunidade Sintética 15",
+          "type": "entrega_pendente",
+          "severity": "medium",
+          "message": "NF emitida há 10 dias, mas sem confirmação de entrega.",
+          "days": 10
+        },
+        {
+          "id": "stale-10000000-0000-4000-8000-000000000015",
+          "orderId": "10000000-0000-4000-8000-000000000015",
+          "customer": "Conta Sintética O",
+          "title": "Oportunidade Sintética 15",
+          "type": "inatividade",
+          "severity": "low",
+          "message": "Nenhuma atualização neste pedido há 10 dias.",
+          "days": 10
+        }
+      ]
+    }
+  ]
+}
