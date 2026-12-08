@@ -62,11 +62,27 @@ export class AutomationService {
     static async getHistory(userId:string,organizationId:string,id:string) {
         if(!isUuid(id)) throw new Error('Automação inválida.');
         const canonicalId = id.toLowerCase();
-        const {data,error}=await createAdminClient().rpc('crm_read_automations',{p_org:organizationId,p_actor:userId,p_id:canonicalId});
-        if(error||data?.success!==true||data.automation?.id!==canonicalId||!Array.isArray(data.history))
-            throw new Error(commercialRpcError(error,'Não foi possível consultar o histórico.'));
-        const automation=mapRule(data.automation,organizationId);
-        const history:AutomationExecution[]=data.history.map((r:any)=>{
+        const client = createAdminClient();
+        // The RPC reads the page before projecting counts. A runtime commit
+        // between those reads can leave the first page short of the total.
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const {data,error}=await client.rpc('crm_read_automations',{p_org:organizationId,p_actor:userId,p_id:canonicalId});
+            if(error||data?.success!==true||data.automation?.id!==canonicalId||!Array.isArray(data.history))
+                throw new Error(commercialRpcError(error,'Não foi possível consultar o histórico.'));
+            const automation=mapRule(data.automation,organizationId);
+            const expectedLength = Math.min(100, automation.executionCount);
+            if (data.history.length > expectedLength) throw new Error('Histórico inconsistente.');
+            const history = this.mapHistory(data.history, canonicalId);
+            const totals = {success: automation.successCount, failed: automation.failureCount, skipped: automation.skippedCount};
+            for (const execution of history) {
+                if (--totals[execution.status] < 0) throw new Error('Histórico inconsistente.');
+            }
+            if (history.length === expectedLength) return {automation,history};
+        }
+        throw new Error('Histórico inconsistente.');
+    }
+    private static mapHistory(rows: unknown[], canonicalId: string): AutomationExecution[] {
+        const history:AutomationExecution[]=rows.map((r:any)=>{
             if(!isUuid(r?.id)||!['success','failed','skipped'].includes(r.status)||
                 !['deal_created','deal_moved','time_based'].includes(r.trigger)||typeof r.executed_at!=='string')
                 throw new Error('Execução inválida.');
@@ -80,9 +96,9 @@ export class AutomationService {
             return {id:r.id,automationId:canonicalId,executedAt:r.executed_at,status:r.status,trigger:r.trigger,
                 actions:[],actionCount,scheduledFor:r.trigger==='time_based'?r.scheduled_for:undefined,error:successful ? undefined : reason};
         });
-        if(history.length>100||history.length>automation.executionCount||new Set(history.map(r=>r.id)).size!==history.length)
+        if(new Set(history.map(r=>r.id)).size!==history.length)
             throw new Error('Histórico inconsistente.');
-        return {automation,history};
+        return history;
     }
     private static async mutate(userId:string,organizationId:string,mode:'create'|'update'|'toggle'|'delete',
         id:string|null,revision:string|null,fields:unknown) {
