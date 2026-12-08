@@ -1,0 +1,141 @@
+# STATUS DEFINITIONS:
+# ==================
+# Epic Status:
+#   - backlog: Epic not yet started
+#   - in-progress: Epic actively being worked on
+#   - done: All stories in epic completed
+
+# Story Status:
+#   - backlog: Story only exists in epic file
+#   - ready-for-dev: Story file created, ready for development
+#   - in-progress: Developer actively working on implementation
+#   - review: Implementation complete, ready for review
+#   - done: Story completed
+
+# Retrospective Status:
+#   - optional: Can be completed but not required
+#   - done: Retrospective has been completed
+
+# Action Item Status:
+#   - open: Committed during a retrospective, not yet addressed
+#   - in-progress: Actively being worked on
+#   - done: Completed
+
+# WORKFLOW NOTES:
+# ===============
+# - Epic transitions to 'in-progress' automatically when its first story starts (via build's sprint sync)
+# - Stories can be worked in parallel if team capacity allows
+# - Developer typically creates the next story after the previous one is 'done' to incorporate learnings
+# - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
+# - Retrospective appends its action items to action_items; the status view surfaces open ones
+generated: 12-08-2026 12:00
+last_updated: 12-08-2026 12:00
+project: crm-infodive-leandro
+project_key: NOKEY
+tracking_system: file-system
+story_location: _bmad-output/implementation-artifacts
+development_status:
+  epic-1: backlog
+  1-1-caracterizar-valor-da-oportunidade-e-preço-por-margem: backlog
+  1-2-caracterizar-fechamento-pedido-e-parcelas: backlog
+  1-3-caracterizar-comissão-planejamento-e-alertas: backlog
+  1-4-trocar-testes-de-grep-por-testes-de-comportamento: backlog
+  1-5-auditoria-de-dependências-e-limpeza-de-bibliotecas-duplicada: backlog
+  epic-1-retrospective: optional
+
+  epic-2: backlog
+  2-1-desligar-a-ia: backlog
+  2-2-retirar-service-desk-omnichannel-e-gamificação: backlog
+  2-3-retirar-integrações-contratos-legais-conciliação-automação-p: backlog
+  2-4-remover-telas-de-fachada-e-código-morto: backlog
+  epic-2-retrospective: optional
+
+  epic-3: backlog
+  3-1-postgres-local-drizzle-e-migrations-do-zero: backlog
+  3-2-perfis-ator-da-requisição-e-rls-de-verdade: backlog
+  3-3-contrato-único-da-api: backlog
+  3-4-auditoria-na-mesma-transação: backlog
+  3-5-idempotência-e-limite-de-requisições: backlog
+  3-6-fronteira-e-conferências-do-banco-no-ci: backlog
+  3-7-arquivos-no-bucket: backlog
+  epic-3-retrospective: optional
+
+  epic-4: backlog
+  4-1-login-com-microsoft: backlog
+  4-2-sessão-segura-e-logout-real: backlog
+  4-3-matriz-de-permissões-única-e-menu-por-papel: backlog
+  4-4-gestão-da-equipe: backlog
+  4-5-configurações-enxutas: backlog
+  4-6-consulta-da-auditoria: backlog
+  epic-4-retrospective: optional
+
+  epic-5: backlog
+  5-1-contas-e-filiais-na-base-nova: backlog
+  5-2-contatos-dentro-da-conta: backlog
+  5-3-importação-de-contas-por-planilha: backlog
+  5-4-leads-com-contrato-estrito: backlog
+  5-5-catálogo-com-tabela-de-custo: backlog
+  epic-5-retrospective: optional
+
+  epic-6: backlog
+  6-1-oportunidades-e-funil-na-base-nova: backlog
+  6-2-conversão-de-lead: backlog
+  6-3-itens-com-preço-calculado-no-servidor: backlog
+  6-4-importação-de-itens-de-cotação: backlog
+  6-5-ganhar-oportunidade: backlog
+  6-6-perder-oportunidade: backlog
+  6-7-atividade-automática-ao-criar-ou-mudar-etapa: backlog
+  6-8-valor-único-da-oportunidade-bloqueada-até-a-p2: backlog
+  epic-6-retrospective: optional
+
+  epic-7: backlog
+  7-1-editor-de-proposta-na-base-nova: backlog
+  7-2-exportação-no-servidor: backlog
+  7-3-link-público-seguro: backlog
+  7-4-assinatura-pelo-link-público: backlog
+  epic-7-retrospective: optional
+
+  epic-8: backlog
+  8-1-ciclo-do-pedido: backlog
+  8-2-nota-fiscal: backlog
+  8-3-parcelas-e-pagamentos: backlog
+  8-4-formulário-ingram: backlog
+  8-5-alertas-de-pedido-no-back: backlog
+  8-6-checklist-de-entrega: backlog
+  epic-8-retrospective: optional
+
+  epic-9: backlog
+  9-1-regras-de-comissão-e-cálculo-no-domain: backlog
+  9-2-comissão-por-pedido-e-comissão-prevista: backlog
+  9-3-marcar-comissão-como-paga: backlog
+  9-4-extrato-de-comissões: backlog
+  9-5-metas-por-vendedor: backlog
+  9-6-campanhas: backlog
+  9-7-planejamento-financeiro-no-back: backlog
+  epic-9-retrospective: optional
+
+  epic-10: backlog
+  10-1-painel-único-no-servidor: backlog
+  10-2-exportação-csv: backlog
+  10-3-atividades-e-lembretes: backlog
+  10-4-conexão-do-outlook-com-consentimento-separado: backlog
+  10-5-caixa-de-e-mail-no-crm: backlog
+  10-6-sugestão-de-contatos-pelo-e-mail: backlog
+  epic-10-retrospective: optional
+
+  epic-11: backlog
+  11-1-fronteira-fechada-e-supabase-fora-do-código: backlog
+  11-2-seed-da-organização-e-dos-6-usuários: backlog
+  11-3-backup-agendado-para-o-b2: backlog
+  11-4-roteiro-de-entrada-em-produção-e-documentação: backlog
+  epic-11-retrospective: optional
+
+  epic-12: backlog
+  12-1-tokens-do-design-novo: backlog
+  12-2-funil-e-oportunidade: backlog
+  12-3-contas-contatos-e-leads: backlog
+  12-4-propostas-e-link-público: backlog
+  12-5-pedidos-e-checklist: backlog
+  12-6-comissões-metas-campanhas-e-planejamento: backlog
+  12-7-painel-atividades-e-mail-e-administração: backlog
+  epic-12-retrospective: optional

@@ -53,3 +53,8 @@ CLAUDE.md
 CLAUDE.local.md
 GEMINI.md
 MEMORY.md
+
+# BMAD: instalação e documentos são versionados; config pessoal não
+_bmad/render/
+_bmad/config.user.toml
+_bmad/custom/config.user.toml
