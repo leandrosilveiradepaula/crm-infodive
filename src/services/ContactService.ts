@@ -18,12 +18,11 @@ export class ContactService {
             .select('*, account:accounts!account_contacts_account_id_fkey(name)')
             .eq('organization_id', organizationId)
             .eq('account.organization_id', organizationId)
-            .order('name').order('id')
-            .overrideTypes<LinkedContactRow[], { merge: false }>();
+            .order('name').order('id');
 
         try {
             const contacts = await readCommercialRows<LinkedContactRow>(
-                async (from, to) => query.range(from, to),
+                (from, to) => query.range(from, to).overrideTypes<LinkedContactRow[], { merge: false }>(),
                 'Não foi possível carregar os contatos.',
             );
             return { contacts: contacts.filter(contact => contact.account_id == null || contact.account) as unknown as Contact[], error: null };
@@ -41,12 +40,11 @@ export class ContactService {
             .select('id, account_id, name, email, mobile_phone, landline_phone, role, is_primary, account:accounts!account_contacts_account_id_fkey(id, name)')
             .eq('organization_id', organizationId)
             .eq('account.organization_id', organizationId)
-            .order('name').order('id')
-            .overrideTypes<ContactOptionRow[], { merge: false }>();
+            .order('name').order('id');
         if (accountId) query = query.eq('account_id', accountId);
 
         const contacts = await readCommercialRows<ContactOptionRow>(
-            async (from, to) => query.range(from, to),
+            (from, to) => query.range(from, to).overrideTypes<ContactOptionRow[], { merge: false }>(),
             'Não foi possível carregar os contatos da empresa.',
         );
         return contacts.filter(contact => contact.account_id == null || contact.account);
