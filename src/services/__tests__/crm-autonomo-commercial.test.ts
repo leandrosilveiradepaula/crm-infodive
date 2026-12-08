@@ -73,7 +73,12 @@ function database(...replies: { data: unknown; error?: unknown }[]) {
             select: vi.fn().mockReturnThis(),
             overrideTypes: vi.fn().mockReturnThis(),
             gt: vi.fn().mockReturnThis(),
-            range: vi.fn().mockResolvedValue({ data: [], error: null }).mockResolvedValueOnce(result),
+            // PostgREST's range returns a thenable builder, not an already resolved response.
+            range: vi.fn().mockReturnValue(Object.assign(Promise.resolve({ data: [], error: null }), {
+                overrideTypes: () => Promise.resolve({ data: [], error: null }),
+            })).mockReturnValueOnce(Object.assign(Promise.resolve(result), {
+                overrideTypes: () => Promise.resolve(result),
+            })),
             eq: vi.fn().mockReturnThis(),
             order: vi.fn().mockReturnThis(),
             insert: vi.fn().mockReturnThis(),
@@ -296,6 +301,14 @@ describe('leituras comerciais de empresas e contatos', () => {
         expect(queries[1].eq).toHaveBeenCalledWith('organization_id', ORG);
         expect(queries[2].eq).toHaveBeenCalledWith('organization_id', ORG);
         expect(queries[3].gt).toHaveBeenCalledWith('id', ACTOR);
+    });
+
+    it('mantém o filtro da empresa antes da paginação tipada', async () => {
+        const row = { id: OTHER, account_id: ID, account: { id: ID, name: 'Empresa' } };
+        const { queries: [query] } = database({ data: [row] });
+        await expect(ContactService.getAccountContacts(ACTOR, ORG, ID)).resolves.toEqual([row]);
+        expect(query.eq).toHaveBeenCalledWith('account_id', ID);
+        expect(query.range.mock.calls).toEqual([[0, 499], [1, 500]]);
     });
 
     it('preserva contatos independentes e exclui vínculos sem empresa no tenant', async () => {
