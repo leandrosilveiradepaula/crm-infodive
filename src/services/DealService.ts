@@ -240,7 +240,9 @@ export class DealService {
         const { data, error } = await createAdminClient().rpc('crm_update_deal_atomic', {
             p_org: organizationId, p_actor: userId, p_deal: dealId, p_updates: payload,
         });
-        if (error || !data?.id) throw new Error(commercialRpcError(error, 'Não foi possível atualizar a oportunidade.'));
+        if (error || data?.id !== dealId.toLowerCase() || data.organization_id !== organizationId.toLowerCase()) {
+            throw new Error(commercialRpcError(error, 'Não foi possível atualizar a oportunidade.'));
+        }
         return data as Deal;
     }
 

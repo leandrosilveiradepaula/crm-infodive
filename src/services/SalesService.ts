@@ -38,7 +38,9 @@ export class SalesService {
         const { data, error } = await createAdminClient().rpc('crm_update_sales_state', {
             p_org: organizationId, p_actor: userId, p_id: id, p_kind: 'order', p_updates: updates,
         });
-        if (error || !data?.id) throw new Error(commercialRpcError(error, 'Não foi possível atualizar o pedido.'));
+        if (error || data?.id !== id.toLowerCase() || data.organization_id !== organizationId.toLowerCase()) {
+            throw new Error(commercialRpcError(error, 'Não foi possível atualizar o pedido.'));
+        }
         return data;
     }
 
@@ -68,7 +70,9 @@ export class SalesService {
         const { data, error } = await createAdminClient().rpc('crm_update_sales_state', {
             p_org: organizationId, p_actor: userId, p_id: installmentId, p_kind: 'installment', p_updates: { status: newStatus },
         });
-        if (error || !data?.id) throw new Error(commercialRpcError(error, 'Não foi possível atualizar a parcela.'));
+        if (error || data?.id !== installmentId.toLowerCase() || data.organization_id !== organizationId.toLowerCase()) {
+            throw new Error(commercialRpcError(error, 'Não foi possível atualizar a parcela.'));
+        }
         return data;
     }
 
