@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import ts from 'typescript';
 
 const frontDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = resolve(frontDir, '..');
@@ -298,6 +299,59 @@ export function inspectOperationalTypographyDebt(roots) {
   });
 }
 
+const SPECIAL_INPUT_TYPES = new Set(['checkbox', 'radio', 'hidden', 'range', 'color', 'file']);
+const FORM_CONTROL_TAGS = new Set(['input', 'textarea', 'select', 'NativeSelect']);
+const TYPE_ROLE_RX = /\bds-type-(?:page-title|section-title|body|label|table(?:-heading)?|metadata(?:-emphasis)?|control|record|badge|metric|emphasis)\b/g;
+
+export function findOperationalFormTypographyIssues(file, source) {
+  const normalizedFile = file.replaceAll('\\', '/');
+  const sourceFile = ts.createSourceFile(normalizedFile, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const findings = [];
+  function visit(node) {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tag = node.tagName.getText(sourceFile);
+      if (FORM_CONTROL_TAGS.has(tag)) {
+        const attr = name =>
+          node.attributes.properties.find(a => ts.isJsxAttribute(a) && a.name.getText(sourceFile) === name)?.initializer;
+        const type = attr('type');
+        if (!(tag === 'input' && type && ts.isStringLiteral(type) && SPECIAL_INPUT_TYPES.has(type.text))) {
+          const line = sourceFile.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+          const location = normalizedFile + ':' + line;
+          const classes = attr('className')?.getText(sourceFile) ?? '';
+          const roles = classes.match(TYPE_ROLE_RX) ?? [];
+          if (roles.length !== 1 || roles[0] !== 'ds-type-control') {
+            findings.push(location + ' invalid control role: ' + roles.join(','));
+          }
+          if (tag === 'select') {
+            if (/\bappearance-none\b/.test(classes)) {
+              findings.push(location + ' use the central select indicator contract');
+            }
+            if (
+              normalizedFile !== 'front/src/components/ui/native-select.tsx' &&
+              normalizedFile !== 'src/components/ui/native-select.tsx' &&
+              !classes.includes('ds-select-external-indicator')
+            ) {
+              findings.push(location + ' native select without shared frame or external indicator');
+            }
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(sourceFile);
+  return findings;
+}
+
+export function inspectOperationalFormTypographyDebt(roots = ['front/src/app', 'front/src/components']) {
+  return listVisualSourceFiles(roots)
+    .filter(file => file.endsWith('.tsx'))
+    .flatMap(file => {
+      const issues = findOperationalFormTypographyIssues(file, readFileSync(resolve(repoRoot, file), 'utf8'));
+      return issues.length ? [{ file, issues }] : [];
+    });
+}
+
 export function compareCounts(before, after) {
   const oldCounts = countViolations(before), newCounts = countViolations(after);
   return Object.keys(policies)
@@ -360,6 +414,14 @@ function main() {
   console.log('DESIGN_SYSTEM_TYPOGRAPHY: ' + typographyDebt.reduce((sum, row) => sum + row.total, 0) + ' local typography decisions (required: 0)');
   for (const { file, counts } of typographyDebt) {
     for (const [rule, current] of Object.entries(counts)) if (current > 0) failures.push({ file, rule, previous: 0, current });
+  }
+  const formControlDebt = inspectOperationalFormTypographyDebt();
+  const totalFormControlIssues = formControlDebt.reduce((sum, row) => sum + row.issues.length, 0);
+  console.log('DESIGN_SYSTEM_FORM_CONTROLS: ' + totalFormControlIssues + ' form-control typography issue(s) (required: 0)');
+  for (const { file, issues } of formControlDebt) {
+    for (const detail of issues) {
+      failures.push({ file, rule: 'form-control-typography (' + detail + ')', previous: 0, current: 1 });
+    }
   }
   console.log('DESIGN_SYSTEM_STRICT: ' + fullyMigratedModules.length + ' locked migrated modules');
   console.log('DESIGN_SYSTEM_POLICY: ' + files.length + ' changed UI file(s), ' + failures.length + ' hardcode regression(s)');
