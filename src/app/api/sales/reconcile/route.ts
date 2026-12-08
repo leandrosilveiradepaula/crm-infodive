@@ -1,9 +1,9 @@
-import { observeApi } from '@/lib/operational-telemetry';
+import { observeApi } from '../../../../lib/operational-telemetry';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requirePermission } from '@/lib/server-authorization';
 import { AiPayloadError, readAiInput, readProviderJson } from '../../../../lib/external-ai-policy';
-import { validateReconciliationResponse } from '@/lib/reconciliation-validation';
+import { validateReconciliationResponse } from '../../../../lib/reconciliation-validation';
 
 type InstallmentSalesOrder = {
     deal?: {
@@ -129,16 +129,11 @@ async function handlePOST(req: NextRequest) {
         if (!Array.isArray(parts) || parts.length === 0 || parts.some(part => typeof part?.text !== 'string')) {
             throw new Error('Resposta da conciliação inválida.');
         }
-        const aiText = parts.filter(part => part.thought !== true).map(part => part.text).join('');
-
-        // Robust JSON parsing
-        const jsonMatch = aiText.match(/\{[\s\S]*\}/);
-        if (!jsonMatch) {
-            console.error('[SalesReconcileRoute] reconciliation response parse failed');
-            throw new Error('Could not parse AI response as JSON');
-        }
-
-        const result = validateReconciliationResponse(JSON.parse(jsonMatch[0]), installments.map(i=>i.id), statementText);
+        const aiText = parts.filter(part => part.thought !== true).map(part => part.text).join('').trim();
+        // Accept a complete Markdown JSON block without extracting an object from unrelated output.
+        const fencedJson = aiText.match(/^```(?:json)?\s*\r?\n([\s\S]*?)\r?\n```$/i);
+        const payload: unknown = JSON.parse(fencedJson?.[1] ?? aiText);
+        const result = validateReconciliationResponse(payload, installments.map(i=>i.id), statementText);
         if (!result) return NextResponse.json({success:false,error:'Resposta da conciliação inválida. Revise manualmente.'},{status:422});
         return NextResponse.json({ success: true, data: result });
 

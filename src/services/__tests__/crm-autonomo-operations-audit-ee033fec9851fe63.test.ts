@@ -120,4 +120,42 @@ describe('reconciliation provider response boundary', () => {
         expect(await response.json()).toEqual({ success: true, data: { matches: [] } });
         expect(mock.fetch).not.toHaveBeenCalled();
     });
+
+    it('rejects a suggestion object nested inside an unexpected top-level array', async () => {
+        mock.fetch.mockResolvedValueOnce(Response.json({
+            candidates: [candidate([{ text: JSON.stringify([{ matches: [suggestion] }]) }])],
+        }));
+
+        const response = await POST(request());
+
+        expect(response.status).toBe(422);
+        expect(await response.json()).toEqual({
+            success: false, error: 'Resposta da conciliação inválida. Revise manualmente.',
+        });
+        expect(mock.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('accepts a complete Markdown JSON block containing valid suggestions', async () => {
+        const text = ['```json', JSON.stringify({ matches: [suggestion] }), '```'].join('\n');
+        mock.fetch.mockResolvedValueOnce(Response.json({ candidates: [candidate([{ text }])] }));
+
+        const response = await POST(request());
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ success: true, data: { matches: [suggestion] } });
+    });
+
+    it('returns a correlated, sanitized failure for an upstream HTTP error', async () => {
+        mock.fetch.mockResolvedValueOnce(new Response('synthetic provider diagnostic', { status: 429 }));
+
+        const response = await POST(request());
+        const requestId = response.headers.get('X-CRM-Request-Id');
+
+        expect(response.status).toBe(500);
+        expect(await response.json()).toEqual({ success: false, error: 'Erro ao reconciliar vendas' });
+        expect(requestId).toBeTruthy();
+        expect(console.error).toHaveBeenCalledWith(expect.stringContaining('"requestId":"' + requestId + '"'));
+        expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('synthetic provider diagnostic');
+        expect(mock.fetch).toHaveBeenCalledTimes(1);
+    });
 });
