@@ -8,6 +8,17 @@ import { Activity } from '@/types/activity';
 import { normalizeDealProductCurrencyFields } from './dealProductCurrencyPayload';
 import { commercialRpcError } from '@/lib/commercial-rpc-errors';
 
+function readProductNumber(value: unknown, fallback: number): number {
+    if (value == null) return fallback;
+    const number = typeof value === 'string' && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim())
+        ? Number(value)
+        : value;
+    if (typeof number !== 'number' || !Number.isFinite(number)) {
+        throw new Error('Revise os valores numéricos dos produtos.');
+    }
+    return number;
+}
+
 export interface PipelineData {
     deals: Deal[];
     profile: Profile | null;
@@ -291,15 +302,19 @@ export class DealService {
         const payload = {
             product_id: productData.product_id || productData.id || null,
             name: productData.name,
-            unit_price: productData.unit_price || 0,
-            quantity: typeof productData.quantity === 'number' ? productData.quantity : 1,
-            cost: productData.cost || 0,
+            unit_price: readProductNumber(productData.unit_price, 0),
+            quantity: readProductNumber(productData.quantity, 1),
+            cost: readProductNumber(productData.cost, 0),
             sku: productData.sku || '',
             description: productData.description || '',
-            margin: productData.margin || 0,
+            margin: readProductNumber(productData.margin, 0),
             manufacturer: productData.manufacturer || '',
             category: productData.category || '',
             subcategory: productData.subcategory || '',
+            duration: productData.duration,
+            duration_unit: productData.duration_unit,
+            show_sku_on_proposal: productData.show_sku_on_proposal,
+            display_order: productData.display_order,
             is_bid: productData.is_bid || false,
             ...normalizeDealProductCurrencyFields(productData),
             billing_type: productData.billing_type || 'indirect',
@@ -358,30 +373,28 @@ export class DealService {
             const candidateId = p.product_id || p.external_id || p.id;
             const finalProductId = (isValidUUID(candidateId) && validProductIds.has(candidateId)) ? candidateId : null;
             const finalExternalId = p.external_id || (candidateId !== finalProductId && isValidUUID(candidateId) ? candidateId : null);
-            const unitPrice = typeof p.unit_price === 'number' ? p.unit_price : (parseFloat(String(p.unit_price || p.price || 0).replace(/[^0-9.-]+/g, "")) || 0);
-            const quantity = typeof p.quantity === 'number' ? p.quantity : (parseFloat(String(p.quantity || 1)) || 1);
-            const cost = typeof p.cost === 'number' ? p.cost : (parseFloat(String(p.cost || 0).replace(/[^0-9.-]+/g, "")) || 0);
-            const margin = typeof p.margin === 'number' ? p.margin : (parseFloat(String(p.margin || 0)) || 0);
-
             return {
                 product_id: finalProductId,
                 external_id: finalExternalId,
                 name: p.name || 'Produto Sem Nome',
-                unit_price: unitPrice,
-                quantity,
-                cost,
+                unit_price: readProductNumber(p.unit_price ?? p.price, 0),
+                quantity: readProductNumber(p.quantity, 1),
+                cost: readProductNumber(p.cost, 0),
                 sku: p.sku || '',
                 description: typeof p.description === 'string' ? p.description : JSON.stringify(p.description || ''),
-                margin,
+                margin: readProductNumber(p.margin, 0),
                 manufacturer: p.manufacturer || '',
                 category: p.category || '',
                 subcategory: p.subcategory || '',
+                duration: p.duration,
+                duration_unit: p.duration_unit,
+                show_sku_on_proposal: p.show_sku_on_proposal,
                 distributor_id: isValidUUID(p.distributor_id) ? p.distributor_id : null,
                 ...normalizeDealProductCurrencyFields(p),
                 is_bid: !!p.is_bid,
                 bid_number: p.bid_number || null,
                 bid_validity: p.bid_validity || null,
-                display_order: p.display_order || 999,
+                display_order: p.display_order ?? 999,
                 billing_type: p.billing_type || 'indirect',
                 distributor_cnpj: p.distributor_cnpj || null,
                 pricing_model: p.pricing_model || 'one_time'
