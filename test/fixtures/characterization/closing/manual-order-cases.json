@@ -1,0 +1,70 @@
+{
+  "description": "Synthetic characterization cases freezing crm_create_order_atomic total validation, persistence, and rounding tolerance (Story 1.2).",
+  "validCases": [
+    {
+      "id": "manual-order-exact-cents-multi-item",
+      "description": "Persists exact sum(quantity * unit_price) and all items when total_value matches to the cent",
+      "billingEntity": "infodive",
+      "declaredTotalValue": 966.69,
+      "items": [
+        {
+          "product_sku": "MAN-001",
+          "product_name": "Synthetic Manual Hardware A",
+          "quantity": 2,
+          "unit_price": 333.33,
+          "cost": 220.5,
+          "margin": 33.85
+        },
+        {
+          "product_sku": "MAN-002",
+          "product_name": "Synthetic Manual Cable B",
+          "quantity": 3,
+          "unit_price": 100.01,
+          "cost": 65,
+          "margin": 35.01
+        }
+      ],
+      "expectedStatus": "pedido_gerado",
+      "expectedPersistedTotalValue": 966.69,
+      "expectedItemCount": 2
+    },
+    {
+      "id": "manual-order-subcent-rounding-tolerance-persists-raw-sum",
+      "description": "Current behavior: accepts declared total_value matching round(sum, 2) and persists raw unrounded SQL sum v_total",
+      "billingEntity": "distributor",
+      "declaredTotalValue": 100,
+      "items": [
+        {
+          "product_sku": "MAN-SUB",
+          "product_name": "Synthetic Sub-Cent Unit",
+          "quantity": 3,
+          "unit_price": 33.334,
+          "cost": 20,
+          "margin": 40
+        }
+      ],
+      "expectedStatus": "pedido_gerado",
+      "expectedPersistedTotalValue": 100.002,
+      "expectedItemCount": 1
+    }
+  ],
+  "rejectedCases": [
+    {
+      "id": "manual-order-total-mismatch-rejected",
+      "description": "Rejects order when round(declared total_value, 2) differs from round(sum(quantity * unit_price), 2)",
+      "billingEntity": "infodive",
+      "declaredTotalValue": 999,
+      "items": [
+        {
+          "product_sku": "MAN-BAD",
+          "product_name": "Synthetic Mismatched Item",
+          "quantity": 2,
+          "unit_price": 100,
+          "cost": 60,
+          "margin": 40
+        }
+      ],
+      "expectedError": "CRM_ORDER_TOTAL_MISMATCH"
+    }
+  ]
+}

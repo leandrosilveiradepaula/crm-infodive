@@ -1,0 +1,333 @@
+{
+  "description": "Synthetic characterization cases freezing crm_close_deal_atomic order count, order totals, and funnel-vs-order divergences (Story 1.2, input for P2).",
+  "distributors": [
+    { "key": "dist-alpha", "name": "Synthetic Distributor Alpha" },
+    { "key": "dist-beta", "name": "Synthetic Distributor Beta" }
+  ],
+  "cases": [
+    {
+      "id": "single-distributor-direct-one-time",
+      "description": "Single distributor with direct billing and non-optional one-time items creates one infodive order matching funnel value",
+      "billingType": "direct",
+      "products": [
+        {
+          "key": "item-1",
+          "name": "Synthetic Rack Server",
+          "sku": "SYN-SRV-01",
+          "quantity": 2,
+          "unit_price": 1500,
+          "cost": 1000,
+          "margin": 33.33,
+          "pricing_model": "one_time",
+          "is_optional": false,
+          "parent_key": null,
+          "distributor_key": "dist-alpha"
+        },
+        {
+          "key": "item-2",
+          "name": "Synthetic Rail Kit",
+          "sku": "SYN-RAIL-01",
+          "quantity": 4,
+          "unit_price": 125.5,
+          "cost": 80,
+          "margin": 36.25,
+          "pricing_model": "one_time",
+          "is_optional": false,
+          "parent_key": null,
+          "distributor_key": "dist-alpha"
+        }
+      ],
+      "expectedFunnelValue": 3502,
+      "expectedOrders": [
+        {
+          "distributorKey": "dist-alpha",
+          "billingEntity": "infodive",
+          "status": "pedido_gerado",
+          "totalValue": 3502,
+          "itemCount": 2
+        }
+      ],
+      "expectedClosingTotal": 3502,
+      "expectedFunnelVsOrderDifference": 0
+    },
+    {
+      "id": "multiple-distributors-and-null-indirect",
+      "description": "Items split across two distributors plus an unassigned distributor under indirect billing create three distributor orders",
+      "billingType": "indirect",
+      "products": [
+        {
+          "key": "item-null-dist",
+          "name": "Synthetic Implementation Service",
+          "sku": "SYN-IMPL-01",
+          "quantity": 1,
+          "unit_price": 1200,
+          "cost": 600,
+          "margin": 50,
+          "pricing_model": "one_time",
+          "is_optional": false,
+          "parent_key": null,
+          "distributor_key": null
+        },
+        {
+          "key": "item-alpha",
+          "name": "Synthetic Firewall Appliance",
+          "sku": "SYN-FW-01",
+          "quantity": 2,
+          "unit_price": 2500,
+          "cost": 1800,
+          "margin": 28,
+          "pricing_model": "one_time",
+          "is_optional": false,
+          "parent_key": null,
+          "distributor_key": "dist-alpha"
+        },
+        {
+          "key": "item-beta",
+          "name": "Synthetic Endpoint Suite",
+          "sku": "SYN-EP-01",
+          "quantity": 5,
+          "unit_price": 300,
+          "cost": 200,
+          "margin": 33.33,
+          "pricing_model": "annual",
+          "is_optional": false,
+          "parent_key": null,
+          "distributor_key": "dist-beta"
+        }
+      ],
+      "expectedFunnelValue": 7700,
+      "expectedOrders": [
+        {
+          "distributorKey": null,
+          "billingEntity": "distributor",
+          "status": "pedido_gerado",
+          "totalValue": 1200,
+          "itemCount": 1
+        },
+        {
+          "distributorKey": "dist-alpha",
+          "billingEntity": "distributor",
+          "status": "pedido_gerado",
+          "totalValue": 5000,
+          "itemCount": 1
+        },
+        {
+          "distributorKey": "dist-beta",
+          "billingEntity": "distributor",
+          "status": "pedido_gerado",
+          "totalValue": 1500,
+          "itemCount": 1
+        }
+      ],
+      "expectedClosingTotal": 7700,
+      "expectedFunnelVsOrderDifference": 0
+    },
+    {
+      "id": "p2-divergence-optional-items-included-in-order-total",
+      "description": "P2 divergence: funnel ignores optional root when base > 0 (2000), while crm_close_deal_atomic sums all deal_products including optional items (7000)",
+      "billingType": "direct",
+      "products": [
+        {
+          "key": "base-item",
+          "name": "Synthetic Core Switch",
+          "sku": "SYN-SW-BASE",
+          "quantity": 2,
+          "unit_price": 1000,
+          "cost": 700,
+          "margin": 30,
+          "pricing_model": "one_time",
+          "is_optional": false,
+          "parent_key": null,
+          "distributor_key": "dist-alpha"
+        },
+        {
+          "key": "optional-item",
+          "name": "Synthetic Optional Expansion Chassis",
+          "sku": "SYN-SW-OPT",
+          "quantity": 1,
+          "unit_price": 5000,
+          "cost": 3500,
+          "margin": 30,
+          "pricing_model": "one_time",
+          "is_optional": true,
+          "parent_key": null,
+          "distributor_key": "dist-alpha"
+        }
+      ],
+      "expectedFunnelValue": 2000,
+      "expectedOrders": [
+        {
+          "distributorKey": "dist-alpha",
+          "billingEntity": "infodive",
+          "status": "pedido_gerado",
+          "totalValue": 7000,
+          "itemCount": 2
+        }
+      ],
+      "expectedClosingTotal": 7000,
+      "expectedFunnelVsOrderDifference": 5000
+    },
+    {
+      "id": "p2-divergence-monthly-recurrence-not-multiplied-by-12-in-order",
+      "description": "P2 divergence: funnel multiplies monthly item by 12 (13000), while crm_close_deal_atomic sums raw quantity * unit_price (2000)",
+      "billingType": "direct",
+      "products": [
+        {
+          "key": "monthly-item",
+          "name": "Synthetic Cloud Backup Monthly",
+          "sku": "SYN-BKP-M",
+          "quantity": 2,
+          "unit_price": 500,
+          "cost": 300,
+          "margin": 40,
+          "pricing_model": "monthly",
+          "is_optional": false,
+          "parent_key": null,
+          "distributor_key": "dist-alpha"
+        },
+        {
+          "key": "setup-item",
+          "name": "Synthetic Initial Onboarding",
+          "sku": "SYN-ONB-1",
+          "quantity": 1,
+          "unit_price": 1000,
+          "cost": 500,
+          "margin": 50,
+          "pricing_model": "one_time",
+          "is_optional": false,
+          "parent_key": null,
+          "distributor_key": "dist-alpha"
+        }
+      ],
+      "expectedFunnelValue": 13000,
+      "expectedOrders": [
+        {
+          "distributorKey": "dist-alpha",
+          "billingEntity": "infodive",
+          "status": "pedido_gerado",
+          "totalValue": 2000,
+          "itemCount": 2
+        }
+      ],
+      "expectedClosingTotal": 2000,
+      "expectedFunnelVsOrderDifference": -11000
+    },
+    {
+      "id": "p2-divergence-combined-distributors-optional-monthly-hierarchy",
+      "description": "P2 divergence: combined optional monthly root on second distributor and monthly child on first distributor diverge between funnel (5600) and closing orders (2300 + 800 = 3100)",
+      "billingType": "indirect",
+      "products": [
+        {
+          "key": "alpha-root",
+          "name": "Synthetic Storage Array",
+          "sku": "SYN-STO-01",
+          "quantity": 1,
+          "unit_price": 2000,
+          "cost": 1400,
+          "margin": 30,
+          "pricing_model": "one_time",
+          "is_optional": false,
+          "parent_key": null,
+          "distributor_key": "dist-alpha"
+        },
+        {
+          "key": "alpha-monthly-child",
+          "name": "Synthetic Storage Support Monthly",
+          "sku": "SYN-STO-SUP",
+          "quantity": 1,
+          "unit_price": 300,
+          "cost": 150,
+          "margin": 50,
+          "pricing_model": "monthly",
+          "is_optional": false,
+          "parent_key": "alpha-root",
+          "distributor_key": "dist-alpha"
+        },
+        {
+          "key": "beta-optional-monthly",
+          "name": "Synthetic Optional DR Replication Monthly",
+          "sku": "SYN-DR-OPT",
+          "quantity": 2,
+          "unit_price": 400,
+          "cost": 200,
+          "margin": 50,
+          "pricing_model": "monthly",
+          "is_optional": true,
+          "parent_key": null,
+          "distributor_key": "dist-beta"
+        }
+      ],
+      "expectedFunnelValue": 5600,
+      "expectedOrders": [
+        {
+          "distributorKey": "dist-alpha",
+          "billingEntity": "distributor",
+          "status": "pedido_gerado",
+          "totalValue": 2300,
+          "itemCount": 2
+        },
+        {
+          "distributorKey": "dist-beta",
+          "billingEntity": "distributor",
+          "status": "pedido_gerado",
+          "totalValue": 800,
+          "itemCount": 1
+        }
+      ],
+      "expectedClosingTotal": 3100,
+      "expectedFunnelVsOrderDifference": -2500
+    },
+    {
+      "id": "p2-divergence-all-optional-roots-max-scenario-vs-all-orders",
+      "description": "P2 divergence: when all roots are optional across two distributors, funnel selects max scenario (3000) while closing creates orders for every distributor totaling 5000",
+      "billingType": "direct",
+      "products": [
+        {
+          "key": "opt-alpha",
+          "name": "Synthetic Option A Pack",
+          "sku": "SYN-OPT-A",
+          "quantity": 1,
+          "unit_price": 3000,
+          "cost": 2100,
+          "margin": 30,
+          "pricing_model": "one_time",
+          "is_optional": true,
+          "parent_key": null,
+          "distributor_key": "dist-alpha"
+        },
+        {
+          "key": "opt-beta",
+          "name": "Synthetic Option B Pack",
+          "sku": "SYN-OPT-B",
+          "quantity": 1,
+          "unit_price": 2000,
+          "cost": 1400,
+          "margin": 30,
+          "pricing_model": "one_time",
+          "is_optional": true,
+          "parent_key": null,
+          "distributor_key": "dist-beta"
+        }
+      ],
+      "expectedFunnelValue": 3000,
+      "expectedOrders": [
+        {
+          "distributorKey": "dist-alpha",
+          "billingEntity": "infodive",
+          "status": "pedido_gerado",
+          "totalValue": 3000,
+          "itemCount": 1
+        },
+        {
+          "distributorKey": "dist-beta",
+          "billingEntity": "infodive",
+          "status": "pedido_gerado",
+          "totalValue": 2000,
+          "itemCount": 1
+        }
+      ],
+      "expectedClosingTotal": 5000,
+      "expectedFunnelVsOrderDifference": 2000
+    }
+  ]
+}
