@@ -1,7 +1,12 @@
 import { createAdminClient } from '@/lib/supabase/admin';
-import { type Account } from '@/types/account';
+import type { Account, AccountContact } from '@/types/account';
 import { normalizeCasing, normalizeTaxId, normalizeZip } from '../lib/string-utils';
-import { commercialRpcError } from '../lib/commercial-rpc-errors';
+import { commercialRpcError, readCommercialRows } from '../lib/commercial-rpc-errors';
+
+type AccountRow = Omit<Account, 'contacts' | 'branches'>;
+type AccountOption = Pick<Account, 'id' | 'name'>;
+type AccountContactRow = AccountContact & { account_id: string };
+type AccountBranchRow = Account['branches'][number] & { account_id: string };
 
 const PERSISTED_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const accountFields = ["name","cnpj","ie","segment","status","zip","street","number","complement","neighborhood","city","state","tags","relationship_type","logo_url","payment_terms"] as const;
@@ -37,69 +42,66 @@ function children(input: unknown, fields: readonly string[], mode: 'create'|'upd
 export class AccountService {
     static async getAccounts(userId: string, organizationId: string): Promise<Account[]> {
         const supabase = createAdminClient();
-        const { data, error } = await supabase
-            .from('accounts')
-            .select(`
-                *,
-                contacts:account_contacts(*),
-                branches:account_branches(*)
-            `)
-            .eq('organization_id', organizationId)
-            .order('name');
+        const query = supabase.from('accounts').select('*')
+            .eq('organization_id', organizationId).order('name').order('id');
+        const accounts = await readCommercialRows<AccountRow>(
+            async (from, to) => query.range(from, to),
+            'Não foi possível carregar as empresas.',
+        );
+        if (accounts.length === 0) return [];
 
-        if (error) {
-            console.error('[AccountService] accounts fetch failed');
-            return [];
+        const contactsQuery = () => supabase.from('account_contacts')
+            .select('id, account_id, name, email, mobile_phone, landline_phone, role, is_primary')
+            .eq('organization_id', organizationId).order('id');
+        const branchesQuery = () => supabase.from('account_branches').select('*')
+            .eq('organization_id', organizationId).order('id');
+        // Read the parent revision first so concurrent edits still trigger the save conflict check.
+        const [contacts, branches] = await Promise.all([
+            readCommercialRows<AccountContactRow>(
+                async (from, to, last) => {
+                    const query = contactsQuery();
+                    if (last) query.gt('id', last.id);
+                    return query.range(0, to - from);
+                },
+                'Não foi possível carregar os contatos das empresas.',
+            ),
+            readCommercialRows<AccountBranchRow>(
+                async (from, to, last) => {
+                    const query = branchesQuery();
+                    if (last) query.gt('id', last.id);
+                    return query.range(0, to - from);
+                },
+                'Não foi possível carregar as filiais das empresas.',
+            ),
+        ]);
+        const accountsById = new Map<string, Account>(accounts.map(acc => [
+            acc.id, { ...acc, contacts: [], branches: [], tags: acc.tags || [] },
+        ]));
+        for (const { account_id, ...contact } of contacts) {
+            accountsById.get(account_id)?.contacts.push(contact);
         }
+        for (const branch of branches) {
+            accountsById.get(branch.account_id)?.branches.push(branch);
+        }
+        return [...accountsById.values()];
+    }
 
-        return data.map((acc: any) => ({
-            ...acc,
-            contacts: (acc.contacts || []).map((c: any) => ({
-                id: c.id,
-                name: c.name,
-                email: c.email,
-                mobile_phone: c.mobile_phone,
-                landline_phone: c.landline_phone,
-                role: c.role,
-                is_primary: c.is_primary
-            })),
-            tags: acc.tags || []
-        }));
+    private static async getAccountOptions(organizationId: string, manufacturersOnly: boolean) {
+        const query = createAdminClient().from('accounts').select('id, name')
+            .eq('organization_id', organizationId).order('name').order('id');
+        if (manufacturersOnly) query.eq('relationship_type', 'Fabricante');
+        return readCommercialRows<AccountOption>(
+            async (from, to) => query.range(from, to),
+            manufacturersOnly ? 'Não foi possível carregar os fabricantes.' : 'Não foi possível carregar as empresas.',
+        );
     }
 
     static async getSimpleAccounts(userId: string, organizationId: string) {
-        const supabase = createAdminClient();
-
-        const { data, error } = await supabase
-            .from('accounts')
-            .select('id, name')
-            .eq('organization_id', organizationId)
-            .order('name', { ascending: true });
-
-        if (error) {
-            console.error('[AccountService] accounts fetch failed');
-            return [];
-        }
-
-        return data || [];
+        return this.getAccountOptions(organizationId, false);
     }
 
     static async getManufacturers(userId: string, organizationId: string) {
-        const supabase = createAdminClient();
-
-        const { data, error } = await supabase
-            .from('accounts')
-            .select('id, name')
-            .eq('organization_id', organizationId)
-            .eq('relationship_type', 'Fabricante')
-            .order('name', { ascending: true });
-
-        if (error) {
-            console.error('[AccountService] manufacturers fetch failed');
-            return [];
-        }
-
-        return data || [];
+        return this.getAccountOptions(organizationId, true);
     }
 
     private static async saveAccount(userId: string, organizationId: string, mode: 'create'|'update'|'import', id: string|null, input: Partial<Account>) {

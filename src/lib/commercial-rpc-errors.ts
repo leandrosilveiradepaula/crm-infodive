@@ -96,3 +96,18 @@ export function commercialRpcError(error: { message?: string } | null, fallback:
     const message = error?.message;
     return message && Object.hasOwn(messages, message) ? messages[message] : fallback;
 }
+
+/** Read a deterministically ordered query through its final page, even under a server row cap. */
+export async function readCommercialRows<T>(
+    page: (from: number, to: number, last: NoInfer<T> | undefined) => PromiseLike<{ data: T[] | null; error: unknown }>,
+    message: string,
+): Promise<T[]> {
+    const rows: T[] = [];
+    const pageSize = 500;
+    for (;;) {
+        const { data, error } = await page(rows.length, rows.length + pageSize - 1, rows.at(-1));
+        if (error || !Array.isArray(data)) throw new Error(message);
+        if (data.length === 0) return rows;
+        rows.push(...data);
+    }
+}

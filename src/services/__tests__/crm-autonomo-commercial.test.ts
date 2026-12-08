@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { AccountService } from '../AccountService';
+import { ContactService } from '../ContactService';
+import { ProposalService } from '../ProposalService';
 import { DealService } from '../DealService';
 import { LeadService } from '../LeadService';
 import { SalesService } from '../SalesService';
@@ -68,6 +71,14 @@ function database(...replies: { data: unknown; error?: unknown }[]) {
         const result = { data, error };
         const query = {
             select: vi.fn().mockReturnThis(),
+            overrideTypes: vi.fn().mockReturnThis(),
+            gt: vi.fn().mockReturnThis(),
+            // PostgREST's range returns a thenable builder, not an already resolved response.
+            range: vi.fn().mockReturnValue(Object.assign(Promise.resolve({ data: [], error: null }), {
+                overrideTypes: () => Promise.resolve({ data: [], error: null }),
+            })).mockReturnValueOnce(Object.assign(Promise.resolve(result), {
+                overrideTypes: () => Promise.resolve(result),
+            })),
             eq: vi.fn().mockReturnThis(),
             order: vi.fn().mockReturnThis(),
             insert: vi.fn().mockReturnThis(),
@@ -211,5 +222,106 @@ describe('criação de lead', () => {
         await expect(LeadService.createLead(ACTOR, ORG, { id: ID })).rejects.toThrow();
         expect(from).toHaveBeenCalledOnce();
         expect(query.insert).toHaveBeenCalledOnce();
+    });
+});
+
+describe('leitura comercial de propostas', () => {
+    it('aplica a visibilidade do vendedor à oportunidade vinculada antes de devolver propostas', async () => {
+        const row = { id: OTHER, deal_id: ID };
+        const { queries } = database({ data: activeProfile }, { data: [] });
+        queries[1].range.mockReset().mockImplementation(async (from: number) => {
+            const ownerFilter = queries[1].eq.mock.calls.find(([column]) => column === 'visible_deal.owner_id');
+            return { data: from === 0 && (!ownerFilter || ownerFilter[1] === OTHER) ? [row] : [], error: null };
+        });
+        await expect(ProposalService.fetchProposals(ACTOR, ID, ORG)).resolves.toEqual([]);
+        expect(queries[0].eq).toHaveBeenCalledWith('id', ACTOR);
+        expect(queries[0].eq).toHaveBeenCalledWith('organization_id', ORG);
+        expect(queries[1].select).toHaveBeenCalledWith('*, visible_deal:deals!proposals_deal_id_fkey!inner()');
+        expect(queries[1].eq).toHaveBeenCalledWith('deal_id', ID);
+        expect(queries[1].eq).toHaveBeenCalledWith('organization_id', ORG);
+        expect(queries[1].eq).toHaveBeenCalledWith('visible_deal.organization_id', ORG);
+        expect(queries[1].eq).toHaveBeenCalledWith('visible_deal.owner_id', ACTOR);
+    });
+
+    it.each(['admin', 'manager'])('permite a leitura organizacional de %s e preserva o payload', async role => {
+        const row = { id: OTHER, deal_id: ID, created_at: 'date', content_json: { sections: [] } };
+        const { queries } = database({ data: { role, status: 'active' } }, { data: [row] });
+        await expect(ProposalService.fetchProposals(ACTOR, ID, ORG)).resolves.toEqual([
+            { ...row, dealId: ID, createdAt: 'date', content: row.content_json },
+        ]);
+        expect(queries[1].eq).not.toHaveBeenCalledWith('visible_deal.owner_id', ACTOR);
+    });
+
+    it('propaga falha de página posterior sem retornar uma lista parcial', async () => {
+        const { queries } = database({ data: activeProfile }, { data: [{ id: OTHER }] });
+        queries[1].range.mockResolvedValue({ data: null, error: failure });
+        await expect(ProposalService.fetchProposals(ACTOR, ID, ORG)).rejects.toThrow('Não foi possível carregar as propostas.');
+        expect(queries[1].range.mock.calls).toEqual([[0, 499], [1, 500]]);
+    });
+});
+
+describe('leituras comerciais de empresas e contatos', () => {
+    it.each([
+        () => AccountService.getAccounts(ACTOR, ORG),
+        () => AccountService.getSimpleAccounts(ACTOR, ORG),
+        () => AccountService.getManufacturers(ACTOR, ORG),
+        () => ContactService.getAccountContacts(ACTOR, ORG),
+    ])('distingue ausência legítima de falha de consulta (%#)', async read => {
+        database({ data: [] });
+        await expect(read()).resolves.toEqual([]);
+        database({ data: null, error: failure });
+        await expect(read()).rejects.toThrow('Não foi possível carregar');
+    });
+
+    it('retorna todas as opções de fabricantes mesmo quando o servidor limita cada página', async () => {
+        const first = { id: ID, name: 'Fabricante A' };
+        const second = { id: OTHER, name: 'Fabricante B' };
+        const { queries: [query] } = database({ data: [first] });
+        query.range.mockResolvedValueOnce({ data: [second], error: null });
+
+        await expect(AccountService.getManufacturers(ACTOR, ORG)).resolves.toEqual([first, second]);
+        expect(query.eq).toHaveBeenCalledWith('organization_id', ORG);
+        expect(query.eq).toHaveBeenCalledWith('relationship_type', 'Fabricante');
+        expect(query.range.mock.calls).toEqual([[0, 499], [1, 500], [2, 501]]);
+    });
+
+    it('reúne as páginas de contatos e filiais sob a empresa correta', async () => {
+        const contact = { id: OTHER, name: 'Contato', account_id: ID };
+        const orphan = { id: ACTOR, name: 'Outro vínculo', account_id: OTHER };
+        const branch = { id: OTHER, name: 'Filial', account_id: ID };
+        const { queries } = database(
+            { data: [{ id: ID, name: 'Empresa', aggregate_revision: OTHER }] },
+            { data: [orphan] }, { data: [branch] },
+            { data: [contact] }, { data: [] }, { data: [] },
+        );
+        await expect(AccountService.getAccounts(ACTOR, ORG)).resolves.toEqual([{
+            id: ID, name: 'Empresa', aggregate_revision: OTHER, tags: [],
+            contacts: [{ id: OTHER, name: 'Contato' }], branches: [branch],
+        }]);
+        expect(queries[1].eq).toHaveBeenCalledWith('organization_id', ORG);
+        expect(queries[2].eq).toHaveBeenCalledWith('organization_id', ORG);
+        expect(queries[3].gt).toHaveBeenCalledWith('id', ACTOR);
+    });
+
+    it('mantém o filtro da empresa antes da paginação tipada', async () => {
+        const row = { id: OTHER, account_id: ID, account: { id: ID, name: 'Empresa' } };
+        const { queries: [query] } = database({ data: [row] });
+        await expect(ContactService.getAccountContacts(ACTOR, ORG, ID)).resolves.toEqual([row]);
+        expect(query.eq).toHaveBeenCalledWith('account_id', ID);
+        expect(query.range.mock.calls).toEqual([[0, 499], [1, 500]]);
+    });
+
+    it('preserva contatos independentes e exclui vínculos sem empresa no tenant', async () => {
+        const standalone = { id: ACTOR, account_id: null, account: null };
+        const linked = { id: OTHER, account_id: ID, account: { id: ID, name: 'Empresa' } };
+        const invalid = { id: ID, account_id: OTHER, account: null };
+        for (const read of [
+            async () => (await ContactService.getContacts(ACTOR, ORG)).contacts,
+            () => ContactService.getAccountContacts(ACTOR, ORG),
+        ]) {
+            const { queries } = database({ data: [standalone, invalid, linked] });
+            await expect(read()).resolves.toEqual([standalone, linked]);
+            expect(queries[0].eq).toHaveBeenCalledWith('account.organization_id', ORG);
+        }
     });
 });
