@@ -1,0 +1,270 @@
+{
+  "description": "Synthetic characterization cases freezing productFinancialCalculations.ts current behavior (Story 1.1).",
+  "salesPriceFromCostCases": [
+    {
+      "id": "zero-margin",
+      "description": "0% margin returns cost unchanged",
+      "cost": 500,
+      "margin": 0,
+      "expected": 500
+    },
+    {
+      "id": "standard-20-percent",
+      "description": "20% margin: cost / 0.8",
+      "cost": 400,
+      "margin": 20,
+      "expected": 500
+    },
+    {
+      "id": "standard-25-percent",
+      "description": "25% margin: cost / 0.75",
+      "cost": 300,
+      "margin": 25,
+      "expected": 400
+    },
+    {
+      "id": "standard-30-percent-unrounded-float",
+      "description": "30% margin preserves unrounded float precision",
+      "cost": 100,
+      "margin": 30,
+      "expected": 142.85714285714286
+    },
+    {
+      "id": "high-margin-just-below-fallback-threshold",
+      "description": "99.8% margin has denominator > 0.001 so divides normally (exact IEEE 754 float)",
+      "cost": 100,
+      "margin": 99.8,
+      "expected": 49999.999999999956
+    },
+    {
+      "id": "fallback-1_5x-at-99_9-percent",
+      "description": "Current behavior: 99.9% margin yields IEEE 754 denominator <= 0.001 and falls back to cost * 1.5",
+      "cost": 100,
+      "margin": 99.9,
+      "expected": 150
+    },
+    {
+      "id": "fallback-1_5x-at-100-percent",
+      "description": "Current behavior: 100% margin triggers x1.5 fallback instead of rejecting",
+      "cost": 200,
+      "margin": 100,
+      "expected": 300
+    },
+    {
+      "id": "fallback-1_5x-above-100-percent",
+      "description": "Current behavior: 120% margin triggers x1.5 fallback instead of rejecting",
+      "cost": 200,
+      "margin": 120,
+      "expected": 300
+    },
+    {
+      "id": "negative-margin",
+      "description": "Negative margin divides by denominator > 1",
+      "cost": 120,
+      "margin": -20,
+      "expected": 100
+    },
+    {
+      "id": "zero-cost-with-fallback",
+      "description": "Zero cost returns zero even on fallback",
+      "cost": 0,
+      "margin": 100,
+      "expected": 0
+    }
+  ],
+  "costFromSalesPriceCases": [
+    {
+      "id": "standard-20-percent",
+      "price": 500,
+      "margin": 20,
+      "expected": 400
+    },
+    {
+      "id": "zero-margin",
+      "price": 500,
+      "margin": 0,
+      "expected": 500
+    },
+    {
+      "id": "full-100-percent",
+      "price": 500,
+      "margin": 100,
+      "expected": 0
+    }
+  ],
+  "productFinancialMetricsCases": [
+    {
+      "id": "one-time-item",
+      "description": "Standard quantity multiplication",
+      "input": { "cost": 300, "unit_price": 450, "quantity": 3 },
+      "expected": { "totalCost": 900, "grossMargin": 450, "totalSales": 1350 }
+    },
+    {
+      "id": "monthly-item-ignores-recurrence-multiplier",
+      "description": "Current behavior (PRD FR-15 divergence): computeProductFinancialMetrics ignores monthly x12 recurrence",
+      "input": { "cost": 100, "unit_price": 200, "quantity": 2, "pricing_model": "monthly" },
+      "expected": { "totalCost": 200, "grossMargin": 200, "totalSales": 400 }
+    }
+  ],
+  "overallMarginPercentCases": [
+    {
+      "id": "normal-margin",
+      "totalCost": 750,
+      "totalSales": 1000,
+      "expected": 25
+    },
+    {
+      "id": "zero-sales",
+      "totalCost": 100,
+      "totalSales": 0,
+      "expected": 0
+    }
+  ],
+  "fieldUpdateCases": [
+    {
+      "id": "non-bid-cost-change-reprices-with-margin-rounded-2-decimals",
+      "description": "Updating cost in non-BID mode recalculates unit_price = parseFloat((cost / (1 - margin/100)).toFixed(2))",
+      "current": {
+        "id": "item-1",
+        "organization_id": "org-synth",
+        "deal_id": "deal-synth",
+        "name": "Synthetic Switch",
+        "quantity": 1,
+        "cost": 100,
+        "margin": 30,
+        "unit_price": 142.86,
+        "is_bid": false,
+        "is_usd": false,
+        "present_in_usd": false
+      },
+      "field": "cost",
+      "value": 250,
+      "expected": {
+        "cost": 250,
+        "margin": 30,
+        "unit_price": 357.14,
+        "present_in_usd": false
+      }
+    },
+    {
+      "id": "non-bid-margin-100-produces-infinity-current-behavior",
+      "description": "Current behavior: applyDealProductFieldUpdate has no x1.5 fallback and divides by zero at margin 100%",
+      "current": {
+        "id": "item-2",
+        "organization_id": "org-synth",
+        "deal_id": "deal-synth",
+        "name": "Synthetic Switch",
+        "quantity": 1,
+        "cost": 200,
+        "margin": 20,
+        "unit_price": 250,
+        "is_bid": false,
+        "is_usd": false,
+        "present_in_usd": false
+      },
+      "field": "margin",
+      "value": 100,
+      "expectedUnitPriceIsInfinity": true
+    },
+    {
+      "id": "non-bid-margin-120-produces-negative-price-current-behavior",
+      "description": "Current behavior: margin > 100 produces negative unit_price in applyDealProductFieldUpdate",
+      "current": {
+        "id": "item-3",
+        "organization_id": "org-synth",
+        "deal_id": "deal-synth",
+        "name": "Synthetic Switch",
+        "quantity": 1,
+        "cost": 200,
+        "margin": 20,
+        "unit_price": 250,
+        "is_bid": false,
+        "is_usd": false,
+        "present_in_usd": false
+      },
+      "field": "margin",
+      "value": 120,
+      "expected": {
+        "cost": 200,
+        "margin": 120,
+        "unit_price": -1000,
+        "present_in_usd": false
+      }
+    },
+    {
+      "id": "bid-mode-price-change-recomputes-cost",
+      "description": "In BID mode, editing unit_price recomputes cost from fixed margin",
+      "current": {
+        "id": "item-4",
+        "organization_id": "org-synth",
+        "deal_id": "deal-synth",
+        "name": "Synthetic Bid Item",
+        "quantity": 1,
+        "cost": 800,
+        "margin": 20,
+        "unit_price": 1000,
+        "is_bid": true,
+        "is_usd": false,
+        "present_in_usd": false
+      },
+      "field": "unit_price",
+      "value": 1500,
+      "expected": {
+        "cost": 1200,
+        "margin": 20,
+        "unit_price": 1500,
+        "present_in_usd": false
+      }
+    },
+    {
+      "id": "bid-mode-cost-change-recomputes-margin",
+      "description": "In BID mode, editing cost recomputes margin percentage",
+      "current": {
+        "id": "item-5",
+        "organization_id": "org-synth",
+        "deal_id": "deal-synth",
+        "name": "Synthetic Bid Item",
+        "quantity": 1,
+        "cost": 800,
+        "margin": 20,
+        "unit_price": 1000,
+        "is_bid": true,
+        "is_usd": false,
+        "present_in_usd": false
+      },
+      "field": "cost",
+      "value": 700,
+      "expected": {
+        "cost": 700,
+        "margin": 30,
+        "unit_price": 1000,
+        "present_in_usd": false
+      }
+    },
+    {
+      "id": "bundle-json-description-non-bid-recomputes-cost-and-price",
+      "description": "JSON array in description sums sub-item totals into cost and recalculates unit_price with margin",
+      "current": {
+        "id": "item-6",
+        "organization_id": "org-synth",
+        "deal_id": "deal-synth",
+        "name": "Synthetic Bundle",
+        "quantity": 1,
+        "cost": 100,
+        "margin": 25,
+        "unit_price": 133.33,
+        "is_bid": false,
+        "is_usd": false,
+        "present_in_usd": false
+      },
+      "field": "description",
+      "value": "[{\"sku\":\"SUB-1\",\"description\":\"Sub A\",\"quantity\":2,\"unit_price\":150},{\"sku\":\"SUB-2\",\"description\":\"Sub B\",\"quantity\":1,\"unit_price\":300}]",
+      "expected": {
+        "cost": 600,
+        "margin": 25,
+        "unit_price": 800,
+        "present_in_usd": false
+      }
+    }
+  ]
+}
