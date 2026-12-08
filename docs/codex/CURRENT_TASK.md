@@ -1,3 +1,11 @@
+## Owner-enabled CRM autonomous backlog — Fronteiras administrativas e contexto de tenant
+
+The owner enabled the resident CRM agent to perform cohesive development blocks without repetitive approvals. This task is generated from the root-owned installed campaign policy; it authorizes isolated work, commits and one same-repository draft PR for this block only. Human merge, production/migration, cost-expansion and role-policy gates remain mandatory. Source snapshot: `a84c2c3a2c7cc8014c2c37a8f18fc39e9baeb90d`; candidate branch: `codex/crm-autonomo-admin-tenant-a84c2c3a2c7c`. References (historical; revalidate): #21, #22, #20.
+
+Goal: Revalidate the already hardened administrative, authentication and integration paths; correct only demonstrated fail-open or inconsistent receipt/authorization behavior under the existing role policy. Preserve session semantics and tenant isolation. Do not invent role permissions, modify credential issuance, contact providers or apply migrations.
+
+Model may edit only the exact source paths listed in the controller task receipt and its dedicated regression test. No UI/UX restyling, migrations, dependencies, production, secrets, role expansion, external providers, force push, automatic merge, or deployment. Controller alone may add the exact branch to isolated QA allowlists and register evidence in task documentation. Required exact-head gates: CRM validation, both commercial PostgreSQL fixtures, real local authenticated QA. Keep draft until evidence and owner review. Report actual local tests and limitations; do not assert product or visual acceptance.
+
 ## Owner-enabled CRM autonomous backlog — Operacao, integracoes e limites de IA
 
 The owner enabled the resident CRM agent to perform cohesive development blocks without repetitive approvals. This task is generated from the root-owned installed campaign policy; it authorizes isolated work, commits and one same-repository draft PR for this block only. Human merge, production/migration, cost-expansion and role-policy gates remain mandatory. Source snapshot: `f3389ec9136d3a6f75143c46e04cfa9131a1c243`; candidate branch: `codex/crm-autonomo-operations-f3389ec9136d`. References (historical; revalidate): #23, #24, #20.
