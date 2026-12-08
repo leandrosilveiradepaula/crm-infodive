@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { DealService } from '../DealService';
+import { LeadService } from '../LeadService';
 import { SalesService } from '../SalesService';
 
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: vi.fn() }));
@@ -56,5 +57,159 @@ describe.each([
     it('rejeita erro do RPC mesmo com uma linha correspondente', async () => {
         reply(receipt, { message: 'synthetic RPC failure' });
         await expect(update()).rejects.toThrow();
+    });
+});
+
+const failure = { message: 'synthetic query failure' };
+const activeProfile = { role: 'vendedor', status: 'active' };
+
+function database(...replies: { data: unknown; error?: unknown }[]) {
+    const queries = replies.map(({ data, error = null }) => {
+        const result = { data, error };
+        const query = {
+            select: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockReturnThis(),
+            order: vi.fn().mockReturnThis(),
+            insert: vi.fn().mockReturnThis(),
+            update: vi.fn().mockReturnThis(),
+            delete: vi.fn().mockReturnThis(),
+            single: vi.fn().mockResolvedValue(result),
+            maybeSingle: vi.fn().mockResolvedValue(result),
+            then: (resolve: (value: typeof result) => unknown) => Promise.resolve(result).then(resolve),
+        };
+        return query;
+    });
+    let nextQuery = 0;
+    const from = vi.fn((table: string) => {
+        const query = queries[nextQuery++];
+        if (!query) throw new Error(`Unexpected query: ${table}`);
+        return query;
+    });
+    vi.mocked(createAdminClient).mockReturnValue({ from } as unknown as ReturnType<typeof createAdminClient>);
+    return { from, queries };
+}
+
+describe('leituras do pipeline', () => {
+    it.each([
+        { data: null },
+        { data: { ...activeProfile, status: 'inactive' } },
+        { data: activeProfile, error: failure },
+    ])('bloqueia as leituras após perfil indisponível (%#)', async (reply) => {
+        const { from, queries } = database(reply);
+        await expect(DealService.getPipelineData(ACTOR, ORG)).rejects.toThrow('Perfil indisponível.');
+        expect(from.mock.calls).toEqual([['profiles']]);
+        expect(queries[0].eq).toHaveBeenCalledWith('id', ACTOR);
+        expect(queries[0].eq).toHaveBeenCalledWith('organization_id', ORG);
+    });
+
+    it.each(['vendedor', 'admin', 'manager'])('preserva vazio legítimo e escopo para %s', async (role) => {
+        const { queries } = database({ data: { ...activeProfile, role } }, ...Array.from({ length: 4 }, () => ({ data: [] })));
+        await expect(DealService.getPipelineData(ACTOR, ORG)).resolves.toEqual({
+            deals: [], profile: null, distributors: [], allAccounts: [],
+        });
+        for (const query of queries) expect(query.eq).toHaveBeenCalledWith('organization_id', ORG);
+        expect(queries[1].eq.mock.calls.filter(([column]) => column === 'owner_id'))
+            .toEqual(role === 'vendedor' ? [['owner_id', ACTOR]] : []);
+        expect(queries[1].eq).toHaveBeenCalledWith('deal_products.organization_id', ORG);
+        expect(queries[1].eq).toHaveBeenCalledWith('account_data.organization_id', ORG);
+        expect(queries[3].eq).toHaveBeenCalledWith('relationship_type', 'Distribuidor');
+    });
+
+    it.each([
+        [0, 'oportunidades'], [1, 'perfis'], [2, 'distribuidores'], [3, 'contas'],
+    ] as const)('rejeita falha na leitura %i (%s)', async (index, resource) => {
+        for (const failed of [{ data: [], error: failure }, { data: null }]) {
+            const lists = Array.from({ length: 4 }, (_, i) => i === index ? failed : { data: [] });
+            database({ data: activeProfile }, ...lists);
+            await expect(DealService.getPipelineData(ACTOR, ORG)).rejects.toThrow(resource);
+        }
+    });
+});
+
+describe('detalhes da oportunidade', () => {
+    const deal = { id: ID, organization_id: ORG, owner_id: ACTOR, account_id: OTHER };
+    const details = () => DealService.getDealDetails(ACTOR, ID, ORG);
+    const replies = [
+        { data: deal }, { data: [] }, { data: [] }, { data: { id: OTHER } }, { data: [] }, { data: null },
+    ];
+
+    it('retorna null apenas para oportunidade ausente dentro do escopo', async () => {
+        const { from, queries } = database({ data: activeProfile }, { data: null });
+        await expect(details()).resolves.toBeNull();
+        expect(from.mock.calls).toEqual([['profiles'], ['deals']]);
+        expect(queries[1].eq.mock.calls).toEqual([['id', ID], ['organization_id', ORG], ['owner_id', ACTOR]]);
+        expect(queries[1].maybeSingle).toHaveBeenCalledOnce();
+    });
+
+    it('preserva coleções vazias e procura o responsável apenas no tenant da oportunidade', async () => {
+        const { from, queries } = database({ data: activeProfile }, ...replies);
+        await expect(details()).resolves.toMatchObject({
+            id: ID, owner_profile: null, deal_products: [], deal_activities: [], account: { id: OTHER, contacts: [] },
+        });
+        expect(from.mock.calls).toEqual([
+            ['profiles'], ['deals'], ['deal_products'], ['activities'], ['accounts'], ['account_contacts'], ['profiles'],
+        ]);
+        for (const query of queries) expect(query.eq).toHaveBeenCalledWith('organization_id', ORG);
+        expect(queries[6].eq).toHaveBeenCalledWith('id', ACTOR);
+        expect(queries[6].maybeSingle).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+        [0, 'a oportunidade'], [1, 'produtos'], [2, 'atividades'],
+        [3, 'conta da oportunidade'], [4, 'contatos'], [5, 'responsável'],
+    ] as const)('propaga erro da leitura %i (%s)', async (index, resource) => {
+        database({ data: activeProfile }, ...replies.map((reply, i) => i === index ? { ...reply, error: failure } : reply));
+        await expect(details()).rejects.toThrow(resource);
+    });
+});
+
+describe.each([
+    { method: 'update' as const, write: () => LeadService.updateLead(ACTOR, ID, ORG, { id: OTHER, organization_id: OTHER, status: 'Qualificado' }) },
+    { method: 'delete' as const, write: () => LeadService.deleteLead(ACTOR, ID, ORG) },
+])('recibo de lead ($method)', ({ method, write }) => {
+    it('confirma uma única gravação com identidade e tenant correspondentes', async () => {
+        const { from, queries: [query] } = database({ data: { id: ID, organization_id: ORG } });
+        await expect(write()).resolves.toBe(true);
+        expect(from.mock.calls).toEqual([['leads']]);
+        expect(query[method]).toHaveBeenCalledOnce();
+        if (method === 'update') expect(query.update).toHaveBeenCalledWith({ status: 'Qualificado' });
+        expect(query.eq.mock.calls).toEqual([['id', ID], ['organization_id', ORG]]);
+        expect(query.select).toHaveBeenCalledWith('id, organization_id');
+        expect(query.maybeSingle).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+        { data: null },
+        { data: { id: OTHER, organization_id: ORG } },
+        { data: { id: ID, organization_id: OTHER } },
+        { data: { id: ID, organization_id: ORG }, error: failure },
+    ])('rejeita gravação sem confirmação e não repete a mutação (%#)', async (reply) => {
+        const { from, queries: [query] } = database(reply);
+        await expect(write()).rejects.toThrow();
+        expect(from).toHaveBeenCalledOnce();
+        expect(query[method]).toHaveBeenCalledOnce();
+    });
+});
+
+describe('criação de lead', () => {
+    it('valida o tenant do recibo e devolve a linha criada', async () => {
+        const row = { id: ID, organization_id: ORG, company: 'Empresa' };
+        const { from, queries: [query] } = database({ data: row });
+        await expect(LeadService.createLead(ACTOR, ORG, { organization_id: OTHER })).resolves.toEqual(row);
+        expect(from.mock.calls).toEqual([['leads']]);
+        expect(query.insert).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ organization_id: ORG })]);
+    });
+
+    it.each([
+        { data: null },
+        { data: { id: '', organization_id: ORG } },
+        { data: { id: OTHER, organization_id: ORG } },
+        { data: { id: ID, organization_id: OTHER } },
+        { data: { id: ID, organization_id: ORG }, error: failure },
+    ])('rejeita recibo inválido de inserção (%#)', async (reply) => {
+        const { from, queries: [query] } = database(reply);
+        await expect(LeadService.createLead(ACTOR, ORG, { id: ID })).rejects.toThrow();
+        expect(from).toHaveBeenCalledOnce();
+        expect(query.insert).toHaveBeenCalledOnce();
     });
 });

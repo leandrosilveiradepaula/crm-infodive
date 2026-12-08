@@ -12,7 +12,7 @@ export class LeadService {
             .eq('organization_id', organizationId)
             .order('created_at', { ascending: false });
 
-        if (error) throw new Error('Não foi possível carregar os leads.');
+        if (error || !Array.isArray(data)) throw new Error('Não foi possível carregar os leads.');
         return data as Lead[];
     }
 
@@ -38,7 +38,10 @@ export class LeadService {
             .select()
             .single();
 
-        if (error) throw new Error('Não foi possível salvar o lead.');
+        if (error || typeof data?.id !== 'string' || !data.id.trim() || data.organization_id !== organizationId ||
+            (lead.id != null && data.id !== lead.id)) {
+            throw new Error('Não foi possível salvar o lead.');
+        }
         return data;
     }
 
@@ -57,23 +60,27 @@ export class LeadService {
         if (updates.zip) normalizedUpdates.zip = normalizeZip(updates.zip);
         if (updates.interest) normalizedUpdates.interest = normalizeCasing(updates.interest, 'name');
 
-        const { error } = await supabase
+        const { data, error } = await supabase
             .from('leads')
             .update(normalizedUpdates)
             .eq('id', id)
-            .eq('organization_id', organizationId);
-        if (error) throw new Error('Não foi possível atualizar o lead.');
+            .eq('organization_id', organizationId)
+            .select('id, organization_id')
+            .maybeSingle();
+        if (error || data?.id !== id || data.organization_id !== organizationId) throw new Error('Não foi possível atualizar o lead.');
         return true;
     }
 
     static async deleteLead(userId: string, id: string, organizationId: string) {
         const supabase = createAdminClient();
-        const { error } = await supabase
+        const { data, error } = await supabase
             .from('leads')
             .delete()
             .eq('id', id)
-            .eq('organization_id', organizationId);
-        if (error) throw new Error('Não foi possível excluir o lead.');
+            .eq('organization_id', organizationId)
+            .select('id, organization_id')
+            .maybeSingle();
+        if (error || data?.id !== id || data.organization_id !== organizationId) throw new Error('Não foi possível excluir o lead.');
         return true;
     }
 
