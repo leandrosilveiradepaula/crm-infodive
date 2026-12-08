@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ImportCustomersModal } from '@/components/customers/ImportCustomersModal';
 import { parseImportFile } from '@/components/pipeline/importDealProductsHelpers';
-import { LEGACY_XLS_UNSUPPORTED_ERROR } from '@/utils/excelParser';
+import { LEGACY_XLS_UNSUPPORTED_ERROR, parseExcel } from '@/utils/excelParser';
 
 const mocks = vi.hoisted(() => ({
     toastSuccess: vi.fn(),
@@ -78,6 +78,30 @@ describe('ExcelJS spreadsheet imports (customers and deal products)', () => {
             expect(result.mapping.sku).toBe('SKU');
             expect(result.mapping.name).toBe('Produto');
             expect(result.mapping.cost).toBe('Custo');
+        });
+
+        it('discards completely empty rows between header and data and serializes Date cells as ISO strings', async () => {
+            const quotationDate = new Date(Date.UTC(2026, 11, 8, 0, 0, 0));
+            const file = await createSyntheticXlsxFile(
+                [
+                    ['SKU', 'Produto', 'Qtd', 'Custo', 'Validade'],
+                    [],
+                    ['HW-300', 'Servidor Blade', 1, 12500, quotationDate],
+                ],
+                'cotacao-vazia-e-data.xlsx',
+            );
+
+            const rawRows = await parseExcel(file);
+            expect(rawRows).toEqual([
+                ['SKU', 'Produto', 'Qtd', 'Custo', 'Validade'],
+                ['HW-300', 'Servidor Blade', 1, 12500, '2026-12-08T00:00:00.000Z'],
+            ]);
+
+            const result = await parseImportFile(file, vi.fn());
+            expect(result.headers).toEqual(['SKU', 'Produto', 'Qtd', 'Custo', 'Validade']);
+            expect(result.rows).toEqual([
+                ['HW-300', 'Servidor Blade', 1, 12500, '2026-12-08T00:00:00.000Z'],
+            ]);
         });
 
         it('parses synthetic CSV spreadsheets', async () => {
