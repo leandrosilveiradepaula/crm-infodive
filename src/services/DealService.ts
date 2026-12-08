@@ -25,13 +25,14 @@ export class DealService {
         const supabase = createAdminClient();
 
         // 1. Fetch current user profile to check role
-        const { data: currentUserProfile } = await supabase
+        const { data: currentUserProfile, error: profileError } = await supabase
             .from('profiles')
             .select('role,status')
             .eq('id', userId).eq('organization_id', organizationId).eq('status','active')
             .single();
 
-        const isAdminOrManager = ['admin','manager'].includes(currentUserProfile?.role);
+        if (profileError || currentUserProfile?.status !== 'active') throw new Error('Perfil indisponível.');
+        const isAdminOrManager = ['admin','manager'].includes(currentUserProfile.role);
 
         // 2. Fetch Deals with conditional filtering
         let query = supabase
@@ -41,7 +42,9 @@ export class DealService {
                 deal_products(*),
                 account_data:accounts!deals_account_id_fkey(id, name)
             `)
-            .eq('organization_id', organizationId);
+            .eq('organization_id', organizationId)
+            .eq('deal_products.organization_id', organizationId)
+            .eq('account_data.organization_id', organizationId);
 
         // Apply ownership filter for sales/vendors
         if (!isAdminOrManager) {
@@ -50,17 +53,16 @@ export class DealService {
 
         const { data: deals, error } = await query.order('created_at', { ascending: false });
 
-        if (error) {
-            console.error('[DealService] pipeline data fetch failed');
-            return { deals: [], profile: null, distributors: [], allAccounts: [] };
-        }
+        if (error || !Array.isArray(deals)) throw new Error('Não foi possível carregar as oportunidades.');
 
         // 3. Fetch Profiles for mapping
-        const { data: allProfiles } = await supabase
+        const { data: allProfiles, error: profilesError } = await supabase
             .from('profiles')
             .select('id, full_name, avatar_url, commission_rules').eq('organization_id', organizationId);
 
-        const profilesMap = (allProfiles || []).reduce((acc: Record<string, Profile>, p) => {
+        if (profilesError || !Array.isArray(allProfiles)) throw new Error('Não foi possível carregar os perfis.');
+
+        const profilesMap = allProfiles.reduce((acc: Record<string, Profile>, p) => {
             acc[p.id] = p as Profile;
             return acc;
         }, {} as Record<string, Profile>);
@@ -68,7 +70,7 @@ export class DealService {
         const profile = profilesMap[userId] || null;
 
         // 3. Map Data
-        const finalDeals: Deal[] = (deals || []).map((d) => {
+        const finalDeals: Deal[] = deals.map((d) => {
             const ownerProfile = profilesMap[d.owner_id] || null;
             return {
                 ...d,
@@ -87,22 +89,22 @@ export class DealService {
             .eq('relationship_type', 'Distribuidor')
             .order('name');
 
-        if (distError) {
-            console.error('[DealService] pipeline distributors fetch failed');
-        }
+        if (distError || !Array.isArray(distributors)) throw new Error('Não foi possível carregar os distribuidores.');
 
         // 5. Fetch all accounts (for Manufacturer mapping)
-        const { data: allAccounts } = await supabase
+        const { data: allAccounts, error: accountsError } = await supabase
             .from('accounts')
             .select('id, name, logo_url, relationship_type, account_contacts(id, name, email, mobile_phone, landline_phone, role)')
             .eq('organization_id', organizationId)
             .order('name');
 
+        if (accountsError || !Array.isArray(allAccounts)) throw new Error('Não foi possível carregar as contas.');
+
         return {
             deals: finalDeals,
             profile: profile as Profile | null,
-            distributors: (distributors || []) as unknown as Account[],
-            allAccounts: (allAccounts || []) as unknown as Account[]
+            distributors: distributors as unknown as Account[],
+            allAccounts: allAccounts as unknown as Account[]
         };
     }
 
@@ -126,52 +128,57 @@ export class DealService {
             query = query.eq('owner_id', userId);
         }
 
-        const { data: deal, error } = await query.single();
+        const { data: deal, error } = await query.maybeSingle();
+        if (error) throw new Error('Não foi possível carregar a oportunidade.');
+        if (!deal) return null;
 
-        if (error) {
-            console.error('[DealService] deal details fetch failed');
-            return null;
-        }
-
-        const { data: products } = await supabase
+        const { data: products, error: productsError } = await supabase
             .from('deal_products')
             .select('*')
             .eq('deal_id', dealId)
             .eq('organization_id', organizationId)
             .order('display_order', { ascending: true });
 
-        const { data: activities } = await supabase
+        if (productsError || !Array.isArray(products)) throw new Error('Não foi possível carregar os produtos da oportunidade.');
+
+        const { data: activities, error: activitiesError } = await supabase
             .from('activities')
             .select('*')
             .eq('deal_id', dealId)
             .eq('organization_id', organizationId)
             .order('created_at', { ascending: false });
 
+        if (activitiesError || !Array.isArray(activities)) throw new Error('Não foi possível carregar as atividades da oportunidade.');
+
         let account: Account | null = null;
         if (deal.account_id) {
-            const { data: acc } = await supabase
+            const { data: acc, error: accountError } = await supabase
                 .from('accounts')
                 .select('*')
                 .eq('id', deal.account_id)
                 .eq('organization_id', organizationId)
-                .single();
+                .maybeSingle();
+            if (accountError) throw new Error('Não foi possível carregar a conta da oportunidade.');
             if (acc) {
-                const { data: contacts } = await supabase
+                const { data: contacts, error: contactsError } = await supabase
                     .from('account_contacts')
                     .select('*')
                     .eq('account_id', acc.id)
                     .eq('organization_id', organizationId);
-                account = { ...(acc as any as Account), contacts: (contacts || []) as any };
+                if (contactsError || !Array.isArray(contacts)) throw new Error('Não foi possível carregar os contatos da conta.');
+                account = { ...(acc as Account), contacts };
             }
         }
 
         let owner_profile: Profile | null = null;
         if (deal.owner_id) {
-            const { data: profile } = await supabase
+            const { data: profile, error: ownerError } = await supabase
                 .from('profiles')
                 .select('id, full_name, avatar_url, commission_rules')
                 .eq('id', deal.owner_id)
-                .single();
+                .eq('organization_id', organizationId)
+                .maybeSingle();
+            if (ownerError) throw new Error('Não foi possível carregar o responsável pela oportunidade.');
             if (profile) {
                 owner_profile = profile as Profile;
             }
@@ -180,8 +187,8 @@ export class DealService {
         return {
             ...deal,
             owner_profile,
-            deal_products: products ? sortProductsHierarchically(products as DealProduct[]) : [],
-            deal_activities: (activities || []) as Activity[],
+            deal_products: sortProductsHierarchically(products as DealProduct[]),
+            deal_activities: activities as Activity[],
             account: account
         } as Deal;
     }
