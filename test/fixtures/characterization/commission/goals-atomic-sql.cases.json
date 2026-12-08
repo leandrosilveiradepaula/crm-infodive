@@ -1,0 +1,373 @@
+{
+  "description": "Synthetic PostgreSQL characterization cases freezing public.crm_apply_goals_atomic output (monthly_goal, yearly_goal, quarterly_goals q1..q4) and validation errors.",
+  "validCases": [
+    {
+      "id": "equal-weights-three-profiles-33-33-34",
+      "description": "Explicit equal weights matching DistributionModal rounding (33.33 / 33.33 / 33.34) with equal quarters (25/25/25/25)",
+      "profiles": [
+        { "key": "alpha", "role": "admin" },
+        { "key": "beta", "role": "vendedor" },
+        { "key": "gama", "role": "vendedor" }
+      ],
+      "revenueGoal": 120000,
+      "quarterlyPercentages": { "q1": 25, "q2": 25, "q3": 25, "q4": 25 },
+      "weights": [
+        { "key": "alpha", "weight": 33.33 },
+        { "key": "beta", "weight": 33.33 },
+        { "key": "gama", "weight": 33.34 }
+      ],
+      "expectedUpdated": 3,
+      "expectedProfiles": {
+        "alpha": {
+          "monthly_goal": 39996,
+          "yearly_goal": 479952,
+          "quarterly_goals": { "q1": 119988, "q2": 119988, "q3": 119988, "q4": 119988 }
+        },
+        "beta": {
+          "monthly_goal": 39996,
+          "yearly_goal": 479952,
+          "quarterly_goals": { "q1": 119988, "q2": 119988, "q3": 119988, "q4": 119988 }
+        },
+        "gama": {
+          "monthly_goal": 40008,
+          "yearly_goal": 480096,
+          "quarterly_goals": { "q1": 120024, "q2": 120024, "q3": 120024, "q4": 120024 }
+        }
+      }
+    },
+    {
+      "id": "custom-weights-seasonal-quarters-50-30-20",
+      "description": "Custom seller weights (50 / 30 / 20) with seasonal quarterly percentages (15 / 25 / 30 / 30)",
+      "profiles": [
+        { "key": "alpha", "role": "admin" },
+        { "key": "beta", "role": "vendedor" },
+        { "key": "gama", "role": "vendedor" }
+      ],
+      "revenueGoal": 150000,
+      "quarterlyPercentages": { "q1": 15, "q2": 25, "q3": 30, "q4": 30 },
+      "weights": [
+        { "key": "alpha", "weight": 50 },
+        { "key": "beta", "weight": 30 },
+        { "key": "gama", "weight": 20 }
+      ],
+      "expectedUpdated": 3,
+      "expectedProfiles": {
+        "alpha": {
+          "monthly_goal": 75000,
+          "yearly_goal": 900000,
+          "quarterly_goals": { "q1": 135000, "q2": 225000, "q3": 270000, "q4": 270000 }
+        },
+        "beta": {
+          "monthly_goal": 45000,
+          "yearly_goal": 540000,
+          "quarterly_goals": { "q1": 81000, "q2": 135000, "q3": 162000, "q4": 162000 }
+        },
+        "gama": {
+          "monthly_goal": 30000,
+          "yearly_goal": 360000,
+          "quarterly_goals": { "q1": 54000, "q2": 90000, "q3": 108000, "q4": 108000 }
+        }
+      }
+    },
+    {
+      "id": "null-weights-equal-1-over-3-and-null-quarters-default-25",
+      "description": "p_weights IS NULL distributes 1.0/v_count across all 3 profiles and coalesces NULL quarterly_percentages to 25/25/25/25",
+      "profiles": [
+        { "key": "alpha", "role": "admin" },
+        { "key": "beta", "role": "vendedor" },
+        { "key": "gama", "role": "vendedor" }
+      ],
+      "revenueGoal": 120000,
+      "quarterlyPercentages": null,
+      "weights": null,
+      "expectedUpdated": 3,
+      "expectedProfiles": {
+        "alpha": {
+          "monthly_goal": 40000,
+          "yearly_goal": 480000,
+          "quarterly_goals": { "q1": 120000, "q2": 120000, "q3": 120000, "q4": 120000 }
+        },
+        "beta": {
+          "monthly_goal": 40000,
+          "yearly_goal": 480000,
+          "quarterly_goals": { "q1": 120000, "q2": 120000, "q3": 120000, "q4": 120000 }
+        },
+        "gama": {
+          "monthly_goal": 40000,
+          "yearly_goal": 480000,
+          "quarterly_goals": { "q1": 120000, "q2": 120000, "q3": 120000, "q4": 120000 }
+        }
+      }
+    },
+    {
+      "id": "null-weights-equal-1-over-4-seasonal-quarters",
+      "description": "p_weights IS NULL distributes exact 1/4 across 4 profiles with custom seasonal quarters (10/20/30/40)",
+      "profiles": [
+        { "key": "alpha", "role": "admin" },
+        { "key": "beta", "role": "vendedor" },
+        { "key": "gama", "role": "vendedor" },
+        { "key": "delta", "role": "vendedor" }
+      ],
+      "revenueGoal": 100000,
+      "quarterlyPercentages": { "q1": 10, "q2": 20, "q3": 30, "q4": 40 },
+      "weights": null,
+      "expectedUpdated": 4,
+      "expectedProfiles": {
+        "alpha": {
+          "monthly_goal": 25000,
+          "yearly_goal": 300000,
+          "quarterly_goals": { "q1": 30000, "q2": 60000, "q3": 90000, "q4": 120000 }
+        },
+        "beta": {
+          "monthly_goal": 25000,
+          "yearly_goal": 300000,
+          "quarterly_goals": { "q1": 30000, "q2": 60000, "q3": 90000, "q4": 120000 }
+        },
+        "gama": {
+          "monthly_goal": 25000,
+          "yearly_goal": 300000,
+          "quarterly_goals": { "q1": 30000, "q2": 60000, "q3": 90000, "q4": 120000 }
+        },
+        "delta": {
+          "monthly_goal": 25000,
+          "yearly_goal": 300000,
+          "quarterly_goals": { "q1": 30000, "q2": 60000, "q3": 90000, "q4": 120000 }
+        }
+      }
+    },
+    {
+      "id": "zero-weight-seller-60-40-0",
+      "description": "Seller with 0% weight receives zero monthly, yearly, and quarterly goals while remaining recipients sum to 100%",
+      "profiles": [
+        { "key": "alpha", "role": "admin" },
+        { "key": "beta", "role": "vendedor" },
+        { "key": "gama", "role": "vendedor" }
+      ],
+      "revenueGoal": 100000,
+      "quarterlyPercentages": { "q1": 20, "q2": 30, "q3": 25, "q4": 25 },
+      "weights": [
+        { "key": "alpha", "weight": 60 },
+        { "key": "beta", "weight": 40 },
+        { "key": "gama", "weight": 0 }
+      ],
+      "expectedUpdated": 3,
+      "expectedProfiles": {
+        "alpha": {
+          "monthly_goal": 60000,
+          "yearly_goal": 720000,
+          "quarterly_goals": { "q1": 144000, "q2": 216000, "q3": 180000, "q4": 180000 }
+        },
+        "beta": {
+          "monthly_goal": 40000,
+          "yearly_goal": 480000,
+          "quarterly_goals": { "q1": 96000, "q2": 144000, "q3": 120000, "q4": 120000 }
+        },
+        "gama": {
+          "monthly_goal": 0,
+          "yearly_goal": 0,
+          "quarterly_goals": { "q1": 0, "q2": 0, "q3": 0, "q4": 0 }
+        }
+      }
+    },
+    {
+      "id": "tolerance-divergence-sum-99-8-accepted-by-sql-0-5-threshold",
+      "description": "Sum 99.8% (|sum - 100| = 0.2 < 0.5) is accepted by SQL without renormalizing weights (distributed monthly total is 99800 instead of 100000)",
+      "profiles": [
+        { "key": "alpha", "role": "admin" },
+        { "key": "beta", "role": "vendedor" },
+        { "key": "gama", "role": "vendedor" }
+      ],
+      "revenueGoal": 100000,
+      "quarterlyPercentages": { "q1": 25, "q2": 25, "q3": 25, "q4": 25 },
+      "weights": [
+        { "key": "alpha", "weight": 50 },
+        { "key": "beta", "weight": 49.8 },
+        { "key": "gama", "weight": 0 }
+      ],
+      "expectedUpdated": 3,
+      "expectedProfiles": {
+        "alpha": {
+          "monthly_goal": 50000,
+          "yearly_goal": 600000,
+          "quarterly_goals": { "q1": 150000, "q2": 150000, "q3": 150000, "q4": 150000 }
+        },
+        "beta": {
+          "monthly_goal": 49800,
+          "yearly_goal": 597600,
+          "quarterly_goals": { "q1": 149400, "q2": 149400, "q3": 149400, "q4": 149400 }
+        },
+        "gama": {
+          "monthly_goal": 0,
+          "yearly_goal": 0,
+          "quarterly_goals": { "q1": 0, "q2": 0, "q3": 0, "q4": 0 }
+        }
+      }
+    },
+    {
+      "id": "tolerance-boundary-sum-99-51-accepted-by-sql",
+      "description": "Lower back tolerance boundary: sum 99.51% (|sum - 100| = 0.49 < 0.5) is accepted by SQL",
+      "profiles": [
+        { "key": "alpha", "role": "admin" },
+        { "key": "beta", "role": "vendedor" },
+        { "key": "gama", "role": "vendedor" }
+      ],
+      "revenueGoal": 100000,
+      "quarterlyPercentages": { "q1": 25, "q2": 25, "q3": 25, "q4": 25 },
+      "weights": [
+        { "key": "alpha", "weight": 50 },
+        { "key": "beta", "weight": 49.51 },
+        { "key": "gama", "weight": 0 }
+      ],
+      "expectedUpdated": 3,
+      "expectedProfiles": {
+        "alpha": {
+          "monthly_goal": 50000,
+          "yearly_goal": 600000,
+          "quarterly_goals": { "q1": 150000, "q2": 150000, "q3": 150000, "q4": 150000 }
+        },
+        "beta": {
+          "monthly_goal": 49510,
+          "yearly_goal": 594120,
+          "quarterly_goals": { "q1": 148530, "q2": 148530, "q3": 148530, "q4": 148530 }
+        },
+        "gama": {
+          "monthly_goal": 0,
+          "yearly_goal": 0,
+          "quarterly_goals": { "q1": 0, "q2": 0, "q3": 0, "q4": 0 }
+        }
+      }
+    },
+    {
+      "id": "tolerance-boundary-sum-100-49-accepted-by-sql",
+      "description": "Upper back tolerance boundary: sum 100.49% (|sum - 100| = 0.49 < 0.5) is accepted by SQL",
+      "profiles": [
+        { "key": "alpha", "role": "admin" },
+        { "key": "beta", "role": "vendedor" },
+        { "key": "gama", "role": "vendedor" }
+      ],
+      "revenueGoal": 100000,
+      "quarterlyPercentages": { "q1": 25, "q2": 25, "q3": 25, "q4": 25 },
+      "weights": [
+        { "key": "alpha", "weight": 50 },
+        { "key": "beta", "weight": 50.49 },
+        { "key": "gama", "weight": 0 }
+      ],
+      "expectedUpdated": 3,
+      "expectedProfiles": {
+        "alpha": {
+          "monthly_goal": 50000,
+          "yearly_goal": 600000,
+          "quarterly_goals": { "q1": 150000, "q2": 150000, "q3": 150000, "q4": 150000 }
+        },
+        "beta": {
+          "monthly_goal": 50490,
+          "yearly_goal": 605880,
+          "quarterly_goals": { "q1": 151470, "q2": 151470, "q3": 151470, "q4": 151470 }
+        },
+        "gama": {
+          "monthly_goal": 0,
+          "yearly_goal": 0,
+          "quarterly_goals": { "q1": 0, "q2": 0, "q3": 0, "q4": 0 }
+        }
+      }
+    }
+  ],
+  "rejectedCases": [
+    {
+      "id": "rejected-sum-99-5-at-tolerance-limit",
+      "description": "Weight sum 99.5% (abs(sum - 100) = 0.5 >= 0.5) is rejected with CRM_GOALS_WEIGHTS_INVALID",
+      "profiles": [
+        { "key": "alpha", "role": "admin" },
+        { "key": "beta", "role": "vendedor" },
+        { "key": "gama", "role": "vendedor" }
+      ],
+      "revenueGoal": 100000,
+      "quarterlyPercentages": { "q1": 25, "q2": 25, "q3": 25, "q4": 25 },
+      "weights": [
+        { "key": "alpha", "weight": 50 },
+        { "key": "beta", "weight": 49.5 },
+        { "key": "gama", "weight": 0 }
+      ],
+      "expectedError": "CRM_GOALS_WEIGHTS_INVALID"
+    },
+    {
+      "id": "rejected-sum-100-5-at-tolerance-limit",
+      "description": "Weight sum 100.5% (abs(sum - 100) = 0.5 >= 0.5) is rejected with CRM_GOALS_WEIGHTS_INVALID",
+      "profiles": [
+        { "key": "alpha", "role": "admin" },
+        { "key": "beta", "role": "vendedor" },
+        { "key": "gama", "role": "vendedor" }
+      ],
+      "revenueGoal": 100000,
+      "quarterlyPercentages": { "q1": 25, "q2": 25, "q3": 25, "q4": 25 },
+      "weights": [
+        { "key": "alpha", "weight": 50 },
+        { "key": "beta", "weight": 50.5 },
+        { "key": "gama", "weight": 0 }
+      ],
+      "expectedError": "CRM_GOALS_WEIGHTS_INVALID"
+    },
+    {
+      "id": "rejected-missing-recipient-in-weights",
+      "description": "Weights array missing one organization profile is rejected with CRM_GOALS_WEIGHTS_INVALID",
+      "profiles": [
+        { "key": "alpha", "role": "admin" },
+        { "key": "beta", "role": "vendedor" },
+        { "key": "gama", "role": "vendedor" }
+      ],
+      "revenueGoal": 100000,
+      "quarterlyPercentages": { "q1": 25, "q2": 25, "q3": 25, "q4": 25 },
+      "weights": [
+        { "key": "alpha", "weight": 50 },
+        { "key": "beta", "weight": 50 }
+      ],
+      "expectedError": "CRM_GOALS_WEIGHTS_INVALID"
+    },
+    {
+      "id": "rejected-negative-weight",
+      "description": "Negative weight is rejected with CRM_GOALS_WEIGHTS_INVALID",
+      "profiles": [
+        { "key": "alpha", "role": "admin" },
+        { "key": "beta", "role": "vendedor" },
+        { "key": "gama", "role": "vendedor" }
+      ],
+      "revenueGoal": 100000,
+      "quarterlyPercentages": { "q1": 25, "q2": 25, "q3": 25, "q4": 25 },
+      "weights": [
+        { "key": "alpha", "weight": -10 },
+        { "key": "beta", "weight": 60 },
+        { "key": "gama", "weight": 50 }
+      ],
+      "expectedError": "CRM_GOALS_WEIGHTS_INVALID"
+    },
+    {
+      "id": "rejected-duplicate-recipient",
+      "description": "Duplicate user_id in weights is rejected with CRM_GOALS_WEIGHTS_INVALID",
+      "profiles": [
+        { "key": "alpha", "role": "admin" },
+        { "key": "beta", "role": "vendedor" },
+        { "key": "gama", "role": "vendedor" }
+      ],
+      "revenueGoal": 100000,
+      "quarterlyPercentages": { "q1": 25, "q2": 25, "q3": 25, "q4": 25 },
+      "weights": [
+        { "key": "alpha", "weight": 50 },
+        { "key": "alpha", "weight": 50 },
+        { "key": "beta", "weight": 0 }
+      ],
+      "expectedError": "CRM_GOALS_WEIGHTS_INVALID"
+    },
+    {
+      "id": "rejected-invalid-quarters-sum",
+      "description": "Scenario with quarterly percentages summing to 120% is rejected with CRM_GOALS_QUARTERS_INVALID",
+      "profiles": [
+        { "key": "alpha", "role": "admin" },
+        { "key": "beta", "role": "vendedor" }
+      ],
+      "revenueGoal": 100000,
+      "quarterlyPercentages": { "q1": 30, "q2": 30, "q3": 30, "q4": 30 },
+      "weights": null,
+      "expectedError": "CRM_GOALS_QUARTERS_INVALID"
+    }
+  ]
+}

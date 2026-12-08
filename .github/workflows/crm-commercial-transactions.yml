@@ -10,6 +10,7 @@ on:
       - 'back/test/test_legacy_proposal_reconcile.py'
       - 'back/test/characterization/**'
       - 'test/fixtures/characterization/closing/**'
+      - 'test/fixtures/characterization/commission/**'
       - 'test/e2e/local-qa/commercial-transaction-fixture.sql'
       - 'test/e2e/local-qa/commercial-observed-shape.sql'
       - 'test/fixtures/sql/QA_SUPABASE_*.sql'
