@@ -1,0 +1,147 @@
+{
+  "description": "Synthetic characterization cases freezing currencyPricingEdit.ts BRL/USD exchange rate behavior (Story 1.1).",
+  "cases": [
+    {
+      "id": "activate-usd-without-rate-preserves-brl-snapshot",
+      "description": "Activating USD without exchange_rate keeps BRL cost/unit_price and forces present_in_usd false",
+      "current": {
+        "cost": 400,
+        "unit_price": 500,
+        "margin": 20,
+        "is_usd": false,
+        "present_in_usd": true,
+        "is_bid": false
+      },
+      "field": "is_usd",
+      "value": true,
+      "expectedOk": true,
+      "expectedProduct": {
+        "is_usd": true,
+        "cost": 400,
+        "unit_price": 500,
+        "margin": 20,
+        "present_in_usd": false
+      },
+      "expectedUndefinedFields": ["usd_cost", "exchange_rate"]
+    },
+    {
+      "id": "activate-usd-with-valid-rate-derives-usd-cost-and-rounds",
+      "description": "Activating USD with existing BRL cost=500 and exchange_rate=5.37 derives usd_cost=93.11 and reprices cost=500.00, unit_price=625.00",
+      "current": {
+        "cost": 500,
+        "unit_price": 625,
+        "margin": 20,
+        "is_usd": false,
+        "usd_cost": 0,
+        "exchange_rate": 5.37,
+        "present_in_usd": false,
+        "is_bid": false
+      },
+      "field": "is_usd",
+      "value": true,
+      "expectedOk": true,
+      "expectedProduct": {
+        "is_usd": true,
+        "usd_cost": 93.11,
+        "exchange_rate": 5.37,
+        "cost": 500,
+        "unit_price": 625,
+        "margin": 20,
+        "present_in_usd": false
+      }
+    },
+    {
+      "id": "edit-exchange-rate-reprices-brl-cost-and-price",
+      "description": "Updating exchange_rate in USD mode multiplies usd_cost * exchange_rate (rounded to cents) then applies margin",
+      "current": {
+        "cost": 500,
+        "unit_price": 625,
+        "margin": 25,
+        "is_usd": true,
+        "usd_cost": 120.5,
+        "exchange_rate": 5.0,
+        "present_in_usd": true,
+        "is_bid": false
+      },
+      "field": "exchange_rate",
+      "value": 5.45,
+      "expectedOk": true,
+      "expectedProduct": {
+        "is_usd": true,
+        "usd_cost": 120.5,
+        "exchange_rate": 5.45,
+        "cost": 656.73,
+        "unit_price": 875.64,
+        "margin": 25,
+        "present_in_usd": true
+      }
+    },
+    {
+      "id": "edit-usd-cost-with-margin-100-rejected",
+      "description": "Unlike calculateSalesPriceFromCost, applyCurrencyPricingEdit rejects margin >= 100",
+      "current": {
+        "cost": 400,
+        "unit_price": 500,
+        "margin": 100,
+        "is_usd": true,
+        "usd_cost": 80,
+        "exchange_rate": 5.0,
+        "present_in_usd": true,
+        "is_bid": false
+      },
+      "field": "usd_cost",
+      "value": 90,
+      "expectedOk": false
+    },
+    {
+      "id": "clear-exchange-rate-keeps-snapshot-and-disables-present-in-usd",
+      "description": "Clearing exchange_rate to null preserves BRL cost/unit_price and sets present_in_usd false",
+      "current": {
+        "cost": 520,
+        "unit_price": 650,
+        "margin": 20,
+        "is_usd": true,
+        "usd_cost": 100,
+        "exchange_rate": 5.2,
+        "present_in_usd": true,
+        "is_bid": false
+      },
+      "field": "exchange_rate",
+      "value": null,
+      "expectedOk": true,
+      "expectedProduct": {
+        "is_usd": true,
+        "usd_cost": 100,
+        "cost": 520,
+        "unit_price": 650,
+        "present_in_usd": false
+      },
+      "expectedUndefinedFields": ["exchange_rate"]
+    },
+    {
+      "id": "bid-mode-ignores-usd-repricing",
+      "description": "BID products keep their BRL cost/unit_price when exchange_rate changes",
+      "current": {
+        "cost": 400,
+        "unit_price": 500,
+        "margin": 20,
+        "is_usd": true,
+        "usd_cost": 80,
+        "exchange_rate": 5.0,
+        "present_in_usd": true,
+        "is_bid": true
+      },
+      "field": "exchange_rate",
+      "value": 6.5,
+      "expectedOk": true,
+      "expectedProduct": {
+        "is_usd": true,
+        "usd_cost": 80,
+        "exchange_rate": 6.5,
+        "cost": 400,
+        "unit_price": 500,
+        "present_in_usd": true
+      }
+    }
+  ]
+}

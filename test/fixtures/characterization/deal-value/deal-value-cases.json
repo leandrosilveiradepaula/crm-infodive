@@ -1,0 +1,310 @@
+{
+  "description": "Synthetic characterization cases freezing current calculateDealValue and calculateDealTotalCost behavior (Story 1.1).",
+  "cases": [
+    {
+      "id": "empty-products",
+      "description": "Empty product list yields zero value and zero cost",
+      "products": [],
+      "expectedDealValue": 0,
+      "expectedTotalCost": 0
+    },
+    {
+      "id": "single-root-brl-one-time",
+      "description": "Single non-optional BRL one-time root item",
+      "products": [
+        {
+          "id": "p-root-1",
+          "name": "Synthetic Server Node",
+          "unit_price": 12500.5,
+          "cost": 9000.25,
+          "quantity": 2,
+          "pricing_model": "one_time",
+          "is_optional": false,
+          "parent_id": null
+        }
+      ],
+      "expectedDealValue": 25001,
+      "expectedTotalCost": 18000.5
+    },
+    {
+      "id": "root-child-grandchild-mixed-recurrence",
+      "description": "Non-optional root with monthly child and annual grandchild sums recursively with per-item recurrence multiplier",
+      "products": [
+        {
+          "id": "p-root",
+          "name": "Synthetic Platform Bundle",
+          "unit_price": 1000,
+          "cost": 600,
+          "quantity": 1,
+          "pricing_model": "one_time",
+          "is_optional": false,
+          "parent_id": null
+        },
+        {
+          "id": "p-child-monthly",
+          "name": "Synthetic Managed Support Monthly",
+          "unit_price": 250,
+          "cost": 120,
+          "quantity": 2,
+          "pricing_model": "monthly",
+          "is_optional": false,
+          "parent_id": "p-root"
+        },
+        {
+          "id": "p-grandchild-annual",
+          "name": "Synthetic Annual License Add-on",
+          "unit_price": 400,
+          "cost": 200,
+          "quantity": 3,
+          "pricing_model": "annual",
+          "is_optional": false,
+          "parent_id": "p-child-monthly"
+        }
+      ],
+      "expectedDealValue": 8200,
+      "expectedTotalCost": 4080
+    },
+    {
+      "id": "base-root-ignores-optional-root",
+      "description": "When non-optional base value is positive, optional root items are ignored even if more expensive",
+      "products": [
+        {
+          "id": "p-base",
+          "name": "Synthetic Base Hardware",
+          "unit_price": 500,
+          "cost": 350,
+          "quantity": 2,
+          "pricing_model": "one_time",
+          "is_optional": false,
+          "parent_id": null
+        },
+        {
+          "id": "p-opt-high",
+          "name": "Synthetic Optional Enterprise Pack",
+          "unit_price": 5000,
+          "cost": 3500,
+          "quantity": 1,
+          "pricing_model": "one_time",
+          "is_optional": true,
+          "parent_id": null
+        }
+      ],
+      "expectedDealValue": 1000,
+      "expectedTotalCost": 700
+    },
+    {
+      "id": "base-root-includes-optional-child-current-behavior",
+      "description": "Current behavior: optional child under a non-optional root is still summed into getTreeValue",
+      "products": [
+        {
+          "id": "p-base",
+          "name": "Synthetic Core Appliance",
+          "unit_price": 1000,
+          "cost": 700,
+          "quantity": 1,
+          "pricing_model": "one_time",
+          "is_optional": false,
+          "parent_id": null
+        },
+        {
+          "id": "p-opt-child",
+          "name": "Synthetic Optional Child Module",
+          "unit_price": 300,
+          "cost": 150,
+          "quantity": 2,
+          "pricing_model": "one_time",
+          "is_optional": true,
+          "parent_id": "p-base"
+        }
+      ],
+      "expectedDealValue": 1600,
+      "expectedTotalCost": 1000
+    },
+    {
+      "id": "all-optional-roots-max-scenario-wins",
+      "description": "When all roots are optional, highest optional root tree (parent + children + monthly x12) wins",
+      "products": [
+        {
+          "id": "opt-a",
+          "name": "Synthetic Scenario A Hardware",
+          "unit_price": 2000,
+          "cost": 1400,
+          "quantity": 1,
+          "pricing_model": "one_time",
+          "is_optional": true,
+          "parent_id": null
+        },
+        {
+          "id": "opt-a-child",
+          "name": "Synthetic Scenario A Monthly Support",
+          "unit_price": 150,
+          "cost": 80,
+          "quantity": 1,
+          "pricing_model": "monthly",
+          "is_optional": false,
+          "parent_id": "opt-a"
+        },
+        {
+          "id": "opt-b",
+          "name": "Synthetic Scenario B Standalone",
+          "unit_price": 3500,
+          "cost": 2800,
+          "quantity": 1,
+          "pricing_model": "one_time",
+          "is_optional": true,
+          "parent_id": null
+        }
+      ],
+      "expectedDealValue": 3800,
+      "expectedTotalCost": 2800
+    },
+    {
+      "id": "zero-base-value-falls-back-to-optional-scenario",
+      "description": "Current behavior: non-optional root with zero unit_price produces baseValue 0 and triggers optional scenario fallback",
+      "products": [
+        {
+          "id": "p-zero-base",
+          "name": "Synthetic Zero-Price Placeholder",
+          "unit_price": 0,
+          "cost": 0,
+          "quantity": 1,
+          "pricing_model": "one_time",
+          "is_optional": false,
+          "parent_id": null
+        },
+        {
+          "id": "p-opt-scenario",
+          "name": "Synthetic Optional Option 1",
+          "unit_price": 750,
+          "cost": 500,
+          "quantity": 2,
+          "pricing_model": "one_time",
+          "is_optional": true,
+          "parent_id": null
+        }
+      ],
+      "expectedDealValue": 1500,
+      "expectedTotalCost": 1000
+    },
+    {
+      "id": "base-with-zero-cost-diverges-between-value-and-cost",
+      "description": "Current behavior: base root with unit_price > 0 and cost = 0 uses base for deal value but falls back to optional root for total cost",
+      "products": [
+        {
+          "id": "p-base-no-cost",
+          "name": "Synthetic Service Zero Cost",
+          "unit_price": 1000,
+          "cost": 0,
+          "quantity": 1,
+          "pricing_model": "one_time",
+          "is_optional": false,
+          "parent_id": null
+        },
+        {
+          "id": "p-opt-with-cost",
+          "name": "Synthetic Optional Hardware",
+          "unit_price": 4000,
+          "cost": 2500,
+          "quantity": 1,
+          "pricing_model": "one_time",
+          "is_optional": true,
+          "parent_id": null
+        }
+      ],
+      "expectedDealValue": 1000,
+      "expectedTotalCost": 2500
+    },
+    {
+      "id": "usd-priced-items-use-brl-snapshot-unit-price",
+      "description": "USD-flagged items with usd_cost and exchange_rate use stored BRL unit_price and cost directly without re-converting",
+      "products": [
+        {
+          "id": "p-usd-1",
+          "name": "Synthetic USD Appliance",
+          "is_usd": true,
+          "usd_cost": 100,
+          "exchange_rate": 5.2,
+          "present_in_usd": true,
+          "cost": 520,
+          "unit_price": 650,
+          "quantity": 3,
+          "pricing_model": "one_time",
+          "is_optional": false,
+          "parent_id": null
+        },
+        {
+          "id": "p-usd-monthly",
+          "name": "Synthetic USD Cloud Subscription",
+          "is_usd": true,
+          "usd_cost": 20,
+          "exchange_rate": 5.2,
+          "present_in_usd": true,
+          "cost": 104,
+          "unit_price": 130,
+          "quantity": 1,
+          "pricing_model": "monthly",
+          "is_optional": false,
+          "parent_id": null
+        }
+      ],
+      "expectedDealValue": 3510,
+      "expectedTotalCost": 2808
+    },
+    {
+      "id": "orphan-child-is-ignored",
+      "description": "Child referencing a missing parent_id is never summed in base or optional paths",
+      "products": [
+        {
+          "id": "p-base",
+          "name": "Synthetic Valid Root",
+          "unit_price": 200,
+          "cost": 100,
+          "quantity": 1,
+          "pricing_model": "one_time",
+          "is_optional": false,
+          "parent_id": null
+        },
+        {
+          "id": "p-orphan",
+          "name": "Synthetic Orphan Item",
+          "unit_price": 9999,
+          "cost": 5000,
+          "quantity": 1,
+          "pricing_model": "one_time",
+          "is_optional": false,
+          "parent_id": "missing-parent-id"
+        }
+      ],
+      "expectedDealValue": 200,
+      "expectedTotalCost": 100
+    },
+    {
+      "id": "decimal-rounding-to-fixed-2",
+      "description": "Freezes IEEE 754 parseFloat(val.toFixed(2)) rounding on fractional prices and quantities",
+      "products": [
+        {
+          "id": "p-dec-1",
+          "name": "Synthetic Fractional Item A",
+          "unit_price": 33.335,
+          "cost": 10.005,
+          "quantity": 3,
+          "pricing_model": "one_time",
+          "is_optional": false,
+          "parent_id": null
+        },
+        {
+          "id": "p-dec-2",
+          "name": "Synthetic Fractional Item B",
+          "unit_price": 1.005,
+          "cost": 0.505,
+          "quantity": 1,
+          "pricing_model": "one_time",
+          "is_optional": false,
+          "parent_id": null
+        }
+      ],
+      "expectedDealValue": 101.01,
+      "expectedTotalCost": 30.52
+    }
+  ]
+}
