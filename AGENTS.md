@@ -91,7 +91,8 @@ componente -> front/src/api-clients/<domínio>.ts -> front/src/app/api/crm/<dom�
 
 ## 9. Git e Pull Requests
 
-- Nunca commite direto na `main`. Crie a branch a partir da `main` atualizada: `feat/…`, `fix/…`, `refactor/…`, `chore/…`, `test/…`.
+- A branch de integração da release 1 é `lnss7/clean-architecture-sync`, no remoto `oficial` (leandrosilveiradepaula/crm-infodive). Crie a branch a partir dela atualizada (`feat/…`, `fix/…`, `refactor/…`, `chore/…`, `test/…`, `docs/…`) e abra o PR com base nela.
+- Nunca commite direto na `main` nem na branch de integração.
 - Commits pequenos no padrão Conventional Commits: `fix(sales): corrige arredondamento da parcela`.
 - **Um PR = um assunto.** Não misture refatoração, feature e ajuste visual.
 - Antes de abrir o PR, tudo isto precisa passar localmente:
@@ -100,7 +101,8 @@ componente -> front/src/api-clients/<domínio>.ts -> front/src/app/api/crm/<dom�
   npm run lint && npm run typecheck && npm test && npm run build
   ```
 
-- O agente **nunca**: faz merge, faz deploy, dá force-push, apaga branch, reescreve histórico ou altera configuração do GitHub ou da Vercel. Merge é sempre humano.
+- O agente **nunca**: faz deploy, dá force-push, reescreve histórico ou altera configuração do GitHub ou da Vercel.
+- **Merge:** só o agente orquestrador e revisor (Opus, no Orca) faz merge, e só na branch de integração `lnss7/clean-architecture-sync`. Antes do merge, ele revisa o PR contra os critérios de aceite da história e roda lint, typecheck, test e build. Ele faz squash e apaga apenas a branch do PR mergeado. Agentes de desenvolvimento nunca fazem merge. Ninguém, agente ou não, faz merge na `main` sem decisão do dono.
 - Descrição do PR: o que mudou, por quê, como foi testado e o que **não** foi testado.
 
 ## 10. CI (`.github/workflows`)
