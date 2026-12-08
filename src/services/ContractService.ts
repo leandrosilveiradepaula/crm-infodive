@@ -15,7 +15,7 @@ function mapContract(row: any, organizationId: string, detail: boolean): Contrac
     }
     const a = row.acceptance;
     if (a && (typeof a.actor_name !== 'string' || typeof a.actor_role !== 'string'
-        || typeof a.accepted_at !== 'string' || !HASH.test(a.document_hash)
+        || typeof a.accepted_at !== 'string' || typeof a.document_hash !== 'string' || !HASH.test(a.document_hash)
         || typeof a.matches_document !== 'boolean')) throw new Error('Comprovante de aceite inválido.');
     return {
         id: row.id, title: row.title, company: row.company_name, value: Number(row.value ?? 0),
@@ -57,9 +57,10 @@ export class ContractService {
 
     static async getContract(userId: string, organizationId: string, id: string) {
         if (!UUID.test(id)) throw new Error('Contrato inválido.');
+        const canonicalId = id.toLowerCase();
         const { data, error } = await createAdminClient().rpc('crm_read_contracts',
-            {p_org:organizationId,p_actor:userId,p_id:id});
-        if (error || data?.success!==true || data.contract?.id!==id) {
+            {p_org:organizationId,p_actor:userId,p_id:canonicalId});
+        if (error || data?.success!==true || data.contract?.id!==canonicalId) {
             throw new Error(commercialRpcError(error,'Contrato não encontrado ou acesso negado.'));
         }
         return mapContract(data.contract,organizationId,true);
@@ -69,9 +70,10 @@ export class ContractService {
         id:string|null, version:string|null, payload:Record<string,unknown>) {
         if (mode!=='create' && (!id || !UUID.test(id) || !version || !HASH.test(version)))
             throw new Error('Abra a versão atual do contrato antes de continuar.');
+        const canonicalId = id?.toLowerCase() ?? null;
         const {data,error}=await createAdminClient().rpc('crm_mutate_contract_atomic',
-            {p_org:organizationId,p_actor:userId,p_mode:mode,p_id:id,p_version:version,p_fields:payload});
-        if(error || data?.success!==true || !UUID.test(data.id) || (id&&data.id!==id))
+            {p_org:organizationId,p_actor:userId,p_mode:mode,p_id:canonicalId,p_version:version,p_fields:payload});
+        if(error || data?.success!==true || typeof data.id !== 'string' || !UUID.test(data.id) || (canonicalId && data.id !== canonicalId))
             throw new Error(commercialRpcError(error,'Gravação do contrato não confirmada.'));
         if(mode==='delete') return {id:data.id as string};
         if(data.contract?.id!==data.id) throw new Error('Resposta de contrato inválida.');
