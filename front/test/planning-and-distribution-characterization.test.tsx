@@ -35,6 +35,39 @@ function normalizeText(text: string | null | undefined): string {
     return (text ?? '').replace(/\s+/g, ' ').trim();
 }
 
+function formatExpectedCompactBrl(value: number): string {
+    return normalizeText(
+        new Intl.NumberFormat('pt-BR', {
+            style: 'currency',
+            currency: 'BRL',
+            notation: 'compact',
+            maximumFractionDigits: 1,
+        }).format(value),
+    );
+}
+
+function recordFormattedCurrencyValues() {
+    const formatDescriptor = Object.getOwnPropertyDescriptor(
+        Intl.NumberFormat.prototype,
+        'format',
+    );
+    const formattedValues: number[] = [];
+    const spy = vi
+        .spyOn(Intl.NumberFormat.prototype, 'format', 'get')
+        .mockImplementation(function (this: Intl.NumberFormat) {
+            const boundFormat = formatDescriptor?.get?.call(this) as (value: number) => string;
+            return (value: number) => {
+                formattedValues.push(value);
+                return boundFormat(value);
+            };
+        });
+
+    return {
+        formattedValues,
+        restore: () => spy.mockRestore(),
+    };
+}
+
 describe('Story 1.3 characterization — Planning calculations (front)', () => {
     describe('calculatePlanningMetrics (frozen cases)', () => {
         it.each(planningFixture.calculatePlanningMetricsCases)(
@@ -147,26 +180,43 @@ describe('Story 1.3 characterization — DistributionModal weight split & previe
     it('splits equally across 3 sellers with last seller absorbing remainder (33.33 / 33.33 / 33.34)', () => {
         const onConfirm = vi.fn();
         const onClose = vi.fn();
+        const recorder = recordFormattedCurrencyValues();
 
-        render(
-            <DistributionModal
-                isOpen
-                onClose={onClose}
-                onConfirm={onConfirm}
-                users={SYNTHETIC_USERS}
-                revenueGoal={revenueGoal}
-                scenarioName={scenarioName}
-            />,
-        );
+        try {
+            render(
+                <DistributionModal
+                    isOpen
+                    onClose={onClose}
+                    onConfirm={onConfirm}
+                    users={SYNTHETIC_USERS}
+                    revenueGoal={revenueGoal}
+                    scenarioName={scenarioName}
+                />,
+            );
+        } finally {
+            recorder.restore();
+        }
 
         const inputs = screen.getAllByRole('spinbutton') as HTMLInputElement[];
         expect(inputs.map((input) => Number(input.value))).toEqual(
             equalSplitThreeSellersExpected.map((item) => item.weight),
         );
 
+        const expectedFormatted = [
+            revenueGoal,
+            ...equalSplitThreeSellersExpected.flatMap((item) => [item.monthly, item.yearly]),
+        ];
+        expect(recorder.formattedValues).toHaveLength(expectedFormatted.length);
+        expectedFormatted.forEach((expectedValue, idx) => {
+            expect(recorder.formattedValues[idx]).toBeCloseTo(expectedValue, 6);
+        });
+
         const bodyText = normalizeText(document.body.textContent);
-        expect(bodyText).toContain('Mensal: R$ 40 mil · Anual: R$ 480 mil');
-        expect(bodyText).toContain('Mensal: R$ 40 mil · Anual: R$ 480,1 mil');
+        for (const item of equalSplitThreeSellersExpected) {
+            expect(bodyText).toContain(
+                `Mensal: ${formatExpectedCompactBrl(item.monthly)} · Anual: ${formatExpectedCompactBrl(item.yearly)}`,
+            );
+        }
 
         expect(screen.getByText('Total da Distribuição Correto')).toBeInTheDocument();
         expect(screen.getByText('100%')).toBeInTheDocument();
@@ -182,27 +232,46 @@ describe('Story 1.3 characterization — DistributionModal weight split & previe
 
     it('updates monthly and annual previews for custom weights (50 / 30 / 20) and resets on equal split', () => {
         const onConfirm = vi.fn();
+        const recorder = recordFormattedCurrencyValues();
 
-        render(
-            <DistributionModal
-                isOpen
-                onClose={vi.fn()}
-                onConfirm={onConfirm}
-                users={SYNTHETIC_USERS}
-                revenueGoal={revenueGoal}
-                scenarioName={scenarioName}
-            />,
+        try {
+            render(
+                <DistributionModal
+                    isOpen
+                    onClose={vi.fn()}
+                    onConfirm={onConfirm}
+                    users={SYNTHETIC_USERS}
+                    revenueGoal={revenueGoal}
+                    scenarioName={scenarioName}
+                />,
+            );
+
+            const inputs = screen.getAllByRole('spinbutton') as HTMLInputElement[];
+            customSplitThreeSellers.forEach((item, index) => {
+                fireEvent.change(inputs[index], { target: { value: String(item.weight) } });
+            });
+        } finally {
+            recorder.restore();
+        }
+
+        const expectedFinalRenderFormatted = [
+            revenueGoal,
+            ...customSplitThreeSellers.flatMap((item) => [item.monthly, item.yearly]),
+        ];
+        const finalRenderValues = recorder.formattedValues.slice(
+            -expectedFinalRenderFormatted.length,
         );
-
-        const inputs = screen.getAllByRole('spinbutton') as HTMLInputElement[];
-        customSplitThreeSellers.forEach((item, index) => {
-            fireEvent.change(inputs[index], { target: { value: String(item.weight) } });
+        expect(finalRenderValues).toHaveLength(expectedFinalRenderFormatted.length);
+        expectedFinalRenderFormatted.forEach((expectedValue, idx) => {
+            expect(finalRenderValues[idx]).toBeCloseTo(expectedValue, 6);
         });
 
         const bodyText = normalizeText(document.body.textContent);
-        expect(bodyText).toContain('Mensal: R$ 60 mil · Anual: R$ 720 mil');
-        expect(bodyText).toContain('Mensal: R$ 36 mil · Anual: R$ 432 mil');
-        expect(bodyText).toContain('Mensal: R$ 24 mil · Anual: R$ 288 mil');
+        for (const item of customSplitThreeSellers) {
+            expect(bodyText).toContain(
+                `Mensal: ${formatExpectedCompactBrl(item.monthly)} · Anual: ${formatExpectedCompactBrl(item.yearly)}`,
+            );
+        }
 
         fireEvent.click(screen.getByRole('button', { name: /Confirmar Distribuição/i }));
         expect(onConfirm).toHaveBeenCalledWith(
