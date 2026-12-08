@@ -77,3 +77,76 @@ describe('commercial RPC receipts', () => {
         });
     });
 });
+
+describe('RPC boundary types and automation identity', () => {
+    it('uses PostgreSQL canonical identity in automation history and mutation', async () => {
+        rpc.mockResolvedValueOnce({
+            data: { success: true, automation, history: [{
+                id, status: 'failed', trigger: 'deal_created', executed_at: '2026-11-30T12:00:00Z',
+                action_count: 0, reason: 'task_write_failed', scheduled_for: null,
+            }] }, error: null,
+        });
+        await expect(AutomationService.getHistory(actor, org, id.toUpperCase())).resolves.toMatchObject({
+            automation: { id }, history: [{ automationId: id }],
+        });
+        expect(rpc).toHaveBeenNthCalledWith(1, 'crm_read_automations', { p_org: org, p_actor: actor, p_id: id });
+
+        rpc.mockResolvedValueOnce({ data: { success: true, id, automation: { ...automation, enabled: false } }, error: null });
+        await expect(AutomationService.toggleAutomation(actor, id.toUpperCase(), org, false, version))
+            .resolves.toMatchObject({ success: true, data: { id, enabled: false } });
+        expect(rpc).toHaveBeenNthCalledWith(2, 'crm_mutate_automation', {
+            p_org: org, p_actor: actor, p_mode: 'toggle', p_id: id, p_revision: version, p_fields: { enabled: false },
+        });
+    });
+
+    it.each([{ id: [id] }, { revision: [version] }, { actions: [null] },
+        { actions: [{ type: 'create_task', config: [] }] }])('rejects malformed ready automation %j', async patch => {
+        rpc.mockResolvedValueOnce({
+            data: { success: true, automations: [{ ...automation, ...patch }], count: 1, can_manage: true },
+            error: null,
+        });
+        await expect(AutomationService.getWorkspace(actor, org)).rejects.toThrow('Resposta de automação inválida.');
+    });
+
+    it('keeps legacy automations readable when stored actions are malformed', async () => {
+        rpc.mockResolvedValueOnce({
+            data: { success: true, count: 1, can_manage: true, automations: [{
+                ...automation, enabled: false, runtime_state: 'legacy',
+                actions: [null, { type: 'send_email', config: { templateId: id } }],
+            }] }, error: null,
+        });
+        await expect(AutomationService.getWorkspace(actor, org)).resolves.toMatchObject({
+            automations: [{ runtimeState: 'legacy', enabled: false, actions: [{ type: 'send_email' }] }],
+        });
+    });
+
+    it('rejects a coercible automation revision before sending a mutation', async () => {
+        await expect(AutomationService.deleteAutomation(actor, id, org, [version] as unknown as string))
+            .resolves.toMatchObject({ success: false });
+        expect(rpc).not.toHaveBeenCalled();
+    });
+
+    it('rejects a coercible execution ID in history', async () => {
+        rpc.mockResolvedValueOnce({
+            data: { success: true, automation, history: [{
+                id: [id], status: 'failed', trigger: 'deal_created', executed_at: '2026-11-30T12:00:00Z',
+                action_count: 0, reason: 'task_write_failed', scheduled_for: null,
+            }] }, error: null,
+        });
+        await expect(AutomationService.getHistory(actor, org, id)).rejects.toThrow('Execução inválida.');
+    });
+
+    it.each([{ id: [id] }, { value: false }, { value: [] }, { value: '10' },
+        { value: 'NaN' }, { value: undefined }])('rejects malformed contract projection %j', async patch => {
+        rpc.mockResolvedValueOnce({
+            data: { success: true, contracts: [{ ...contract, ...patch }], count: 1, can_create_standalone: true },
+            error: null,
+        });
+        await expect(ContractService.getWorkspace(actor, org)).rejects.toThrow('Resposta de contrato inválida.');
+    });
+
+    it.each([[null, 0], [-12.34, -12.34], [125.5, 125.5]])('maps stored contract amount %s to %s', async (value, expected) => {
+        rpc.mockResolvedValueOnce({ data: { success: true, contract: { ...contract, value } }, error: null });
+        await expect(ContractService.getContract(actor, org, id)).resolves.toMatchObject({ value: expected });
+    });
+});

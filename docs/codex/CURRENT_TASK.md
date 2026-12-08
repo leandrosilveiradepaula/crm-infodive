@@ -1,3 +1,11 @@
+## Owner-enabled CRM autonomous backlog — Integridade funcional de contratos e automacoes
+
+The owner enabled the resident CRM agent to perform cohesive development blocks without repetitive approvals. This task is generated from the root-owned installed campaign policy; it authorizes isolated work, commits and one same-repository draft PR for this block only. Human merge, production/migration, cost-expansion and role-policy gates remain mandatory. Source snapshot: `e4852c5259414fe02377ae5881da73c4dd8c69d3`; candidate branch: `codex/crm-autonomo-contracts-automations-e4852c525941`. References (historical; revalidate): #209, #33, #24, #20.
+
+Goal: Revalidate old findings against the current service-only RPCs and actual callers. Find demonstrable receipt validation, error handling, history consistency, actor/tenant or no-op defects in supported behavior, fix coherently with regression tests. Do not recreate the legacy implementation or invent new supported actions, roles, external delivery or migrations.
+
+Model may edit only the exact source paths listed in the controller task receipt and its dedicated regression test. No UI/UX restyling, migrations, dependencies, production, secrets, role expansion, external providers, force push, automatic merge, or deployment. Controller alone may add the exact branch to isolated QA allowlists and register evidence in task documentation. Required exact-head gates: CRM validation, both commercial PostgreSQL fixtures, real local authenticated QA. Keep draft until evidence and owner review. Report actual local tests and limitations; do not assert product or visual acceptance.
+
 ## Owner-enabled CRM autonomous backlog — Integridade dos fluxos comerciais
 
 The owner enabled the resident CRM agent to perform cohesive development blocks without repetitive approvals. This task is generated from the root-owned installed campaign policy; it authorizes isolated work, commits and one same-repository draft PR for this block only. Human merge, production/migration, cost-expansion and role-policy gates remain mandatory. Source snapshot: `415f0eb8305c4e9c713bb400c0d4fadf412451bf`; candidate branch: `codex/crm-autonomo-commercial-f3389ec9136d`. References (historical; revalidate): #20, #24, #61.
