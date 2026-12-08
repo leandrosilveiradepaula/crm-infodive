@@ -3,17 +3,27 @@ import type { Contact } from '@/types/contact';
 import { commercialRpcError, readCommercialRows } from '../lib/commercial-rpc-errors';
 import { normalizeCasing, normalizePhone } from '@/lib/string-utils';
 
+type LinkedContactRow = Omit<Contact, 'account_id' | 'account'> & {
+    account_id: string | null;
+    account: Pick<NonNullable<Contact['account']>, 'name'> | null;
+};
+
+type ContactOptionRow = Pick<LinkedContactRow,
+    'id' | 'account_id' | 'name' | 'email' | 'mobile_phone' | 'landline_phone' | 'role' | 'is_primary'
+> & { account: NonNullable<Contact['account']> | null };
+
 export class ContactService {
     static async getContacts(userId: string, organizationId: string) {
         const query = createAdminClient().from('account_contacts')
             .select('*, account:accounts!account_contacts_account_id_fkey(name)')
             .eq('organization_id', organizationId)
             .eq('account.organization_id', organizationId)
-            .order('name').order('id');
+            .order('name').order('id')
+            .overrideTypes<LinkedContactRow[], { merge: false }>();
 
         try {
-            const contacts = await readCommercialRows(
-                (from, to) => query.range(from, to),
+            const contacts = await readCommercialRows<LinkedContactRow>(
+                async (from, to) => query.range(from, to),
                 'Não foi possível carregar os contatos.',
             );
             return { contacts: contacts.filter(contact => contact.account_id == null || contact.account) as unknown as Contact[], error: null };
@@ -31,11 +41,12 @@ export class ContactService {
             .select('id, account_id, name, email, mobile_phone, landline_phone, role, is_primary, account:accounts!account_contacts_account_id_fkey(id, name)')
             .eq('organization_id', organizationId)
             .eq('account.organization_id', organizationId)
-            .order('name').order('id');
+            .order('name').order('id')
+            .overrideTypes<ContactOptionRow[], { merge: false }>();
         if (accountId) query = query.eq('account_id', accountId);
 
-        const contacts = await readCommercialRows(
-            (from, to) => query.range(from, to),
+        const contacts = await readCommercialRows<ContactOptionRow>(
+            async (from, to) => query.range(from, to),
             'Não foi possível carregar os contatos da empresa.',
         );
         return contacts.filter(contact => contact.account_id == null || contact.account);

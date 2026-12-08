@@ -1,7 +1,12 @@
 import { createAdminClient } from '@/lib/supabase/admin';
-import type { Account } from '@/types/account';
+import type { Account, AccountContact } from '@/types/account';
 import { normalizeCasing, normalizeTaxId, normalizeZip } from '../lib/string-utils';
 import { commercialRpcError, readCommercialRows } from '../lib/commercial-rpc-errors';
+
+type AccountRow = Omit<Account, 'contacts' | 'branches'>;
+type AccountOption = Pick<Account, 'id' | 'name'>;
+type AccountContactRow = AccountContact & { account_id: string };
+type AccountBranchRow = Account['branches'][number] & { account_id: string };
 
 const PERSISTED_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const accountFields = ["name","cnpj","ie","segment","status","zip","street","number","complement","neighborhood","city","state","tags","relationship_type","logo_url","payment_terms"] as const;
@@ -39,8 +44,8 @@ export class AccountService {
         const supabase = createAdminClient();
         const query = supabase.from('accounts').select('*')
             .eq('organization_id', organizationId).order('name').order('id');
-        const accounts = await readCommercialRows(
-            (from, to) => query.range(from, to),
+        const accounts = await readCommercialRows<AccountRow>(
+            async (from, to) => query.range(from, to),
             'Não foi possível carregar as empresas.',
         );
         if (accounts.length === 0) return [];
@@ -52,16 +57,16 @@ export class AccountService {
             .eq('organization_id', organizationId).order('id');
         // Read the parent revision first so concurrent edits still trigger the save conflict check.
         const [contacts, branches] = await Promise.all([
-            readCommercialRows(
-                (from, to, last) => {
+            readCommercialRows<AccountContactRow>(
+                async (from, to, last) => {
                     const query = contactsQuery();
                     if (last) query.gt('id', last.id);
                     return query.range(0, to - from);
                 },
                 'Não foi possível carregar os contatos das empresas.',
             ),
-            readCommercialRows(
-                (from, to, last) => {
+            readCommercialRows<AccountBranchRow>(
+                async (from, to, last) => {
                     const query = branchesQuery();
                     if (last) query.gt('id', last.id);
                     return query.range(0, to - from);
@@ -70,13 +75,13 @@ export class AccountService {
             ),
         ]);
         const accountsById = new Map<string, Account>(accounts.map(acc => [
-            acc.id, { ...acc, contacts: [], branches: [], tags: acc.tags || [] } as Account,
+            acc.id, { ...acc, contacts: [], branches: [], tags: acc.tags || [] },
         ]));
         for (const { account_id, ...contact } of contacts) {
             accountsById.get(account_id)?.contacts.push(contact);
         }
         for (const branch of branches) {
-            accountsById.get(branch.account_id)?.branches.push(branch as Account['branches'][number]);
+            accountsById.get(branch.account_id)?.branches.push(branch);
         }
         return [...accountsById.values()];
     }
@@ -85,8 +90,8 @@ export class AccountService {
         const query = createAdminClient().from('accounts').select('id, name')
             .eq('organization_id', organizationId).order('name').order('id');
         if (manufacturersOnly) query.eq('relationship_type', 'Fabricante');
-        return readCommercialRows(
-            (from, to) => query.range(from, to),
+        return readCommercialRows<AccountOption>(
+            async (from, to) => query.range(from, to),
             manufacturersOnly ? 'Não foi possível carregar os fabricantes.' : 'Não foi possível carregar as empresas.',
         );
     }

@@ -2,6 +2,13 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import type { Proposal } from '@/types/proposal';
 import { commercialRpcError, readCommercialRows } from '../lib/commercial-rpc-errors';
 
+type ProposalReadRow = Omit<Proposal, 'createdAt' | 'updatedAt' | 'dealId' | 'content'> & {
+    created_at: string;
+    updated_at?: string;
+    content?: Proposal['content'];
+    content_json?: Proposal['content'] | null;
+};
+
 export class ProposalService {
     static async fetchProposals(userId: string, dealId: string, organizationId: string): Promise<Proposal[]> {
         const supabase = createAdminClient();
@@ -22,8 +29,8 @@ export class ProposalService {
         }
 
         query.order('created_at', { ascending: false }).order('id');
-        const proposals = await readCommercialRows(
-            (from, to) => query.range(from, to),
+        const proposals = await readCommercialRows<ProposalReadRow>(
+            async (from, to) => query.range(from, to),
             'Não foi possível carregar as propostas.',
         );
         return proposals.map(p => ({

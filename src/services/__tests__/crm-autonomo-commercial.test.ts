@@ -71,6 +71,7 @@ function database(...replies: { data: unknown; error?: unknown }[]) {
         const result = { data, error };
         const query = {
             select: vi.fn().mockReturnThis(),
+            overrideTypes: vi.fn().mockReturnThis(),
             gt: vi.fn().mockReturnThis(),
             range: vi.fn().mockResolvedValue({ data: [], error: null }).mockResolvedValueOnce(result),
             eq: vi.fn().mockReturnThis(),
@@ -265,6 +266,18 @@ describe('leituras comerciais de empresas e contatos', () => {
         await expect(read()).resolves.toEqual([]);
         database({ data: null, error: failure });
         await expect(read()).rejects.toThrow('Não foi possível carregar');
+    });
+
+    it('retorna todas as opções de fabricantes mesmo quando o servidor limita cada página', async () => {
+        const first = { id: ID, name: 'Fabricante A' };
+        const second = { id: OTHER, name: 'Fabricante B' };
+        const { queries: [query] } = database({ data: [first] });
+        query.range.mockResolvedValueOnce({ data: [second], error: null });
+
+        await expect(AccountService.getManufacturers(ACTOR, ORG)).resolves.toEqual([first, second]);
+        expect(query.eq).toHaveBeenCalledWith('organization_id', ORG);
+        expect(query.eq).toHaveBeenCalledWith('relationship_type', 'Fabricante');
+        expect(query.range.mock.calls).toEqual([[0, 499], [1, 500], [2, 501]]);
     });
 
     it('reúne as páginas de contatos e filiais sob a empresa correta', async () => {
