@@ -75,6 +75,22 @@ for (const account of QA_ACCOUNTS) {
         quarterly_goals: {},
         commission_rules: {},
     }), 'LOCAL_QA_PROFILE_CREATE_FAILED');
+    if (env.CRM_QA_REQUIRE_PROFILE_AUDIT === 'true') {
+        const subject=created.user.id;
+        const audit=assert(await admin.from('audit_logs').select('id,organization_id,user_name,action,details,category,ip_address')
+            .eq('organization_id',tenant[account.tenant]).eq('action','profiles Created').eq('details','target='+subject),
+            'LOCAL_QA_PROFILE_AUDIT_CREATE_READ_FAILED');
+        if (audit.length!==1 || audit[0].category!=='auth' || audit[0].user_name!=='System/Unknown' || audit[0].ip_address!==null)
+            throw new Error('LOCAL_QA_PROFILE_AUDIT_CREATE_UNCONFIRMED');
+        const updated=assert(await admin.from('profiles').update({updated_at:new Date().toISOString()})
+            .eq('id',subject).eq('organization_id',tenant[account.tenant]).select('id'),'LOCAL_QA_PROFILE_UPDATE_FAILED');
+        if (updated.length!==1) throw new Error('LOCAL_QA_PROFILE_UPDATE_UNCONFIRMED');
+        const updateAudit=assert(await admin.from('audit_logs').select('id,organization_id,user_name,action,category,ip_address')
+            .eq('organization_id',tenant[account.tenant]).eq('action','profiles Updated').eq('details','target='+subject),
+            'LOCAL_QA_PROFILE_AUDIT_UPDATE_READ_FAILED');
+        if (updateAudit.length!==1 || updateAudit[0].category!=='auth' || updateAudit[0].user_name!=='System/Unknown' || updateAudit[0].ip_address!==null)
+            throw new Error('LOCAL_QA_PROFILE_AUDIT_UPDATE_UNCONFIRMED');
+    }
     credentials.push({ email: account.email, password, routes: account.routes });
 }
 for (const [table, key, value, owner, tenantKey] of [
@@ -96,6 +112,7 @@ for (const [table, key, value, owner, tenantKey] of [
     }
     if (result.data?.length !== 1) throw new Error('LOCAL_QA_OWNER_FIXTURE_MISSING:' + table);
 }
+if (env.CRM_QA_REQUIRE_PROFILE_AUDIT === 'true') process.stdout.write('CRM_QA_PROFILE_AUDIT=PASS; four scoped creates and four scoped updates; no payloads\\n');
 const dir = await mkdtemp(join(env.RUNNER_TEMP, 'crm-b4-local-accounts-'));
 const path = join(dir, 'accounts.json');
 await writeFile(path, JSON.stringify(credentials), { mode: 0o600, flag: 'wx' });
