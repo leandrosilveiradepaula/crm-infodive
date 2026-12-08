@@ -1763,4 +1763,115 @@ check(all_time["has_more"],"audit history all period available")
 old=rpc("crm_read_audit_history",ORG,ADMIN,"all","security",audit_needle,anchor_dt,datetime.fromisoformat(first_page["items"][0]["created_at"]),uuid.UUID(ids[-1]))
 check(len(old["items"])==1 and old["items"][0]["id"] not in ids,"audit history older entry reachable after recent pages")
 
+# Reproduce the live unscoped profile trigger and nullable profile membership
+# in the disposable database, then prove the new private trigger/constraint.
+with connect() as c:
+    c.execute("ALTER TABLE public.profiles ALTER COLUMN organization_id DROP NOT NULL")
+    c.execute((ROOT / "supabase/migrations/20261206205532_crm_invitation_security.sql").read_text(encoding="utf-8"))
+    c.execute("""CREATE FUNCTION public.log_activity() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $legacy$
+      BEGIN INSERT INTO public.audit_logs(user_name,action,details,category)
+      VALUES('System/Unknown','profiles Updated','Updated record ID: '||NEW.id::text,'auth'); RETURN NULL; END
+      $legacy$""")
+    c.execute("CREATE TRIGGER audit_profiles_changes AFTER INSERT OR UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.log_activity()")
+    c.execute("UPDATE public.profiles SET updated_at=clock_timestamp() WHERE id=%s",(ADMIN,))
+legacy_audit=query("SELECT to_jsonb(l) FROM public.audit_logs l WHERE organization_id IS NULL AND details=%s",("Updated record ID: "+str(ADMIN),))[0]
+unscoped_before=query("SELECT count(*) FROM public.audit_logs WHERE organization_id IS NULL")[0]
+with connect() as c:
+    # Model a verified JWT subject in the synthetic auth.uid fixture only.
+    c.execute("""CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE
+       AS $uid$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $uid$""")
+    c.execute((ROOT / "supabase/migrations/20261208104317_crm_profile_audit.sql").read_text(encoding="utf-8"))
+check(query("SELECT to_regprocedure('public.log_activity()') IS NULL")[0],"obsolete public profile trigger function removed")
+check(query("""SELECT count(*) FROM pg_trigger WHERE tgrelid='public.profiles'::regclass
+  AND tgname='audit_profiles_changes' AND tgfoid=to_regprocedure('crm_internal.log_profile_activity()') AND NOT tgisinternal""")[0]==1,"exact private profile trigger installed")
+check(query("""SELECT NOT convalidated FROM pg_constraint WHERE conrelid='public.audit_logs'::regclass
+  AND conname='crm_audit_new_org_required'""")[0],"new-write constraint preserves unvalidated historical rows")
+check(query("SELECT to_jsonb(l) FROM public.audit_logs l WHERE id=%s",(uuid.UUID(legacy_audit["id"]),))[0]==legacy_audit,"legacy record byte-equivalent projection preserved")
+check(query("SELECT relrowsecurity FROM pg_class WHERE oid='crm_internal.profile_audit_unscoped'::regclass")[0],"unscoped ledger RLS enabled")
+for role in ("anon","authenticated","service_role"):
+    check(not query("SELECT has_function_privilege(%s,'crm_internal.log_profile_activity()','EXECUTE')",(role,))[0],"private trigger direct execute denied "+role)
+    for privilege in ("SELECT","INSERT","UPDATE","DELETE","TRUNCATE","REFERENCES","TRIGGER"):
+        check(not query("SELECT has_table_privilege(%s,'crm_internal.profile_audit_unscoped',%s)",(role,privilege))[0],"private ledger table ACL denied "+role+" "+privilege)
+    for privilege in ("SELECT","INSERT","UPDATE","REFERENCES"):
+        check(not query("SELECT has_any_column_privilege(%s,'crm_internal.profile_audit_unscoped',%s)",(role,privilege))[0],"private ledger column ACL denied "+role+" "+privilege)
+def service_write(statement, params=(), actor=None):
+    with connect() as c:
+        c.execute("SET ROLE service_role")
+        if actor:
+            c.execute("SELECT set_config('request.jwt.claim.sub',%s,false)",(str(actor),))
+        c.execute(statement,params)
+def service_write_denied(statement, params=(), code=None):
+    try:
+        service_write(statement,params)
+    except psycopg.Error as e:
+        return e.sqlstate==code
+    return False
+check(service_write_denied("INSERT INTO public.audit_logs(user_name,action,category) VALUES('QA','qa.null.forbidden','security')",code="23514"),"service writer cannot create new orphan")
+check(service_write_denied("UPDATE public.audit_logs SET details=details WHERE id=%s",(uuid.UUID(legacy_audit["id"]),),code="23514"),"legacy orphan cannot be accidentally rewritten without scope")
+check(service_write_denied("SELECT * FROM crm_internal.profile_audit_unscoped",code="42501"),"private ledger service read actually denied")
+def profile_audits(subject, action=None):
+    return query("""SELECT coalesce(jsonb_agg(jsonb_build_object('org',organization_id,'actor',user_name,'action',action,'ip',ip_address,'category',category) ORDER BY created_at,id),'[]'::jsonb)
+      FROM public.audit_logs WHERE details=%s AND (%s::text IS NULL OR action=%s::text)""",("target="+str(subject),action,action))[0]
+def private_events(subject):
+    return query("""SELECT coalesce(jsonb_agg(jsonb_build_object('event',event_type,'before',before_org,'after',after_org) ORDER BY occurred_at,id),'[]'::jsonb)
+      FROM crm_internal.profile_audit_unscoped WHERE subject_id=%s""",(subject,))[0]
+subject=uid()
+mutate("INSERT INTO auth.users(id) VALUES(%s)",(subject,))
+service_write("INSERT INTO public.profiles(id,organization_id,role,status,full_name) VALUES(%s,%s,'vendedor','active','Synthetic subject')",(subject,ORG),actor=ADMIN)
+check(profile_audits(subject,"profiles Created")==[{"org":str(ORG),"actor":str(ADMIN),"action":"profiles Created","ip":None,"category":"auth"}],"scoped creation records verified actor and tenant without IP or name")
+service_write("UPDATE public.profiles SET full_name='Changed synthetic' WHERE id=%s",(subject,),actor=FOREIGN)
+check(profile_audits(subject,"profiles Updated")==[{"org":str(ORG),"actor":"System/Unknown","action":"profiles Updated","ip":None,"category":"auth"}],"foreign actor not exposed or misattributed")
+service_write("UPDATE public.profiles SET full_name='Changed again' WHERE id=%s",(subject,),actor=SELLER)
+check(profile_audits(subject,"profiles Updated")[-1]["actor"]==str(SELLER),"same tenant active actor captured")
+check(not private_events(subject),"scoped events do not enter unscoped ledger")
+admin_before=profile_audits(subject)
+check(rpc("crm_update_admin_profile_atomic",ORG,ADMIN,subject,"users.update",Jsonb({"full_name":"Updated via admin"}))["success"],"existing administrative profile RPC remains functional")
+admin_after=profile_audits(subject)
+check(len(admin_after)==len(admin_before)+2 and sum(x["action"]=="admin.users.update.committed" and x["actor"]==str(ADMIN) for x in admin_after)==1,"profile trigger and exact committed audit coexist")
+scoped_before=profile_audits(subject)
+service_write("UPDATE public.profiles SET organization_id=%s WHERE id=%s",(OTHER,subject))
+service_write("UPDATE public.profiles SET organization_id=NULL WHERE id=%s",(subject,))
+check(profile_audits(subject)==scoped_before,"cross-tenant move and removal never leak events into either tenant")
+check(private_events(subject)==[{"event":"membership_changed","before":str(ORG),"after":str(OTHER)},{"event":"membership_changed","before":str(OTHER),"after":None}],"private ledger retains exact transitions without retroactive scope")
+# An invitation is issued before the Auth user has an enrolled profile.
+invite_email="audit-invite-"+str(uid())+"@example.invalid"
+invited=uid()
+inv=rpc("crm_create_invitation_atomic",ORG,ADMIN,invite_email,"vendedor")
+check(inv["success"],"existing invitation issuance remains functional")
+mutate("INSERT INTO auth.users(id) VALUES(%s)",(invited,))
+service_write("INSERT INTO public.profiles(id,organization_id,role,status,email,full_name) VALUES(%s,NULL,'vendedor','active',%s,'Unassigned fixture')",(invited,invite_email))
+check(not profile_audits(invited),"pre-enrollment profile not attributed to any tenant")
+check(private_events(invited)==[{"event":"insert_unassigned","before":None,"after":None}],"pre-enrollment creation retained privately")
+before_profile=query("SELECT to_jsonb(p) FROM public.profiles p WHERE id=%s",(invited,))[0]
+inject("profile_audit_unscoped","INSERT",sql.SQL("NEW.event_type='update_unassigned'"),schema="crm_internal")
+try:
+    check(service_write_denied("UPDATE public.profiles SET full_name='Must roll back' WHERE id=%s",(invited,),code="P0001"),"private ledger failure reaches profile update")
+    check(query("SELECT to_jsonb(p) FROM public.profiles p WHERE id=%s",(invited,))[0]==before_profile,"private audit failure rolls back profile")
+finally:
+    uninject("profile_audit_unscoped",schema="crm_internal")
+service_write("UPDATE public.profiles SET full_name='Unassigned edit' WHERE id=%s",(invited,))
+check(private_events(invited)==[{"event":"insert_unassigned","before":None,"after":None},{"event":"update_unassigned","before":None,"after":None}],"unassigned edit retained privately")
+inv_id=uuid.UUID(inv["id"])
+invite_args=(inv_id,invited,invite_email)
+inject("audit_logs","INSERT",sql.SQL("NEW.action='profiles Updated'"))
+try:
+    check(exact_injected_failure("crm_redeem_invitation_atomic",*invite_args),"scoped profile audit failure reaches actual invitation redemption")
+    check(query("SELECT organization_id FROM public.profiles WHERE id=%s",(invited,))[0] is None and query("SELECT status FROM public.invitations WHERE id=%s",(inv_id,))[0]=="pending","profile and invitation roll back together on audit failure")
+    check(not profile_audits(invited),"failed redemption leaves no false scoped event")
+finally:
+    uninject("audit_logs")
+check(rpc("crm_redeem_invitation_atomic",*invite_args)["success"],"real invitation redemption accepts unassigned profile")
+check(query("SELECT organization_id FROM public.profiles WHERE id=%s",(invited,))[0]==ORG and query("SELECT status FROM public.invitations WHERE id=%s",(inv_id,))[0]=="accepted","actual membership and invitation persisted")
+check(profile_audits(invited,"profiles Updated")==[{"org":str(ORG),"actor":"System/Unknown","action":"profiles Updated","ip":None,"category":"auth"}],"assignment event scoped only at actual membership")
+check(query("SELECT count(*) FROM public.audit_logs WHERE action='admin.users.invite.redeemed' AND user_name=%s AND organization_id=%s",(str(invited),ORG))[0]==1,"committed invitation receipt preserved")
+check(len(private_events(invited))==2,"pre-membership events remain private after redemption")
+check(query("SELECT count(*) FROM public.audit_logs WHERE organization_id IS NULL")[0]==unscoped_before,"no new unscoped public audit records")
+check(query("SELECT to_jsonb(l) FROM public.audit_logs l WHERE id=%s",(uuid.UUID(legacy_audit["id"]),))[0]==legacy_audit,"legacy history unchanged after real writes")
+# Verify the private trigger's output is visible through the existing scoped RPC,
+# and the removed/foreign organization cannot see another tenant's prior event.
+visible=rpc("crm_read_audit_history",ORG,ADMIN,"all","auth","profiles Created",None,None,None)
+check(any(x["details"]=="target="+str(subject) for x in visible["items"]),"new scoped events readable by own tenant admin")
+foreign_visible=rpc("crm_read_audit_history",OTHER,FOREIGN,"all","auth","profiles Created",None,None,None)
+check(not any(x["details"]=="target="+str(subject) for x in foreign_visible["items"]),"other tenant cannot see scoped profile creation")
+
 print(json.dumps({"status":"PASS","sha":sha,"postgres_major":postgres_major,"schema_shape":shape,"checks":len(passed),"passed":passed,"isolated":True,"production":False},ensure_ascii=False))
