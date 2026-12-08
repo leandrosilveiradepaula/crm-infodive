@@ -379,7 +379,8 @@ So that o banco seja recriável e igual em todo ambiente (NFR-7, MP-2, MP-3, AD-
 **When** o dev sobe o `docker compose` e roda `npm run db:migrate`
 **Then** os papéis de `back/db/bootstrap-roles.sql` (`crm_migrator`, `crm_app`, `crm_public`, `crm_ops`, `crm_backup`) e a tabela `organizations` existem
 **And** as migrations do Supabase vão para uma pasta de arquivo fora do caminho aplicável, e `drizzle-kit push` não tem script
-**And** as variáveis de ambiente são validadas por schema na inicialização, e `.env.example` lista todas com valor fictício
+**And** as variáveis de ambiente usam os nomes fixos da tabela do spine (Structural Seed), são validadas por schema na inicialização, e `.env.example` lista todas com valor fictício
+**And** o `bootstrap-roles.sql` recebe as senhas como variáveis do `psql`, sem senha em arquivo
 
 ### Story 3.2: Perfis, ator da requisição e RLS de verdade
 

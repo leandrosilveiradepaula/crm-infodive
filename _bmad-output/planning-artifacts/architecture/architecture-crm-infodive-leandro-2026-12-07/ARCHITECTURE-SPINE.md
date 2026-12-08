@@ -301,7 +301,27 @@ flowchart LR
 | Homologação | Vercel (preview) | Postgres Railway próprio | Bucket próprio |
 | Produção | Vercel (produção) | Postgres Railway próprio | Bucket próprio |
 
-As funções da Vercel e o Postgres do Railway ficam na mesma região.
+As funções da Vercel (`iad1`) e o Postgres do Railway (US East) ficam na mesma região. A Vercel alcança o Postgres pelo TCP Proxy público do Railway, com TLS.
+
+Domínios: produção em `crm.infodive.com.br`; homologação em `crm-homolog.infodive.com.br`, ligado à branch `homolog`. As URLs de retorno no Entra são `https://<domínio>/api/auth/callback/microsoft` e `http://localhost:3000/api/auth/callback/microsoft`.
+
+Variáveis de ambiente (nomes fixos; valores só no gerenciador de senhas, na Vercel e no Railway; `.env.example` com valores fictícios):
+
+| Variável | Papel / uso | Onde fica |
+| --- | --- | --- |
+| `DATABASE_URL` | `crm_app` | Vercel |
+| `DATABASE_URL_PUBLIC` | `crm_public` (Link público) | Vercel |
+| `DATABASE_URL_MIGRATOR` | `crm_migrator` (migrations) | só na máquina do humano |
+| `DATABASE_URL_OPS` | `crm_ops` (seed e scripts) | só na máquina do humano |
+| `DATABASE_URL_BACKUP` | `crm_backup` | cron no Railway |
+| `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` | Railway Bucket (local: MinIO) | Vercel e cron |
+| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` | sessão | Vercel |
+| `MS_TENANT_ID`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET` | login Microsoft | Vercel |
+| `TOKEN_ENCRYPTION_KEY` | token de e-mail, se o Better Auth não criptografar | Vercel |
+| `B2_ENDPOINT`, `B2_BUCKET`, `B2_KEY_ID`, `B2_APP_KEY` | backup | cron no Railway |
+| `SEED_FILE` | caminho do JSON do seed, fora do repositório | só na máquina do humano |
+
+As senhas dos papéis são geradas pelo humano (`openssl rand -base64 32`) e passadas ao `bootstrap-roles.sql` como variáveis do `psql`; nunca ficam em arquivo do repositório. A URL do superusuário `postgres` só é usada para o bootstrap.
 
 ```text
 back/
