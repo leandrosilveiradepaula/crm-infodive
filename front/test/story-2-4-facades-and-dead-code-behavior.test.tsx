@@ -128,7 +128,7 @@ const LIVE_MENU_ROUTES = new Set([
     '/automations',
     '/reports',
     '/goals',
-    '/settings',
+    '/settings', '/audit',
 ]);
 
 const REMOVED_ROUTES = ['/design-preview', '/debug', '/goals-commissions', '/sales-orders', '/proposals'];

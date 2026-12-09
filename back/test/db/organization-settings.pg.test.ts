@@ -1,15 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { sql } from 'drizzle-orm';
+import { CreateBucketCommand, DeleteBucketCommand, DeleteObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { createSettingsApi } from '../../src/api/settings';
 import { organizationSettingsInputSchema, type Organization } from '../../src/contracts/organization';
 import { createActorDatabase, type Actor } from '../../src/db/actor';
 import { listAuditEvents } from '../../src/repositories/audit-events-repository';
-import type { BucketObjectHead, StorageBucketPort } from '../../src/repositories/storage-bucket-repository';
+import { createS3StorageBucketRepository, type BucketObjectHead, type StorageBucketPort } from '../../src/repositories/storage-bucket-repository';
 import { createOrganizationSettingsService } from '../../src/services/SettingsService';
 import { pgDsn, useFoundationDatabase } from './pg-harness';
 
 const origin = 'https://settings.synthetic.invalid';
+const minioEndpoint = process.env.CRM_STORAGE_MINIO_ENDPOINT?.trim();
 
 function editable(organization: Organization) {
     const { id, updated_at, ...fields } = organization;
@@ -169,4 +171,49 @@ describe.skipIf(!pgDsn)('organization settings, authorization and transactional 
         expect(unauthenticated.status).toBe(401);
         expect(await unauthenticated.json()).toMatchObject({ error: { code: 'CRM_UNAUTHENTICATED' } });
     });
+
+    it.skipIf(!minioEndpoint)('persists a logo through real presigned PUT, HEAD confirmation and GET on local MinIO', async () => {
+        if (!minioEndpoint || !['http:', 'https:'].includes(new URL(minioEndpoint).protocol)
+            || !['127.0.0.1', 'localhost'].includes(new URL(minioEndpoint).hostname)) {
+            throw new Error('CRM_STORAGE_MINIO_UNSAFE_TARGET: only local MinIO is allowed');
+        }
+        const accessKeyId = process.env.CRM_STORAGE_MINIO_ACCESS_KEY;
+        const secretAccessKey = process.env.CRM_STORAGE_MINIO_SECRET_KEY;
+        if (!accessKeyId || !secretAccessKey) throw new Error('CRM_STORAGE_MINIO_REQUIRED: missing synthetic credentials');
+        const bucketName = `crm-org-${randomUUID()}`;
+        const region = 'us-east-1';
+        const client = new S3Client({ endpoint: minioEndpoint, region, forcePathStyle: true,
+            credentials: { accessKeyId, secretAccessKey }, requestChecksumCalculation: 'WHEN_REQUIRED' });
+        const repository = createS3StorageBucketRepository({ env: {
+            S3_ENDPOINT: minioEndpoint, S3_BUCKET: bucketName, S3_REGION: region,
+            S3_ACCESS_KEY_ID: accessKeyId, S3_SECRET_ACCESS_KEY: secretAccessKey, S3_FORCE_PATH_STYLE: 'true',
+        } });
+        let objectKey: string | undefined;
+        let created = false;
+        try {
+            await client.send(new CreateBucketCommand({ Bucket: bucketName }));
+            created = true;
+            const realService = createOrganizationSettingsService({ runWithActor: actorDb.withActor, bucket: repository });
+            const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jFioAAAAASUVORK5CYII=', 'base64');
+            const grant = await realService.requestLogoUpload(admin, { file_name: 'synthetic-logo.png', content_type: 'image/png', size_bytes: image.length });
+            objectKey = grant.file.object_key;
+            const uploaded = await fetch(grant.upload_url, { method: grant.method, headers: grant.required_headers, body: image });
+            expect(uploaded.ok).toBe(true);
+            await realService.confirmLogoUpload(admin, { file_id: grant.file.id });
+            const current = await realService.getOrganization(admin);
+            const saved = await realService.saveOrganization(admin, { ...editable(current), logo_file_id: grant.file.id });
+            const download = await realService.getOrganizationLogo(admin);
+            expect(download?.file_id).toBe(saved.logo_file_id);
+            if (!download) throw new Error('Confirmed logo download missing');
+            const result = await fetch(download.download_url);
+            expect(result.ok).toBe(true);
+            expect(Buffer.from(await result.arrayBuffer())).toEqual(image);
+            await realService.saveOrganization(admin, { ...editable(saved), logo_file_id: null });
+        } finally {
+            try {
+                if (objectKey) await client.send(new DeleteObjectCommand({ Bucket: bucketName, Key: objectKey }));
+                if (created) await client.send(new DeleteBucketCommand({ Bucket: bucketName }));
+            } finally { repository.close(); client.destroy(); }
+        }
+    }, 30_000);
 });
