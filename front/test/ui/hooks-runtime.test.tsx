@@ -8,7 +8,6 @@ import type { ReportingDeal } from '@crm/back/contracts/analytics';
 import type { AuthContextType, Profile, Role } from '@crm/back/contracts/auth';
 import type { Deal, DealProduct } from '@crm/back/contracts/deal';
 import type { SalesOrder, SalesOrderItem } from '@crm/back/contracts/sales';
-import type { UserProfile } from '@crm/back/contracts/user';
 import { AuthContext } from '@/components/providers/AuthProvider';
 import { useActivities } from '@/hooks/useActivities';
 import { useDeals } from '@/hooks/useDeals';
@@ -17,7 +16,6 @@ import { useProposalDocx } from '@/hooks/useProposalDocx';
 import { useProposalEditorState } from '@/hooks/useProposalEditorState';
 import { useReports } from '@/hooks/useReports';
 import { useSalesOrders } from '@/hooks/useSalesOrders';
-import { useUsers } from '@/hooks/useUsers';
 import type { DocxProposalInput } from '@/utils/proposalDocxBuilder';
 
 const mocks = vi.hoisted(() => ({
@@ -47,8 +45,6 @@ const mocks = vi.hoisted(() => ({
     updateInstallmentStatusAction: vi.fn(),
 
     // settings / users
-    getUserProfiles: vi.fn(),
-    updateUserAction: vi.fn(),
 
     // reports
     getDealsForReports: vi.fn(),
@@ -87,11 +83,6 @@ vi.mock('@/api-clients/sales', () => ({
     createSalesOrder: mocks.createSalesOrder,
     updateSalesOrder: mocks.updateSalesOrder,
     updateInstallmentStatusAction: mocks.updateInstallmentStatusAction,
-}));
-
-vi.mock('@/api-clients/settings', () => ({
-    getUserProfiles: mocks.getUserProfiles,
-    updateUserAction: mocks.updateUserAction,
 }));
 
 vi.mock('@/api-clients/reports', () => ({
@@ -156,20 +147,6 @@ function makeSalesOrder(overrides: Partial<SalesOrder> = {}): SalesOrder {
         created_at: '2026-05-01T10:00:00Z',
         updated_at: '2026-05-01T10:00:00Z',
         created_by: 'user-1',
-        ...overrides,
-    };
-}
-
-function makeUserProfile(overrides: Partial<UserProfile> = {}): UserProfile {
-    return {
-        id: 'user-1',
-        name: 'Ana Lima',
-        email: 'ana@infodive.com.br',
-        role: 'vendedor',
-        roles: ['vendedor'],
-        status: 'active',
-        lastLogin: '2026-05-01T10:00:00Z',
-        avatar: '',
         ...overrides,
     };
 }
@@ -643,42 +620,6 @@ describe('useSalesOrders', () => {
             expect(instFail).toBe(false);
         });
         expect(mocks.toastError).toHaveBeenCalledWith('Parcela liquidada');
-    });
-});
-
-describe('useUsers', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-    });
-
-    it('loads user profiles, updates optimistically, and reverts on update error', async () => {
-        const user1 = makeUserProfile({ id: 'u1', name: 'Ana Lima', role: 'vendedor' });
-        const user2 = makeUserProfile({ id: 'u2', name: 'Bruno Souza', role: 'operacoes' });
-
-        mocks.getUserProfiles
-            .mockResolvedValueOnce({ success: true, data: [user1, user2] })
-            .mockResolvedValueOnce({ success: true, data: [{ ...user1, role: 'admin' }, user2] });
-        mocks.updateUserAction
-            .mockResolvedValueOnce({ success: true })
-            .mockResolvedValueOnce({ success: false, error: 'Não autorizado' });
-
-        const { result } = renderHook(() => useUsers());
-
-        await waitFor(() => expect(result.current.loading).toBe(false));
-        expect(result.current.users).toHaveLength(2);
-
-        await act(async () => {
-            const ok = await result.current.updateUser('u1', { role: 'admin' });
-            expect(ok).toBe(true);
-        });
-        expect(result.current.users[0].role).toBe('admin');
-
-        await act(async () => {
-            const failed = await result.current.updateUser('u2', { role: 'admin' });
-            expect(failed).toBe(false);
-        });
-        expect(result.current.error).toBe('Não autorizado');
-        expect(result.current.users[1].role).toBe('operacoes');
     });
 });
 

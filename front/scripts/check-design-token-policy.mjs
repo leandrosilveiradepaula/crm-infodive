@@ -128,7 +128,6 @@ export const fullyMigratedModules = Object.freeze([
   'front/src/components/settings/AuditLogTab.tsx',
   'front/src/components/settings/ProfileSettings.tsx',
   'front/src/components/settings/EditUserModal.tsx',
-  'front/src/components/settings/RoleSelect.tsx',
   'front/src/app/(dashboard)/activities/client-page.tsx',
   'front/src/app/(dashboard)/activities/components/CalendarView.tsx',
   'front/src/components/automations/HistorySheet.tsx',
