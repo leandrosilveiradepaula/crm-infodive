@@ -5,6 +5,7 @@ import {
     parseBackEnv,
     parseBootstrapRolesEnv,
     parseMigratorEnv,
+    parseStorageEnv,
 } from '../src/lib/env';
 
 const VALID_MINIMAL_BACK_ENV = {
@@ -161,5 +162,57 @@ describe('env schema validation (Story 3.1)', () => {
             CRM_BACKUP_PASSWORD: 'synthetic-bak-password',
         });
         expect(parsed.CRM_APP_PASSWORD).toBe('synthetic-app-password');
+    });
+
+    it('validates storage S3 env for MinIO local and Railway Bucket without leaking secrets', () => {
+        const minioEnv = parseStorageEnv({
+            S3_ENDPOINT: 'http://127.0.0.1:9000',
+            S3_BUCKET: 'crm-infodive-local',
+            S3_ACCESS_KEY_ID: 'synthetic-minio-key',
+            S3_SECRET_ACCESS_KEY: 'synthetic-minio-secret',
+            S3_REGION: 'us-east-1',
+            S3_FORCE_PATH_STYLE: 'true',
+        });
+        expect(minioEnv).toEqual({
+            S3_ENDPOINT: 'http://127.0.0.1:9000',
+            S3_BUCKET: 'crm-infodive-local',
+            S3_ACCESS_KEY_ID: 'synthetic-minio-key',
+            S3_SECRET_ACCESS_KEY: 'synthetic-minio-secret',
+            S3_REGION: 'us-east-1',
+            S3_FORCE_PATH_STYLE: true,
+        });
+
+        const railwayEnv = parseStorageEnv({
+            S3_ENDPOINT: 'https://storage.railway.app',
+            S3_BUCKET: 'crm-infodive-prod',
+            S3_ACCESS_KEY_ID: 'synthetic-railway-key',
+            S3_SECRET_ACCESS_KEY: 'synthetic-railway-secret',
+            S3_REGION: 'auto',
+        });
+        expect(railwayEnv.S3_FORCE_PATH_STYLE).toBe(false);
+
+        const secretInUrl = 'leaked-synthetic-s3-secret-777';
+        try {
+            parseStorageEnv({
+                S3_ENDPOINT: `https://user:${secretInUrl}@storage.example.invalid`,
+                S3_BUCKET: 'INVALID_BUCKET',
+                S3_ACCESS_KEY_ID: '',
+                S3_SECRET_ACCESS_KEY: '   ',
+                S3_REGION: 'us-east-1',
+                S3_FORCE_PATH_STYLE: 'maybe',
+            });
+            expect.unreachable('should have thrown');
+        } catch (error) {
+            expect(error).toBeInstanceOf(EnvValidationError);
+            const validationError = error as EnvValidationError;
+            expect(validationError.context).toBe('storage');
+            expect(validationError.message).not.toContain(secretInUrl);
+            const vars = validationError.issues.map((issue) => issue.variable);
+            expect(vars).toContain('S3_ENDPOINT');
+            expect(vars).toContain('S3_BUCKET');
+            expect(vars).toContain('S3_ACCESS_KEY_ID');
+            expect(vars).toContain('S3_SECRET_ACCESS_KEY');
+            expect(vars).toContain('S3_FORCE_PATH_STYLE');
+        }
     });
 });

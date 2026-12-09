@@ -139,6 +139,44 @@ export const rpcEnvSchema = z.object({
         .transform((raw) => new URL(raw).origin),
 });
 
+function requiredNonEmptyStringSchema(varName: string) {
+    return z
+        .string({
+            error: () => `${varName} é obrigatória.`,
+        })
+        .trim()
+        .min(1, `${varName} é obrigatória.`);
+}
+
+const S3_BUCKET_NAME_RE = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
+
+export const storageEnvSchema = z.object({
+    S3_ENDPOINT: z
+        .string({ error: () => 'S3_ENDPOINT é obrigatória.' })
+        .trim()
+        .min(1, 'S3_ENDPOINT é obrigatória.')
+        .refine((raw) => {
+            if (!isValidUrlWithProtocols(raw, HTTP_PROTOCOLS)) return false;
+            const parsed = new URL(raw);
+            return !parsed.username && !parsed.password && !parsed.search && !parsed.hash;
+        }, 'S3_ENDPOINT deve ser uma URL HTTP/HTTPS válida sem credenciais, query ou fragmento.'),
+    S3_BUCKET: requiredNonEmptyStringSchema('S3_BUCKET').refine(
+        (value) => S3_BUCKET_NAME_RE.test(value),
+        'S3_BUCKET deve conter entre 3 e 63 caracteres minúsculos, dígitos, ponto ou hífen.',
+    ),
+    S3_ACCESS_KEY_ID: requiredNonEmptyStringSchema('S3_ACCESS_KEY_ID'),
+    S3_SECRET_ACCESS_KEY: requiredNonEmptyStringSchema('S3_SECRET_ACCESS_KEY'),
+    S3_REGION: requiredNonEmptyStringSchema('S3_REGION'),
+    S3_FORCE_PATH_STYLE: z
+        .preprocess(
+            normalizeOptionalString,
+            z.enum(['true', 'false'], {
+                error: () => 'S3_FORCE_PATH_STYLE deve ser "true" ou "false" quando informada.',
+            }).optional(),
+        )
+        .transform((value) => value === 'true'),
+});
+
 export const bootstrapRolesEnvSchema = z.object({
     CRM_MIGRATOR_PASSWORD: requiredPasswordSchema('CRM_MIGRATOR_PASSWORD'),
     CRM_APP_PASSWORD: requiredPasswordSchema('CRM_APP_PASSWORD'),
@@ -149,6 +187,7 @@ export const bootstrapRolesEnvSchema = z.object({
 
 export type BackEnv = z.infer<typeof backEnvSchema>;
 export type MigratorEnv = z.infer<typeof migratorEnvSchema>;
+export type StorageEnv = z.infer<typeof storageEnvSchema>;
 export type BootstrapRolesEnv = z.infer<typeof bootstrapRolesEnvSchema>;
 
 export const STRUCTURAL_SEED_ENV_KEYS = [
@@ -223,6 +262,13 @@ export function parseMigratorEnv(
 /** Independent of the new database: the current RPC still runs on Supabase. */
 export function parseRpcEnv(rawEnv: Record<string, string | undefined> = process.env) {
     return parseWithSchema('rpc', rpcEnvSchema, rawEnv);
+}
+
+/** Validated on demand for S3-compatible bucket access (MinIO local or Railway Bucket). */
+export function parseStorageEnv(
+    rawEnv: Record<string, string | undefined> = process.env,
+): StorageEnv {
+    return parseWithSchema('storage', storageEnvSchema, rawEnv);
 }
 
 export function parseBootstrapRolesEnv(
