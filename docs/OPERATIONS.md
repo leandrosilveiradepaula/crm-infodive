@@ -62,6 +62,8 @@ Para verificar: `supabase migration list --linked` ou `select version from supab
 | `20261202040317_crm_supplier_price_lists` | Substitui a `20261202030323`, que nunca foi aplicada. Sem registro de aplicação. Verifique |
 | `20261206205532_crm_invitation_security` | **Não aplicada.** Precisa entrar **antes** do código dos convites (PR #238). Exige zero convites pendentes e confirmação de e-mail ativa |
 
+> **História 4.5 — identidade da Organização:** `0008_organization_settings` amplia `organizations` com dados institucionais, cores, `logo_file_id` e revisão. O Admin salva esses campos uma vez via `withActor`, com auditoria na mesma transação e conflito em revisão desatualizada; o RLS e os grants restringem atualização aos campos editáveis por Admin da Organização. O logo usa upload pré-assinado e confirmação por `HEAD` da 3.7; apenas arquivo ativo, de imagem, categoria `logo` e da própria Organização pode ser vinculado. A tela usa o contrato de `contracts/organization.ts`; leituras legadas de outros domínios permanecem até seus portes. As operações novas reutilizam `requireRequestActor` e ficam fechadas com `CRM_UNAUTHENTICATED` até a 4.2 integrar a sessão Better Auth; nenhuma sessão Supabase fabrica Actor. A lista da equipe e o último login pertencem à 4.4 (`/api/crm/team`), que consome a coluna da 4.1. Agentes só aplicam esta migration no Postgres local/CI, nunca em banco hospedado.
+
 ## 4. Como aplicar uma migration em produção
 
 Só um humano faz isso, numa janela combinada:

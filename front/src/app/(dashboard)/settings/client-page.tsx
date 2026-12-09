@@ -1,331 +1,56 @@
 'use client';
-import { PermissionGate } from '@/components/auth/PermissionGate';
 
-import { organizationBrandDefaults } from '@/design-system/domain-visual-defaults';
-import { useState, useSyncExternalStore } from 'react';
-import { useRouter } from 'next/navigation';
-import { PipelineSettings } from '@/components/settings/PipelineSettings';
+import { useSyncExternalStore } from 'react';
+import { useTheme } from 'next-themes';
+import { Building2, Database, Settings, Users } from 'lucide-react';
+import { usePermissions } from '@/hooks/usePermissions';
+import { useAuth } from '@/hooks/useAuth';
+import { OrganizationSettings } from '@/components/settings/OrganizationSettings';
 import { OrganizationThemeSettings } from '@/components/settings/OrganizationThemeSettings';
 import { ProfileSettings } from '@/components/settings/ProfileSettings';
 import { UsersSettings } from '@/components/settings/UsersSettings';
 import { AuditLogTab } from '@/components/settings/AuditLogTab';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Separator } from '@/components/ui/separator';
-import {
-    Settings, Users, Kanban, Save, Loader2,
-    Building2, Mail, Palette, Database
-} from 'lucide-react';
-import { toast } from 'sonner';
-import { useTheme } from 'next-themes';
-import { saveOrgSettings } from '@/api-clients/settings';
-import type { OrgSettings } from '@crm/back/contracts/settings';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { WorkspaceFrame, WorkspacePanel, WorkspacePanelHeader } from '@/components/layout/WorkspaceComposition';
-
-function BrandingSettings({ initial }: { initial: OrgSettings }) {
-    const router = useRouter();
-    const [form, setForm] = useState<OrgSettings>(initial);
-    const [saving, setSaving] = useState(false);
-
-    const handleSave = async () => {
-        setSaving(true);
-        const result = await saveOrgSettings(form);
-        setSaving(false);
-        if (result.success) {
-            toast.success('Identidade visual atualizada!');
-            router.refresh();
-        } else toast.error('Erro ao salvar: ' + result.error);
-    };
-
-    return (
-        <div className="ds-settings-form ds-workspace-stack">
-            <WorkspacePanelHeader title="Identidade Visual" description="Customize como sua empresa aparece no CRM e nas Propostas." />
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-[var(--ds-workspace-grid-gap)]">
-                {/* Logo Preview */}
-                <div className="space-y-3">
-                    <Label className="ds-case-default tracking-normal text-metadata-ui font-semibold text-muted-foreground">Logo da Empresa</Label>
-                    <div className="flex items-center gap-6 p-5 bg-muted/20 border border-border rounded-[var(--radius-panel)]">
-                        <div className="h-20 w-20 bg-card rounded-[var(--radius-panel)] border border-border flex items-center justify-center overflow-hidden shadow-inner">
-                            {form.logo_url ? (
-                                <img src={form.logo_url} alt="Logo" className="w-full h-full object-contain" />
-                            ) : (
-                                <Building2 className="h-7 w-7 text-muted-foreground opacity-30" />
-                            )}
-                        </div>
-                        <p className="text-metadata-ui text-muted-foreground font-medium ds-case-default tracking-normal">
-                            Exibida no CRM e nas propostas comerciais quando configurada na organização.
-                        </p>
-                    </div>
-                </div>
-
-                {/* Brand Colors */}
-                <div className="space-y-3">
-                    <Label className="ds-case-default tracking-normal text-metadata-ui font-semibold text-muted-foreground">Cores da Marca</Label>
-                    <div className="grid grid-cols-2 gap-4">
-                        <div className="p-4 bg-muted/20 rounded-[var(--radius-panel)] border border-border">
-                            <Label className="text-metadata-ui font-bold text-muted-foreground ds-case-default mb-2 block">Cor Primária</Label>
-                            <div className="flex items-center gap-3">
-                                <input 
-                                    type="color"
-                                    aria-label="Selecionar cor primária da marca"
-                                    value={form.primary_color || organizationBrandDefaults.primary}
-                                    onChange={e => setForm({ ...form, primary_color: e.target.value })}
-                                    className="h-8 w-8 rounded cursor-pointer border-none bg-transparent"
-                                />
-                                <span className="font-mono text-metadata-ui font-bold">{form.primary_color || organizationBrandDefaults.primary}</span>
-                            </div>
-                        </div>
-                        <div className="p-4 bg-muted/20 rounded-[var(--radius-panel)] border border-border">
-                            <Label className="text-metadata-ui font-bold text-muted-foreground ds-case-default mb-2 block">Cor Secundária</Label>
-                            <div className="flex items-center gap-3">
-                                <input 
-                                    type="color"
-                                    aria-label="Selecionar cor secundária da marca"
-                                    value={form.secondary_color || organizationBrandDefaults.secondary}
-                                    onChange={e => setForm({ ...form, secondary_color: e.target.value })}
-                                    className="h-8 w-8 rounded cursor-pointer border-none bg-transparent"
-                                />
-                                <span className="font-mono text-metadata-ui font-bold">{form.secondary_color || organizationBrandDefaults.secondary}</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <Separator className="bg-border/50" />
-            
-            <OrganizationThemeSettings />
-
-            <div className="flex justify-end pt-4">
-                <Button onClick={handleSave} disabled={saving} size="lg">
-                    {saving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
-                    Salvar Identidade
-                </Button>
-            </div>
-        </div>
-    );
-}
+import { WorkspaceFrame, WorkspacePanel } from '@/components/layout/WorkspaceComposition';
 
 const emptySubscribe = () => () => {};
 
-function GeneralSettings({ initial }: { initial: OrgSettings }) {
-    const router = useRouter();
+function PersonalAppearance() {
     const { theme, setTheme } = useTheme();
     const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
-    const [form, setForm] = useState<OrgSettings>(initial);
-    const [saving, setSaving] = useState(false);
-
-    const handleSaveOrg = async () => {
-        setSaving(true);
-        const result = await saveOrgSettings(form);
-        setSaving(false);
-        if (result.success) {
-            toast.success('Configurações da organização salvas!');
-            router.refresh();
-        } else toast.error('Erro ao salvar: ' + result.error);
-    };
-
-    return (
-        <div className="ds-settings-form ds-workspace-stack">
-            <WorkspacePanelHeader title="Dados da Instituição" description="Informações cadastrais e fiscais da organização." />
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-[var(--ds-card-gap)]">
-                <div className="space-y-2">
-                    <Label className="ds-type-label text-foreground">Razão Social / Nome Fantasia</Label>
-                    <div className="relative group">
-                        <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
-                        <Input
-                            aria-label="Razão social ou nome fantasia"
-                            value={form.name}
-                            onChange={e => setForm({ ...form, name: e.target.value })}
-                            className="pl-10 bg-surface-raised border-border"
-                            placeholder="Nome da sua empresa"
-                        />
-                    </div>
-                </div>
-                <div className="space-y-2">
-                    <Label className="ds-type-label text-foreground">Email Institucional</Label>
-                    <div className="relative group">
-                        <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
-                        <Input
-                            aria-label="Email institucional"
-                            value={form.support_email}
-                            onChange={e => setForm({ ...form, support_email: e.target.value })}
-                            className="pl-10 bg-surface-raised border-border"
-                            placeholder="suporte@empresa.com"
-                        />
-                    </div>
-                </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-[var(--ds-card-gap)]">
-                <div className="space-y-2">
-                    <Label className="ds-type-label text-foreground">CNPJ</Label>
-                    <Input
-                        aria-label="CNPJ da empresa"
-                            value={form.cnpj || ''}
-                        onChange={e => setForm({ ...form, cnpj: e.target.value })}
-                        className="bg-surface-raised border-border ds-control-code"
-                        placeholder="00.000.000/0000-00"
-                    />
-                </div>
-                <div className="space-y-2">
-                    <Label className="ds-type-label text-foreground">Inscrição Estadual (IE)</Label>
-                    <Input
-                        aria-label="Inscrição estadual"
-                            value={form.ie || ''}
-                        onChange={e => setForm({ ...form, ie: e.target.value })}
-                        className="bg-surface-raised border-border ds-control-code"
-                        placeholder="IE da empresa"
-                    />
-                </div>
-            </div>
-
-            <Separator className="bg-border/50" />
-
-            <div className="space-y-4">
-                <h4 className="ds-type-section-title text-foreground">
-                    Endereço da sede
-                </h4>
-
-                <div className="grid grid-cols-1 md:grid-cols-6 gap-4">
-                    <div className="md:col-span-2 space-y-2">
-                        <Label className="ds-type-label text-foreground">CEP</Label>
-                        <Input
-                            aria-label="CEP"
-                            value={form.zip || ''}
-                            onChange={e => setForm({ ...form, zip: e.target.value })}
-                            className="bg-surface-raised border-border"
-                            placeholder="00000-000"
-                        />
-                    </div>
-                    <div className="md:col-span-3 space-y-2">
-                        <Label className="ds-type-label text-foreground">Logradouro</Label>
-                        <Input
-                            aria-label="Logradouro"
-                            value={form.street || ''}
-                            onChange={e => setForm({ ...form, street: e.target.value })}
-                            className="bg-surface-raised border-border"
-                        />
-                    </div>
-                    <div className="md:col-span-1 space-y-2">
-                        <Label className="ds-type-label text-foreground">Nº</Label>
-                        <Input
-                            aria-label="Número do endereço"
-                            value={form.number || ''}
-                            onChange={e => setForm({ ...form, number: e.target.value })}
-                            className="bg-surface-raised border-border"
-                        />
-                    </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div className="space-y-2">
-                        <Label className="ds-type-label text-foreground">Bairro</Label>
-                        <Input
-                            aria-label="Bairro"
-                            value={form.neighborhood || ''}
-                            onChange={e => setForm({ ...form, neighborhood: e.target.value })}
-                            className="bg-surface-raised border-border"
-                        />
-                    </div>
-                    <div className="space-y-2">
-                        <Label className="ds-type-label text-foreground">Cidade</Label>
-                        <Input
-                            aria-label="Cidade"
-                            value={form.city || ''}
-                            onChange={e => setForm({ ...form, city: e.target.value })}
-                            className="bg-surface-raised border-border"
-                        />
-                    </div>
-                    <div className="space-y-2">
-                        <Label className="ds-type-label text-foreground">UF</Label>
-                        <Input
-                            aria-label="Estado (UF)"
-                            value={form.state || ''}
-                            onChange={e => setForm({ ...form, state: e.target.value })}
-                            className="bg-surface-raised border-border ds-case-default"
-                            maxLength={2}
-                        />
-                    </div>
-                </div>
-            </div>
-
-            <div className="flex justify-end pt-4">
-                <Button onClick={handleSaveOrg} disabled={saving} size="lg">
-                    {saving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
-                    Salvar Alterações
-                </Button>
-            </div>
-
-            <Separator className="bg-border/50" />
-
-            {/* Application Preferences */}
-            <div className="space-y-4">
-                <WorkspacePanelHeader title="Preferências da Aplicação" />
-                <div className="flex flex-wrap items-center justify-between gap-3 p-[var(--ds-card-padding-inline)] bg-surface-subtle rounded-[var(--radius-panel)] border border-border">
-                    <div className="space-y-0.5">
-                        <Label className="text-body-ui text-foreground font-bold">Modo Escuro / Claro</Label>
-                        <p className="text-metadata-ui text-muted-foreground font-medium ds-case-default tracking-normal">Alternar tema da interface pessoal</p>
-                    </div>
-                    <Switch
-                        aria-label="Alternar modo escuro"
-                        checked={mounted && theme === 'dark'}
-                        onCheckedChange={(checked) => setTheme(checked ? 'dark' : 'light')}
-                        disabled={!mounted}
-                        className="data-[state=checked]:bg-primary"
-                    />
-                </div>
-            </div>
+    return <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-panel)] border border-border bg-surface-subtle p-[var(--ds-card-padding-inline)]">
+            <Label htmlFor="personal-dark-mode">Modo escuro pessoal</Label>
+            <Switch id="personal-dark-mode" checked={mounted && theme === 'dark'} disabled={!mounted}
+                onCheckedChange={(checked) => setTheme(checked ? 'dark' : 'light')} />
         </div>
-    );
+        <OrganizationThemeSettings />
+    </div>;
 }
 
-export function SettingsClientPage({ initialOrgSettings }: { initialOrgSettings: OrgSettings }) {
-    return (
-        <WorkspaceFrame>
-            <PageHeader
-                title="Configurações"
-                description="Gestão organizacional, equipe e personalização."
-            />
-
-            <Tabs defaultValue="general" className="w-full">
-                <TabsList layout="workspace" aria-label="Seções de configurações" className="mb-3">
-                    <TabsTrigger value="general">
-                        <Building2 className="h-4 w-4" /> Geral
-                    </TabsTrigger>
-                    <TabsTrigger value="branding">
-                        <Palette className="h-4 w-4" /> Identidade
-                    </TabsTrigger>
-                    <TabsTrigger value="profile">
-                        <Settings className="h-4 w-4" /> Perfil
-                    </TabsTrigger>
-                    <TabsTrigger value="pipeline">
-                        <Kanban className="h-4 w-4" /> Funil
-                    </TabsTrigger>
-                    <TabsTrigger value="users">
-                        <Users className="h-4 w-4" /> Equipe
-                    </TabsTrigger>
-                    <PermissionGate permission="audit:view"><TabsTrigger value="audit">
-                        <Database className="h-4 w-4" /> Auditoria
-                    </TabsTrigger></PermissionGate>
-                </TabsList>
-
-                <WorkspacePanel>
-                    <TabsContent value="general" className="mt-0 outline-none"><GeneralSettings initial={initialOrgSettings} /></TabsContent>
-                    <TabsContent value="branding" className="mt-0 outline-none"><BrandingSettings initial={initialOrgSettings} /></TabsContent>
-                    <TabsContent value="profile" className="mt-0 outline-none"><ProfileSettings /></TabsContent>
-                    <TabsContent value="pipeline" className="mt-0 outline-none"><PipelineSettings /></TabsContent>
-                    <TabsContent value="users" className="mt-0 outline-none"><UsersSettings /></TabsContent>
-                    <TabsContent value="audit" className="mt-0 outline-none"><AuditLogTab /></TabsContent>
-                </WorkspacePanel>
-            </Tabs>
-        </WorkspaceFrame>
-    );
+export function SettingsClientPage() {
+    const { can } = usePermissions();
+    const { loading } = useAuth();
+    const manageOrganization = can('settings:manage_organization');
+    if (loading) return <p role="status" className="text-body-ui">Carregando configurações...</p>;
+    return <WorkspaceFrame>
+        <PageHeader title="Configurações" description="Dados da Organização, equipe e preferências pessoais." />
+        <Tabs defaultValue={manageOrganization ? 'organization' : 'profile'} className="w-full">
+            <TabsList layout="workspace" aria-label="Seções de configurações" className="mb-3">
+                {manageOrganization && <TabsTrigger value="organization"><Building2 className="h-4 w-4" /> Organização</TabsTrigger>}
+                <TabsTrigger value="profile"><Settings className="h-4 w-4" /> Perfil</TabsTrigger>
+                {can('settings:manage_users') && <TabsTrigger value="users"><Users className="h-4 w-4" /> Equipe</TabsTrigger>}
+                {can('audit:view') && <TabsTrigger value="audit"><Database className="h-4 w-4" /> Auditoria</TabsTrigger>}
+            </TabsList>
+            <WorkspacePanel>
+                {manageOrganization && <TabsContent value="organization" className="mt-0"><OrganizationSettings /></TabsContent>}
+                <TabsContent value="profile" className="mt-0 space-y-6"><ProfileSettings /><PersonalAppearance /></TabsContent>
+                {can('settings:manage_users') && <TabsContent value="users" className="mt-0"><UsersSettings /></TabsContent>}
+                {can('audit:view') && <TabsContent value="audit" className="mt-0"><AuditLogTab /></TabsContent>}
+            </WorkspacePanel>
+        </Tabs>
+    </WorkspaceFrame>;
 }
-
