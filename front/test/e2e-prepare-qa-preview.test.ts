@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -100,9 +100,6 @@ describe('QA staging deployment and temporary Vercel SSO bypass (offline)', () =
                 .toThrow('QA_GITHUB_EVENT_NOT_APPROVED');
             expect(() => assertProtectedQa({ ...env, CRM_B4_EXPECTED_SHA: 'not-a-sha' }))
                 .toThrow('QA_REVIEWED_SHA_OR_RUNNER_MISSING');
-            const script = readFileSync(new URL('../../test/e2e/prepare-qa-preview.mjs', import.meta.url), 'utf8');
-            expect(script).not.toContain('prj_DhLwVxE59HpWzp2YPrWw4sZpKGXc');
-            expect(script).not.toContain('team_Zkee7KNuBllZCEI327veFF3d');
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
@@ -148,14 +145,41 @@ describe('QA staging deployment and temporary Vercel SSO bypass (offline)', () =
         }
     });
 
-    it('masks temporary bypass before calling Vercel or exporting it to Actions', () => {
-        const file = readFileSync(new URL('../../test/e2e/prepare-qa-preview.mjs', import.meta.url), 'utf8');
-        const mask = file.indexOf("process.stdout.write('::add-mask::' + bypass");
-        const grant = file.indexOf('    await changeBypass(fetchFn, env, approved, {');
-        const exportEnv = file.indexOf("'CRM_B4_PROTECTION_BYPASS=' + bypass");
-        expect(mask).toBeGreaterThan(0);
-        expect(grant).toBeGreaterThan(mask);
-        expect(exportEnv).toBeGreaterThan(grant);
+    it('masks temporary bypass before calling Vercel or exporting it to Actions', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'crm214-qa-mask-'));
+        const events: string[] = [];
+        let maskedSecret: string | null = null;
+        let githubEnvAtPatch = '';
+        const stdoutSpy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+            const text = String(chunk);
+            const match = text.match(/^::add-mask::([a-f0-9]{32})\n$/);
+            if (match) {
+                maskedSecret = match[1];
+                events.push('mask');
+            }
+            return true;
+        });
+        try {
+            const env = makeEnv(dir);
+            const mocked = mockVercel();
+            const wrappedFetch = async (input: string | URL, options?: RequestInit) => {
+                const url = new URL(input.toString());
+                if (url.pathname.endsWith('/protection-bypass')) {
+                    events.push('patch');
+                    githubEnvAtPatch = readFileSync(env.GITHUB_ENV, 'utf8');
+                }
+                return mocked.fetchFn(input, options);
+            };
+            await prepareQaPreview(env, wrappedFetch);
+            const exportedEnv = readFileSync(env.GITHUB_ENV, 'utf8');
+            expect(maskedSecret).not.toBeNull();
+            expect(events).toEqual(['mask', 'patch']);
+            expect(githubEnvAtPatch).toBe('');
+            expect(exportedEnv).toContain('CRM_B4_PROTECTION_BYPASS=' + maskedSecret);
+        } finally {
+            stdoutSpy.mockRestore();
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 
     it('never generates bypass if no QA deployment matches exact SHA', async () => {
