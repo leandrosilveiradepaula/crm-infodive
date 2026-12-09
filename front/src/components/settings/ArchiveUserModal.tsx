@@ -1,123 +1,38 @@
-import React, { useState } from 'react';
-import { X, AlertTriangle, ChevronDown, UserMinus, ShieldCheck } from 'lucide-react';
-import { type UserProfile } from '../../hooks/useUsers';
-import { archiveUserAction } from '@/api-clients/settings';
-import { toast } from 'sonner';
+'use client';
 
-interface ArchiveUserModalProps {
-    isOpen: boolean;
+import { useId, useState } from 'react';
+import type { TeamMember } from '@crm/back/contracts/team';
+import { archiveTeamMember } from '@/api-clients/team';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
+
+export function ArchiveUserModal({ user, otherUsers, onClose, onSuccess, onReturnFocus }: {
+    user: TeamMember;
+    otherUsers: TeamMember[];
     onClose: () => void;
-    user: UserProfile | null;
-    otherUsers: UserProfile[];
-    onSuccess: () => void;
+    onReturnFocus?: () => void;
+    onSuccess: () => Promise<void>;
+}) {
+    const id = useId();
+    const [heirId, setHeirId] = useState('');
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const eligibleHeirs = otherUsers.filter((member) => member.id !== user.id && member.canReceivePortfolio);
+    async function archive() {
+        setSaving(true); setError(null);
+        try { await archiveTeamMember({ id: user.id, heirId }); await onSuccess(); onClose(); }
+        catch (reason) { setError(reason instanceof Error ? reason.message : 'Não foi possível arquivar o usuário.'); }
+        finally { setSaving(false); }
+    }
+    return <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}><DialogContent showCloseButton={false} onCloseAutoFocus={(event) => { if (onReturnFocus) { event.preventDefault(); onReturnFocus(); } }}>
+        <DialogHeader><DialogTitle>Arquivar {user.name}</DialogTitle><DialogDescription>O acesso será encerrado. Escolha quem herdará os Leads e as Oportunidades abertos.</DialogDescription></DialogHeader>
+        <p className="ds-type-body text-muted-foreground">Oportunidades ganhas e Comissões pendentes mantêm seu beneficiário.</p>
+        {error && <p role="alert" className="ds-type-body text-destructive-readable">{error}</p>}
+        <div className="space-y-1"><Label htmlFor={id}>Herdeiro da carteira</Label><NativeSelect id={id} className="ds-type-control w-full rounded-[var(--radius-control)] border border-input bg-surface-raised p-2" value={heirId} onChange={(event) => setHeirId(event.target.value)} required>
+            <option value="">Selecione um herdeiro</option>{eligibleHeirs.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
+        </NativeSelect>{eligibleHeirs.length === 0 && <p className="ds-type-metadata text-muted-foreground">Não há outro usuário ativo elegível para receber a carteira.</p>}</div>
+        <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={saving} onClick={onClose}>Cancelar</Button><Button type="button" variant="destructive" disabled={!heirId || saving} onClick={archive}>{saving ? 'Arquivando...' : 'Confirmar arquivamento'}</Button></div>
+    </DialogContent></Dialog>;
 }
-
-export const ArchiveUserModal = ({ isOpen, onClose, user, otherUsers, onSuccess }: ArchiveUserModalProps) => {
-    const [newOwnerId, setNewOwnerId] = useState<string>('none');
-    const [loading, setLoading] = useState(false);
-
-    if (!isOpen || !user) return null;
-
-    const handleArchive = async () => {
-        setLoading(true);
-        try {
-            const result = await archiveUserAction(user.id, newOwnerId);
-            if (result.success) {
-                toast.success('Usuário arquivado com sucesso!');
-                onSuccess();
-                onClose();
-            } else {
-                toast.error('Erro ao arquivar usuário: ' + result.error);
-            }
-        } catch {
-            toast.error('Erro de conexão ao arquivar usuário.');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    return (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-            <div className="relative bg-card border border-border rounded-[var(--radius-panel)] shadow-card-ui w-full max-w-md overflow-hidden transform transition-all animate-in zoom-in-95 duration-200">
-                
-                {/* Header decorativo perigo */}
-                <div className="h-1.5 bg-warning"></div>
-
-                <div className="p-6">
-                    <div className="flex justify-between items-start mb-6">
-                        <div className="p-3 bg-warning/10 rounded-[var(--radius-panel)] border border-warning/20">
-                            <UserMinus className="h-6 w-6 text-warning-readable" />
-                        </div>
-                        <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors p-1">
-                            <X className="h-5 w-5" />
-                        </button>
-                    </div>
-
-                    <div className="space-y-2 mb-8">
-                        <h3 className="text-section-title font-bold text-foreground tracking-normal">Arquivar Membro da Equipe</h3>
-                        <p className="text-body-ui text-muted-foreground leading-relaxed">
-                            Você está prestes a desativar o acesso de <span className="text-foreground font-bold">{user.name}</span>. 
-                            O histórico de vendas será preservado.
-                        </p>
-                    </div>
-
-                    <div className="bg-muted/30 border border-border rounded-[var(--radius-panel)] p-4 space-y-4 mb-6">
-                        <div className="flex gap-3">
-                            <AlertTriangle className="h-5 w-5 text-warning-readable shrink-0 mt-0.5" />
-                            <div className="space-y-1">
-                                <p className="text-metadata-ui font-bold text-foreground tracking-normal ds-case-default">Transferir Oportunidades</p>
-                                <p className="text-metadata-ui text-muted-foreground leading-relaxed">
-                                    Deseja mover as oportunidades ativas deste usuário para outro vendedor agora?
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="relative">
-                            <select 
-                                value={newOwnerId}
-                                onChange={(e) => setNewOwnerId(e.target.value)}
-                                className="w-full pl-4 pr-10 py-2.5 bg-background border border-border rounded-[var(--radius-panel)] focus:ring-2 focus:ring-primary/50 outline-none transition-all cursor-pointer ds-type-control ds-select-external-indicator"
-                            >
-                                <option value="none">Não transferir (deixar órfãs)</option>
-                                {otherUsers
-                                    .filter(u => u.id !== user.id && u.status === 'active')
-                                    .map(u => (
-                                        <option key={u.id} value={u.id}>Transferir para {u.name}</option>
-                                    ))
-                                }
-                            </select>
-                            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
-                        </div>
-                    </div>
-
-                    <div className="flex flex-col gap-3">
-                        <button
-                            onClick={handleArchive}
-                            disabled={loading}
-                            className="w-full bg-destructive hover:bg-destructive text-white py-3 rounded-[var(--radius-panel)] font-semibold text-metadata-ui ds-case-default tracking-normal shadow-card-ui shadow-red-500/20 transition-all flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            {loading ? (
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                            ) : (
-                                <>
-                                    Confirmar Arquivamento
-                                    <ShieldCheck className="h-4 w-4" />
-                                </>
-                            )}
-                        </button>
-                        <button
-                            onClick={onClose}
-                            className="w-full bg-muted border border-border py-3 rounded-[var(--radius-panel)] font-semibold text-metadata-ui ds-case-default tracking-normal text-muted-foreground hover:text-foreground transition-all"
-                        >
-                            Cancelar
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    );
-};
-
-const Loader2 = ({ className }: { className?: string }) => (
-    <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
-);

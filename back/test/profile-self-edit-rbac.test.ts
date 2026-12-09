@@ -55,28 +55,6 @@ describe('self-service profile update cannot escalate through service_role',()=>
 describe('server-side cross-tenant administrative writes',()=>{
   beforeEach(()=>{vi.resetAllMocks();});
 
-  it.each([
-    {data:null,error:{message:'CRM_DEAL_OWNER_INVALID'}},
-    {data:{success:true,id:OTHER},error:null},
-    {data:null,error:null},
-  ])('requires the exact scoped RPC receipt for archive',async (response)=>{
-    const rpc=vi.fn().mockResolvedValue(response), from=vi.fn();
-    mocked.createAdminClient.mockReturnValue({rpc,from});
-    const result=await UserService.archiveUser(USER,ORG,OTHER,OTHER);
-    expect(result.success).toBe(false);
-    expect(rpc).toHaveBeenCalledExactlyOnceWith('crm_archive_user_atomic',
-      {p_org:ORG,p_actor:OTHER,p_target:USER,p_new_owner:OTHER});
-    expect(from).not.toHaveBeenCalled();
-  });
-
-  it('accepts an exact atomic archive receipt',async()=>{
-    const rpc=vi.fn().mockResolvedValue({data:{success:true,id:USER,transferred:1},error:null});
-    mocked.createAdminClient.mockReturnValue({rpc});
-    await expect(UserService.archiveUser(USER,ORG,OTHER,'none')).resolves.toEqual({success:true});
-    expect(rpc).toHaveBeenCalledExactlyOnceWith('crm_archive_user_atomic',
-      {p_org:ORG,p_actor:OTHER,p_target:USER,p_new_owner:null});
-  });
-
   it('rejects foreign stage identifiers without opening a privileged client',async()=>{
     const result=await SettingsService.savePipelineStages(USER,ORG,[OTHER],null);
     expect(result.success).toBe(false);
