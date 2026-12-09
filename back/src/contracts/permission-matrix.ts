@@ -15,7 +15,6 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     'settings:manage_users', 'settings:configure_pipeline',
     'settings:manage_organization', 'integrations:manage', 'audit:view', 'goals:manage',
     'documents:write',
-    'service_desk:access', 'service_desk:acknowledge_escalation',
   ],
   manager: [
     'leads:view_all', 'leads:create', 'leads:edit', 'leads:delete',
@@ -23,7 +22,6 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     'deals:change_owner', 'clients:view_all',
     'settings:configure_pipeline', 'goals:manage',
     'documents:write',
-    'service_desk:access', 'service_desk:acknowledge_escalation',
   ],
   vendedor: [
     'leads:create', 'leads:edit',
@@ -32,7 +30,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     'clients:view_all',
     'documents:write',
   ],
-  support: ['clients:view_all', 'service_desk:access'],
+  support: ['clients:view_all'],
 };
 
 export function isKnownRole(role: string | null | undefined): role is Role {

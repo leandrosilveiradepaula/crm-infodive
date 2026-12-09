@@ -27,7 +27,6 @@ import { FilesTab } from './tabs/FilesTab';
 import { RiskRadar } from './ai/RiskRadar';
 import { DealSuggestedActions } from './ai/DealSuggestedActions';
 import { ProposalsTab } from '../proposals/ProposalsTab';
-import { SmartTimeline } from '../omnichannel/SmartTimeline';
 import { formatCurrency } from '@/utils/format';
 import { calculateDealValue } from '@/utils/dealCalculations';
 import { DealActivityTimeline } from './DealActivityTimeline';
@@ -40,7 +39,6 @@ const secondaryTabs = [
     { value: 'partners', label: 'Parceiros' },
     { value: 'stakeholders', label: 'Clientes' },
     { value: 'documents', label: 'Documentos' },
-    { value: 'omnichannel', label: 'Comunicações' },
     { value: 'history', label: 'Histórico' },
 ] as const;
 
@@ -281,7 +279,7 @@ export function ViewDealModal({
                                             deal={deal}
                                             onViewStakeholders={() => setActiveTab('stakeholders')}
                                             onViewProducts={() => setActiveTab('products')}
-                                            onViewCommunications={() => setActiveTab('omnichannel')}
+                                            onViewHistory={() => setActiveTab('history')}
                                         />
                                     </TabsContent>
 
@@ -302,11 +300,6 @@ export function ViewDealModal({
                                     {activeTab === 'partners' && (
                                         <section data-qa-secondary-section="partners" role="region" aria-label="Parceiros" tabIndex={0} className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ds-deal-content-scroll m-0 flex-1 min-h-0 overflow-y-auto custom-scrollbar h-full">
                                             <PartnersTab deal={deal} isEditing={isEditing} distributors={distributors} allAccounts={allAccounts} allContacts={allContacts} />
-                                        </section>
-                                    )}
-                                    {activeTab === 'omnichannel' && (
-                                        <section data-qa-secondary-section="omnichannel" role="region" aria-label="Comunicações" tabIndex={0} className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ds-deal-content-scroll m-0 flex-1 min-h-0 overflow-y-auto custom-scrollbar h-full">
-                                            <SmartTimeline dealId={deal.id} />
                                         </section>
                                     )}
                                     {activeTab === 'stakeholders' && (
