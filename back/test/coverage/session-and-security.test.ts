@@ -38,6 +38,7 @@ import {
 } from '../../src/lib/storage-upload-intent';
 import { beginMailboxConnection } from '../../src/lib/mail-connect';
 import { createDomainRpcHandler } from '../../src/api/rpc-handler';
+import { CrmApiError } from '../../src/contracts/api-rpc';
 import { getAdminDb, getUserScopedDb, type AdminDb } from '../../src/lib/supabase/context';
 
 const VALID_SECRET = '0123456789abcdef0123456789abcdef0123456789abcdef';
@@ -225,17 +226,19 @@ describe('mail-connect origin fail-closed validation', () => {
 });
 
 describe('createDomainRpcHandler dispatch and status classification', () => {
-    const handler = createDomainRpcHandler('test-domain', {
+    beforeEach(() => vi.stubEnv('SITE_URL', 'https://crm.example.invalid'));
+    afterEach(() => vi.unstubAllEnvs());
+    const handler = createDomainRpcHandler('theme', {
         echo: async (a: string, b: number) => ({ a, b }),
         upload: async (id: string, formData: FormData) => ({
             id,
             field: formData.get('note'),
         }),
         failUnauth: async () => {
-            throw new Error('Unauthorized: missing session');
+            throw new CrmApiError('CRM_UNAUTHENTICATED', 'Unauthorized: missing session');
         },
         failForbidden: async () => {
-            throw new Error('Forbidden: admin required');
+            throw new CrmApiError('CRM_FORBIDDEN', 'Forbidden: admin required');
         },
         failCustomStatus: async () => {
             const err = Object.assign(new Error('Conflict'), { status: 409 });
@@ -270,8 +273,8 @@ describe('createDomainRpcHandler dispatch and status classification', () => {
         const okRes = await handler(
             new Request('https://crm.example.invalid/api/crm/test', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ op: 'echo', args: ['hello', 42] }),
+                headers: { 'Content-Type': 'application/json', Origin: 'https://crm.example.invalid' },
             }),
         );
         expect(okRes.status).toBe(200);
@@ -282,7 +285,7 @@ describe('createDomainRpcHandler dispatch and status classification', () => {
         form.set('__args', JSON.stringify([ENTITY]));
         form.set('note', 'attached');
         const formRes = await handler(
-            new Request('https://crm.example.invalid/api/crm/test', { method: 'POST', body: form }),
+            new Request('https://crm.example.invalid/api/crm/test', { method: 'POST', body: form, headers: { Origin: 'https://crm.example.invalid' } }),
         );
         expect(formRes.status).toBe(200);
         expect(await formRes.json()).toEqual({ ok: true, data: { id: ENTITY, field: 'attached' } });
@@ -290,8 +293,8 @@ describe('createDomainRpcHandler dispatch and status classification', () => {
         const unauthRes = await handler(
             new Request('https://crm.example.invalid/api/crm/test', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ op: 'failUnauth', args: [] }),
+                headers: { 'Content-Type': 'application/json', Origin: 'https://crm.example.invalid' },
             }),
         );
         expect(unauthRes.status).toBe(401);
@@ -299,8 +302,8 @@ describe('createDomainRpcHandler dispatch and status classification', () => {
         const forbiddenRes = await handler(
             new Request('https://crm.example.invalid/api/crm/test', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ op: 'failForbidden', args: [] }),
+                headers: { 'Content-Type': 'application/json', Origin: 'https://crm.example.invalid' },
             }),
         );
         expect(forbiddenRes.status).toBe(403);
@@ -308,8 +311,8 @@ describe('createDomainRpcHandler dispatch and status classification', () => {
         const conflictRes = await handler(
             new Request('https://crm.example.invalid/api/crm/test', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ op: 'failCustomStatus', args: [] }),
+                headers: { 'Content-Type': 'application/json', Origin: 'https://crm.example.invalid' },
             }),
         );
         expect(conflictRes.status).toBe(409);

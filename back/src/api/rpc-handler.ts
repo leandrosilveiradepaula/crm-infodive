@@ -1,99 +1,128 @@
+import type { z } from 'zod';
+import { CrmApiError, CRM_ERRORS, rpcPayloadSchema, type CrmErrorCode, type RpcEnvelope } from '../contracts/api-rpc';
+import { EnvValidationError, parseRpcEnv } from '../lib/env';
 import { logOperationalError } from '../lib/operational-telemetry';
 
 export type DomainRpcHandler = (...args: never[]) => Promise<unknown>;
+const operationBrand: unique symbol = Symbol('RpcOperation');
+interface RpcOperation {
+    [operationBrand]: true;
+    kind: 'read' | 'write';
+    invoke(args: unknown[]): Promise<unknown>;
+    legacyOwner?: string;
+}
+export type DomainRpcRegistry = Record<string, DomainRpcHandler | RpcOperation>;
 
-export type DomainRpcRegistry = Record<string, DomainRpcHandler>;
+/** Temporary compatibility owned by the indicated domain stories. Remove each
+ * entry when that domain declares its contracts; new domains require schemas. */
+const legacyDomainOwners: Readonly<Record<string, string>> = {
+    activities: 'Story 10.3', contacts: 'Story 5.2', theme: 'Story 4.5',
+    goals: 'Epic 9', products: 'Story 5.5', 'price-lists': 'Story 5.5',
+    dashboard: 'Story 10.1', leads: 'Story 5.4', pipeline: 'Epic 6',
+    settings: 'Stories 4.4/4.5', reports: 'Story 10.2', customers: 'Story 5.1',
+    proposals: 'Epic 7', sales: 'Epic 8', 'deal-room': 'Story 7.3',
+    automations: 'Story 6.7',
+};
 
-interface JsonRpcPayload {
-    op?: unknown;
-    args?: unknown;
+/** Schemas belong in contracts/. The inferred tuple also types handler params. */
+export function declareRpcOperation<TSchema extends z.ZodType<unknown[]>>(definition: {
+    schema: TSchema;
+    kind: 'read' | 'write';
+    handler: (...args: z.output<TSchema>) => Promise<unknown>;
+}): RpcOperation {
+    return {
+        [operationBrand]: true,
+        kind: definition.kind,
+        async invoke(args) {
+            const parsed = await definition.schema.safeParseAsync(args);
+            if (!parsed.success) throw new CrmApiError('CRM_VALIDATION');
+            return definition.handler(...parsed.data);
+        },
+    };
 }
 
-function classifyErrorStatus(error: unknown): { status: number; message: string } {
-    if (error && typeof error === 'object') {
-        const maybeStatus = (error as { status?: unknown }).status;
-        const maybeMessage = (error as { message?: unknown }).message;
-        const message = typeof maybeMessage === 'string' && maybeMessage.trim()
-            ? maybeMessage
-            : 'Erro interno ao processar a solicitação.';
+function legacyOperation(domain: string, handler: DomainRpcHandler): RpcOperation {
+    const owner = Object.hasOwn(legacyDomainOwners, domain) ? legacyDomainOwners[domain] : undefined;
+    return {
+        [operationBrand]: true, kind: 'write', legacyOwner: owner,
+        async invoke(args) {
+            if (!owner) throw new CrmApiError('CRM_INTERNAL');
+            return (handler as (...params: unknown[]) => Promise<unknown>)(...args);
+        },
+    };
+}
 
-        if (typeof maybeStatus === 'number' && maybeStatus >= 400 && maybeStatus < 600) {
-            return { status: maybeStatus, message };
-        }
-        if (/^(Unauthorized|Não autenticado|Sessão|Authentication required)/i.test(message)) {
-            return { status: 401, message };
-        }
-        if (/^(Forbidden|Acesso negado|Sem permissão|Permissão)/i.test(message)) {
-            return { status: 403, message };
-        }
-        return { status: 400, message };
+function hasDatabaseDetails(error: unknown, seen = new Set<object>()): boolean {
+    if (!error || typeof error !== 'object' || seen.has(error)) return false;
+    seen.add(error);
+    if ('details' in error || 'hint' in error) return true;
+    if ('code' in error && typeof error.code === 'string' && /^[0-9A-Z]{5}$/.test(error.code)) return true;
+    return 'cause' in error && hasDatabaseDetails(error.cause, seen);
+}
+
+function classifyError(error: unknown, legacy: boolean): CrmApiError {
+    if (error instanceof EnvValidationError) return new CrmApiError('CRM_INTERNAL');
+    if (hasDatabaseDetails(error)) return new CrmApiError('CRM_INTERNAL');
+    if (error instanceof CrmApiError) return error;
+    // Legacy business Errors are deliberately preserved until their owners port
+    // them to typed errors. Plain database objects and modern errors stay private.
+    if (legacy && error instanceof Error && error.message.trim()) {
+        const status = 'status' in error ? error.status : undefined;
+        const code = (Object.keys(CRM_ERRORS) as CrmErrorCode[]).find((key) => CRM_ERRORS[key].status === status);
+        return new CrmApiError(code ?? 'CRM_VALIDATION', error.message);
     }
-    return { status: 500, message: 'Erro interno ao processar a solicitação.' };
+    return new CrmApiError('CRM_INTERNAL');
+}
+
+const NO_STORE = { 'Cache-Control': 'private, no-store' };
+function failure(error: CrmApiError): Response {
+    const payload: RpcEnvelope<never> = { ok: false, error: { code: error.code, message: error.message } };
+    return Response.json(payload, { status: error.status, headers: NO_STORE });
+}
+
+async function parsePayload(request: Request) {
+    if (!request.headers.get('content-type')?.includes('multipart/form-data')) {
+        return rpcPayloadSchema.parse(await request.json());
+    }
+    const incoming = await request.formData();
+    if (incoming.getAll('__op').length !== 1 || incoming.getAll('__args').length > 1) {
+        throw new CrmApiError('CRM_VALIDATION');
+    }
+    const rawArgs = incoming.get('__args');
+    if (rawArgs !== null && typeof rawArgs !== 'string') throw new CrmApiError('CRM_VALIDATION');
+    const args: unknown = rawArgs ? JSON.parse(rawArgs) : [];
+    const parsed = rpcPayloadSchema.parse({ op: incoming.get('__op'), args });
+    const form = new FormData();
+    for (const [key, value] of incoming) {
+        if (key !== '__op' && key !== '__args') form.append(key, value);
+    }
+    return { op: parsed.op, args: [...parsed.args, form] };
 }
 
 export function createDomainRpcHandler(domain: string, registry: DomainRpcRegistry) {
     return async function handleDomainRpcRequest(request: Request): Promise<Response> {
-        if (request.method !== 'POST') {
-            return Response.json(
-                { ok: false, error: 'Method not allowed' },
-                { status: 405, headers: { 'Cache-Control': 'private, no-store' } },
-            );
-        }
-
-        let op = '';
-        let args: unknown[] = [];
-
+        if (request.method !== 'POST') return failure(new CrmApiError('CRM_METHOD_NOT_ALLOWED'));
+        let payload;
         try {
-            const contentType = request.headers.get('content-type') || '';
-            if (contentType.includes('multipart/form-data')) {
-                const incoming = await request.formData();
-                const rawOp = incoming.get('__op');
-                op = typeof rawOp === 'string' ? rawOp : '';
-                const rawArgs = incoming.get('__args');
-                let metaArgs: unknown[] = [];
-                if (typeof rawArgs === 'string' && rawArgs.length > 0) {
-                    const parsed = JSON.parse(rawArgs);
-                    if (Array.isArray(parsed)) metaArgs = parsed;
-                }
-                const cleanForm = new FormData();
-                for (const [key, value] of incoming.entries()) {
-                    if (key === '__op' || key === '__args') continue;
-                    cleanForm.append(key, value);
-                }
-                args = [...metaArgs, cleanForm];
-            } else {
-                const body = (await request.json()) as JsonRpcPayload;
-                op = typeof body?.op === 'string' ? body.op : '';
-                args = Array.isArray(body?.args) ? body.args : [];
-            }
+            payload = await parsePayload(request);
         } catch {
-            return Response.json(
-                { ok: false, error: 'Payload inválido.' },
-                { status: 400, headers: { 'Cache-Control': 'private, no-store' } },
-            );
+            return failure(new CrmApiError('CRM_VALIDATION'));
         }
-
-        if (!op || !Object.prototype.hasOwnProperty.call(registry, op)) {
-            return Response.json(
-                { ok: false, error: 'Operação não suportada.' },
-                { status: 404, headers: { 'Cache-Control': 'private, no-store' } },
-            );
-        }
-
+        const { op, args } = payload;
+        if (!Object.hasOwn(registry, op)) return failure(new CrmApiError('CRM_NOT_FOUND'));
+        const entry = registry[op];
+        const operation = typeof entry === 'function' ? legacyOperation(domain, entry) : entry;
         try {
-            const fn = registry[op] as (...params: unknown[]) => Promise<unknown>;
-            const data = await fn(...args);
-            return Response.json(
-                { ok: true, data: data === undefined ? null : data },
-                { status: 200, headers: { 'Cache-Control': 'private, no-store' } },
-            );
+            if (operation.kind === 'write' && request.headers.get('origin') !== parseRpcEnv().SITE_URL) {
+                return failure(new CrmApiError('CRM_FORBIDDEN_ORIGIN'));
+            }
+            const data = await operation.invoke(args);
+            const response: RpcEnvelope<unknown> = { ok: true, data: data === undefined ? null : data };
+            return Response.json(response, { status: 200, headers: NO_STORE });
         } catch (error) {
-            logOperationalError(`api.${domain}.${op}`, error);
-            const { status, message } = classifyErrorStatus(error);
-            return Response.json(
-                { ok: false, error: message },
-                { status, headers: { 'Cache-Control': 'private, no-store' } },
-            );
+            const classified = classifyError(error, !!operation.legacyOwner);
+            if (classified.code === 'CRM_INTERNAL') logOperationalError(`api.${domain}.${op}`, error);
+            return failure(classified);
         }
     };
 }

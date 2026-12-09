@@ -72,6 +72,8 @@ Todos rodam em **modo relatório** por padrão. Para escrever, é preciso `--app
 
 ## 6. Configuração externa (fora do repo)
 
+- **Contrato RPC (história 3.3):** configure `SITE_URL` com a única origem HTTP/HTTPS do ambiente, sem caminho, query ou fragmento. Os POST de `/api/crm/*` conferem `Origin` contra essa variável validada, sem inferir a origem de `Host`. Homologação precisa de domínio fixo; previews por branch com outra origem serão recusados. Sem configuração válida, a API falha sem executar a operação.
+
 - **Vercel (produção):** as variáveis de `.env.example`. Sem `SESSION_SECRET` o middleware responde 500. `NEXT_PUBLIC_SITE_URL` precisa ser a origem real. IA externa só funciona com `GEMINI_API_KEY`, `CRM_GEMINI_MODEL` e a respectiva flag `CRM_ALLOW_EXTERNAL_*=true`; todas estão desligadas por padrão.
 - **Microsoft 365 / Azure:** provider Azure configurado no Supabase Auth e app no Entra com o callback registrado. Permissões delegadas: `Mail.Read`, `Mail.Send`, `User.Read` e `offline_access`. O consentimento real do admin do tenant ainda não foi validado. Usuários com cookie antigo precisam reconectar.
 - **Service Desk:** usa o mesmo Supabase do CRM e o bucket privado `documents`. Não tem Vercel nem chave próprios.

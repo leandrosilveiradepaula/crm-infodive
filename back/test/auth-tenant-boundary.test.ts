@@ -60,6 +60,7 @@ describe('server-side CRM tenant boundary', () => {
   ])('denies revoked, missing, malformed and unavailable profile %#', async (profile, error) => {
     profileResult(profile, error);
     await expect(requireSessionContext()).rejects.toThrow('Unauthorized');
+    await expect(requireSessionContext()).rejects.toMatchObject({ code: 'CRM_UNAUTHENTICATED', status: 401 });
   });
 
   it('denies stale signed session if no authenticated user exists', async () => {
@@ -70,6 +71,7 @@ describe('server-side CRM tenant boundary', () => {
 
   it('denies a forged middleware identity even with a valid profile', async () => {
     await expect(withUserHeader(OTHER, () => requireUserId())).rejects.toThrow('Invalid user header');
+    await expect(withUserHeader(OTHER, () => requireUserId())).rejects.toMatchObject({ code: 'CRM_UNAUTHENTICATED', status: 401 });
   });
 
   it('denies missing middleware identity; does not accept client-supplied organization', async () => {

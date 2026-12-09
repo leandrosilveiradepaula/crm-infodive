@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll } from 'vitest';
+import { trackPool } from './pool-lifecycle';
 
 export const REPO_ROOT = resolve(__dirname, '../../..');
 export const BOOTSTRAP_ROLES_SQL = resolve(REPO_ROOT, 'back/db/bootstrap-roles.sql');
@@ -54,12 +55,18 @@ export function useFoundationDatabase() {
         crm_ops: randomBytes(24).toString('hex'),
         crm_backup: randomBytes(24).toString('hex'),
     };
-    const pools: Pool[] = [];
+    const pools = new Map<Pool, () => Promise<void>>();
     const cleanups: Array<() => Promise<void>> = [];
     let adminPool: Pool | undefined;
     let control: PoolClient | undefined;
     let dbDsn: string;
     let created = false;
+
+    function registerPool(pool: Pool): void {
+        // The control pool connects to the base database and must remain open
+        // for DROP DATABASE and advisory unlock; it is closed in finally.
+        if (pool !== adminPool) pools.set(pool, trackPool(pool));
+    }
 
     function roleDsn(role: DatabaseRole): string {
         const url = new URL(dbDsn);
@@ -70,7 +77,7 @@ export function useFoundationDatabase() {
 
     function rolePool(role?: DatabaseRole, max = 5): Pool {
         const pool = new Pool({ connectionString: role ? roleDsn(role) : dbDsn, max });
-        pools.push(pool);
+        registerPool(pool);
         return pool;
     }
 
@@ -95,6 +102,7 @@ export function useFoundationDatabase() {
         if (!pgDsn) throw new Error('CRM_FOUNDATION_PG_REQUIRED: missing DSN');
         const baseUrl = validateLocalDsn(pgDsn);
         adminPool = new Pool({ connectionString: pgDsn, max: 1 });
+        trackPool(adminPool);
         control = await adminPool.connect();
         await control.query('SELECT pg_advisory_lock(320032)');
         await control.query(`CREATE DATABASE ${dbName}`);
@@ -107,21 +115,25 @@ export function useFoundationDatabase() {
 
     afterAll(async () => {
         try {
-            await Promise.all(cleanups.map((cleanup) => cleanup()));
-            await Promise.all(pools.filter((pool) => !pool.ended).map((pool) => pool.end()));
-            if (created) await control?.query(`DROP DATABASE ${dbName} WITH (FORCE)`);
+            const cleanupResults = await Promise.allSettled(cleanups.map((cleanup) => Promise.resolve().then(cleanup)));
+            const poolResults = await Promise.allSettled([...pools.values()].map((close) => close()));
+            const failures = [...cleanupResults, ...poolResults].filter((result) => result.status === 'rejected');
+            if (failures.length) throw new AggregateError(failures.map((failure) => failure.reason), 'Foundation cleanup failed');
+            // A genuinely leaked connection must fail cleanup, never be killed
+            // and hidden by FORCE. All tracked physical clients have ended.
+            if (created) await control?.query(`DROP DATABASE ${dbName}`);
         } finally {
             if (control) {
                 await control.query('SELECT pg_advisory_unlock(320032)');
                 control.release();
             }
-            await adminPool?.end();
+            if (adminPool) await trackPool(adminPool)();
         }
     }, 30_000);
 
     return {
         get dbDsn() { return dbDsn; },
-        roleDsn, rolePool, bootstrapRoles, migrate,
+        roleDsn, rolePool, bootstrapRoles, migrate, registerPool,
         onCleanup: (cleanup: () => Promise<void>) => { cleanups.push(cleanup); },
     };
 }
