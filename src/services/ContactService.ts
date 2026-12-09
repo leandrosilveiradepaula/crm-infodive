@@ -17,6 +17,7 @@ function hasConsistentAccount(contact: Pick<LinkedContactRow, 'account_id' | 'ac
     return contact.account != null && contact.account.id === contact.account_id;
 }
 
+class ContactServiceMutationError extends Error {}
 export class ContactService {
     static async getContacts(userId: string, organizationId: string) {
         const query = createAdminClient().from('account_contacts')
@@ -67,7 +68,7 @@ export class ContactService {
         });
         if (error || data?.success !== true || !data.id || (id && data.id !== id)
             || (mode !== 'delete' && (data.contact?.id !== data.id || data.contact?.organization_id !== organizationId))) {
-            throw new Error(commercialRpcError(error, 'Gravação do contato não confirmada.'));
+            throw new ContactServiceMutationError(commercialRpcError(error, 'Gravação do contato não confirmada.'));
         }
         return { success: true as const, data: data.contact as Contact | undefined };
     }
@@ -76,7 +77,7 @@ export class ContactService {
         try {
             return await this.mutateContact(userId, organizationId, 'create', null, contact);
         } catch (error) {
-            return { success: false as const, error: error instanceof Error ? error.message : 'Não foi possível salvar o contato.' };
+            return { success: false as const, error: error instanceof ContactServiceMutationError ? error.message : 'Não foi possível salvar o contato.' };
         }
     }
 
