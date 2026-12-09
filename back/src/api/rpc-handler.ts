@@ -21,7 +21,7 @@ const legacyDomainOwners: Readonly<Record<string, string>> = {
     dashboard: 'Story 10.1', leads: 'Story 5.4', pipeline: 'Epic 6',
     settings: 'Stories 4.4/4.5', reports: 'Story 10.2', customers: 'Story 5.1',
     proposals: 'Epic 7', sales: 'Epic 8', 'deal-room': 'Story 7.3',
-    contracts: 'Story 2.3 (removal)', integrations: 'Story 2.3 (removal)', automations: 'Story 2.3 (removal)',
+    automations: 'Story 6.7',
 };
 
 /** Schemas belong in contracts/. The inferred tuple also types handler params. */
