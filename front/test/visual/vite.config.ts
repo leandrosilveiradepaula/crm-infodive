@@ -10,7 +10,6 @@ export default defineConfig({
         alias: [
             { find: '@/hooks/useAuth', replacement: resolve(__dirname, 'stubs/useAuth.ts') },
             { find: '@/components/providers/ThemeProvider', replacement: resolve(__dirname, 'stubs/themeProvider.tsx') },
-            { find: '@/components/ai/AiAssistant', replacement: resolve(__dirname, 'stubs/aiAssistant.tsx') },
             { find: 'next/link', replacement: resolve(__dirname, 'stubs/link.tsx') },
             { find: 'next/navigation', replacement: resolve(__dirname, 'stubs/navigation.ts') },
             { find: '@crm/back', replacement: resolve(repoRoot, 'back/src') },

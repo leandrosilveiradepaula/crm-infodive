@@ -13,7 +13,7 @@ import { DealService } from '../../src/services/DealService';
 import { ProductService } from '../../src/services/ProductService';
 import { ContactService } from '../../src/services/ContactService';
 import { ActivityService } from '../../src/services/ActivityService';
-import { ActivityAiService } from '../../src/services/ActivityAiService';
+import { ActivityRecommendationsService } from '../../src/services/ActivityRecommendationsService';
 import { AssetService } from '../../src/services/AssetService';
 import { ServiceContractService } from '../../src/services/ServiceContractService';
 import { HandoverService } from '../../src/services/HandoverService';
@@ -891,7 +891,7 @@ describe('Core backend services coverage', () => {
         });
     });
 
-    describe('ActivityService & ActivityAiService', () => {
+    describe('ActivityService & ActivityRecommendationsService', () => {
         it('enriches org-scoped activities with dealTitle and customerName and supports CRUD', async () => {
             const db = setupMockDb({
                 tables: {
@@ -941,8 +941,8 @@ describe('Core backend services coverage', () => {
             expect(await ActivityService.deleteActivity(USER, ACTIVITY_ID, ORG)).toBe(true);
         });
 
-        it('validates ActivityAiService workspace recommendations and resolves accept/dismiss receipts', async () => {
-            await expect(ActivityAiService.workspace(USER, ORG, 'not-a-uuid')).rejects.toThrow('Oportunidade inválida.');
+        it('validates ActivityRecommendationsService workspace recommendations and resolves accept/dismiss receipts', async () => {
+            await expect(ActivityRecommendationsService.workspace(USER, ORG, 'not-a-uuid')).rejects.toThrow('Oportunidade inválida.');
 
             setupMockDb({
                 rpc: {
@@ -1002,13 +1002,13 @@ describe('Core backend services coverage', () => {
                 },
             });
 
-            const ws = await ActivityAiService.workspace(USER, ORG, DEAL_ID, true);
+            const ws = await ActivityRecommendationsService.workspace(USER, ORG, DEAL_ID, true);
             expect(ws.source).toBe('commercial_rules_v1');
             expect(ws.canManage).toBe(true);
             expect(ws.suggestions).toHaveLength(1);
             expect(ws.suggestions[0].dealId).toBe(DEAL_ID);
 
-            const accepted = await ActivityAiService.acceptSuggestion(USER, ORG, SUGGESTION_ID);
+            const accepted = await ActivityRecommendationsService.acceptSuggestion(USER, ORG, SUGGESTION_ID);
             expect(accepted).toEqual({
                 success: true,
                 id: SUGGESTION_ID,
@@ -1017,7 +1017,7 @@ describe('Core backend services coverage', () => {
                 replayed: false,
             });
 
-            const dismissed = await ActivityAiService.dismissSuggestion(USER, ORG, SUGGESTION_ID);
+            const dismissed = await ActivityRecommendationsService.dismissSuggestion(USER, ORG, SUGGESTION_ID);
             expect(dismissed.status).toBe('dismissed');
         });
     });
