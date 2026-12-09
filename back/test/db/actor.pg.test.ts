@@ -11,9 +11,11 @@ import { pgDsn, useFoundationDatabase } from './pg-harness';
 const { createdPools } = vi.hoisted(() => ({ createdPools: [] as Pool[] }));
 vi.mock('pg', async (importOriginal) => {
     const pg = await importOriginal<typeof import('pg')>();
+    const { trackPool } = await import('./pool-lifecycle');
     return { ...pg, Pool: class extends pg.Pool {
         constructor(config?: PoolConfig) {
             super(config);
+            trackPool(this);
             createdPools.push(this);
         }
     } };
@@ -21,6 +23,11 @@ vi.mock('pg', async (importOriginal) => {
 
 describe.skipIf(!pgDsn)('profiles and actor isolation (PostgreSQL 18.7, Story 3.2)', () => {
     const database = useFoundationDatabase();
+    database.onCleanup(async () => {
+        // Includes pools hidden inside createActorDatabase. The control pool is
+        // excluded by the harness; its lifetime covers DROP and advisory unlock.
+        for (const pool of createdPools) database.registerPool(pool);
+    });
     const orgA = randomUUID();
     const orgB = randomUUID();
     let ops: Pool;
