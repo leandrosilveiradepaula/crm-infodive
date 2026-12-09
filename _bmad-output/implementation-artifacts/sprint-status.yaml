@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-08-2026 12:00
-last_updated: 12-09-2026 10:25
+last_updated: 12-09-2026 15:33
 project: crm-infodive-leandro
 project_key: NOKEY
 tracking_system: file-system
@@ -43,11 +43,11 @@ development_status:
   1-5-auditoria-de-dependências-e-limpeza-de-bibliotecas-duplicada: done
   epic-1-retrospective: optional
 
-  epic-2: in-progress
+  epic-2: done
   2-1-desligar-a-ia: done
   2-2-retirar-service-desk-omnichannel-e-gamificação: done
   2-3-retirar-integrações-contratos-legais-conciliação-automação-p: done
-  2-4-remover-telas-de-fachada-e-código-morto: in-progress
+  2-4-remover-telas-de-fachada-e-código-morto: done
   epic-2-retrospective: optional
 
   epic-3: in-progress
@@ -56,7 +56,7 @@ development_status:
   3-3-contrato-único-da-api: done
   3-4-auditoria-na-mesma-transação: in-progress
   3-5-idempotência-e-limite-de-requisições: backlog
-  3-6-fronteira-e-conferências-do-banco-no-ci: backlog
+  3-6-fronteira-e-conferências-do-banco-no-ci: in-progress
   3-7-arquivos-no-bucket: backlog
   epic-3-retrospective: optional
 
