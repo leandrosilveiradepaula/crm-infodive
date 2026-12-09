@@ -265,10 +265,14 @@ describe('Story 2.4 — Facades, legacy redirects, and dead code removed', () =>
                 new Request('http://localhost/api/crm/price-lists', {
                     method: 'POST',
                     headers: { 'content-type': 'application/json' },
-                    body: JSON.stringify({ action, args: [] }),
+                    body: JSON.stringify({ op: action, args: [] }),
                 }),
             );
             expect(response.status).toBe(404);
+            expect(await response.json()).toMatchObject({
+                ok: false,
+                error: { code: 'CRM_NOT_FOUND' },
+            });
         }
     });
 
