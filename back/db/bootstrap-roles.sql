@@ -3,6 +3,7 @@
 -- separadamente das migrations, pois pg_dump não inclui papéis.
 --
 -- Senhas são sempre passadas como variáveis do psql (-v), nunca gravadas em arquivo:
+-- Não use -a, -e, --echo-all ou --echo-queries: essas opções expõem as senhas.
 --   psql "$DATABASE_URL_ADMIN" -X -v ON_ERROR_STOP=1 \
 --     -v crm_migrator_password="$CRM_MIGRATOR_PASSWORD" \
 --     -v crm_app_password="$CRM_APP_PASSWORD" \
@@ -37,13 +38,20 @@ DO $$ BEGIN RAISE EXCEPTION 'CRM_BOOTSTRAP_MISSING_VAR: informe -v crm_backup_pa
 \endif
 
 BEGIN;
+-- Suprime logs de comandos, erros e duração só nesta transação com credenciais.
+SET LOCAL log_statement = 'none';
+SET LOCAL log_min_error_statement = 'panic';
+SET LOCAL log_min_duration_statement = -1;
+SET LOCAL log_min_duration_sample = -1;
+SET LOCAL log_transaction_sample_rate = 0;
 
 SELECT
-    set_config('crm_bootstrap.crm_migrator_password', :'crm_migrator_password', true),
-    set_config('crm_bootstrap.crm_app_password', :'crm_app_password', true),
-    set_config('crm_bootstrap.crm_public_password', :'crm_public_password', true),
-    set_config('crm_bootstrap.crm_ops_password', :'crm_ops_password', true),
-    set_config('crm_bootstrap.crm_backup_password', :'crm_backup_password', true);
+    set_config('crm_bootstrap.crm_migrator_password', :'crm_migrator_password', true) AS migrator,
+    set_config('crm_bootstrap.crm_app_password', :'crm_app_password', true) AS app,
+    set_config('crm_bootstrap.crm_public_password', :'crm_public_password', true) AS public,
+    set_config('crm_bootstrap.crm_ops_password', :'crm_ops_password', true) AS ops,
+    set_config('crm_bootstrap.crm_backup_password', :'crm_backup_password', true) AS backup
+\gset _crm_bootstrap_
 
 DO $$
 DECLARE
@@ -67,21 +75,27 @@ BEGIN
             RAISE EXCEPTION 'CRM_BOOTSTRAP_EMPTY_PASSWORD: senha vazia para o papel %', role_spec.rolname;
         END IF;
 
-        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_spec.rolname) THEN
-            EXECUTE format(
-                'CREATE ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT %s PASSWORD %L',
-                role_spec.rolname,
-                role_spec.rls_attr,
-                role_password
-            );
-        ELSE
-            EXECUTE format(
-                'ALTER ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT %s PASSWORD %L',
-                role_spec.rolname,
-                role_spec.rls_attr,
-                role_password
-            );
-        END IF;
+        BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_spec.rolname) THEN
+                EXECUTE format(
+                    'CREATE ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT %s PASSWORD %L',
+                    role_spec.rolname,
+                    role_spec.rls_attr,
+                    role_password
+                );
+            ELSE
+                EXECUTE format(
+                    'ALTER ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT %s PASSWORD %L',
+                    role_spec.rolname,
+                    role_spec.rls_attr,
+                    role_password
+                );
+            END IF;
+        EXCEPTION WHEN OTHERS OR query_canceled OR assert_failure THEN
+            -- O erro original e seu CONTEXT podem conter o comando PASSWORD.
+            RAISE EXCEPTION 'CRM_BOOTSTRAP_ROLE_FAILED: role=%, sqlstate=%', role_spec.rolname, SQLSTATE
+                USING ERRCODE = SQLSTATE;
+        END;
     END LOOP;
 
     -- Restringe acesso público padrão no banco atual.
