@@ -5,17 +5,22 @@ import { normalizeCasing, normalizePhone } from '@/lib/string-utils';
 
 type LinkedContactRow = Omit<Contact, 'account_id' | 'account'> & {
     account_id: string | null;
-    account: Pick<NonNullable<Contact['account']>, 'name'> | null;
+    account: Pick<NonNullable<Contact['account']>, 'id' | 'name'> | null;
 };
 
 type ContactOptionRow = Pick<LinkedContactRow,
     'id' | 'account_id' | 'name' | 'email' | 'mobile_phone' | 'landline_phone' | 'role' | 'is_primary'
 > & { account: NonNullable<Contact['account']> | null };
 
+function hasConsistentAccount(contact: Pick<LinkedContactRow, 'account_id' | 'account'>): boolean {
+    if (contact.account_id == null) return contact.account == null;
+    return contact.account != null && contact.account.id === contact.account_id;
+}
+
 export class ContactService {
     static async getContacts(userId: string, organizationId: string) {
         const query = createAdminClient().from('account_contacts')
-            .select('*, account:accounts!account_contacts_account_id_fkey(name)')
+            .select('*, account:accounts!account_contacts_account_id_fkey(id, name)')
             .eq('organization_id', organizationId)
             .eq('account.organization_id', organizationId)
             .order('name').order('id');
@@ -25,7 +30,7 @@ export class ContactService {
                 (from, to) => query.range(from, to).overrideTypes<LinkedContactRow[], { merge: false }>(),
                 'Não foi possível carregar os contatos.',
             );
-            return { contacts: contacts.filter(contact => contact.account_id == null || contact.account) as unknown as Contact[], error: null };
+            return { contacts: contacts.filter(hasConsistentAccount) as unknown as Contact[], error: null };
         } catch {
             return { contacts: [], error: 'Não foi possível carregar os contatos.' };
         }
@@ -47,7 +52,7 @@ export class ContactService {
             (from, to) => query.range(from, to).overrideTypes<ContactOptionRow[], { merge: false }>(),
             'Não foi possível carregar os contatos da empresa.',
         );
-        return contacts.filter(contact => contact.account_id == null || contact.account);
+        return contacts.filter(contact => hasConsistentAccount(contact) && (!accountId || contact.account_id === accountId));
     }
 
     private static async mutateContact(userId: string, organizationId: string, mode: 'create' | 'update' | 'delete', id: string | null, input: Partial<Contact>) {
