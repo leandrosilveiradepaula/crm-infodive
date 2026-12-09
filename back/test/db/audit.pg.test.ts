@@ -278,7 +278,7 @@ describe.skipIf(!pgDsn)('transactional audit (PostgreSQL 18.7, Story 3.4)', () =
     });
 
     it.each(['none', 'user-only', 'organization-only', 'foreign-organization'] as const)
-        ('never exempts crm_app from the guard with %s context', async (context) => {
+        ('rejects profile insertion and prevents organization changes with %s context', async (context) => {
             const user = context === 'none' || context === 'organization-only' ? null : actorA.userId;
             const org = context === 'foreign-organization' ? orgB
                 : context === 'none' || context === 'user-only' ? null : orgA;
@@ -286,9 +286,11 @@ describe.skipIf(!pgDsn)('transactional audit (PostgreSQL 18.7, Story 3.4)', () =
                 (organization_id, name, email, role) VALUES ($1, 'Forbidden', $2, 'vendedor')`,
             [orgA, `forbidden-${randomUUID()}@example.invalid`]))).rejects.toMatchObject({ code: '42501' });
             if (org) {
-                await expect(withSettings(rawApp, user, org, (client) => client.query(
-                    `UPDATE public.organizations SET name = 'Forbidden' WHERE id = $1`, [org])))
-                    .rejects.toMatchObject({ code: '42501' });
+                const before = await ops.query('SELECT name FROM public.organizations WHERE id = $1', [org]);
+                const result = await withSettings(rawApp, user, org, (client) => client.query(
+                    `UPDATE public.organizations SET name = 'Forbidden' WHERE id = $1 RETURNING id`, [org]));
+                expect(result.rows).toEqual([]);
+                expect((await ops.query('SELECT name FROM public.organizations WHERE id = $1', [org])).rows).toEqual(before.rows);
             }
         });
 

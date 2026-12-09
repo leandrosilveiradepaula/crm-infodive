@@ -10,7 +10,7 @@ const mocked = vi.hoisted(() => ({
     getUserProfile:vi.fn(),
   },
   settingsService: {
-    getOrgSettings:vi.fn(),saveOrgSettings:vi.fn(),
+    getOrgSettings:vi.fn(),
     getPipelineStages:vi.fn(),savePipelineStages:vi.fn(),
   },
 }));
@@ -20,7 +20,9 @@ vi.mock('@crm/back/lib/admin-audit',()=>({requireAuditedAdminAction:mocked.requi
 vi.mock('@crm/back/lib/auth-server',()=>({requireSessionContext:mocked.requireSessionContext}));
 vi.mock('@crm/back/lib/supabase/admin',()=>({createAdminClient:mocked.createAdminClient}));
 vi.mock('@crm/back/services/UserService',()=>({UserService:mocked.userService}));
-vi.mock('@crm/back/services/SettingsService',()=>({SettingsService:mocked.settingsService}));
+vi.mock('@crm/back/services/SettingsService', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@crm/back/services/SettingsService')>(), SettingsService: mocked.settingsService,
+}));
 vi.mock('next/cache',()=>({revalidatePath:vi.fn()}));
 
 import * as settings from '@crm/back/api/settings';
@@ -31,7 +33,6 @@ const ID='11111111-1111-4111-8111-111111111111';
 const ORG='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
 const directWrites: Array<[string,()=>Promise<unknown>]> = [
-  ['saveOrgSettings',()=>settings.saveOrgSettings({name:'x'})],
   ['savePipelineStages',()=>settings.savePipelineStages([])],
 ];
 
@@ -47,7 +48,12 @@ describe('direct Server Action RBAC, not UI hiding',()=>{
     await expect(execute()).rejects.toThrow('Forbidden');
     expect(mocked.createAdminClient).not.toHaveBeenCalled();
     expect(mocked.settingsService.savePipelineStages).not.toHaveBeenCalled();
-    expect(mocked.settingsService.saveOrgSettings).not.toHaveBeenCalled();
+  });
+
+  it('requires a new-database Actor for organization writes instead of using the legacy session', async () => {
+    await expect(settings.saveOrgSettings({ name: 'Synthetic Organization', revision: 0 }))
+      .rejects.toMatchObject({ code: 'CRM_UNAUTHENTICATED' });
+    expect(mocked.createAdminClient).not.toHaveBeenCalled();
   });
 
   it('denies price-list reads and writes even when the action returns a failure envelope',async ()=>{

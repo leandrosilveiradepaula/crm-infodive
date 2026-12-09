@@ -1,7 +1,14 @@
 import { createAdminClient } from '../lib/supabase/admin';
 import type { OrgSettings } from '../contracts/settings';
-import type { Database } from '../contracts/database';
 import { isPipelineOrder, isPipelineRevision, parsePipelineOrderReceipt, samePipelineOrder, type PipelineOrderSnapshot } from '../contracts/pipeline-order';
+import { CrmApiError } from '../contracts/api-rpc';
+import { organizationLogoUploadInputSchema, organizationSettingsInputSchema } from '../contracts/organization';
+import { withActor, type Actor } from '../db/actor';
+import { canAccessPermission } from '../domain/permission-matrix';
+import { findOrganization, updateOrganization } from '../repositories/organizations-repository';
+import { createDatabaseStoredFilesStore } from '../repositories/stored-files-repository';
+import { createS3StorageBucketRepository, type StorageBucketPort } from '../repositories/storage-bucket-repository';
+import { createFileStorageService } from './FileStorageService';
 
 export type { OrgSettings };
 
@@ -17,21 +24,6 @@ export class SettingsService {
 
         if (error || !data) return { name: '', support_email: '' };
         return (data.value ?? { name: '', support_email: '' }) as unknown as OrgSettings;
-    }
-
-    static async saveOrgSettings(organizationId: string, settings: OrgSettings) {
-        try {
-            const { data, error } = await createAdminClient().from('app_settings').upsert({
-                key: 'organization', value: settings as unknown as Database['public']['Tables']['app_settings']['Insert']['value'], organization_id: organizationId,
-                updated_at: new Date().toISOString(),
-            }, { onConflict: 'organization_id,key' }).select('id,organization_id,key').maybeSingle();
-            if (error || typeof data?.id !== 'string' || !data.id || data.organization_id !== organizationId || data.key !== 'organization') {
-                return { success: false, error: 'Gravação das configurações não confirmada.' };
-            }
-            return { success: true };
-        } catch {
-            return { success: false, error: 'Gravação das configurações não confirmada.' };
-        }
     }
 
     static async getPipelineStages(userId: string, organizationId: string): Promise<PipelineOrderSnapshot> {
@@ -59,4 +51,67 @@ export class SettingsService {
             return { success: false as const, error: error instanceof Error ? error.message : 'Gravação não confirmada.' };
         }
     }
+}
+
+/** New-DB settings. Legacy reads above remain for domains awaiting their own port. */
+export function createOrganizationSettingsService(deps: {
+    runWithActor?: typeof withActor;
+    bucket?: StorageBucketPort;
+} = {}) {
+    const runWithActor = deps.runWithActor ?? withActor;
+    let files: ReturnType<typeof createFileStorageService<Actor>> | undefined;
+
+    function authorize(actor: Actor): void {
+        if (!canAccessPermission(actor, 'settings:manage_organization', { organizationId: actor.organizationId })) {
+            throw new CrmApiError('CRM_FORBIDDEN');
+        }
+    }
+
+    function fileService() {
+        return files ??= createFileStorageService<Actor>({
+            bucket: deps.bucket ?? createS3StorageBucketRepository(),
+            store: createDatabaseStoredFilesStore(runWithActor),
+            resolveParent: async (actor, entityType, entityId) => {
+                if (entityType !== 'organization' || entityId !== actor.organizationId) return null;
+                const organization = await runWithActor(actor, findOrganization);
+                return { organizationId: organization.id };
+            },
+        });
+    }
+
+    async function getOrganization(actor: Actor) {
+        authorize(actor);
+        return runWithActor(actor, findOrganization);
+    }
+
+    async function saveOrganization(actor: Actor, rawInput: unknown) {
+        authorize(actor);
+        const parsed = organizationSettingsInputSchema.safeParse(rawInput);
+        if (!parsed.success) throw new CrmApiError('CRM_VALIDATION', parsed.error.issues[0]?.message);
+        return runWithActor(actor, (tx) => updateOrganization(tx, parsed.data));
+    }
+
+    async function requestLogoUpload(actor: Actor, rawInput: unknown) {
+        authorize(actor);
+        const parsed = organizationLogoUploadInputSchema.safeParse(rawInput);
+        if (!parsed.success) throw new CrmApiError('CRM_VALIDATION', parsed.error.issues[0]?.message);
+        return fileService().authorizeUpload(actor, {
+            ...parsed.data, entity_type: 'organization', entity_id: actor.organizationId, category: 'logo',
+        });
+    }
+
+    async function confirmLogoUpload(actor: Actor, rawInput: unknown) {
+        authorize(actor);
+        return fileService().confirmUpload(actor, rawInput, {
+            authorize: (_actor, _action, file) => !file || file.category === 'logo',
+        });
+    }
+
+    async function getOrganizationLogo(actor: Actor) {
+        const organization = await getOrganization(actor);
+        if (!organization.logo_file_id) return null;
+        return fileService().authorizeDownload(actor, { file_id: organization.logo_file_id });
+    }
+
+    return { getOrganization, saveOrganization, requestLogoUpload, confirmLogoUpload, getOrganizationLogo };
 }

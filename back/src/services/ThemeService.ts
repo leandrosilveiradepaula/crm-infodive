@@ -2,6 +2,7 @@ import { createAdminClient } from '../lib/supabase/admin';
 import { requireSessionContext } from '../lib/auth-server';
 import { SettingsService } from './SettingsService';
 import { logOperationalError } from '../lib/operational-telemetry';
+import { CrmApiError } from '../contracts/api-rpc';
 
 export async function updateUserTheme(theme: 'light' | 'dark') {
     // A theme is an individual preference. Preserve trusted session identity;
@@ -58,19 +59,7 @@ export async function updateUserTheme(theme: 'light' | 'dark') {
 
 export async function updateOrgTheme(_theme: 'light' | 'dark') {
     void _theme;
-    const { organizationId } = await requireSessionContext();
-
-    try {
-        const settings = await SettingsService.getOrgSettings(organizationId);
-        await SettingsService.saveOrgSettings(organizationId, {
-            ...settings,
-        });
-
-        return { success: true };
-    } catch (error) {
-        logOperationalError('actions.theme.update_org', error);
-        throw new Error('Failed to update organization theme');
-    }
+    throw new CrmApiError('CRM_VALIDATION', 'O modo claro ou escuro é uma preferência individual.');
 }
 
 export async function getUserTheme(): Promise<'light' | 'dark'> {
