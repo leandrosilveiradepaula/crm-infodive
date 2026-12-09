@@ -48,20 +48,4 @@ describe('administrative write contract',()=>{
         const q=chain({data:{id:ID,organization_id:ORG,key:'organization'},error:null});mock.client.mockReturnValue({from:()=>q});
         expect(await SettingsService.saveOrgSettings(ORG,{name:'QA',support_email:''})).toEqual({success:true});
     });
-    it('does not create invitations if profile lookup fails or matches an existing identity',async()=>{
-        for(const result of [{data:null,error:{code:'offline'}},{data:{id:ID},error:null}]){
-            const q=chain(result),from=vi.fn(()=>q);mock.client.mockReturnValue({from});
-            expect((await UserService.createInvitation('qa@example.invalid','vendedor',ORG,ID)).success).toBe(false);
-            expect(from).toHaveBeenCalledTimes(1);expect(q.insert).not.toHaveBeenCalled();
-        }
-    });
-    it('uses canonical roles for new invitations and rejects missing/foreign receipts',async()=>{
-        const profile=chain({data:null,error:null});
-        for(const data of [null,{id:ID,organization_id:OTHER,role:'vendedor'},{id:ID,organization_id:ORG,role:'admin'},{id:ID,organization_id:ORG,role:'vendedor'}]){
-            const invite=chain({data,error:null});mock.client.mockReturnValue({from:(table:string)=>table==='profiles'?profile:invite});
-            const result=await UserService.createInvitation('qa@example.invalid','vendedor',ORG,ID);
-            expect(result.success).toBe(data?.organization_id===ORG&&data?.role==='vendedor');
-            expect(invite.insert).toHaveBeenCalledWith(expect.objectContaining({role:'vendedor',organization_id:ORG,invited_by:ID}));
-        }
-    });
 });

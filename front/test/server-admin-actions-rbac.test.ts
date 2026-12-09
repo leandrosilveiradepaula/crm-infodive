@@ -7,7 +7,7 @@ const mocked = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
   userService: {
     getUsers:vi.fn(),updateUserRole:vi.fn(),archiveUser:vi.fn(),
-    updateUserProfile:vi.fn(),createInvitation:vi.fn(),updateMyProfile:vi.fn(),
+    updateUserProfile:vi.fn(),updateMyProfile:vi.fn(),
     getUserProfile:vi.fn(),
   },
   settingsService: {
@@ -37,7 +37,6 @@ const directWrites: Array<[string,()=>Promise<unknown>]> = [
   ['updateUserRole',()=>settings.updateUserRole(ID,'admin')],
   ['archiveUserAction settings',()=>settings.archiveUserAction(ID)],
   ['updateUserProfile',()=>settings.updateUserProfile(ID,{role:'admin'})],
-  ['createInvitationAction',()=>settings.createInvitationAction('example@invalid.test','admin')],
   ['saveOrgSettings',()=>settings.saveOrgSettings({name:'x'})],
   ['savePipelineStages',()=>settings.savePipelineStages([])],
   ['updateUserAction alternate',()=>users.updateUserAction(ID,{role:'admin'})],

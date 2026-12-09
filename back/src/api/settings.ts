@@ -8,7 +8,6 @@ import { SettingsService } from '../services/SettingsService';
 import type { OrgSettings } from '../contracts/settings';
 import type { Profile } from '../contracts/profile';
 import type { UserProfile } from '../contracts/user';
-import { issueInvitation } from '../lib/invitation-onboarding';
 import { adminProfilePatch, displayRole } from '../lib/profile-write-contract';
 import { createDomainRpcHandler } from './rpc-handler';
 
@@ -145,11 +144,6 @@ export async function updateUserAction(updateId: string, updates: Partial<UserPr
     }
 }
 
-export async function createInvitationAction(email: string, role: string) {
-    const { organizationId, userId } = await requireAuditedAdminAction('users.invite');
-    return await issueInvitation(email, role, organizationId, userId);
-}
-
 // ─── MY PROFILE ─────────────────────────────────────────────────────────────
 
 export async function updateMyProfile(data: { full_name?: string; phone?: string }) {
@@ -188,7 +182,6 @@ export const handleSettingsApi = createDomainRpcHandler('settings', {
     archiveUserAction,
     updateUserProfile,
     updateUserAction,
-    createInvitationAction,
     updateMyProfile,
     getOrgSettings,
     saveOrgSettings,

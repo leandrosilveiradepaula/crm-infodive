@@ -1,37 +1,58 @@
-export type LoginResult =
-    | { ok: true; redirectTo: string; error?: undefined }
-    | { ok?: false; error: string; redirectTo?: undefined };
+import { isRpcFailure, type CrmErrorCode } from '@crm/back/contracts/api-rpc';
+import { MICROSOFT_AUTH_ERRORS, MICROSOFT_SIGN_IN_PATH } from '@crm/back/contracts/auth';
 
-export type SignupResult =
-    | { ok: true; success: string; error?: undefined }
-    | { ok?: false; error: string; success?: undefined };
+export type MicrosoftSignInResult =
+    | { ok: true; url: string; error?: undefined; code?: undefined }
+    | { ok: false; error: string; code?: CrmErrorCode; url?: undefined };
 
-export async function login(formData: FormData): Promise<LoginResult> {
-    const response = await fetch('/api/auth/login', {
+export async function signInWithMicrosoft(callbackURL = '/dashboard'): Promise<MicrosoftSignInResult> {
+    const response = await fetch(MICROSOFT_SIGN_IN_PATH, {
         method: 'POST',
         credentials: 'same-origin',
-        body: formData,
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            provider: 'microsoft',
+            callbackURL,
+            errorCallbackURL: '/login',
+            disableRedirect: true,
+        }),
     });
 
-    const payload = (await response.json().catch(() => ({}))) as LoginResult;
-    if (!response.ok && !payload.error) {
-        return { ok: false, error: `Falha na autenticação (${response.status})` };
-    }
-    return payload;
-}
+    const payload = (await response.json().catch(() => null)) as unknown;
 
-export async function signup(formData: FormData): Promise<SignupResult> {
-    const response = await fetch('/api/auth/signup', {
-        method: 'POST',
-        credentials: 'same-origin',
-        body: formData,
-    });
-
-    const payload = (await response.json().catch(() => ({}))) as SignupResult;
-    if (!response.ok && !payload.error) {
-        return { ok: false, error: `Não foi possível concluir a autenticação (${response.status})` };
+    if (!response.ok) {
+        if (isRpcFailure(payload)) {
+            return {
+                ok: false,
+                code: payload.error.code,
+                error:
+                    payload.error.code === 'CRM_RATE_LIMITED'
+                        ? MICROSOFT_AUTH_ERRORS.rate_limited
+                        : payload.error.message,
+            };
+        }
+        return {
+            ok: false,
+            error:
+                response.status === 429
+                    ? MICROSOFT_AUTH_ERRORS.rate_limited
+                    : MICROSOFT_AUTH_ERRORS.default,
+        };
     }
-    return payload;
+
+    if (
+        payload
+        && typeof payload === 'object'
+        && 'url' in payload
+        && typeof payload.url === 'string'
+        && payload.url.length > 0
+    ) {
+        return { ok: true, url: payload.url };
+    }
+
+    return { ok: false, error: MICROSOFT_AUTH_ERRORS.default };
 }
 
 export async function logout(): Promise<void> {

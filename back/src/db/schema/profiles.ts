@@ -26,6 +26,7 @@ export const profiles = pgTable(
         status: text('status', { enum: ['active', 'archived'] }).default('active').notNull(),
         auth_user_id: text('auth_user_id').unique(),
         ms_oid: uuid('ms_oid').unique(),
+        last_login_at: timestamp('last_login_at', { withTimezone: true }),
         created_at: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
         updated_at: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
     },

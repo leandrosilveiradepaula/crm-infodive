@@ -56,13 +56,6 @@ export async function updateUserAction(
     return callDomainApi(ENDPOINT, 'updateUserAction', [updateId, updates]);
 }
 
-export async function createInvitationAction(
-    email: string,
-    role: string,
-): Promise<{ success: boolean; inviteId?: string; error?: string }> {
-    return callDomainApi(ENDPOINT, 'createInvitationAction', [email, role]);
-}
-
 export async function updateMyProfile(data: {
     full_name?: string;
     phone?: string;

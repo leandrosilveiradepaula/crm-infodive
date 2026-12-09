@@ -50,8 +50,9 @@ describe('front middleware route protection and auth header forwarding', () => {
     it.each([
         '/login',
         '/auth/callback',
-        '/api/auth/login',
-        '/api/auth/signup',
+        '/api/auth/sign-in/social',
+        '/api/auth/callback/microsoft',
+        '/api/auth/error',
         '/api/auth/logout',
         '/api/proposals/sign',
         '/proposals/public/abcdef1234567890',
