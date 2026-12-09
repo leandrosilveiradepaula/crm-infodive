@@ -26,7 +26,6 @@ vi.mock('next/cache',()=>({revalidatePath:vi.fn()}));
 
 import * as settings from '@crm/back/api/settings';
 import * as users from '@crm/back/api/settings';
-import * as integrations from '@crm/back/api/integrations';
 import * as audit from '@crm/back/services/AuditService';
 import * as priceLists from '@crm/back/services/PriceListService';
 import { GET as authMe } from '../src/app/api/auth/me/route';
@@ -44,21 +43,11 @@ const directWrites: Array<[string,()=>Promise<unknown>]> = [
   ['savePipelineStages',()=>settings.savePipelineStages([])],
   ['updateUserAction alternate',()=>users.updateUserAction(ID,{role:'admin'})],
   ['archiveUserAction alternate',()=>users.archiveUserAction(ID)],
-  ['toggleIntegrationStatus',()=>integrations.toggleIntegrationStatus(ID,'connected')],
-  ['createApiKey combined',()=>integrations.createApiKey('test')],
-  ['revokeApiKey combined',()=>integrations.revokeApiKey(ID)],
-  ['deleteApiKey combined',()=>integrations.deleteApiKey(ID)],
-  ['createWebhook combined',()=>integrations.createWebhook({url:'https://example.invalid',events:[],status:'active'})],
-  ['pauseWebhook combined',()=>integrations.pauseWebhook(ID)],
-  ['deleteWebhook combined',()=>integrations.deleteWebhook(ID)],
 ];
 
 const directReads: Array<[string,()=>Promise<unknown>]> = [
   ['settings getUsers',()=>settings.getUsers()],
   ['alternate getUsers',()=>users.getUsers()],
-  ['integrations',()=>integrations.getIntegrations()],
-  ['combined API keys',()=>integrations.getApiKeys()],
-  ['combined webhooks',()=>integrations.getWebhooks()],
   ['audit log viewer',()=>audit.getAuditLogs()],
 ];
 

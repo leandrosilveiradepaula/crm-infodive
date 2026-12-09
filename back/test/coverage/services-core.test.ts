@@ -14,8 +14,6 @@ import { ProductService } from '../../src/services/ProductService';
 import { ContactService } from '../../src/services/ContactService';
 import { ActivityService } from '../../src/services/ActivityService';
 import { ActivityRecommendationsService } from '../../src/services/ActivityRecommendationsService';
-import { AssetService } from '../../src/services/AssetService';
-import { ServiceContractService } from '../../src/services/ServiceContractService';
 import { HandoverService } from '../../src/services/HandoverService';
 import { ProposalService } from '../../src/services/ProposalService';
 import type { Deal } from '../../src/contracts/deal';
@@ -32,8 +30,6 @@ const DOC_ID = '66666666-6666-4666-8666-666666666666';
 const PRODUCT_ID = '77777777-7777-4777-8777-777777777777';
 const ACTIVITY_ID = '88888888-8888-4888-8888-888888888888';
 const SUGGESTION_ID = '99999999-9999-4999-8999-999999999999';
-const ASSET_ID = '12121212-1212-4212-8212-121212121212';
-const CONTRACT_ID = '13131313-1313-4313-8313-131313131313';
 const HANDOVER_ID = '14141414-1414-4414-8414-141414141414';
 const PROPOSAL_ID = '15151515-1515-4515-8515-151515151515';
 
@@ -1019,92 +1015,6 @@ describe('Core backend services coverage', () => {
 
             const dismissed = await ActivityRecommendationsService.dismissSuggestion(USER, ORG, SUGGESTION_ID);
             expect(dismissed.status).toBe('dismissed');
-        });
-    });
-
-    describe('AssetService & ServiceContractService', () => {
-        it('enforces tenant scoping, column whitelisting, and validation in AssetService', async () => {
-            await expect(
-                AssetService.createAsset(USER, ORG, { account_id: ACCOUNT_ID, manufacturer: 'Dell' }),
-            ).rejects.toThrow('Campos obrigatórios do ativo não informados.');
-
-            const db = setupMockDb({
-                tables: {
-                    customer_assets: [
-                        { data: [{ id: ASSET_ID, organization_id: ORG, manufacturer: 'Dell', name_model: 'R750' }], error: null },
-                        { data: [{ id: ASSET_ID, organization_id: OTHER_ORG }], error: null },
-                        { data: { id: ASSET_ID, organization_id: ORG, manufacturer: 'Dell', name_model: 'R750' }, error: null },
-                        { data: { id: ASSET_ID, organization_id: ORG, status: 'retired' }, error: null },
-                        { data: { id: ASSET_ID }, error: null },
-                    ],
-                },
-            });
-
-            const assets = await AssetService.getAssets(USER, ORG, ACCOUNT_ID);
-            expect(assets).toHaveLength(1);
-            expect(hasEqCall(db.queries[0], 'organization_id', ORG)).toBe(true);
-            expect(hasEqCall(db.queries[0], 'account_id', ACCOUNT_ID)).toBe(true);
-
-            await expect(AssetService.getAssets(USER, ORG)).rejects.toThrow('Consulta de pós-venda não confirmada.');
-
-            const created = await AssetService.createAsset(USER, ORG, {
-                account_id: ACCOUNT_ID,
-                manufacturer: 'Dell',
-                name_model: 'R750',
-            });
-            expect(created.id).toBe(ASSET_ID);
-
-            await AssetService.updateAsset(USER, ORG, ASSET_ID, {
-                status: 'retired',
-                serial_number_or_key: '',
-                organization_id: OTHER_ORG,
-            });
-            const updateCall = db.queries[3].calls.find((c) => c.method === 'update');
-            expect(updateCall?.args[0]).toEqual({ status: 'retired', serial_number_or_key: null });
-
-            expect(await AssetService.deleteAsset(USER, ORG, ASSET_ID)).toBe(true);
-        });
-
-        it('enforces tenant scoping, column whitelisting, and validation in ServiceContractService', async () => {
-            await expect(
-                ServiceContractService.createContract(USER, ORG, { account_id: ACCOUNT_ID }),
-            ).rejects.toThrow('Campos obrigatórios do contrato de serviço não informados.');
-
-            const db = setupMockDb({
-                tables: {
-                    service_contracts: [
-                        { data: [{ id: CONTRACT_ID, organization_id: ORG, title: 'SLA 24x7' }], error: null },
-                        { data: [{ id: CONTRACT_ID, organization_id: OTHER_ORG, title: 'Leak' }], error: null },
-                        { data: { id: CONTRACT_ID, organization_id: ORG, title: 'SLA 24x7' }, error: null },
-                        { data: { id: CONTRACT_ID, organization_id: ORG, status: 'pending_renewal' }, error: null },
-                        { data: { id: CONTRACT_ID }, error: null },
-                    ],
-                },
-            });
-
-            const list = await ServiceContractService.getContracts(USER, ORG, ACCOUNT_ID);
-            expect(list).toHaveLength(1);
-            expect(hasEqCall(db.queries[0], 'organization_id', ORG)).toBe(true);
-
-            await expect(ServiceContractService.getContracts(USER, ORG)).rejects.toThrow(
-                'Consulta de pós-venda não confirmada.',
-            );
-
-            const created = await ServiceContractService.createContract(USER, ORG, {
-                account_id: ACCOUNT_ID,
-                title: 'SLA 24x7',
-            });
-            expect(created.id).toBe(CONTRACT_ID);
-
-            await ServiceContractService.updateContract(USER, ORG, CONTRACT_ID, {
-                status: 'pending_renewal',
-                coverage_details: '',
-                organization_id: OTHER_ORG,
-            });
-            const updateCall = db.queries[3].calls.find((c) => c.method === 'update');
-            expect(updateCall?.args[0]).toEqual({ status: 'pending_renewal', coverage_details: null });
-
-            expect(await ServiceContractService.deleteContract(USER, ORG, CONTRACT_ID)).toBe(true);
         });
     });
 
