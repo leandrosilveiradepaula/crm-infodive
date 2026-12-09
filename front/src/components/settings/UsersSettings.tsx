@@ -4,12 +4,11 @@ import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { getUsers, updateUserProfile } from '@/api-clients/settings';
-import { InviteUserModal } from './InviteUserModal';
 import { ArchiveUserModal } from './ArchiveUserModal';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, RefreshCw, Clock, AlertCircle, UserPlus, Users, UserMinus, Edit2 } from 'lucide-react';
+import { Loader2, RefreshCw, Clock, AlertCircle, Users, UserMinus, Edit2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { EditUserModal } from './EditUserModal';
 import type { UserProfile } from '@crm/back/contracts/user';
@@ -30,10 +29,9 @@ export function UsersSettings() {
     const [users, setUsers] = useState<UserProfile[]>([]);
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
-    const [inviteOpen, setInviteOpen] = useState(false);
     const [archivingUser, setArchivingUser] = useState<UserProfile | null>(null);
     const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
-    const { user: currentUser, profile: currentProfile } = useAuth();
+    const { user: currentUser } = useAuth();
 
     const fetchUsers = async () => {
         setLoading(true);
@@ -71,12 +69,6 @@ export function UsersSettings() {
 
     return (
         <>
-            <InviteUserModal
-                isOpen={inviteOpen}
-                onClose={() => setInviteOpen(false)}
-                inviterOrgId={currentProfile?.organization_id}
-            />
-
             <div className="space-y-6">
                 <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-3">
@@ -89,13 +81,6 @@ export function UsersSettings() {
                         </div>
                     </div>
                     <div className="flex items-center gap-3">
-                        <Button
-                            onClick={() => setInviteOpen(true)}
-                            className="bg-primary hover:bg-primary/90 text-white font-bold px-4 h-11 rounded-[var(--radius-panel)] shadow-card-ui shadow-primary/20 transition-all hover:scale-[1.02]"
-                        >
-                            <UserPlus className="h-4 w-4 mr-2" />
-                            Novo Membro
-                        </Button>
                         <Button variant="ghost" size="icon" onClick={fetchUsers} className="text-muted-foreground hover:bg-muted/50 rounded-[var(--radius-panel)] h-11 w-11" disabled={loading}>
                             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
                         </Button>
@@ -115,9 +100,6 @@ export function UsersSettings() {
                     ) : users.length === 0 ? (
                         <div className="flex flex-col items-center gap-3 p-12 text-center bg-muted/10 rounded-[var(--radius-panel)] border border-border border-dashed">
                             <p className="text-body-ui text-muted-foreground">Nenhum usuário encontrado.</p>
-                            <Button variant="outline" size="sm" onClick={() => setInviteOpen(true)} className="text-primary border-primary/30 mt-2">
-                                <UserPlus className="h-4 w-4 mr-2" /> Convidar primeiro usuário
-                            </Button>
                         </div>
                     ) : (
                         <div className="grid grid-cols-1 gap-3">

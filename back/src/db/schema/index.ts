@@ -4,3 +4,11 @@ export { auditEvents } from './audit-events';
 export { idempotencyKeys } from './idempotency-keys';
 export { rateLimitCounters } from './rate-limit-counters';
 export { storedFiles, type StoredFileRow } from './stored-files';
+export {
+    authSchema,
+    authUser,
+    authSession,
+    authAccount,
+    authVerification,
+    betterAuthDrizzleSchema,
+} from './auth';
