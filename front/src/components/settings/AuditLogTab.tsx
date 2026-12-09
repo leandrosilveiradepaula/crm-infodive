@@ -1,113 +1,90 @@
-import { useState } from 'react';
-import { Filter, Search, Calendar, FileText, UserCircle, Shield, Database, Lock } from 'lucide-react';
-import { useAuditLogs } from '../../hooks/useAuditLogs';
+'use client';
 
-export const AuditLogTab = () => {
-    const { logs, loading, error } = useAuditLogs();
-    const [searchTerm, setSearchTerm] = useState('');
+import { useEffect, useId, useState, type FormEvent } from 'react';
+import type { AuditCursor, AuditFilterOptions, AuditQueryInput, AuditQueryResult } from '@crm/back/contracts/audit-query';
+import { getAuditEvents, getAuditFilterOptions } from '@/api-clients/audit';
+import { usePermissions } from '@/hooks/usePermissions';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
-    const getCategoryIcon = (category: string) => {
-        switch (category) {
-            case 'auth': return <Lock className="h-4 w-4 text-warning-readable" />;
-            case 'system': return <Database className="h-4 w-4 text-primary" />;
-            case 'security': return <Shield className="h-4 w-4 text-destructive-readable" />;
-            default: return <FileText className="h-4 w-4 text-muted-foreground" />;
-        }
-    };
-
-    const getCategoryColor = (category: string) => {
-        switch (category) {
-            case 'auth': return 'bg-warning/10 border-warning/20';
-            case 'system': return 'bg-primary/10 border-primary/20';
-            case 'security': return 'bg-destructive/10 border-destructive/20';
-            default: return 'bg-muted/50 border-border/50';
-        }
-    };
-
-    const filteredLogs = logs.filter(log =>
-        log.user.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        log.action.toLowerCase().includes(searchTerm.toLowerCase())
-    );
-
-    if (loading) return (
-        <div className="flex items-center justify-center p-8">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-        </div>
-    );
-    if (error) return <div className="p-8 text-center text-destructive-readable">Erro: {error}</div>;
-
-    return (
-        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-            {/* Filters */}
-            <div className="flex flex-col md:flex-row gap-4 bg-card p-2.5 px-4 rounded-[var(--radius-panel)] border border-border shadow-control-ui items-center">
-                <div className="relative flex-1 w-full group">
-                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
-                    <input
-                        type="text"
-                        placeholder="Buscar logs por usuário ou ação..."
-                        className="w-full pl-12 pr-4 h-[38px] bg-muted/30 border border-border rounded-[var(--radius-panel)] text-foreground focus:outline-none focus:ring-1 focus:ring-primary transition-all placeholder-muted-foreground/60 ds-type-control"
-                        value={searchTerm}
-                        onChange={e => setSearchTerm(e.target.value)}
-                    />
-                </div>
-                <div className="flex items-center gap-3 px-4 h-[38px] bg-muted/30 border border-border rounded-[var(--radius-panel)] text-metadata-ui font-semibold text-muted-foreground cursor-pointer hover:bg-muted hover:text-foreground transition-all ds-case-default tracking-normal">
-                    <Calendar className="h-4 w-4 text-primary" />
-                    <span>Últimos 30 dias</span>
-                </div>
-                <div className="flex items-center gap-3 px-4 h-[38px] bg-muted/30 border border-border rounded-[var(--radius-panel)] text-metadata-ui font-semibold text-muted-foreground cursor-pointer hover:bg-muted hover:text-foreground transition-all ds-case-default tracking-normal">
-                    <Filter className="h-4 w-4 text-primary" />
-                    <span>Todas Categorias</span>
-                </div>
-            </div>
-
-            {/* Timeline / List */}
-            <div className="bg-muted/10 rounded-[var(--radius-panel)] border border-border overflow-hidden">
-                <div className="p-4 border-b border-border bg-muted/30">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                            <div className="p-2 bg-primary/10 rounded-[var(--radius-control)]">
-                                <Database className="h-4 w-4 text-primary" />
-                            </div>
-                            <h3 className="font-semibold text-foreground text-body-ui ds-case-default tracking-normal">Registro de Atividades</h3>
-                        </div>
-                        <span className="text-metadata-ui font-semibold text-muted-foreground/50 ds-case-default tracking-normal">{filteredLogs.length} Entradas Encontradas</span>
-                    </div>
-                </div>
-                <div className="divide-y divide-border">
-                    {filteredLogs.map(log => (
-                        <div key={log.id} className="p-4 transition-all flex items-start gap-4 hover:bg-muted/20 group relative">
-                            <div className="absolute left-0 top-0 bottom-0 w-1 bg-primary scale-y-0 group-hover:scale-y-100 transition-transform origin-top duration-300" />
-                            <div className={`p-3 rounded-[var(--radius-panel)] border flex-shrink-0 ${getCategoryColor(log.category)}`}>
-                                {getCategoryIcon(log.category)}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                                <div className="flex justify-between items-start gap-4">
-                                    <p className="text-body-ui font-semibold text-foreground tracking-normal group-hover:text-primary transition-colors leading-tight">{log.action}</p>
-                                    <span className="flex-shrink-0 text-metadata-ui text-muted-foreground font-semibold ds-case-default tracking-normal bg-muted/40 px-2.5 py-1 rounded-[var(--radius-control)] border border-border">{new Date(log.timestamp).toLocaleString('pt-BR')}</span>
-                                </div>
-                                <p className="text-body-ui text-muted-foreground mt-2 font-medium leading-relaxed max-w-3xl">{log.details}</p>
-                                <div className="flex items-center gap-4 mt-3 text-metadata-ui text-muted-foreground">
-                                    <span className="flex items-center gap-2 font-semibold text-foreground bg-muted/40 px-2.5 py-1 rounded-[var(--radius-control)] border border-border">
-                                        <UserCircle className="h-4 w-4 text-primary" /> {log.user.toUpperCase()}
-                                    </span>
-                                    <div className="w-1.5 h-1.5 bg-border rounded-full" />
-                                    <span className="font-mono font-bold opacity-60 tracking-normal">IP: {log.ip}</span>
-                                    <div className="w-1.5 h-1.5 bg-border rounded-full" />
-                                    <span className="ds-case-default tracking-normal font-semibold bg-primary/5 text-primary/70 px-2.5 py-1 rounded-[var(--radius-control)] border border-primary/10">{log.category}</span>
-                                </div>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-                {filteredLogs.length === 0 && (
-                    <div className="p-12 text-center">
-                        <div className="h-16 w-16 bg-muted/10 rounded-[var(--radius-panel)] flex items-center justify-center border border-border mx-auto mb-4">
-                            <FileText className="h-8 w-8 text-muted-foreground opacity-30" />
-                        </div>
-                        <p className="text-muted-foreground font-bold text-body-ui ds-case-default tracking-normal opacity-50">Nenhum log encontrado</p>
-                    </div>
-                )}
-            </div>
-        </div>
-    );
+const actionLabels: Record<string, string> = {
+    'profile.identity_linked': 'Acesso vinculado',
+    'profile.created': 'Usuário cadastrado',
+    'profile.updated': 'Perfil atualizado',
+    'file.upload_authorized': 'Envio de arquivo autorizado',
+    'file.confirmed': 'Arquivo confirmado',
+    'file.deleted': 'Arquivo excluído',
 };
+const entityLabels: Record<string, string> = { profiles: 'Usuário', organizations: 'Organização', stored_files: 'Arquivo' };
+function displayLabel(labels: Readonly<Record<string, string>>, value: string) {
+    return Object.hasOwn(labels, value) ? labels[value] : value;
+}
+const dateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'medium' });
+
+export function AuditLogTab() {
+    const { can } = usePermissions();
+    return can('audit:view') ? <AuditQueryPanel /> : <p role="alert" className="ds-type-body text-muted-foreground">Sem permissão para consultar a auditoria.</p>;
+}
+
+function AuditQueryPanel() {
+    const id = useId();
+    const [from, setFrom] = useState('');
+    const [to, setTo] = useState('');
+    const [actorId, setActorId] = useState('');
+    const [action, setAction] = useState('');
+    const [pageSize, setPageSize] = useState(25);
+    const [query, setQuery] = useState<AuditQueryInput>({ pageSize: 25 });
+    const [history, setHistory] = useState<(AuditCursor | undefined)[]>([]);
+    const [result, setResult] = useState<AuditQueryResult | null>(null);
+    const [options, setOptions] = useState<AuditFilterOptions>({ people: [], actions: [] });
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+    const [attempt, setAttempt] = useState(0);
+
+    useEffect(() => {
+        let live = true;
+        Promise.all([getAuditEvents(query), getAuditFilterOptions()]).then(([page, filters]) => {
+            if (live) { setResult(page); setOptions(filters); }
+        }).catch((reason: unknown) => {
+            if (live) { setResult(null); setError(reason instanceof Error ? reason.message : 'Não foi possível consultar a auditoria.'); }
+        }).finally(() => { if (live) setLoading(false); });
+        return () => { live = false; };
+    }, [query, attempt]);
+
+    function changeQuery(next: AuditQueryInput) {
+        setLoading(true);
+        setError(null);
+        setQuery(next);
+    }
+
+    function applyFilters(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        setHistory([]);
+        changeQuery({ pageSize, actorId: actorId || undefined, action: action || undefined,
+            from: from ? new Date(from).toISOString() : undefined, to: to ? new Date(to).toISOString() : undefined });
+    }
+
+    return <section aria-label="Consulta da auditoria" className="space-y-4">
+        <form onSubmit={applyFilters} className="surface-panel grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Filtros da auditoria">
+            <div className="space-y-1"><Label htmlFor={id + '-from'}>Início do período</Label><Input id={id + '-from'} type="datetime-local" value={from} onChange={(event) => setFrom(event.target.value)} /></div>
+            <div className="space-y-1"><Label htmlFor={id + '-to'}>Fim do período</Label><Input id={id + '-to'} type="datetime-local" value={to} onChange={(event) => setTo(event.target.value)} /></div>
+            <div className="space-y-1"><Label htmlFor={id + '-person'}>Pessoa</Label><NativeSelect className="ds-type-control w-full h-[var(--ds-control-height-default)] rounded-[var(--radius-control)] border border-input bg-surface-raised px-[var(--ds-control-padding-field)]" id={id + '-person'} value={actorId} onChange={(event) => setActorId(event.target.value)}><option value="">Todas as pessoas</option>{options.people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</NativeSelect></div>
+            <div className="space-y-1"><Label htmlFor={id + '-action'}>Tipo de ação</Label><NativeSelect className="ds-type-control w-full h-[var(--ds-control-height-default)] rounded-[var(--radius-control)] border border-input bg-surface-raised px-[var(--ds-control-padding-field)]" id={id + '-action'} value={action} onChange={(event) => setAction(event.target.value)}><option value="">Todas as ações</option>{options.actions.map((value) => <option key={value} value={value}>{displayLabel(actionLabels, value)}</option>)}</NativeSelect></div>
+            <div className="space-y-1"><Label htmlFor={id + '-size'}>Eventos por página</Label><NativeSelect className="ds-type-control w-full h-[var(--ds-control-height-default)] rounded-[var(--radius-control)] border border-input bg-surface-raised px-[var(--ds-control-padding-field)]" id={id + '-size'} value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>{[25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}</NativeSelect></div>
+            <div className="flex flex-wrap items-end gap-2"><Button type="submit" disabled={loading}>Aplicar filtros</Button><Button type="button" variant="outline" disabled={loading} onClick={() => { setFrom(''); setTo(''); setActorId(''); setAction(''); setPageSize(25); setHistory([]); changeQuery({ pageSize: 25 }); }}>Limpar filtros</Button></div>
+            <p className="ds-type-metadata text-muted-foreground sm:col-span-2 lg:col-span-3">Datas e horários no seu fuso local. O período inclui os dois limites informados.</p>
+        </form>
+        {loading ? <p role="status" className="ds-type-body text-muted-foreground">Consultando auditoria...</p> : error ? <div className="space-y-2"><p role="alert" className="ds-type-body text-destructive-readable">{error}</p><Button type="button" variant="outline" onClick={() => { setLoading(true); setError(null); setAttempt((value) => value + 1); }}>Tentar novamente</Button></div> : <>
+            {result?.events.length ? <Table><TableCaption>Eventos de auditoria</TableCaption><TableHeader><TableRow><TableHead>Quando</TableHead><TableHead>Quem</TableHead><TableHead>Ação</TableHead><TableHead>Registro</TableHead></TableRow></TableHeader><TableBody>{result.events.map((event) => <TableRow key={event.id}>
+                <TableCell><time dateTime={event.occurredAt}>{dateFormat.format(new Date(event.occurredAt))}</time></TableCell>
+                <TableCell className="whitespace-normal"><p>{event.actorName}</p><p className="ds-type-metadata text-muted-foreground break-all">{event.actorId}</p></TableCell>
+                <TableCell>{displayLabel(actionLabels, event.action)}</TableCell>
+                <TableCell className="whitespace-normal"><p>{displayLabel(entityLabels, event.entity)}</p><p className="ds-type-metadata text-muted-foreground break-all">{event.entityId}</p></TableCell>
+            </TableRow>)}</TableBody></Table> : <p role="status" className="ds-type-body text-muted-foreground">Nenhum evento encontrado para os filtros informados.</p>}
+            <nav aria-label="Paginação da auditoria" className="flex flex-wrap items-center gap-3"><Button type="button" variant="outline" disabled={!history.length} onClick={() => { changeQuery({ ...query, cursor: history.at(-1) }); setHistory(history.slice(0, -1)); }}>Página anterior</Button><span className="ds-type-metadata text-muted-foreground" aria-live="polite">Página {history.length + 1}</span><Button type="button" variant="outline" disabled={!result?.nextCursor} onClick={() => { if (result?.nextCursor) { setHistory([...history, query.cursor]); changeQuery({ ...query, cursor: result.nextCursor }); } }}>Próxima página</Button></nav>
+        </>}
+    </section>;
+}

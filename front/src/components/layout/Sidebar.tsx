@@ -45,6 +45,7 @@ const navigationAreas: NavArea[] = [
     ] },
     { label: 'Administração', href: '/settings', icon: Settings, items: [
         { permission: 'settings:manage_organization', href: '/settings', label: 'Configurações', icon: Settings },
+        { permission: 'audit:view', href: '/audit', label: 'Auditoria', icon: FileSpreadsheet },
     ] },
 ];
 

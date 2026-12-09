@@ -28,7 +28,6 @@ vi.mock('next/cache',()=>({revalidatePath:vi.fn()}));
 
 import * as settings from '@crm/back/api/settings';
 import * as users from '@crm/back/api/settings';
-import * as audit from '@crm/back/services/AuditService';
 import * as priceLists from '@crm/back/services/PriceListService';
 import { GET as authMe } from '../src/app/api/auth/me/route';
 
@@ -48,7 +47,6 @@ const directWrites: Array<[string,()=>Promise<unknown>]> = [
 const directReads: Array<[string,()=>Promise<unknown>]> = [
   ['settings getUsers',()=>settings.getUsers()],
   ['alternate getUsers',()=>users.getUsers()],
-  ['audit log viewer',()=>audit.getAuditLogs()],
 ];
 
 interface MockQueryChain {
@@ -112,13 +110,6 @@ describe('direct Server Action RBAC, not UI hiding',()=>{
       const result=await attempt();
       expect(result).toMatchObject({success:false});
     }
-    expect(mocked.createAdminClient).not.toHaveBeenCalled();
-  });
-
-  it('never lets a client forge security audit data',async ()=>{
-    const result=await audit.createAuditLog({user:'admin',action:'fake_success',details:'fake',
-      category:'security',ip:'127.0.0.1'});
-    expect(result.success).toBe(false);
     expect(mocked.createAdminClient).not.toHaveBeenCalled();
   });
 

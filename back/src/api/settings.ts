@@ -5,7 +5,6 @@ import { requireAuditedAdminAction } from '../lib/admin-audit';
 import { logOperationalError } from '../lib/operational-telemetry';
 import { UserService } from '../services/UserService';
 import { SettingsService, createOrganizationSettingsService } from '../services/SettingsService';
-import { getAuditLogs, createAuditLog, type AuditLog } from '../services/AuditService';
 import type { Profile } from '../contracts/profile';
 import type { UserProfile } from '../contracts/user';
 import { adminProfilePatch, displayRole } from '../lib/profile-write-contract';
@@ -13,8 +12,6 @@ import { createDomainRpcHandler, declareRpcOperation } from './rpc-handler';
 import { organizationReadArgsSchema, organizationSaveArgsSchema, organizationLogoUploadArgsSchema, organizationLogoConfirmArgsSchema, type OrganizationSettingsInput, type OrganizationLogoUploadInput } from '../contracts/organization';
 import type { ConfirmFileUploadInput } from '../contracts/stored-file';
 import { requireRequestActor } from '../lib/request-actor';
-
-export type { AuditLog };
 
 export interface UpdateUserProfileInput {
     name?: string;
@@ -180,10 +177,6 @@ export async function savePipelineStages(order: unknown, revision: unknown = nul
     return await SettingsService.savePipelineStages(userId, organizationId, order, revision);
 }
 
-// ─── AUDIT LOGS ─────────────────────────────────────────────────────────────
-
-export { getAuditLogs, createAuditLog };
-
 export function createSettingsApi(deps: {
     requireActor?: typeof requireRequestActor;
     organizationService?: ReturnType<typeof createOrganizationSettingsService>;
@@ -209,12 +202,8 @@ export function createSettingsApi(deps: {
         handler: async (input: ConfirmFileUploadInput) => service.confirmLogoUpload(await requireActor(), input) }),
     getOrganizationLogo: declareRpcOperation({ schema: organizationReadArgsSchema, kind: 'read',
         handler: async () => service.getOrganizationLogo(await requireActor()) }),
-    getOrganizationTeam: declareRpcOperation({ schema: organizationReadArgsSchema, kind: 'read',
-        handler: async () => service.getOrganizationTeam(await requireActor()) }),
     getPipelineStages,
     savePipelineStages,
-    getAuditLogs,
-    createAuditLog,
     });
 }
 
