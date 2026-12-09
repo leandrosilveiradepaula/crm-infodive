@@ -252,7 +252,7 @@ describe.skipIf(!pgDsn)('profiles and actor isolation (PostgreSQL 18.7, Story 3.
             WHERE id = ${sellerA.userId}::uuid`))).rejects.toMatchObject({ cause: { code: '42501' } });
         const publicPool = database.rolePool('crm_public');
         await expect(publicPool.query('SELECT * FROM public.profiles')).rejects.toMatchObject({ code: '42501' });
-        await expect(publicPool.query('SELECT * FROM public.resolve_actor($1, $2, $3)', [randomUUID(), randomUUID(), null]))
+        await expect(publicPool.query('SELECT * FROM public.resolve_actor($1, $2, $3, $4)', [randomUUID(), randomUUID(), null, false]))
             .rejects.toMatchObject({ code: '42501' });
         const backupPool = database.rolePool('crm_backup');
         expect((await backupPool.query('SELECT DISTINCT organization_id FROM public.profiles')).rows).toHaveLength(2);
@@ -276,7 +276,7 @@ describe.skipIf(!pgDsn)('profiles and actor isolation (PostgreSQL 18.7, Story 3.
             WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', 'information_schema') ORDER BY n.nspname, p.proname`);
         expect(functions.rows).toEqual([{
             nspname: 'public', proname: 'resolve_actor', owner: 'crm_migrator', proconfig: ['search_path=""'],
-            args: 'p_auth_user_id text, p_oid uuid, p_email text', app_execute: true, public_execute: false, everyone_execute: false,
+            args: 'p_auth_user_id text, p_oid uuid, p_email text, p_record_login boolean', app_execute: true, public_execute: false, everyone_execute: false,
         }]);
         expect((await admin.query(`SELECT pg_get_userbyid(relowner) AS owner FROM pg_class
             WHERE relowner IN ('crm_app'::regrole, 'crm_public'::regrole) AND relkind IN ('r', 'p')`)).rows).toEqual([]);

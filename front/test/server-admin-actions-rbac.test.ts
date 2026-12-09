@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CrmApiError } from '@crm/back/contracts/api-rpc';
 
 const mocked = vi.hoisted(() => ({
   requirePermission: vi.fn(),
   requireAuditedAdminAction: vi.fn(),
   requireSessionContext: vi.fn(),
+  requireRequestActor: vi.fn(),
+  withActor: vi.fn(),
   createAdminClient: vi.fn(),
   userService: {
     updateMyProfile:vi.fn(),
@@ -18,6 +21,9 @@ const mocked = vi.hoisted(() => ({
 vi.mock('@crm/back/lib/server-authorization',()=>({requirePermission:mocked.requirePermission}));
 vi.mock('@crm/back/lib/admin-audit',()=>({requireAuditedAdminAction:mocked.requireAuditedAdminAction}));
 vi.mock('@crm/back/lib/auth-server',()=>({requireSessionContext:mocked.requireSessionContext}));
+vi.mock('@crm/back/lib/request-actor',()=>({requireRequestActor:mocked.requireRequestActor}));
+vi.mock('@crm/back/db/actor',()=>({withActor:mocked.withActor}));
+vi.mock('@crm/back/repositories/profiles-repository',()=>({findProfileById:vi.fn()}));
 vi.mock('@crm/back/lib/supabase/admin',()=>({createAdminClient:mocked.createAdminClient}));
 vi.mock('@crm/back/services/UserService',()=>({UserService:mocked.userService}));
 vi.mock('@crm/back/services/SettingsService', async (importOriginal) => ({
@@ -42,6 +48,7 @@ describe('direct Server Action RBAC, not UI hiding',()=>{
     mocked.requirePermission.mockRejectedValue(new Error('Forbidden: server-side permission required'));
     mocked.requireAuditedAdminAction.mockRejectedValue(new Error('Forbidden: server-side permission required'));
     mocked.requireSessionContext.mockRejectedValue(new Error('Unauthorized'));
+    mocked.requireRequestActor.mockRejectedValue(new CrmApiError('CRM_UNAUTHENTICATED'));
   });
 
   it.each(directWrites)('denies %s before any service-role mutation',async (_name,execute)=>{
@@ -79,27 +86,33 @@ describe('direct Server Action RBAC, not UI hiding',()=>{
   });
 
   it('denies /api/auth/me on revoked session rather than returning 200',async ()=>{
+    mocked.requireRequestActor.mockRejectedValue(new Error('Unauthorized'));
     const res=await authMe();
     expect(res.status).toBe(401);
     expect((await res.json()).error).toBe('Unauthorized');
-    expect(mocked.userService.getUserProfile).not.toHaveBeenCalled();
+    expect(mocked.withActor).not.toHaveBeenCalled();
   });
 
   it('denies /api/auth/me if a profile vanishes after session validation',async ()=>{
-    mocked.requireSessionContext.mockResolvedValue({userId:ID,organizationId:ORG});
-    mocked.userService.getUserProfile.mockResolvedValue({success:false,error:'Not found'});
+    mocked.requireRequestActor.mockResolvedValue({userId:ID,organizationId:ORG,role:'vendedor'});
+    mocked.withActor.mockResolvedValue(undefined);
     const res=await authMe();
     expect(res.status).toBe(401);
-    expect(mocked.userService.getUserProfile).toHaveBeenCalledWith(ID,ORG);
+    expect(mocked.withActor).toHaveBeenCalledTimes(1);
   });
 
-  it('uses the current tenant from the server on /api/auth/me',async ()=>{
-    mocked.requireSessionContext.mockResolvedValue({userId:ID,organizationId:ORG});
-    mocked.userService.getUserProfile.mockResolvedValue({success:true,data:{id:ID,organization_id:ORG,role:'vendedor'}});
+  it('uses the current tenant and live permissions from the server on /api/auth/me',async ()=>{
+    const now = new Date('2026-12-09T12:00:00Z');
+    mocked.requireRequestActor.mockResolvedValue({userId:ID,organizationId:ORG,role:'vendedor'});
+    mocked.withActor.mockResolvedValue({
+      id:ID,organization_id:ORG,name:'Vendedor Sintético',email:'v@example.invalid',
+      role:'vendedor',status:'active',created_at:now,updated_at:now,
+    });
     const res=await authMe();
     expect(res.status).toBe(200);
     const json=await res.json();
     expect(json.userId).toBe(ID);
     expect(json.profile.organization_id).toBe(ORG);
+    expect(json.permissions).toContain('deals:edit');
   });
 });

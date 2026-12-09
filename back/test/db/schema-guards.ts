@@ -32,8 +32,9 @@ export const SECURITY_DEFINER_INVENTORY: readonly SecurityDefinerInventoryEntry[
     {
         schema: 'public',
         name: 'resolve_actor',
-        argTypes: 'text, uuid, text',
-        approvedBy: 'ARCHITECTURE-SPINE AD-16 (História 3.2, migration 0002_profiles_actor_rls.sql)',
+        argTypes: 'text, uuid, text, boolean',
+        approvedBy:
+            'ARCHITECTURE-SPINE AD-16 (Histórias 3.2/4.1/4.2, migrations 0002/0007/0009)',
     },
 ] as const;
 
