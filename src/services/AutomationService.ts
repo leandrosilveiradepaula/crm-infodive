@@ -13,8 +13,9 @@ function isRevision(value: unknown): value is string {
 function isConfig(value: unknown): boolean {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
+class AutomationServiceError extends Error {}
 function count(value:unknown) {
-    if(typeof value!=='number'||!Number.isSafeInteger(value)||value<0) throw new Error('Contador de automação inválido.');
+    if(typeof value!=='number'||!Number.isSafeInteger(value)||value<0) throw new AutomationServiceError('Contador de automação inválido.');
     return value;
 }
 function mapRule(row:any,org:string):Automation {
@@ -23,14 +24,14 @@ function mapRule(row:any,org:string):Automation {
     if(!row||row.organization_id!==org||!isUuid(row.id)||typeof row.name!=='string'||
         typeof row.enabled!=='boolean'||!['ready','legacy','invalid'].includes(row.runtime_state)||
         !isRevision(row.revision)||typeof row.trigger?.type!=='string'||!Array.isArray(row.actions)||!Array.isArray(row.conditions))
-        throw new Error('Resposta de automação inválida.');
+        throw new AutomationServiceError('Resposta de automação inválida.');
     if (row.runtime_state === 'ready' && row.actions.some((action: any) =>
         action?.type !== 'create_task' || !isConfig(action.config))) {
-        throw new Error('Resposta de automação inválida.');
+        throw new AutomationServiceError('Resposta de automação inválida.');
     }
     const executionCount=count(row.execution_count),successCount=count(row.success_count),
         failureCount=count(row.failure_count),skippedCount=count(row.skipped_count);
-    if(executionCount!==successCount+failureCount+skippedCount) throw new Error('Histórico inconsistente.');
+    if(executionCount!==successCount+failureCount+skippedCount) throw new AutomationServiceError('Histórico inconsistente.');
     return {id:row.id,name:row.name,description:row.description??'',category:row.category,
         enabled:row.enabled,runtimeState:row.runtime_state,revision:row.revision,
         trigger:{type:row.trigger.type,config:row.trigger.config??{}},conditions:row.conditions,
@@ -105,23 +106,23 @@ export class AutomationService {
     private static async mutate(userId:string,organizationId:string,mode:'create'|'update'|'toggle'|'delete',
         id:string|null,revision:string|null,fields:unknown) {
         try{
-            if(mode!=='create'&&(!isUuid(id)||!isRevision(revision))) throw new Error('Atualize o fluxo antes de continuar.');
+            if(mode!=='create'&&(!isUuid(id)||!isRevision(revision))) throw new AutomationServiceError('Atualize o fluxo antes de continuar.');
             const canonicalId = id?.toLowerCase() ?? null;
             const {data,error}=await createAdminClient().rpc('crm_mutate_automation',{
                 p_org:organizationId,p_actor:userId,p_mode:mode,p_id:canonicalId,p_revision:revision,p_fields:fields
             });
             if(error||data?.success!==true||!isUuid(data.id)||(canonicalId&&data.id!==canonicalId))
-                throw new Error(commercialRpcError(error,'Gravação da automação não confirmada.'));
+                throw new AutomationServiceError(commercialRpcError(error,'Gravação da automação não confirmada.'));
             if(mode==='delete'){
-                if(data.deleted!==true) throw new Error('Exclusão não confirmada.');
+                if(data.deleted!==true) throw new AutomationServiceError('Exclusão não confirmada.');
                 return {success:true as const};
             }
             const automation=mapRule(data.automation,organizationId);
             if(automation.id!==data.id||(mode==='create'||mode==='update')&&(automation.enabled||automation.runtimeState!=='ready')||
-                mode==='toggle'&&automation.enabled!==(fields as {enabled:boolean}).enabled) throw new Error('Estado da automação não confirmado.');
+                mode==='toggle'&&automation.enabled!==(fields as {enabled:boolean}).enabled) throw new AutomationServiceError('Estado da automação não confirmado.');
             return {success:true as const,data:automation};
         }catch(error){
-            return {success:false as const,error:error instanceof Error?error.message:'Não foi possível salvar o fluxo.'};
+            return {success:false as const,error:error instanceof AutomationServiceError?error.message:'Não foi possível salvar o fluxo.'};
         }
     }
     static async createAutomation(userId:string,organizationId:string,rule:Partial<Automation>){
