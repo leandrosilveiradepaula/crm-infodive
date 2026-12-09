@@ -8,9 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ThemeInput, ThemeLabel } from '@/components/ui/theme/ThemeComponents';
 import { useDialogBackgroundInert } from '@/components/ui/useDialogBackgroundInert';
-import { SignatureParserModal } from './SignatureParserModal';
-import { Sparkles, Loader2, User, Mail, Linkedin, Phone } from 'lucide-react';
-import type { ParsedContactSignature } from '@/api-clients/ai';
+import { Loader2, User, Mail, Linkedin, Phone } from 'lucide-react';
 import { getAccounts } from '@/api-clients/customers';
 import { createContact, updateContact } from '@/api-clients/contacts';
 import { toast } from 'sonner';
@@ -29,7 +27,6 @@ export function ContactFormModal({ isOpen, onClose, contact, onSuccess }: Contac
     const formId = useId();
     useDialogBackgroundInert(isOpen);
     const [accounts, setAccounts] = useState<Account[]>([]);
-    const [isParserOpen, setIsParserOpen] = useState(false);
 
     // In strict mode or complex apps, careful with controlled inputs initialized to undefined
     const [formData, setFormData] = useState<Partial<Contact>>({
@@ -102,53 +99,12 @@ export function ContactFormModal({ isOpen, onClose, contact, onSuccess }: Contac
 
 
 
-    const handleSignatureData = (data: ParsedContactSignature) => {
-        // Smart Company Matching
-        let matchedAccountId = '';
-        if (data.company) {
-            const normalizedCompany = data.company.trim().toLowerCase();
-            const foundAccount = accounts.find(acc =>
-                acc.name.trim().toLowerCase() === normalizedCompany ||
-                acc.name.trim().toLowerCase().includes(normalizedCompany) ||
-                normalizedCompany.includes(acc.name.trim().toLowerCase())
-            );
-            if (foundAccount) {
-                matchedAccountId = foundAccount.id;
-            }
-        }
-
-        setFormData(prev => ({
-            ...prev,
-            name: data.name || prev.name,
-            email: data.email || prev.email,
-            // Use WhatsApp as mobile if available, otherwise use mobile_phone
-            mobile_phone: data.whatsapp || data.mobile_phone || prev.mobile_phone,
-            landline_phone: data.landline_phone || prev.landline_phone,
-            role: data.role || prev.role,
-            linkedin: data.linkedin || prev.linkedin,
-            // Set matched account or keep previous if selected
-            account_id: matchedAccountId || prev.account_id,
-        }));
-    };
-
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
             <FormDialogContent width="regular">
                 <FormDialogHeader
                     title={contact ? 'Editar Contato' : 'Novo Contato'}
                     description="Gerencie as informações do seu contato"
-                    action={!contact && (
-                        <Button variant="outline" size="sm" type="button" onClick={() => setIsParserOpen(true)} className="w-full sm:w-auto">
-                            <Sparkles aria-hidden="true" />
-                            Importar de Assinatura
-                        </Button>
-                    )}
-                />
-
-                <SignatureParserModal
-                    isOpen={isParserOpen}
-                    onClose={() => setIsParserOpen(false)}
-                    onDataParsed={handleSignatureData}
                 />
 
                 <FormDialogForm onSubmit={handleSubmit}>

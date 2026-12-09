@@ -12,7 +12,6 @@ import {
     Clock,
     Search,
     Undo2,
-    Sparkles,
     CreditCard
 } from 'lucide-react';
 import {
@@ -26,14 +25,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-    DialogTrigger,
-} from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 import { FilterBar } from '@/components/layout/FilterBar';
 import { ThemeInput } from '@/components/ui/theme/ThemeComponents';
@@ -48,13 +39,6 @@ interface InstallmentItem {
     dealTitle?: string;
 }
 
-interface ReconciliationMatch {
-    installment_id: string;
-    statement_entry: string;
-    reason: string;
-    confidence: number;
-}
-
 interface InstallmentsTabProps {
     orders: SalesOrder[];
     onUpdateStatus: (installmentId: string, status: string) => Promise<boolean>;
@@ -64,13 +48,6 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
     const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
     const [filter, setFilter] = React.useState<'all' | 'pending' | 'paid' | 'overdue'>('all');
     const [searchTerm, setSearchTerm] = React.useState('');
-
-    // AI Reconciliation State
-    const [isAIOpen, setIsAIOpen] = React.useState(false);
-    const reconciliationDialogId = React.useId();
-    const [statementText, setStatementText] = React.useState('');
-    const [isAnalyzing, setIsAnalyzing] = React.useState(false);
-    const [aiMatches, setAiMatches] = React.useState<ReconciliationMatch[]>([]);
 
     const now = new Date();
 
@@ -125,48 +102,6 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
             setSelectedIds([]);
         } catch {
             toast.error('Erro ao processar pagamentos em lote.', { id: toastId });
-        }
-    };
-
-    const handleAIReconcile = async () => {
-        if (!statementText.trim()) return;
-        setIsAnalyzing(true);
-        try {
-            const res = await fetch('/api/sales/reconcile', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ statementText })
-            });
-            const result = await res.json();
-            if (result.success) {
-                setAiMatches(result.data.matches || []);
-                if (result.data.matches?.length === 0) {
-                    toast.info('Nenhuma correspondência encontrada pela IA.');
-                }
-            } else {
-                throw new Error(result.error);
-            }
-        } catch (error: unknown) {
-            const message = error instanceof Error ? error.message : 'Erro desconhecido';
-            toast.error('Erro na análise de IA: ' + message);
-        } finally {
-            setIsAnalyzing(false);
-        }
-    };
-
-    const applyAIMatches = async () => {
-        const matchesToApply = aiMatches.filter(m => m.confidence > 0.8);
-        if (matchesToApply.length === 0) return;
-
-        const toastId = toast.loading(`Aplicando ${matchesToApply.length} conciliações...`);
-        try {
-            await Promise.all(matchesToApply.map(m => onUpdateStatus(m.installment_id, 'paid')));
-            toast.success('Conciliação concluída!', { id: toastId });
-            setIsAIOpen(false);
-            setAiMatches([]);
-            setStatementText('');
-        } catch {
-            toast.error('Erro ao aplicar conciliação IA.', { id: toastId });
         }
     };
 
@@ -227,71 +162,6 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
                         </button>
                     ))}
                 </div>
-
-                <Dialog open={isAIOpen} onOpenChange={setIsAIOpen}>
-                    <DialogTrigger asChild aria-controls={isAIOpen ? reconciliationDialogId : undefined}>
-                        <Button variant="outline" className="h-10 gap-2 border-primary/20 hover:bg-primary/5 text-primary group rounded-[var(--radius-panel)]">
-                            <Sparkles className="w-3.5 h-3.5 transition-transform group-hover:scale-110" />
-                            <span className="text-metadata-ui font-semibold ds-case-default tracking-normal">Reconciliação IA</span>
-                        </Button>
-                    </DialogTrigger>
-                    <DialogContent id={reconciliationDialogId} className="max-w-2xl bg-card border-border shadow-overlay-ui rounded-[2rem]">
-                        <DialogHeader>
-                            <DialogTitle className="flex items-center gap-2 text-section-title font-semibold">
-                                <Sparkles className="w-6 h-6 text-primary" />
-                                <span>Conciliação Bancária IA</span>
-                            </DialogTitle>
-                        </DialogHeader>
-                        <div className="py-4 space-y-4">
-                            <p className="text-metadata-ui text-muted-foreground font-medium">Cole o texto do extrato bancário para que a IA Watson cruze os dados automaticamente.</p>
-                            <Textarea
-                                placeholder="Ex: 10/05 PIX RECEBIDO - JOAO SILVA R$ 1.500,00..."
-                                className="min-h-[200px] bg-background/50 text-metadata-ui font-mono leading-relaxed rounded-[var(--radius-panel)] border-border focus:ring-primary/20"
-                                value={statementText}
-                                onChange={(e) => setStatementText(e.target.value)}
-                            />
-
-                            {aiMatches.length > 0 && (
-                                <div className="border border-border rounded-[var(--radius-panel)] overflow-hidden animate-in fade-in slide-in-from-top-2">
-                                    <div className="bg-muted/50 p-3 border-b border-border">
-                                        <h4 className="text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground">Sugestões Encontradas</h4>
-                                    </div>
-                                    <div className="max-h-[200px] overflow-y-auto p-3 space-y-2 custom-scrollbar">
-                                        {aiMatches.map((match, idx) => (
-                                            <div key={idx} className="flex items-center justify-between p-3 rounded-[var(--radius-panel)] bg-background border border-border/50 hover:border-primary/30 transition-all">
-                                                <div className="flex flex-col gap-0.5">
-                                                    <span className="text-metadata-ui font-semibold text-foreground">{match.statement_entry}</span>
-                                                    <span className="text-metadata-ui text-muted-foreground font-medium">{match.reason}</span>
-                                                </div>
-                                                <Badge variant="outline" className={`text-metadata-ui font-semibold ${match.confidence > 0.85 ? 'border-success/30 text-success-readable bg-success-subtle' : 'border-warning/30 text-warning-readable bg-warning-subtle'}`}>
-                                                    {Math.round(match.confidence * 100)}% Match
-                                                </Badge>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
-
-                            <div className="flex justify-end gap-3 pt-6 border-t border-border mt-4">
-                                <Button variant="ghost" onClick={() => setIsAIOpen(false)} className="text-metadata-ui font-semibold ds-case-default tracking-normal">Cancelar</Button>
-                                {aiMatches.length > 0 ? (
-                                    <Button onClick={applyAIMatches} className="text-metadata-ui font-semibold ds-case-default tracking-normal bg-success hover:bg-success h-11 px-8 rounded-[var(--radius-panel)] shadow-overlay-ui shadow-success/20">
-                                        Confirmar e Baixar {aiMatches.filter(m => m.confidence > 0.8).length} Parcelas
-                                    </Button>
-                                ) : (
-                                    <Button
-                                        onClick={handleAIReconcile}
-                                        disabled={isAnalyzing || !statementText.trim()}
-                                        className="text-metadata-ui font-semibold ds-case-default tracking-normal gap-2 bg-primary hover:bg-primary/90 h-11 px-8 rounded-[var(--radius-panel)] shadow-overlay-ui shadow-primary/20"
-                                    >
-                                        {isAnalyzing ? <div className="animate-spin rounded-full h-3 w-3 border-2 border-white/30 border-t-white" /> : <Sparkles className="w-4 h-4" />}
-                                        {isAnalyzing ? 'Analisando...' : 'Analisar com Watson IA'}
-                                    </Button>
-                                )}
-                            </div>
-                        </div>
-                    </DialogContent>
-                </Dialog>
             </FilterBar>
 
             {/* Table */}

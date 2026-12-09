@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/compone
 import { useDialogBackgroundInert } from '@/components/ui/useDialogBackgroundInert';
 import { useRouter } from 'next/navigation'; // Next.js adaptation
 import {
-    LayoutDashboard, Briefcase, Users, Plus, Sparkles, ArrowRight, Loader2
+    LayoutDashboard, Briefcase, Users, Plus, ArrowRight, Loader2
 } from 'lucide-react';
 import { useDeals } from '../../hooks/useDeals';
 import { searchGlobal, type GlobalSearchResult } from '@/api-clients/dashboard';
@@ -14,10 +14,9 @@ import './CommandPalette.css';
 interface CommandBarProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    onAskAI?: (query: string) => void;
 }
 
-export const CommandBar = ({ open, onOpenChange, onAskAI }: CommandBarProps) => {
+export const CommandBar = ({ open, onOpenChange }: CommandBarProps) => {
     const [search, setSearch] = useState('');
     useDialogBackgroundInert(open);
     const [pages, setPages] = useState<string[]>([]);
@@ -136,28 +135,6 @@ export const CommandBar = ({ open, onOpenChange, onAskAI }: CommandBarProps) => 
                             </div>
                         ) : 'Nenhum resultado encontrado.'}
                     </Command.Empty>
-
-                    {/* --- ASK AI FUNCTION --- */}
-                    {onAskAI && search.length > 2 && (
-                        <Command.Group heading="Assistente CRM" className="command-group">
-                            <Command.Item
-                                value="ask-ai"
-                                onSelect={() => {
-                                    onAskAI(search);
-                                    setSearch('');
-                                    onOpenChange(false);
-                                }}
-                                className="command-item"
-                            >
-                                <Sparkles className="command-icon text-info" />
-                                <div className="flex-1">
-                                    <div className="font-semibold">Preparar pergunta ao assistente...</div>
-                                    <div className="text-metadata-ui text-muted-foreground">&ldquo;{search}&rdquo;</div>
-                                    - </div>
-                                <kbd className="command-kbd">↵</kbd>
-                            </Command.Item>
-                        </Command.Group>
-                    )}
 
                     {/* --- ROOT PAGE --- */}
                     {!activePage && (

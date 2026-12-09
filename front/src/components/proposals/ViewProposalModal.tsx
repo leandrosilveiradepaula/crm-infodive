@@ -178,7 +178,7 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
                                                     <div className="h-8 w-8 rounded-[var(--radius-panel)] bg-stage-proposal text-white flex items-center justify-center shadow-overlay-ui shadow-stage-proposal/20">
                                                         <TrendingUp className="h-4 w-4" />
                                                     </div>
-                                                    <h4 className="text-body-ui font-semibold ds-case-default tracking-normal text-stage-proposal">Resumo Executivo IA</h4>
+                                                    <h4 className="text-body-ui font-semibold ds-case-default tracking-normal text-stage-proposal">Resumo Executivo</h4>
                                                 </div>
                                                 <p className="text-body-ui text-foreground leading-relaxed whitespace-pre-line relative z-10">{aiSummary}</p>
                                             </div>
@@ -189,7 +189,7 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
                                                 <FileText className="h-6 w-6" />
                                             </div>
                                             <h3 className="text-section-title font-bold text-foreground">Proposta Gerada</h3>
-                                            <p className="text-muted-foreground mt-2 max-w-sm">Esta proposta não possui um resumo automático gerado pela IA, mas todos os detalhes estão nas abas seguintes.</p>
+                                            <p className="text-muted-foreground mt-2 max-w-sm">Esta proposta não possui um resumo executivo preenchido, mas todos os detalhes estão nas abas seguintes.</p>
                                         </div>
                                     )}
 

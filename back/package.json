@@ -22,8 +22,6 @@
     "db:migrate": "drizzle-kit migrate --config=drizzle.config.ts"
   },
   "dependencies": {
-    "@google/genai": "^1.38.0",
-    "@google/generative-ai": "^0.24.1",
     "@react-pdf/renderer": "^4.3.2",
     "@supabase/ssr": "^0.8.0",
     "@supabase/supabase-js": "^2.93.2",

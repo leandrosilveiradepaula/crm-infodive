@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef } from 'react';
-import { X, Upload, FileSpreadsheet, Loader, FileCode, ImageIcon } from 'lucide-react';
+import { X, Upload, FileSpreadsheet, Loader, FileCode } from 'lucide-react';
 import type { ColumnMapping } from '@/utils/excelParser';
 import type { Product } from '@/types/product';
 import {
@@ -103,7 +103,7 @@ export const ImportDealProductsModal: React.FC<ImportDealProductsModalProps> = (
                 <div className="p-8 border-b border-border flex justify-between items-center">
                     <div>
                         <h2 className="text-page-title font-semibold text-foreground">Importar Itens</h2>
-                        <p className="text-metadata-ui text-muted-foreground font-bold ds-case-default tracking-normal">Processamento multimodal (XLSX, CSV, XML, Print, PDF)</p>
+                        <p className="text-metadata-ui text-muted-foreground font-bold ds-case-default tracking-normal">Importação manual de planilhas e XML (XLSX, CSV, XML)</p>
                     </div>
                     <button onClick={onClose} className="p-2 hover:bg-muted rounded-[var(--radius-panel)] transition-colors">
                         <X className="text-muted-foreground" />
@@ -132,13 +132,12 @@ export const ImportDealProductsModal: React.FC<ImportDealProductsModalProps> = (
                             <div className="flex items-center justify-center gap-4 text-metadata-ui text-muted-foreground font-mono">
                                 <span className="flex items-center gap-1"><FileSpreadsheet className="h-3 w-3" /> XLSX/CSV</span>
                                 <span className="flex items-center gap-1"><FileCode className="h-3 w-3" /> XML</span>
-                                <span className="flex items-center gap-1"><ImageIcon className="h-3 w-3" /> IMG/PDF</span>
                             </div>
                         </div>
                         <input
                             ref={fileInputRef}
                             type="file"
-                            accept=".xlsx,.csv,.xml,.png,.jpg,.jpeg,.webp,.pdf"
+                            accept=".xlsx,.csv,.xml"
                             onChange={(e) => e.target.files?.[0] && handleFileSelect(e.target.files[0])}
                             className="hidden"
                         />

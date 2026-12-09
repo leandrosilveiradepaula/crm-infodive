@@ -5,7 +5,6 @@
 export const CONFIG = {
     API: {
         MS_GRAPH: 'https://graph.microsoft.com/v1.0',
-        GEMINI: 'https://generativelanguage.googleapis.com/v1beta',
         VIACEP: 'https://viacep.com.br/ws',
     },
     DATES: {

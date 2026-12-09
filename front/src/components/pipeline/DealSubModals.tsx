@@ -4,7 +4,6 @@ import React from 'react';
 import { toast } from 'sonner';
 import type { Deal } from '@/types/deal';
 import type { Account } from '@/types/account';
-import { AIEmailDrafter } from './ai/AIEmailDrafter';
 import { ContractBuilder } from '../contracts/ContractBuilder';
 import { LostDealModal } from './LostDealModal';
 import { WonDealWizard } from './WonDealWizard';
@@ -23,7 +22,6 @@ interface DealSubModalsProps {
 export function DealSubModals({ controller, distributors, onContractSaved }: DealSubModalsProps) {
     const {
         deal, setDeal,
-        showEmailDrafter, setShowEmailDrafter,
         showContractBuilder, setShowContractBuilder,
         showLostModal, setShowLostModal, handleConfirmLost,
         showWonWizard, setShowWonWizard,
@@ -35,8 +33,6 @@ export function DealSubModals({ controller, distributors, onContractSaved }: Dea
 
     return (
         <>
-            {showEmailDrafter && <AIEmailDrafter deal={deal} onClose={() => setShowEmailDrafter(false)} />}
-
             {showContractBuilder && (
                 <ContractBuilder
                     deal={deal}

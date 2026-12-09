@@ -56,6 +56,14 @@ export async function getSuggestions(dealId?: string): Promise<ActivitySuggestio
     );
 }
 
+export async function refreshSuggestions(dealId?: string): Promise<ActivitySuggestionsWorkspace> {
+    return callDomainApi<ActivitySuggestionsWorkspace>(
+        ENDPOINT,
+        'refreshSuggestions',
+        dealId !== undefined ? [dealId] : [],
+    );
+}
+
 export async function acceptSuggestion(
     suggestionId: string,
 ): Promise<ActivitySuggestionResolution> {

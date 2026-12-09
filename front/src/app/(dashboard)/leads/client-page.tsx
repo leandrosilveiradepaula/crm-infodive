@@ -6,7 +6,6 @@ import { LeadCard } from '@/components/leads/LeadCard';
 import { LeadsTable } from '@/components/leads/LeadsTable';
 import { LeadFormModal } from '@/components/leads/LeadFormModal';
 import { LeadConversionModal } from '@/components/leads/LeadConversionModal';
-import { LeadEnrichmentModal } from '@/components/leads/LeadEnrichmentModal';
 import { deleteLead } from '@/api-clients/leads';
 import { Plus, Users, Target, TrendingUp, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -32,7 +31,6 @@ export function LeadsClientPage({ initialLeads }: LeadsClientPageProps) {
     // Modal States
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [isConversionOpen, setIsConversionOpen] = useState(false);
-    const [isEnrichOpen, setIsEnrichOpen] = useState(false);
     const [selectedLead, setSelectedLead] = useState<Lead | undefined>(undefined);
 
     // Advanced Metrics
@@ -74,15 +72,6 @@ export function LeadsClientPage({ initialLeads }: LeadsClientPageProps) {
         setIsConversionOpen(true);
     };
 
-    const handleEnrich = (lead: Lead) => {
-        setSelectedLead(lead);
-        setIsEnrichOpen(true);
-    };
-
-    const onEnrichSubmit = () => {
-        // Enrichment suggestions are previewed in the modal until persisted explicitly.
-    };
-
     const handleDelete = async (lead: Lead) => {
         if (confirm(`Tem certeza que deseja apagar o lead "${lead.contact_name}"?`)) {
             await deleteLead(lead.id);
@@ -96,11 +85,6 @@ export function LeadsClientPage({ initialLeads }: LeadsClientPageProps) {
 
     const handleCloseConversion = () => {
         setIsConversionOpen(false);
-        setSelectedLead(undefined);
-    };
-
-    const handleCloseEnrich = () => {
-        setIsEnrichOpen(false);
         setSelectedLead(undefined);
     };
 
@@ -202,13 +186,11 @@ export function LeadsClientPage({ initialLeads }: LeadsClientPageProps) {
                             onEdit={handleEdit}
                             onDelete={handleDelete}
                             onConvert={handleConvert}
-                            onEnrich={handleEnrich}
                         />
                     ))}
                 </DirectoryCardGrid>
             ) : (
                 <LeadsTable
-                    onEnrich={handleEnrich}
                     leads={filteredLeads}
                     onEdit={handleEdit}
                     onDelete={handleDelete}
@@ -237,17 +219,6 @@ export function LeadsClientPage({ initialLeads }: LeadsClientPageProps) {
                     isOpen={isConversionOpen}
                     onClose={handleCloseConversion}
                     lead={selectedLead}
-                />
-            )}
-
-            {selectedLead && isEnrichOpen && (
-                <LeadEnrichmentModal
-                    key={selectedLead.id}
-                    isOpen={isEnrichOpen}
-                    onClose={handleCloseEnrich}
-                    onEnrich={onEnrichSubmit}
-                    initialCompany={selectedLead.company}
-                    initialWebsite={''} // Add website if avail on lead
                 />
             )}
         </WorkspaceFrame>

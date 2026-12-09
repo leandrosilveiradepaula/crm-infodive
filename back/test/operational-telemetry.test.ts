@@ -19,7 +19,7 @@ describe('safe operational telemetry',()=>{
     });
     it('records actual error status and never logs the response body',async()=>{
         const log=vi.spyOn(console,'error').mockImplementation(()=>{});
-        const response=await observeApi('assistant.ask',async()=>new Response('private customer payload',{status:502}));
+        const response=await observeApi('mail.sync.read',async()=>new Response('private customer payload',{status:502}));
         expect(response.status).toBe(502);
         expect(JSON.parse(String(log.mock.calls[0][0]))).toMatchObject({status:502,outcome:'response'});
         expect(String(log.mock.calls[0][0])).not.toContain('customer');

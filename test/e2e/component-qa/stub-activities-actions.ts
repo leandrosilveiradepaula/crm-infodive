@@ -17,5 +17,8 @@ export async function getSuggestions(dealId?: string) {
         expiresAt: '2030-01-01T00:00:00Z',
     }]};
 }
+export async function refreshSuggestions(dealId?: string) {
+    return getSuggestions(dealId);
+}
 export async function acceptSuggestion(_id: string):Promise<never> { throw new Error('Mutations are disabled in the synthetic QA harness'); }
 export async function dismissSuggestion(_id: string):Promise<never> { throw new Error('Mutations are disabled in the synthetic QA harness'); }

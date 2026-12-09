@@ -2257,54 +2257,6 @@ try {
                             status: commandIssues ? 'failed' : 'passed',
                         });
                     }
-                    // The actual Dashboard header mounts the Assistente CRM drawer.
-                    // Exercise open/close and axe in the real isolated CRM without
-                    // submitting prompts or calling any external AI provider.
-                    if (local && profileIndex === 0 && route === '/dashboard') {
-                        await page.getByRole('button', { name: 'Assistente CRM' }).first().click();
-                        const assistantDialog = page.getByRole('dialog', { name: 'Assistente CRM' });
-                        await assistantDialog.waitFor({ state: 'visible', timeout: 8_000 });
-                        await assistantDialog.getByRole('heading',{name:'Indicadores reais',exact:true}).waitFor({state:'visible'});
-                        const assistantAxe = await runAxe(page, source);
-                        const assistantIssues = assistantAxe.violationsCount + assistantAxe.incompleteCount;
-                        if (assistantIssues) {
-                            a11yFailureCount += 1;
-                            a11yFailedRoutes.add('/dashboard?assistant');
-                            const finding = {
-                                profileIndex, route: '/dashboard', state: 'ai-drawer',
-                                viewport: viewport.name, theme,
-                                violations: assistantAxe.violations, incomplete: assistantAxe.incomplete,
-                            };
-                            if (results.failures.length < MAX_A11Y_DIAGNOSTICS) {
-                                results.failures.push(finding);
-                                process.stderr.write('CRM_B4_ASSISTANT_DRAWER_DIAGNOSTIC=' +
-                                    JSON.stringify(finding) + '\n');
-                            }
-                        }
-                        if (capture) {
-                            await page.screenshot({
-                                path: resolve(artifactDir,
-                                    `${account.label}-dashboard-ai-drawer-${viewport.name}-${theme}.png`),
-                                fullPage: true,
-                            });
-                        }
-                        // Escape must dismiss and restore focus to the opener.
-                        await page.keyboard.press('Escape');
-                        await assistantDialog.waitFor({ state: 'hidden', timeout: 7_000 });
-                        const focusRestored = await page.evaluate(() =>
-                            document.activeElement?.getAttribute('title') === 'Assistente CRM');
-                        if (!focusRestored) {
-                            throw new Error('AI_DRAWER_FOCUS_RESTORE_FAILED: trigger did not regain focus.');
-                        }
-                        await page.getByRole('button', { name: 'Assistente CRM' }).first().click();
-                        await assistantDialog.waitFor({ state: 'visible', timeout: 7_000 });
-                        await page.getByRole('button', { name: 'Fechar Assistente CRM' }).click();
-                        await assistantDialog.waitFor({ state: 'hidden', timeout: 7_000 });
-                        profileResult.checks.push({
-                            route, state: 'ai-drawer', viewport: viewport.name, theme,
-                            status: assistantIssues ? 'failed' : 'passed',
-                        });
-                    }
                     phase = 'directory-interaction';
                     // Read-only authenticated directory UX. No AI request, export or writes.
                     if (local && profileIndex === 0 && ['/leads', '/contacts', '/customers', '/products'].includes(route)) {

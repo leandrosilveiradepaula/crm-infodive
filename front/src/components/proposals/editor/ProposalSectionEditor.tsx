@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import { Wand2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import type { Deal } from '@/types/deal';
@@ -22,6 +21,7 @@ interface ProposalSectionEditorProps {
     deal: Deal;
     distributors: EditorDistributor[];
     updateText: <K extends keyof EditableTexts>(key: K, value: EditableTexts[K]) => void;
+    updateSummary: (summary: string) => void;
     updateDifferential: (index: number, field: 'title' | 'description' | 'icon', value: string) => void;
     updateConfig: (updates: Partial<EditorConfig>) => void;
     updateBillingOverride: (distributorId: string, override: Partial<BillingOverride>) => void;
@@ -33,6 +33,7 @@ export function ProposalSectionEditor({
     deal,
     distributors,
     updateText,
+    updateSummary,
     updateDifferential,
     updateConfig,
     updateBillingOverride,
@@ -75,20 +76,16 @@ export function ProposalSectionEditor({
             const objectives = (state.objectives || []) as ObjectiveItem[];
             return (
                 <div className="space-y-4">
-                    {state.aiSummary ? (
-                        <FieldGroup label="Resumo do Projeto (IA)">
-                            <p className="text-metadata-ui text-muted-foreground leading-relaxed bg-muted/30 rounded-[var(--radius-control)] p-3 border border-border">
-                                {state.aiSummary.substring(0, 300)}...
-                            </p>
-                        </FieldGroup>
-                    ) : (
-                        <div className="text-center py-6 bg-muted/20 rounded-[var(--radius-control)] border border-dashed border-border">
-                            <Wand2 className="w-6 h-6 mx-auto mb-2 text-muted-foreground/50" />
-                            <p className="text-metadata-ui text-muted-foreground">
-                                Clique em &ldquo;Gerar com IA&rdquo; no header para criar o resumo
-                            </p>
-                        </div>
-                    )}
+                    <FieldGroup label="Resumo Executivo">
+                        <textarea
+                            aria-label="Resumo executivo da proposta"
+                            value={state.aiSummary}
+                            onChange={(e) => updateSummary(e.target.value)}
+                            rows={6}
+                            className="w-full p-3 rounded-[var(--radius-control)] bg-muted/30 border border-border text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/20 ds-type-control"
+                            placeholder="Descreva o resumo executivo e o contexto da proposta..."
+                        />
+                    </FieldGroup>
                     {objectives.length > 0 && (
                         <FieldGroup label={`Objetivos (${objectives.length})`}>
                             <div className="space-y-2">

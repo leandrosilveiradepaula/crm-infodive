@@ -3,7 +3,7 @@
 import type { Lead } from '@crm/back/contracts/lead';
 import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { DirectoryMobileDetails } from '@/components/layout/DirectoryMobileDetails';
-import { Pencil, Trash2, ArrowRightLeft, User, Sparkles } from 'lucide-react';
+import { Pencil, Trash2, ArrowRightLeft, User } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface LeadsTableProps {
@@ -11,7 +11,6 @@ interface LeadsTableProps {
     onEdit: (lead: Lead) => void;
     onDelete: (lead: Lead) => void;
     onConvert: (lead: Lead) => void;
-    onEnrich?: (lead: Lead) => void;
 }
 
 const statusColors: Record<string, string> = {
@@ -21,7 +20,7 @@ const statusColors: Record<string, string> = {
     Perdido: 'bg-destructive-subtle text-foreground border-border',
 };
 
-export function LeadsTable({ leads, onEdit, onDelete, onConvert, onEnrich }: LeadsTableProps) {
+export function LeadsTable({ leads, onEdit, onDelete, onConvert }: LeadsTableProps) {
     return (
         <div role="region" aria-label="Tabela de leads" tabIndex={0} data-qa-region="directory-table" className="min-w-0 max-w-full overflow-x-auto focus-ring bg-card border border-border rounded-[var(--radius-panel)]">
             <table aria-label="Leads" className="w-full md:min-w-[var(--ds-directory-table-min-width)] ds-directory-data ds-type-table ds-directory-responsive">
@@ -78,7 +77,6 @@ export function LeadsTable({ leads, onEdit, onDelete, onConvert, onEnrich }: Lea
                                 </td>
                                 <td>
                                     <div className="flex justify-end"><RowActionsMenu label={`Ações do lead ${lead.contact_name || lead.company || ''}`} actions={[
-                                        onEnrich && {label:'Pesquisar empresa', ariaLabel:`Pesquisar empresa do lead ${lead.contact_name || lead.company || ''}`, icon:Sparkles, onAction:()=>onEnrich(lead)},
                                         {label:'Converter', ariaLabel:`Converter lead ${lead.contact_name || lead.company || ''}`, icon:ArrowRightLeft, onAction:()=>onConvert(lead)},
                                         {label:'Editar', ariaLabel:`Editar lead ${lead.contact_name || lead.company || ''}`, icon:Pencil, onAction:()=>onEdit(lead)},
                                         {label:'Excluir', ariaLabel:`Excluir lead ${lead.contact_name || lead.company || ''}`, icon:Trash2, destructive:true, onAction:()=>onDelete(lead)}

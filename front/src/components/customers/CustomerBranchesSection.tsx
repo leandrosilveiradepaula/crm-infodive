@@ -1,6 +1,6 @@
 import React from 'react';
 import { Button } from '@/components/ui/button';
-import { Plus, X, Sparkles } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { ThemeInput, ThemeSectionHeader } from '@/components/ui/theme/ThemeComponents';
 import { type AccountBranch } from '@/types/account';
 
@@ -9,10 +9,9 @@ interface CustomerBranchesSectionProps {
     onAddBranch: () => void;
     onUpdateBranch: (id: string, field: keyof AccountBranch, value: string) => void;
     onRemoveBranch: (id: string) => void;
-    onOpenParser: (id: string) => void;
 }
 
-export function CustomerBranchesSection({ branches, onAddBranch, onUpdateBranch, onRemoveBranch, onOpenParser }: CustomerBranchesSectionProps) {
+export function CustomerBranchesSection({ branches, onAddBranch, onUpdateBranch, onRemoveBranch }: CustomerBranchesSectionProps) {
     return (
         <div className="space-y-4 pt-6 border-t border-border">
             <div className="flex justify-between items-center h-6 mb-2">
@@ -34,16 +33,6 @@ export function CustomerBranchesSection({ branches, onAddBranch, onUpdateBranch,
                                         onChange={(e) => onUpdateBranch(branch.id, 'name', e.target.value)}
                                         className="h-[30px] text-metadata-ui border-transparent bg-transparent focus:bg-background"
                                     />
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() => onOpenParser(branch.id)}
-                                        className="h-6 gap-1 text-metadata-ui text-primary hover:text-primary hover:bg-surface-highlight dark:hover:bg-primary/20 px-2"
-                                    >
-                                        <Sparkles className="h-3 w-3" />
-                                        Preencher (IA)
-                                    </Button>
                                 </div>
 
                                 <div className="flex gap-2">

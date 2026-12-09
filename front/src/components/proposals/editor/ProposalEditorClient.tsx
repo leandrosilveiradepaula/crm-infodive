@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Download, Loader2, Save, Settings2, Wand2, FileText } from 'lucide-react';
+import { ArrowLeft, Download, Loader2, Save, Settings2, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import {
@@ -76,9 +76,7 @@ export function ProposalEditorClient({ deal, distributors = [], initialData }: P
         updateDifferential,
         updateConfig,
         selectSection,
-        setAiData,
-        setSoftwareHighlights,
-        setBenefitTiles,
+        setAiSummary,
         setGenerating,
         updateBillingOverride,
         initBillingOverrides,
@@ -86,11 +84,9 @@ export function ProposalEditorClient({ deal, distributors = [], initialData }: P
 
     const {
         orgTheme,
-        isGeneratingAI,
         isSaving,
         generatingPpt,
         generatingDocx,
-        generateAISummary,
         handleSave,
         handleGenerate,
         handleGeneratePpt,
@@ -99,9 +95,6 @@ export function ProposalEditorClient({ deal, distributors = [], initialData }: P
         deal,
         state,
         activeSections,
-        setAiData,
-        setSoftwareHighlights,
-        setBenefitTiles,
         setGenerating,
         exportRefs,
     });
@@ -192,17 +185,6 @@ export function ProposalEditorClient({ deal, distributors = [], initialData }: P
                     </Button>
 
                     <div className="h-5 w-px bg-border" />
-
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={generateAISummary}
-                        disabled={isGeneratingAI || isExporting}
-                        className="gap-1.5 text-metadata-ui h-8 text-foreground border-border hover:bg-info-subtle hover:text-foreground"
-                    >
-                        {isGeneratingAI ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
-                        {state.aiSummary ? 'Regenerar IA' : 'Gerar com IA'}
-                    </Button>
 
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -323,6 +305,7 @@ export function ProposalEditorClient({ deal, distributors = [], initialData }: P
                                 deal={deal}
                                 distributors={distributors}
                                 updateText={updateText}
+                                updateSummary={setAiSummary}
                                 updateDifferential={updateDifferential}
                                 updateConfig={updateConfig}
                                 updateBillingOverride={updateBillingOverride}

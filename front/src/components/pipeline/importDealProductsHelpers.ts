@@ -8,7 +8,6 @@ import {
     type ColumnMapping,
 } from '@/utils/excelParser';
 import { parseXML } from '@/utils/xmlParser';
-import { extractProductsFromImage } from '@/lib/gemini';
 import type { Product } from '@/types/product';
 import { normalizePricingModel, type PricingModel } from './product-row/pricingModel';
 
@@ -69,19 +68,10 @@ export async function parseImportFile(
     const isPdf = selectedFile.type === 'application/pdf' || selectedFile.name.toLowerCase().endsWith('.pdf');
 
     if (isImage || isPdf) {
-        onStartAsyncExtraction();
-        const fileType = isPdf ? 'application/pdf' : selectedFile.type;
-        const fileToProcess = new File([selectedFile], selectedFile.name, { type: fileType });
-        const products = await extractProductsFromImage(fileToProcess);
-
-        return {
-            headers: ['sku', 'name', 'quantity', 'unit_price', 'total'],
-            rows: products.map((p) => [p.sku || '', p.name || '', p.quantity || 0, p.unit_price || 0, p.total || 0]),
-            mapping: { sku: 'sku', name: 'name', quantity: 'quantity', cost: 'unit_price' },
-        };
+        throw new Error('Importação de imagens e PDFs foi desativada. Utilize arquivos .xlsx, .csv ou .xml.');
     }
 
-    if (selectedFile.name.endsWith('.xml')) {
+    if (selectedFile.name.toLowerCase().endsWith('.xml')) {
         onStartAsyncExtraction();
         const products = await parseXML(selectedFile);
 
@@ -102,7 +92,7 @@ export async function parseImportFile(
     } else if (/\.xls$/i.test(selectedFile.name)) {
         throw new Error(LEGACY_XLS_UNSUPPORTED_ERROR);
     } else {
-        throw new Error('Formato não suportado. Use .xlsx, .csv, .xml, Imagem ou PDF');
+        throw new Error('Formato não suportado. Use arquivos .xlsx, .csv ou .xml.');
     }
 
     if (parsedRows.length === 0) {

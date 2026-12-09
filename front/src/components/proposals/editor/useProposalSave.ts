@@ -5,7 +5,7 @@ import type React from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import type { Deal } from '@/types/deal';
-import type { ProposalEditorState, SectionDef, ObjectiveItem } from '@/hooks/useProposalEditorState';
+import type { ProposalEditorState, SectionDef } from '@/hooks/useProposalEditorState';
 import { useProposalPpt } from '@/hooks/useProposalPpt';
 import { useProposalDocx } from '@/hooks/useProposalDocx';
 import { getOrganizationTheme } from '@/api-clients/theme';
@@ -25,9 +25,6 @@ interface UseProposalSaveParams {
     deal: Deal;
     state: ProposalEditorState;
     activeSections: SectionDef[];
-    setAiData: (data: { summary?: string; objectives?: ObjectiveItem[]; simplifiedProductNames?: Record<string, string> }) => void;
-    setSoftwareHighlights: (highlights: Array<{ title: string; value: string }>) => void;
-    setBenefitTiles: (tiles: Array<{ value: string; label: string }>) => void;
     setGenerating: (value: boolean) => void;
     exportRefs: ExportRefs;
 }
@@ -36,9 +33,6 @@ export function useProposalSave({
     deal,
     state,
     activeSections,
-    setAiData,
-    setSoftwareHighlights,
-    setBenefitTiles,
     setGenerating,
     exportRefs,
 }: UseProposalSaveParams) {
@@ -47,7 +41,6 @@ export function useProposalSave({
         theme_primary: null,
         theme_accent: null,
     });
-    const [isGeneratingAI, setIsGeneratingAI] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
 
     useEffect(() => {
@@ -56,34 +49,6 @@ export function useProposalSave({
 
     const { generatingPpt, handleDownloadPpt } = useProposalPpt();
     const { generatingDocx, handleDownloadDocx } = useProposalDocx();
-
-    const generateAISummary = useCallback(async () => {
-        setIsGeneratingAI(true);
-        try {
-            const response = await fetch('/api/gemini/proposal', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ dealId: deal.id }),
-            });
-            if (!response.ok) throw new Error('Geração externa indisponível. Use a edição manual.');
-            const data = await response.json();
-            if (data.source !== 'external_draft' || data.requiresReview !== true) {
-                throw new Error('Resposta não confirmada.');
-            }
-            setAiData({
-                summary: data.summary || '',
-                objectives: data.objectives || [],
-                simplifiedProductNames: data.simplifiedProductNames || {},
-            });
-            if (data.softwareHighlights) setSoftwareHighlights(data.softwareHighlights);
-            if (data.benefitTiles) setBenefitTiles(data.benefitTiles);
-            toast.success('Conteúdo IA gerado com sucesso!');
-        } catch {
-            toast.error('Erro ao gerar conteúdo IA');
-        } finally {
-            setIsGeneratingAI(false);
-        }
-    }, [deal.id, setAiData, setSoftwareHighlights, setBenefitTiles]);
 
     const handleSave = useCallback(async () => {
         setIsSaving(true);
@@ -183,11 +148,9 @@ export function useProposalSave({
 
     return {
         orgTheme,
-        isGeneratingAI,
         isSaving,
         generatingPpt,
         generatingDocx,
-        generateAISummary,
         handleSave,
         handleGenerate,
         handleGeneratePpt,

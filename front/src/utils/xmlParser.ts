@@ -99,6 +99,24 @@ function extractProductsFromNFe(xmlDoc: Document): ParsedProduct[] {
     return products;
 }
 
+function readFileAsText(file: File): Promise<string> {
+    if (typeof file.text === 'function') {
+        return file.text();
+    }
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            if (typeof e.target?.result === 'string') {
+                resolve(e.target.result);
+                return;
+            }
+            reject(new Error('Não foi possível ler o arquivo XML.'));
+        };
+        reader.onerror = () => reject(reader.error ?? new Error('Erro ao ler o arquivo XML.'));
+        reader.readAsText(file);
+    });
+}
+
 /**
  * Main function to parse XML file
  * @param file - XML file to parse
@@ -107,7 +125,7 @@ function extractProductsFromNFe(xmlDoc: Document): ParsedProduct[] {
 export async function parseXML(file: File): Promise<ParsedProduct[]> {
     try {
         // Read file as text
-        const xmlString = await file.text();
+        const xmlString = await readFileAsText(file);
 
         // Parse XML string
         const xmlDoc = parseXMLString(xmlString);
