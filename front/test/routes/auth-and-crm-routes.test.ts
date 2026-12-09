@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionData } from '@crm/back/lib/session-options';
+import { CrmApiError, CRM_ERRORS } from '@crm/back/contracts/api-rpc';
 
 interface MockCookieEntry {
     name: string;
@@ -204,9 +205,11 @@ function createProfileAdminClient(options: {
 }
 
 function jsonRequest(url: string, body: unknown, method = 'POST'): Request {
+    const headers = new Headers({ 'Content-Type': 'application/json' });
+    if (new URL(url).pathname.startsWith('/api/crm/')) headers.set('Origin', process.env.SITE_URL ?? '');
     return new Request(url, {
         method,
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: method === 'GET' ? undefined : JSON.stringify(body),
     });
 }
@@ -545,11 +548,13 @@ describe('auth API routes', () => {
 describe('CRM domain RPC routes', () => {
     beforeEach(() => {
         vi.resetAllMocks();
+        vi.stubEnv('SITE_URL', 'http://localhost');
         mocks.cookieGetAll.mockReturnValue([]);
         mocks.headerGet.mockReturnValue(null);
         mocks.requireSessionContext.mockResolvedValue(TEST_CTX);
         mocks.requirePermission.mockResolvedValue(TEST_CTX);
     });
+    afterEach(() => vi.unstubAllEnvs());
 
     describe('/api/crm/theme', () => {
         it('executes valid RPC op and returns no-store response', async () => {
@@ -574,18 +579,18 @@ describe('CRM domain RPC routes', () => {
             );
 
             expect(response.status).toBe(404);
-            expect(await response.json()).toEqual({ ok: false, error: 'Operação não suportada.' });
+            expect(await response.json()).toEqual({ ok: false, error: { code: 'CRM_NOT_FOUND', message: CRM_ERRORS.CRM_NOT_FOUND.message } });
         });
 
         it('returns 405 on non-POST HTTP method', async () => {
             const response = await themePost(new Request('http://localhost/api/crm/theme', { method: 'GET' }));
 
             expect(response.status).toBe(405);
-            expect(await response.json()).toEqual({ ok: false, error: 'Method not allowed' });
+            expect(await response.json()).toEqual({ ok: false, error: { code: 'CRM_METHOD_NOT_ALLOWED', message: CRM_ERRORS.CRM_METHOD_NOT_ALLOWED.message } });
         });
 
         it('maps Unauthorized errors to HTTP 401', async () => {
-            mocks.themeUpdateOrg.mockRejectedValue(new Error('Unauthorized: No active session'));
+            mocks.themeUpdateOrg.mockRejectedValue(new CrmApiError('CRM_UNAUTHENTICATED', 'Unauthorized: No active session'));
 
             const response = await themePost(
                 jsonRequest('http://localhost/api/crm/theme', { op: 'updateOrgTheme', args: ['light'] }),
@@ -594,7 +599,7 @@ describe('CRM domain RPC routes', () => {
             expect(response.status).toBe(401);
             expect(await response.json()).toEqual({
                 ok: false,
-                error: 'Unauthorized: No active session',
+                error: { code: 'CRM_UNAUTHENTICATED', message: 'Unauthorized: No active session' },
             });
         });
     });
@@ -621,7 +626,7 @@ describe('CRM domain RPC routes', () => {
             const methodRes = await goalsPost(new Request('http://localhost/api/crm/goals', { method: 'PUT' }));
             expect(methodRes.status).toBe(405);
 
-            mocks.goalsUpdateUser.mockRejectedValueOnce(new Error('Não autenticado'));
+            mocks.goalsUpdateUser.mockRejectedValueOnce(new CrmApiError('CRM_UNAUTHENTICATED', 'Não autenticado'));
             const unauthRes = await goalsPost(
                 jsonRequest('http://localhost/api/crm/goals', {
                     op: 'updateUserGoals',
@@ -680,14 +685,14 @@ describe('CRM domain RPC routes', () => {
             );
             expect(methodRes.status).toBe(405);
 
-            mocks.requireSessionContext.mockRejectedValueOnce(new Error('Unauthorized: No active session'));
+            mocks.requireSessionContext.mockRejectedValueOnce(new CrmApiError('CRM_UNAUTHENTICATED', 'Unauthorized: No active session'));
             const unauthRes = await pipelinePost(
                 jsonRequest('http://localhost/api/crm/pipeline', { op: 'getPipelineData' }),
             );
             expect(unauthRes.status).toBe(401);
 
             mocks.requirePermission.mockRejectedValueOnce(
-                new Error('Forbidden: server-side permission required'),
+                new CrmApiError('CRM_FORBIDDEN', 'Forbidden: server-side permission required'),
             );
             const forbiddenRes = await pipelinePost(
                 jsonRequest('http://localhost/api/crm/pipeline', {

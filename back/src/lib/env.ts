@@ -129,6 +129,16 @@ export const migratorEnvSchema = z.object({
     DATABASE_URL_MIGRATOR: requiredPostgresUrlSchema('DATABASE_URL_MIGRATOR'),
 });
 
+export const rpcEnvSchema = z.object({
+    SITE_URL: z.string({ error: 'SITE_URL é obrigatória para a API do CRM.' }).trim()
+        .refine((raw) => {
+            if (!isValidUrlWithProtocols(raw, HTTP_PROTOCOLS)) return false;
+            const url = new URL(raw);
+            return !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash;
+        }, 'SITE_URL deve ser uma origem HTTP/HTTPS sem caminho, credenciais, query ou fragmento.')
+        .transform((raw) => new URL(raw).origin),
+});
+
 export const bootstrapRolesEnvSchema = z.object({
     CRM_MIGRATOR_PASSWORD: requiredPasswordSchema('CRM_MIGRATOR_PASSWORD'),
     CRM_APP_PASSWORD: requiredPasswordSchema('CRM_APP_PASSWORD'),
@@ -208,6 +218,11 @@ export function parseMigratorEnv(
     rawEnv: Record<string, string | undefined> = process.env,
 ): MigratorEnv {
     return parseWithSchema('migrator', migratorEnvSchema, rawEnv);
+}
+
+/** Independent of the new database: the current RPC still runs on Supabase. */
+export function parseRpcEnv(rawEnv: Record<string, string | undefined> = process.env) {
+    return parseWithSchema('rpc', rpcEnvSchema, rawEnv);
 }
 
 export function parseBootstrapRolesEnv(
