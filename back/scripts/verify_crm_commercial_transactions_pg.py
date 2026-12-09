@@ -53,8 +53,8 @@ with connect() as c:
         "test/fixtures/sql/QA_SUPABASE_IDENTITY_BASELINE.sql",
         "test/fixtures/sql/QA_SUPABASE_COMMERCIAL_SCHEMA.sql",
         "test/e2e/local-qa/commercial-transaction-fixture.sql",
-        "back/supabase/migrations/20261027123000_service_desk_crm_module.sql",
-        "back/supabase/migrations/20261027145000_service_desk_private_attachments.sql",
+        "back/supabase/migrations-archive/20261027123000_service_desk_crm_module.sql",
+        "back/supabase/migrations-archive/20261027145000_service_desk_private_attachments.sql",
     ):
         c.execute((ROOT / file).read_text(encoding="utf-8"))
     if shape == "observed":
@@ -100,7 +100,7 @@ with connect() as c:
         else:
             raise AssertionError("repair ignored document history")
     print("CRM_LEGACY_REPAIR_ISOLATED=PASS: apply, invariants, foreign scope, replay, rollback, protected history")
-    c.execute((ROOT / "back/supabase/migrations/20261129171349_crm_commercial_transactions.sql").read_text(encoding="utf-8"))
+    c.execute((ROOT / "back/supabase/migrations-archive/20261129171349_crm_commercial_transactions.sql").read_text(encoding="utf-8"))
     postgres_major = c.info.server_version // 10000
 
 ORG, OTHER = uid(), uid()
@@ -1400,7 +1400,7 @@ mutate("GRANT SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON public.
 legacy_stage=uid()
 mutate("INSERT INTO public.pipeline_stages(id,organization_id,name,order_index) VALUES(%s,%s,'Legacy fixture',0)",(legacy_stage,ORG))
 with connect() as c:
-    c.execute((ROOT / "back/supabase/migrations/20261201170512_crm_pipeline_configuration.sql").read_text(encoding="utf-8"))
+    c.execute((ROOT / "back/supabase/migrations-archive/20261201170512_crm_pipeline_configuration.sql").read_text(encoding="utf-8"))
 order0=["qualification","proposal","negotiation","won","lost"]
 order1=["proposal","qualification","negotiation","won","lost"]
 order2=["negotiation","qualification","proposal","won","lost"]
@@ -1430,7 +1430,7 @@ check(query("SELECT name FROM public.pipeline_stages WHERE id=%s",(legacy_stage,
 with connect() as c:
     c.execute("GRANT TRUNCATE, REFERENCES, TRIGGER ON public.audit_logs TO authenticated")
     c.execute("INSERT INTO public.audit_logs(organization_id,user_name,action,category) VALUES(%s,'QA','qa.audit.preserve','security')",(ORG,))
-    c.execute((ROOT / "back/supabase/migrations/20261201191102_crm_account_integrity.sql").read_text(encoding="utf-8"))
+    c.execute((ROOT / "back/supabase/migrations-archive/20261201191102_crm_account_integrity.sql").read_text(encoding="utf-8"))
 for role in ("anon","authenticated"):
     for privilege in ("INSERT","UPDATE","DELETE","TRUNCATE","REFERENCES","TRIGGER"):
         check(not query("SELECT has_table_privilege(%s,'public.audit_logs',%s)",(role,privilege))[0],"audit direct privilege denied "+role+" "+privilege)
@@ -1500,7 +1500,7 @@ with connect() as c:
     if postgres_major >= 17:
         c.execute("GRANT MAINTAIN ON public.products TO authenticated")
     catalog_before = c.execute("SELECT md5(coalesce(string_agg(to_jsonb(p)::text,',' ORDER BY id),'')) FROM public.products p").fetchone()[0]
-    c.execute((ROOT / "back/supabase/migrations/20261201232602_crm_product_catalog_acl.sql").read_text(encoding="utf-8"))
+    c.execute((ROOT / "back/supabase/migrations-archive/20261201232602_crm_product_catalog_acl.sql").read_text(encoding="utf-8"))
     catalog_after = c.execute("SELECT md5(coalesce(string_agg(to_jsonb(p)::text,',' ORDER BY id),'')) FROM public.products p").fetchone()[0]
 check(catalog_before==catalog_after,"catalog ACL preserves every product field")
 for role in ("anon","authenticated"):
@@ -1515,7 +1515,7 @@ for privilege in ("SELECT","INSERT","UPDATE","DELETE"):
     check(query("SELECT has_table_privilege('service_role','public.products',%s)",(privilege,))[0],"catalog server privilege retained "+privilege)
 # Supplier references are independent of legacy prices and historical opportunities.
 with connect() as c:
-    c.execute((ROOT / "back/supabase/migrations/20261202040317_crm_supplier_price_lists.sql").read_text(encoding="utf-8"))
+    c.execute((ROOT / "back/supabase/migrations-archive/20261202040317_crm_supplier_price_lists.sql").read_text(encoding="utf-8"))
 existing, foreign_sku = uid(), uid()
 known_sku="QA-PRICE-"+str(existing)
 mutate("INSERT INTO public.products(id,organization_id,sku,name,category,brand,price) VALUES(%s,%s,%s,'Existing product','Hardware','QA Vendor',123)",(existing,ORG,known_sku))

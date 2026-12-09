@@ -25,6 +25,8 @@ Informações que **não estão no código** e que alguém precisa saber antes d
 
 ## 3. Estado das migrations
 
+> **Nota (história 3.1 — fundação do banco novo):** As migrations legadas do Supabase foram arquivadas sem alteração de conteúdo em `back/supabase/migrations-archive/` (fora do caminho aplicável) e o schema novo versionado com Drizzle nasceu em `back/src/db/schema/` e `back/db/migrations/` (com papéis em `back/db/bootstrap-roles.sql`). **A produção atual no Supabase não é alterada por essa mudança**; nada do app passa a usar o banco novo até os épicos de porte e o cutover humano no Épico 11.
+
 O repositório **não bate 1:1** com o histórico do banco de produção. Havia 72 SQLs no repo contra 55 versões registradas. As migrations históricas que faltam **não podem** ser reaplicadas em massa. Nunca rode `supabase db push`, `db reset` nem replay do diretório inteiro contra produção.
 
 Para verificar: `supabase migration list --linked` ou `select version from supabase_migrations.schema_migrations order by 1`.
