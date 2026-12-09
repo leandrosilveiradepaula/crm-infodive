@@ -71,6 +71,6 @@ describe.skipIf(!pgDsn)('FR-3 parity with actual PostgreSQL policies and identit
     it('rejects a previously resolved actor after its database role changes', async () => {
         const actor = actors.get('admin')!;
         await ops.query(`UPDATE public.profiles SET role = 'vendedor' WHERE id = $1`, [actor.userId]);
-        await expect(app.withActor(actor, async () => true)).rejects.toMatchObject({ name: 'ActorUnavailableError' });
+        await expect(app.withActor(actor, async () => true)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN', status: 403 });
     });
 });
