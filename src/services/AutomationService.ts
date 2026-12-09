@@ -18,6 +18,8 @@ function count(value:unknown) {
     return value;
 }
 function mapRule(row:any,org:string):Automation {
+    // PostgreSQL projects UUIDs in canonical lowercase regardless of input case.
+    if (isUuid(org)) org = org.toLowerCase();
     if(!row||row.organization_id!==org||!isUuid(row.id)||typeof row.name!=='string'||
         typeof row.enabled!=='boolean'||!['ready','legacy','invalid'].includes(row.runtime_state)||
         !isRevision(row.revision)||typeof row.trigger?.type!=='string'||!Array.isArray(row.actions)||!Array.isArray(row.conditions))

@@ -1,5 +1,13 @@
 ## Owner-authorized native Responses source audit
 
+Mission: `cont-contracts-9387c3422dae1989f0c3dd9f`; source: `7f1db2a26c878a6f84a2de85b8a4f367c45244d8`; branch: `codex/crm-autonomo-contracts-automations-7f1db2a26c87`. Draft-first authorization under root-owned program r2-20261209. Controlled merge requires a separate root grant; otherwise human merge.
+
+Goal: Audit current contract and automation response validation and identity consistency. Revalidate prior fixes first. Find a real remaining error or return no_change. Preserve existing RPC signatures, tenant checks, permissions, status transitions, valid historical values, financial formulas, supported actions, and all old tests. Never call providers or databases. No new roles or features.
+
+Generated paths: `src/services/AutomationService.ts`, `src/services/ContractService.ts`, `src/services/__tests__/crm-autonomo-contracts-automations-audit-9387c3422dae1989.test.ts`. Model did not execute tests. Required CRM validation, PG16/17 and real authenticated local QA on the exact head. No deployment, schema, provider or role changes.
+
+## Owner-authorized native Responses source audit
+
 Mission: `cont-telemetry-47da685227967fc1da1a7882`; source: `2cb9da452e88c4000b7eda26a79d6ed32209f7a9`; branch: `codex/crm-autonomo-operations-2cb9da452e88`. Draft-only authorization under root-owned program r2-20261209. Human merge only.
 
 Goal: Audit operational telemetry failure isolation: randomUUID and the initial performance clock are outside the protected block; demonstrate whether metadata failure prevents a legitimate handler before fixing. Audit safe response metadata, preserving existing operation names, request-id contract, privacy, stream and cookie behavior. Fix only demonstrated defects with a new regression; otherwise no_change. Never emit payloads, identifiers, raw errors, tokens or external calls.

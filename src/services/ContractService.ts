@@ -8,6 +8,8 @@ function isUuid(value: unknown): value is string {
     return typeof value === 'string' && UUID.test(value);
 }
 function mapContract(row: any, organizationId: string, detail: boolean): Contract {
+    // PostgreSQL projects UUIDs in canonical lowercase regardless of input case.
+    if (isUuid(organizationId)) organizationId = organizationId.toLowerCase();
     if (!row || row.organization_id !== organizationId || !isUuid(row.id)
         || typeof row.title !== 'string' || typeof row.company_name !== 'string'
         || !['draft','sent','viewed','signed','declined'].includes(row.status)
