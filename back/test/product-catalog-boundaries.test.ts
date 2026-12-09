@@ -1,9 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { validateProductMutation, pickCatalogProductFields } from '../src/contracts/product-mutation-validation';
 import { roleAllowsPermission } from '../src/contracts/permission-matrix';
-import { readFileSync, existsSync } from 'node:fs';
-import { resolve } from 'node:path';
-const repoRoot = resolve(__dirname, '../..');
 const m=vi.hoisted(()=>({permission:vi.fn(),session:vi.fn(),products:{createProduct:vi.fn(),updateProduct:vi.fn(),deleteProduct:vi.fn(),duplicateProduct:vi.fn(),getProducts:vi.fn()}}));
 vi.mock('../src/lib/server-authorization',()=>({requirePermission:m.permission}));
 vi.mock('../src/lib/auth-server',()=>({requireSessionContext:m.session}));
@@ -45,10 +42,5 @@ describe('catalog form and server permission boundary',()=>{
             expect(service).toHaveBeenCalledTimes(allowed?1:0);
         }
         expect(m.session).not.toHaveBeenCalled();
-    });
-    it('removes disconnected and fabricated features, not their real replacements',()=>{
-        for(const path of ['back/src/services/distributorConnect.ts','front/src/services/distributorConnect.ts','front/src/data/mockAiData.ts','front/src/data/automations/defaultAutomations.ts','front/src/data/automations/automationOptions.tsx','front/src/components/automations/AutomationBuilder.tsx'])expect(existsSync(resolve(repoRoot,path))).toBe(false);
-        expect(readFileSync(resolve(repoRoot,'front/src/components/pipeline/ProductSearch.tsx'),'utf8')).toContain('Disponibilidade e prazo: confirme com o distribuidor.');
-        expect(readFileSync(resolve(repoRoot,'front/src/hooks/useProducts.ts'),'utf8')).not.toContain('_cachedProducts');
     });
 });

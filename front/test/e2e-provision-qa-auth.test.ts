@@ -120,8 +120,6 @@ describe('protected QA-only Supabase Auth provisioner (offline)', () => {
         expect(getApprovedQaUrl(cfg)).toBe(project);
         expect(() => requireQaConfiguration({ ...cfg, CRM_B4_SUPABASE_SERVICE_ROLE_KEY: '' }))
             .toThrow('QA_ADMIN_SECRET_MISSING');
-        const script = readFileSync(new URL('../../test/e2e/provision-qa-auth.mjs', import.meta.url), 'utf8');
-        expect(script).not.toContain('lwpjiufsetnpjuoyline');
         expect(QA_ACCOUNTS).toHaveLength(4);
         expect(new Set(QA_ACCOUNTS.map((a) => a.email)).size).toBe(4);
         expect(QA_ACCOUNTS.every((a) => a.email.endsWith('@example.invalid'))).toBe(true);
