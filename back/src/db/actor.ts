@@ -78,10 +78,10 @@ export function createActorDatabase(options: {
             await tx.execute(sql`SELECT set_config('app.organization_id', ${actor.organizationId}, true),
                 set_config('app.user_id', ${actor.userId}, true)`);
             const active = await tx.query.profiles.findFirst({
-                columns: { id: true },
+                columns: { id: true, role: true },
                 where: (profile, { and, eq }) => and(eq(profile.id, actor.userId), eq(profile.status, 'active')),
             });
-            if (!active) throw new ActorUnavailableError();
+            if (!active || active.role !== actor.role) throw new ActorUnavailableError();
             return work(tx);
         });
     }

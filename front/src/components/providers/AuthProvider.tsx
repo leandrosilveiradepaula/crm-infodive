@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useEffect, useState, useMemo, useCallback } from 'react';
-import { Profile, AuthContextType } from '@/types/auth';
+import { Profile, AuthContextType, Permission } from '@/types/auth';
 import { usePathname, useRouter } from 'next/navigation';
 import { isPublicRoute } from '@/lib/public-routes';
 
@@ -10,13 +10,14 @@ export const AuthContext = createContext<AuthContextType>({
     profile: null,
     loading: true,
     isAdmin: false,
-    isManager: false,
+    permissions: [],
     signOut: async () => { },
 });
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const [user, setUser] = useState<{ id: string; email?: string } | null>(null);
     const [profile, setProfile] = useState<Profile | null>(null);
+    const [permissions, setPermissions] = useState<readonly Permission[]>([]);
     const [loading, setLoading] = useState(true);
     const router = useRouter();
     const pathname = usePathname();
@@ -29,17 +30,21 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                 if (data.isLoggedIn && data.userId) {
                     setUser({ id: data.userId });
                     setProfile(data.profile || null);
+                    setPermissions(Array.isArray(data.permissions) ? data.permissions : []);
                 } else {
                     setUser(null);
                     setProfile(null);
+                    setPermissions([]);
                 }
             } else {
                 setUser(null);
                 setProfile(null);
+                setPermissions([]);
             }
         } catch {
             setUser(null);
             setProfile(null);
+            setPermissions([]);
         } finally {
             setLoading(false);
         }
@@ -49,6 +54,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         if (isPublicRoute(pathname)) {
             setUser(null);
             setProfile(null);
+            setPermissions([]);
             setLoading(false);
             return;
         }
@@ -60,6 +66,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const signOut = useCallback(async () => {
         await fetch('/api/auth/logout', { method: 'POST' });
         setProfile(null);
+        setPermissions([]);
         setUser(null);
         router.push('/login');
     }, [router]);
@@ -67,11 +74,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const value = useMemo<AuthContextType>(() => ({
         user,
         profile,
+        permissions,
         loading,
         isAdmin: profile?.role === 'admin',
-        isManager: ['admin', 'manager'].includes(profile?.role || ''),
         signOut
-    }), [user, profile, loading, signOut]);
+    }), [user, profile, permissions, loading, signOut]);
 
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

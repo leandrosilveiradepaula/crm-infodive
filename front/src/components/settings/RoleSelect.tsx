@@ -1,5 +1,5 @@
 import React from 'react';
-import { Shield, Briefcase, User, Headphones } from 'lucide-react';
+import { Shield, User, Briefcase } from 'lucide-react';
 
 interface RoleSelectProps {
     value: string[];
@@ -11,7 +11,7 @@ export const RoleSelect: React.FC<RoleSelectProps> = ({ value, onChange }) => {
         {
             id: 'admin',
             label: 'Administrador',
-            description: 'Acesso total a todas as configurações e dados.',
+            description: 'Administra cadastros, equipe e configurações.',
             icon: Shield,
             color: 'text-info',
             bg: 'bg-info/10',
@@ -20,20 +20,9 @@ export const RoleSelect: React.FC<RoleSelectProps> = ({ value, onChange }) => {
             ring: 'ring-info'
         },
         {
-            id: 'manager',
-            label: 'Gerente',
-            description: 'Visão geral da equipe e relatórios completos.',
-            icon: Briefcase,
-            color: 'text-primary',
-            bg: 'bg-primary/10',
-            border: 'border-primary/20',
-            activeBorder: 'border-primary',
-            ring: 'ring-primary'
-        },
-        {
-            id: 'sales',
+            id: 'vendedor',
             label: 'Vendedor',
-            description: 'Acesso focado em seus próprios leads e deals.',
+            description: 'Leads e Oportunidades da própria carteira.',
             icon: User,
             color: 'text-success-readable',
             bg: 'bg-success/10',
@@ -42,10 +31,10 @@ export const RoleSelect: React.FC<RoleSelectProps> = ({ value, onChange }) => {
             ring: 'ring-success'
         },
         {
-            id: 'support',
-            label: 'Suporte',
-            description: 'Acesso para visualização de clientes e contratos.',
-            icon: Headphones,
+            id: 'operacoes',
+            label: 'Operações',
+            description: 'Pedidos, faturamento e entrega.',
+            icon: Briefcase,
             color: 'text-warning-readable',
             bg: 'bg-warning/10',
             border: 'border-warning/20',
@@ -62,6 +51,7 @@ export const RoleSelect: React.FC<RoleSelectProps> = ({ value, onChange }) => {
                     <button
                         key={role.id}
                         type="button"
+                        aria-pressed={isSelected}
                         onClick={() => {
                             if (isSelected) {
                                 onChange(value.filter(v => v !== role.id));
@@ -78,7 +68,7 @@ export const RoleSelect: React.FC<RoleSelectProps> = ({ value, onChange }) => {
                         `}
                     >
                         <div className="flex items-start gap-3">
-                            <div className={`p-2 rounded-[var(--radius-control)] ${isSelected ? 'bg-black/20 dark:bg-black/20' : 'bg-muted/50 group-hover:bg-muted'} transition-colors`}>
+                            <div className={`p-2 rounded-[var(--radius-control)] ${isSelected ? 'bg-muted' : 'bg-muted/50 group-hover:bg-muted'} transition-colors`}>
                                 <role.icon className={`h-5 w-5 ${isSelected ? role.color : 'text-muted-foreground group-hover:text-foreground'}`} />
                             </div>
                             <div>

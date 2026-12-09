@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createAdminClient } from './supabase/admin';
-import { ROLE_PERMISSIONS } from '../contracts/permission-matrix';
+import { PERMISSION_MATRIX } from '../domain/permission-matrix';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -13,7 +13,7 @@ function normalizedEmail(value: unknown): string | null {
 }
 function normalizedRole(value: unknown): string | null {
     const role = value === 'sales' ? 'vendedor' : value;
-    return typeof role === 'string' && Object.prototype.hasOwnProperty.call(ROLE_PERMISSIONS, role) ? role : null;
+    return typeof role === 'string' && Object.prototype.hasOwnProperty.call(PERMISSION_MATRIX, role) ? role : null;
 }
 
 /** This server-only lookup starts Auth signup; never grants CRM membership. */

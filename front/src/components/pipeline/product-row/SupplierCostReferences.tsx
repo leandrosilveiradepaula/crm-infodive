@@ -11,7 +11,7 @@ type State = {scope:string;productId:string;status:'loading'|'error'|'ready';dat
 export function SupplierCostReferences({productId}:{productId:string}) {
     const {user,profile,loading}=useAuth();
     const {can}=usePermissions();
-    const scope=!loading&&user?.id&&profile?.id===user.id&&profile.organization_id&&can('products:edit')?user.id+':'+profile.organization_id:null;
+    const scope=!loading&&user?.id&&profile?.id===user.id&&profile.organization_id&&can('costs:read')?user.id+':'+profile.organization_id:null;
     const [expanded,setExpanded]=useState(false);
     const [attempt,setAttempt]=useState(0);
     const [state,setState]=useState<State|null>(null);

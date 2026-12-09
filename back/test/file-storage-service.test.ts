@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CrmApiError } from '../src/contracts/api-rpc';
+import { createDomainRpcHandler } from '../src/api/rpc-handler';
 import type { StoredFileRecord } from '../src/contracts/stored-file';
 import type { FileActorContext } from '../src/domain/file-access';
 import type {
@@ -122,11 +123,57 @@ function createInMemoryDeps() {
         },
     };
 
-    const service = createFileStorageService({ bucket, store });
-    return { service, bucket, records, objects };
+    const resolveParent = vi.fn(async () => ({ organizationId: ORG_A, ownerId: SELLER_A1.userId, opportunityStatus: 'won' }));
+    const service = createFileStorageService({ bucket, store, resolveParent });
+    return { service, bucket, store, records, objects, resolveParent };
 }
 
 describe('FileStorageService lifecycle and authorization (AD-11, Story 3.7)', () => {
+    it('denies seller access to another owner and operations writes before any bucket effect', async () => {
+        const { service, bucket, store, objects, records, resolveParent } = createInMemoryDeps();
+        const operations = { ...SELLER_A2, role: 'operacoes' as const };
+        const input = { entity_type: 'proposal', entity_id: ENTITY_ID, file_name: 'synthetic.pdf', content_type: 'application/pdf', size_bytes: 10 };
+        await expect(service.authorizeUpload(SELLER_A2, input)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        await expect(service.authorizeUpload(operations, input)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        expect(records.size).toBe(0);
+        expect(bucket.createPresignedUploadUrl).not.toHaveBeenCalled();
+
+        const grant = await service.authorizeUpload(SELLER_A1, input);
+        await expect(service.confirmUpload(SELLER_A2, { file_id: grant.file.id })).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        await expect(service.confirmUpload(operations, { file_id: grant.file.id })).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        expect(bucket.headObject).not.toHaveBeenCalled();
+        objects.set(grant.file.object_key, { contentType: 'application/pdf', sizeBytes: 10 });
+        await service.confirmUpload(SELLER_A1, { file_id: grant.file.id });
+        await expect(service.authorizeDownload(SELLER_A2, { file_id: grant.file.id })).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        resolveParent.mockResolvedValue({ organizationId: ORG_A, ownerId: SELLER_A1.userId, opportunityStatus: 'open' });
+        await expect(service.authorizeDownload(operations, { file_id: grant.file.id })).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        expect(bucket.createPresignedDownloadUrl).not.toHaveBeenCalled();
+        await expect(service.deleteFile(SELLER_A1, { file_id: grant.file.id })).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        expect(records.get(grant.file.id)?.status).toBe('active');
+
+        const unresolved = createFileStorageService({ bucket, store });
+        await expect(unresolved.authorizeUpload(SELLER_A1, input)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        await expect(unresolved.authorizeDownload(SELLER_A1, { file_id: grant.file.id })).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+    });
+
+    it('serializes denied file operations in the CRM_FORBIDDEN envelope', async () => {
+        const { service } = createInMemoryDeps();
+        const handler = createDomainRpcHandler('proposals', {
+            denied: () => service.deleteFile(SELLER_A1, { file_id: ENTITY_ID }),
+        });
+        vi.stubEnv('SITE_URL', 'http://localhost');
+        try {
+            const response = await handler(new Request('http://localhost/api/crm/proposals', {
+                method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'http://localhost' },
+                body: JSON.stringify({ op: 'denied', args: [] }),
+            }));
+            expect(response.status).toBe(403);
+            expect(await response.json()).toMatchObject({ ok: false, error: { code: 'CRM_FORBIDDEN' } });
+        } finally {
+            vi.unstubAllEnvs();
+        }
+    });
+
     it('creates pending record prefixed with session organization_id, blocks download while pending, activates only after matching HEAD, and blocks download after logical delete', async () => {
         const { service, bucket, objects } = createInMemoryDeps();
 
@@ -170,7 +217,7 @@ describe('FileStorageService lifecycle and authorization (AD-11, Story 3.7)', ()
         const active = await service.confirmUpload(SELLER_A1, { file_id: grant.file.id });
         expect(active.status).toBe('active');
 
-        const download = await service.authorizeDownload(SELLER_A2, { file_id: grant.file.id });
+        const download = await service.authorizeDownload(SELLER_A1, { file_id: grant.file.id });
         expect(download.expires_in_seconds).toBe(300);
         expect(download.method).toBe('GET');
         expect(bucket.createPresignedDownloadUrl).toHaveBeenCalledTimes(1);
@@ -186,7 +233,7 @@ describe('FileStorageService lifecycle and authorization (AD-11, Story 3.7)', ()
             service.deleteFile(SELLER_A2, { file_id: grant.file.id }),
         ).rejects.toMatchObject({ name: CrmApiError.name, code: 'CRM_FORBIDDEN' });
 
-        // 6. Admin (or author) performs logical delete and deleted file stops generating URL
+        // 6. Admin performs logical delete and deleted file stops generating URL
         const deleted = await service.deleteFile(ADMIN_A, { file_id: grant.file.id });
         expect(deleted.status).toBe('deleted');
         expect(deleted.deleted_at).not.toBeNull();

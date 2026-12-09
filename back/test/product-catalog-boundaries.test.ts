@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { validateProductMutation, pickCatalogProductFields } from '../src/contracts/product-mutation-validation';
-import { roleAllowsPermission } from '../src/contracts/permission-matrix';
+import { roleAllowsPermission } from '../src/domain/permission-matrix';
 const m=vi.hoisted(()=>({permission:vi.fn(),session:vi.fn(),products:{createProduct:vi.fn(),updateProduct:vi.fn(),deleteProduct:vi.fn(),duplicateProduct:vi.fn(),getProducts:vi.fn()}}));
 vi.mock('../src/lib/server-authorization',()=>({requirePermission:m.permission}));
 vi.mock('../src/lib/auth-server',()=>({requireSessionContext:m.session}));

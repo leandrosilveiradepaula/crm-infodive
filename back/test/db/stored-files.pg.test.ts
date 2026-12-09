@@ -98,7 +98,7 @@ describe.skipIf(!pgDsn)('stored_files RLS, actor trigger, audit and lifecycle (P
     it('enforces pending -> HEAD confirmation -> active -> logical delete with transactional audit and cross-org RLS isolation', async () => {
         const { bucket, objects } = createControlledBucket();
         const store = createDatabaseStoredFilesStore(actorDb.withActor);
-        const service = createFileStorageService({ bucket, store });
+        const service = createFileStorageService({ bucket, store, resolveParent: async () => ({ organizationId: orgA, ownerId: sellerA1.userId, opportunityStatus: 'won' }) });
         const entityId = randomUUID();
 
         // 1. Authorize upload as sellerA1
@@ -134,7 +134,7 @@ describe.skipIf(!pgDsn)('stored_files RLS, actor trigger, audit and lifecycle (P
         const activated = await service.confirmUpload(sellerA1, { file_id: uploadGrant.file.id });
         expect(activated.status).toBe('active');
 
-        const downloadGrant = await service.authorizeDownload(sellerA2, { file_id: activated.id });
+        const downloadGrant = await service.authorizeDownload(sellerA1, { file_id: activated.id });
         expect(downloadGrant.expires_in_seconds).toBe(300);
         expect(downloadGrant.method).toBe('GET');
         expect(bucket.createPresignedDownloadUrl).toHaveBeenCalledTimes(1);
@@ -177,10 +177,10 @@ describe.skipIf(!pgDsn)('stored_files RLS, actor trigger, audit and lifecycle (P
         ]);
     });
 
-    it('allows author to logically delete own file and blocks denied custom authorization without writing DB or signing URL', async () => {
+    it('denies author deletion and allows admin logical deletion and blocks denied custom authorization without writing DB or signing URL', async () => {
         const { bucket } = createControlledBucket();
         const store = createDatabaseStoredFilesStore(actorDb.withActor);
-        const service = createFileStorageService({ bucket, store });
+        const service = createFileStorageService({ bucket, store, resolveParent: async () => ({ organizationId: orgA, ownerId: sellerA1.userId, opportunityStatus: 'won' }) });
         const entityId = randomUUID();
 
         await expect(
@@ -206,9 +206,10 @@ describe.skipIf(!pgDsn)('stored_files RLS, actor trigger, audit and lifecycle (P
             size_bytes: 512,
         });
 
-        const deleted = await service.deleteFile(sellerA1, { file_id: created.file.id });
+        await expect(service.deleteFile(sellerA1, { file_id: created.file.id })).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        const deleted = await service.deleteFile(adminA, { file_id: created.file.id });
         expect(deleted.status).toBe('deleted');
-        expect(deleted.deleted_by).toBe(sellerA1.userId);
+        expect(deleted.deleted_by).toBe(adminA.userId);
     });
 
     it('enforces database-level grants, actor trigger, object_key org prefix check, and AD-5 role boundaries', async () => {

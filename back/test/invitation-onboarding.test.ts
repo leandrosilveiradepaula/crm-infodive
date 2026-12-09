@@ -11,7 +11,7 @@ describe('invitation authentication and write receipts',()=>{
  beforeEach(()=>{
   vi.resetAllMocks();type Query={select:()=>Query;eq:()=>Query;maybeSingle:typeof mocks.lookup};const q:Query={select:()=>q,eq:()=>q,maybeSingle:mocks.lookup};
   mocks.admin.mockReturnValue({from:()=>q,rpc:mocks.rpc});
-  lookup({email:'QA@EXAMPLE.INVALID',role:'support',expires_at:new Date(Date.now()+60000).toISOString()});
+  lookup({email:'QA@EXAMPLE.INVALID',role:'operacoes',expires_at:new Date(Date.now()+60000).toISOString()});
   mocks.getUser.mockResolvedValue({data:{user:verified},error:null});
   mocks.rpc.mockResolvedValue({data:{success:true,user_id:USER,organization_id:ORG},error:null});
  });
@@ -21,7 +21,7 @@ describe('invitation authentication and write receipts',()=>{
   expect(mocks.signup).toHaveBeenCalledExactlyOnceWith({email:'qa@example.invalid',password:'qa-password',options:{data:{full_name:'QA'}}});
   expect(mocks.rpc).not.toHaveBeenCalled();expect(mocks.getUser).not.toHaveBeenCalled();
  });
- it.each([null,{email:'qa@example.invalid',role:'invalid',expires_at:'2099-01-01'}, {email:'qa@example.invalid',role:'support',expires_at:'invalid'}, {email:'qa@example.invalid',role:'support',expires_at:'2000-01-01'}])('rejects invalid or expired invitation lookup %#',async data=>{
+ it.each([null,{email:'qa@example.invalid',role:'invalid',expires_at:'2099-01-01'}, {email:'qa@example.invalid',role:'operacoes',expires_at:'invalid'}, {email:'qa@example.invalid',role:'operacoes',expires_at:'2000-01-01'}])('rejects invalid or expired invitation lookup %#',async data=>{
   lookup(data);expect(await startInvitedSignup(client,INVITE,'QA','qa-password')).toHaveProperty('error');expect(mocks.signup).not.toHaveBeenCalled();
  });
  it.each([{}, {...verified,email_confirmed_at:null},{...verified,email:'other@example.invalid'},{...verified,id:INVITE},{...verified,email_confirmed_at:'invalid'}])('never invokes privileged redemption for unverified identity %#',async user=>{

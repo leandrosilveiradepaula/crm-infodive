@@ -1,11 +1,9 @@
-import { ROLE_PERMISSIONS } from '../contracts/permission-matrix';
+import { isKnownRole } from '../domain/permission-matrix';
 import type { Role } from '../contracts/auth';
 
 /** Match the actual server role matrix, not arbitrary caller-provided role labels. */
 export function assignableRole(value: unknown): Role | null {
-    const role = value === 'sales' ? 'vendedor' : value;
-    return typeof role === 'string' && Object.prototype.hasOwnProperty.call(ROLE_PERMISSIONS, role)
-        ? role as Role : null;
+    return isKnownRole(value) ? value : null;
 }
 
 export function adminProfilePatch(value: unknown, allowStatus = false): Record<string, unknown> | null {
@@ -43,5 +41,5 @@ export function adminProfilePatch(value: unknown, allowStatus = false): Record<s
 
 /** UI labels are not permission grants. Preserve unknown legacy labels for review. */
 export function displayRole(value: string): string {
-    return value === 'vendedor' ? 'sales' : value;
+    return value;
 }

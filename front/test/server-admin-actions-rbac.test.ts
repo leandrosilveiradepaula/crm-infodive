@@ -97,10 +97,9 @@ describe('direct Server Action RBAC, not UI hiding',()=>{
   });
 
   it('denies price-list reads and writes even when the action returns a failure envelope',async ()=>{
+    const reads=[() => priceLists.getPriceLists(), () => priceLists.getPriceListItems(ID), () => priceLists.getSupplierCostReferences(ID)];
+    for (const read of reads) await expect(read()).rejects.toThrow('Forbidden');
     const attempts=[
-      ()=>priceLists.getPriceLists(),
-      ()=>priceLists.getPriceListItems(ID),
-      ()=>priceLists.getSupplierCostReferences(ID),
       ()=>priceLists.previewPriceListAction({}),
       ()=>priceLists.confirmPriceListAction({},[],ID),
     ];
@@ -150,7 +149,7 @@ describe('direct Server Action RBAC, not UI hiding',()=>{
 
   it('uses the current tenant from the server on /api/auth/me',async ()=>{
     mocked.requireSessionContext.mockResolvedValue({userId:ID,organizationId:ORG});
-    mocked.userService.getUserProfile.mockResolvedValue({success:true,data:{id:ID,organization_id:ORG}});
+    mocked.userService.getUserProfile.mockResolvedValue({success:true,data:{id:ID,organization_id:ORG,role:'vendedor'}});
     const res=await authMe();
     expect(res.status).toBe(200);
     const json=await res.json();
@@ -189,8 +188,8 @@ describe('tenant-scoped user mutation receipts', () => {
     const update = query({ data: { id: ID, organization_id: ORG }, error: null });
     mocked.createAdminClient.mockReturnValue(adminClient(update));
 
-    await expect(users.updateUserAction(ID, { roles: ['sales', 'manager'] })).resolves.toEqual({ success: true });
-    expect(update.update).toHaveBeenCalledWith({ roles: ['vendedor', 'manager'], role: 'vendedor' });
+    await expect(users.updateUserAction(ID, { roles: ['vendedor', 'operacoes'] })).resolves.toEqual({ success: true });
+    expect(update.update).toHaveBeenCalledWith({ roles: ['vendedor', 'operacoes'], role: 'vendedor' });
   });
 
   it.each([undefined, OTHER_ID])('delegates both archive entry points to the same actor-scoped transaction', async (newOwner) => {
