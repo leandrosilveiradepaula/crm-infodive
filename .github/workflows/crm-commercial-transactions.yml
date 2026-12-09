@@ -9,6 +9,9 @@ on:
       - 'back/src/lib/env.ts'
       - 'back/test/db/**'
       - 'back/src/repositories/**'
+      - 'back/src/domain/file-access.ts'
+      - 'back/src/contracts/stored-file.ts'
+      - 'back/src/services/FileStorageService.ts'
       - 'docker-compose.yml'
       - 'back/src/services/AccountService.ts'
       - 'back/src/services/SettingsService.ts'
@@ -131,8 +134,32 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y -qq postgresql-client
           fi
-      - name: PostgreSQL 18.7 foundation tests (bootstrap roles, Drizzle migrations, RLS, schema guards)
+      - name: Start ephemeral local MinIO container (pinned Chainguard digest)
+        run: |
+          docker run -d --name crm_ci_minio \
+            -e MINIO_ROOT_USER=crm_ci_minio \
+            -e MINIO_ROOT_PASSWORD=crm_ci_minio_password \
+            -p 127.0.0.1:9000:9000 \
+            cgr.dev/chainguard/minio@sha256:b76ffa2ab2e8ce1e2616995370c6c512c8acca40643f3c4240be6b1a67ae504c \
+            server /data
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "MinIO did not become ready in time" >&2
+          docker logs crm_ci_minio >&2 || true
+          exit 1
+      - name: PostgreSQL 18.7 foundation tests (bootstrap roles, Drizzle migrations, RLS, schema guards, MinIO)
         env:
           CRM_FOUNDATION_PG_DSN: 'postgresql://crm_ci:crm_ci@127.0.0.1:5432/crm_foundation_test'
           CRM_FOUNDATION_PG_REQUIRED: 'true'
+          CRM_STORAGE_MINIO_ENDPOINT: 'http://127.0.0.1:9000'
+          CRM_STORAGE_MINIO_ACCESS_KEY: 'crm_ci_minio'
+          CRM_STORAGE_MINIO_SECRET_KEY: 'crm_ci_minio_password'
+          CRM_STORAGE_MINIO_REQUIRED: 'true'
         run: npx --workspace=back vitest run test/db/
+      - name: Stop and remove ephemeral MinIO container
+        if: always()
+        run: docker rm -f crm_ci_minio >/dev/null 2>&1 || true
