@@ -222,11 +222,14 @@ describe.skipIf(!pgDsn)('Better Auth Microsoft login and auth schema (PostgreSQL
         const boundAuthUserId = linkedProfile.rows[0].auth_user_id;
 
         // First-link audit event recorded by public.resolve_actor (Story 3.4).
-        const auditRows = await ops.query<{ action: string; entity_id: string }>(
-            `SELECT action, entity_id FROM public.audit_events WHERE entity = 'profile' AND entity_id = $1`,
+        const auditRows = await ops.query<{ action: string; entity: string; entity_id: string }>(
+            `SELECT action, entity, entity_id FROM public.audit_events
+             WHERE entity = 'profiles' AND action = 'profile.identity_linked' AND entity_id = $1`,
             [sellerId],
         );
-        expect(auditRows.rows.length).toBeGreaterThanOrEqual(1);
+        expect(auditRows.rows).toEqual([
+            { action: 'profile.identity_linked', entity: 'profiles', entity_id: sellerId },
+        ]);
 
         // Subsequent login: Microsoft email changed to another profile's email -> still resolves seller by oid!
         const secondCallback = await runOAuthCallback(
