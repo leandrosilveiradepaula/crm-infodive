@@ -2,7 +2,7 @@ import { createDomainRpcHandler } from './rpc-handler';
 import type { Activity } from '../contracts/activity';
 import { requireSessionContext } from '../lib/auth-server';
 import { ActivityService } from '../services/ActivityService';
-import { ActivityAiService } from '../services/ActivityAiService';
+import { ActivityRecommendationsService } from '../services/ActivityRecommendationsService';
 
 export async function getActivities() {
     const { userId, organizationId } = await requireSessionContext();
@@ -36,17 +36,22 @@ export async function deleteActivity(id: string) {
 
 export async function getSuggestions(dealId?: string) {
     const { userId, organizationId } = await requireSessionContext();
-    return ActivityAiService.workspace(userId, organizationId, dealId);
+    return ActivityRecommendationsService.workspace(userId, organizationId, dealId);
+}
+
+export async function refreshSuggestions(dealId?: string) {
+    const { userId, organizationId } = await requireSessionContext();
+    return ActivityRecommendationsService.workspace(userId, organizationId, dealId, true);
 }
 
 export async function acceptSuggestion(suggestionId: string) {
     const { userId, organizationId } = await requireSessionContext();
-    return await ActivityAiService.acceptSuggestion(userId, organizationId, suggestionId);
+    return await ActivityRecommendationsService.acceptSuggestion(userId, organizationId, suggestionId);
 }
 
 export async function dismissSuggestion(suggestionId: string) {
     const { userId, organizationId } = await requireSessionContext();
-    return await ActivityAiService.dismissSuggestion(userId, organizationId, suggestionId);
+    return await ActivityRecommendationsService.dismissSuggestion(userId, organizationId, suggestionId);
 }
 
 // Automatic activity creation belongs exclusively to the persisted deal runtime.
@@ -59,6 +64,7 @@ export const handleActivitiesApi = createDomainRpcHandler('activities', {
     updateActivity,
     deleteActivity,
     getSuggestions,
+    refreshSuggestions,
     acceptSuggestion,
     dismissSuggestion,
 });
