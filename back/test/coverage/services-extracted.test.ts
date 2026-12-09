@@ -23,7 +23,6 @@ vi.mock('../../src/lib/admin-audit', () => ({
 import * as GoalsCommissionsService from '../../src/services/GoalsCommissionsService';
 import * as PriceListService from '../../src/services/PriceListService';
 import * as IntegrationService from '../../src/services/IntegrationService';
-import { getLeaderboard } from '../../src/services/GamificationService';
 import { getAuditLogs, createAuditLog } from '../../src/services/AuditService';
 import { getOrCreateDealRoom } from '../../src/services/DealRoomService';
 import { fetchPublicRoomData } from '../../src/services/PublicDealRoomService';
@@ -681,81 +680,6 @@ describe('Extracted backend services coverage', () => {
                 id: WEBHOOK_ID,
                 status: 'deleted',
             });
-        });
-    });
-
-    describe('GamificationService', () => {
-        it('returns ranked leaderboard enriched with profiles and normalized badges', async () => {
-            const db = setupMockDb({
-                tables: {
-                    user_scores: [
-                        {
-                            data: [
-                                {
-                                    user_id: USER,
-                                    total_score: 1200,
-                                    deals_won_count: 8,
-                                    revenue_generated: 300000,
-                                    current_streak: 4,
-                                },
-                                {
-                                    user_id: OTHER_USER,
-                                    total_score: 750,
-                                    deals_won_count: 5,
-                                    revenue_generated: 150000,
-                                    current_streak: 2,
-                                },
-                            ],
-                            error: null,
-                        },
-                    ],
-                    profiles: [
-                        {
-                            data: [{ id: USER, full_name: 'Top Seller', email: 'top@org.test' }],
-                            error: null,
-                        },
-                    ],
-                    user_badges: [
-                        {
-                            data: [
-                                {
-                                    user_id: USER,
-                                    badge_id: 'b-1',
-                                    gamification_badges: { name: 'Closer', description: '5+ deals', icon: 'trophy' },
-                                },
-                                {
-                                    user_id: OTHER_USER,
-                                    badge_id: 'b-2',
-                                    gamification_badges: [{ name: 'Starter', description: 'First deal', icon: 'star' }],
-                                },
-                            ],
-                            error: null,
-                        },
-                    ],
-                },
-            });
-
-            const leaderboard = await getLeaderboard();
-            expect(leaderboard).toHaveLength(2);
-            expect(leaderboard[0].user).toEqual({ name: 'Top Seller', email: 'top@org.test' });
-            expect(leaderboard[0].total_score).toBe(1200);
-            expect(leaderboard[0].badges).toEqual([
-                { id: 'b-1', name: 'Closer', description: '5+ deals', icon: 'trophy' },
-            ]);
-            expect(leaderboard[1].user).toEqual({ name: 'Usuário Desconhecido', email: '' });
-            expect(leaderboard[1].badges).toEqual([
-                { id: 'b-2', name: 'Starter', description: 'First deal', icon: 'star' },
-            ]);
-            expect(hasEqCall(db.queries[0], 'organization_id', ORG)).toBe(true);
-        });
-
-        it('returns empty array on query failure without throwing', async () => {
-            setupMockDb({
-                tables: {
-                    user_scores: [{ data: null, error: { message: 'db unavailable' } }],
-                },
-            });
-            expect(await getLeaderboard()).toEqual([]);
         });
     });
 

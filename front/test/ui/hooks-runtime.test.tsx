@@ -333,7 +333,7 @@ describe('usePermissions', () => {
         expect(adminHook.result.current.can('settings:manage_users')).toBe(true);
         expect(adminHook.result.current.can('audit:view')).toBe(true);
         expect(
-            adminHook.result.current.canAll('deals:delete', 'service_desk:acknowledge_escalation'),
+            adminHook.result.current.canAll('deals:delete', 'audit:view'),
         ).toBe(true);
 
         const managerHook = renderHook(() => usePermissions(), { wrapper: makeAuthWrapper('manager') });
@@ -347,18 +347,17 @@ describe('usePermissions', () => {
         expect(vendedorHook.result.current.can('deals:create')).toBe(true);
         expect(vendedorHook.result.current.can('products:edit')).toBe(true);
         expect(vendedorHook.result.current.can('deals:delete')).toBe(false);
-        expect(vendedorHook.result.current.can('service_desk:access')).toBe(false);
+        expect(vendedorHook.result.current.can('audit:view')).toBe(false);
         expect(vendedorHook.result.current.canAny('deals:delete', 'deals:edit')).toBe(true);
 
         const supportHook = renderHook(() => usePermissions(), { wrapper: makeAuthWrapper('support') });
-        expect(supportHook.result.current.can('service_desk:access')).toBe(true);
         expect(supportHook.result.current.can('clients:view_all')).toBe(true);
         expect(supportHook.result.current.can('deals:create')).toBe(false);
         expect(supportHook.result.current.canAny('deals:create', 'leads:create')).toBe(false);
 
         const guestHook = renderHook(() => usePermissions(), { wrapper: makeAuthWrapper(null) });
         expect(guestHook.result.current.can('clients:view_all')).toBe(false);
-        expect(guestHook.result.current.canAny('clients:view_all', 'service_desk:access')).toBe(false);
+        expect(guestHook.result.current.canAny('clients:view_all', 'audit:view')).toBe(false);
     });
 });
 

@@ -1,10 +1,8 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContextType, Profile, Role } from '@crm/back/contracts/auth';
-import type { ServiceDeskAccountContext, ServiceDeskDetail } from '@crm/back/contracts/serviceDesk';
-import { TicketDetails } from '@/app/(dashboard)/service-desk/ticket-details';
 import { PermissionGate } from '@/components/auth/PermissionGate';
 import { SupplierCostReferences } from '@/components/pipeline/product-row/SupplierCostReferences';
 import { AuthContext, AuthProvider } from '@/components/providers/AuthProvider';
@@ -19,19 +17,6 @@ const mocks = vi.hoisted(() => ({
     toastSuccess: vi.fn(),
     updateUserTheme: vi.fn(),
     getSupplierCostReferences: vi.fn(),
-
-    // service-desk api-clients
-    getServiceDeskAccountContext: vi.fn(),
-    getServiceDeskTicketDetail: vi.fn(),
-    requestServiceDeskAttachmentUpload: vi.fn(),
-    completeServiceDeskAttachmentUpload: vi.fn(),
-    getServiceDeskAttachmentUrl: vi.fn(),
-    assignServiceDeskTicket: vi.fn(),
-    transitionServiceDeskTicket: vi.fn(),
-    addServiceDeskComment: vi.fn(),
-    recordServiceDeskTime: vi.fn(),
-    linkServiceDeskKnowledge: vi.fn(),
-    acknowledgeServiceDeskEscalation: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -61,20 +46,6 @@ vi.mock('@/api-clients/price-lists', () => ({
     getSupplierCostReferences: mocks.getSupplierCostReferences,
 }));
 
-vi.mock('@/api-clients/service-desk', () => ({
-    getServiceDeskAccountContext: mocks.getServiceDeskAccountContext,
-    getServiceDeskTicketDetail: mocks.getServiceDeskTicketDetail,
-    requestServiceDeskAttachmentUpload: mocks.requestServiceDeskAttachmentUpload,
-    completeServiceDeskAttachmentUpload: mocks.completeServiceDeskAttachmentUpload,
-    getServiceDeskAttachmentUrl: mocks.getServiceDeskAttachmentUrl,
-    assignServiceDeskTicket: mocks.assignServiceDeskTicket,
-    transitionServiceDeskTicket: mocks.transitionServiceDeskTicket,
-    addServiceDeskComment: mocks.addServiceDeskComment,
-    recordServiceDeskTime: mocks.recordServiceDeskTime,
-    linkServiceDeskKnowledge: mocks.linkServiceDeskKnowledge,
-    acknowledgeServiceDeskEscalation: mocks.acknowledgeServiceDeskEscalation,
-}));
-
 function makeAuthContext(role: Role | null, overrides: Partial<AuthContextType> = {}): AuthContextType {
     const profile: Profile | null = role
         ? {
@@ -94,65 +65,6 @@ function makeAuthContext(role: Role | null, overrides: Partial<AuthContextType> 
         isManager: role === 'admin' || role === 'manager',
         signOut: async () => undefined,
         ...overrides,
-    };
-}
-
-function makeTicketDetail(overrides: Partial<ServiceDeskDetail> = {}): ServiceDeskDetail {
-    return {
-        id: 'ticket-1',
-        ticket_number: 42,
-        account_id: 'acc-1',
-        subject: 'Falha no storage FC',
-        description: 'Controladora B reportou alerta de disco.',
-        status: 'open',
-        priority: 'high',
-        requester: 'Carlos Cliente',
-        assignee_id: 'user-1',
-        assignee: 'Ana Lima',
-        actor_id: 'user-1',
-        can_assign: true,
-        can_manage_assignment: true,
-        comments: [],
-        time_entries: [],
-        events: [],
-        attachments: [],
-        knowledge: [],
-        assignees: [{ id: 'user-1', name: 'Ana Lima' }],
-        total_minutes: 0,
-        sla: null,
-        sla_review: null,
-        escalations: [],
-        ...overrides,
-    };
-}
-
-function makeAccountContext(): ServiceDeskAccountContext {
-    return {
-        account_id: 'acc-1',
-        contracts: [
-            {
-                id: 'ctr-1',
-                title: 'Suporte 24x7 Enterprise',
-                type: 'support',
-                status: 'active',
-                start_date: '2026-01-01',
-                end_date: '2026-12-31',
-                coverage_details: 'SLA 4h crítico',
-                eligible: true,
-            },
-        ],
-        assets: [
-            {
-                id: 'asset-1',
-                type: 'storage',
-                manufacturer: 'IBM',
-                name_model: 'FlashSystem 5200',
-                status: 'active',
-                warranty_expires_at: '2028-01-01',
-                service_contract_id: 'ctr-1',
-                contract_title: 'Suporte 24x7 Enterprise',
-            },
-        ],
     };
 }
 
@@ -206,8 +118,8 @@ describe('PermissionGate', () => {
                 >
                     <span>Painel Admin</span>
                 </PermissionGate>
-                <PermissionGate permission="service_desk:access">
-                    <span>Fila Service Desk</span>
+                <PermissionGate permission="audit:view">
+                    <span>Logs de Auditoria</span>
                 </PermissionGate>
             </AuthContext.Provider>,
         );
@@ -216,7 +128,7 @@ describe('PermissionGate', () => {
         expect(screen.getByText('Pode editar negócio')).toBeInTheDocument();
         expect(screen.queryByText('Painel Admin')).not.toBeInTheDocument();
         expect(screen.getByText('Acesso restrito a administradores')).toBeInTheDocument();
-        expect(screen.queryByText('Fila Service Desk')).not.toBeInTheDocument();
+        expect(screen.queryByText('Logs de Auditoria')).not.toBeInTheDocument();
 
         rerender(
             <AuthContext.Provider value={makeAuthContext('admin')}>
@@ -497,139 +409,6 @@ describe('ConnectEmailButton', () => {
             expect(mocks.toastError).toHaveBeenCalledWith('Tenant Microsoft não configurado.'),
         );
         expect(screen.getByRole('button', { name: /Conectar Office 365/i })).toBeEnabled();
-    });
-});
-
-describe('TicketDetails', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-        mocks.getServiceDeskAccountContext.mockResolvedValue(makeAccountContext());
-    });
-
-    afterEach(() => {
-        vi.unstubAllGlobals();
-    });
-
-    it('uploads attachment via signed URL PUT with FormData + x-upsert:false and completes upload', async () => {
-        const initialTicket = makeTicketDetail();
-        const refreshedTicket = makeTicketDetail({
-            attachments: [
-                {
-                    id: 'att-1',
-                    filename: 'diagnostico.pdf',
-                    mime_type: 'application/pdf',
-                    file_size: 16,
-                    created_at: '2026-05-10T15:00:00Z',
-                },
-            ],
-        });
-
-        mocks.requestServiceDeskAttachmentUpload.mockResolvedValueOnce({
-            path: 'org-1/ticket-1/diagnostico.pdf',
-            token: 'tok-123',
-            signedUrl: 'https://storage.example.test/upload/sign/service-desk/diagnostico.pdf?token=tok-123',
-        });
-        mocks.completeServiceDeskAttachmentUpload.mockResolvedValueOnce({
-            id: 'att-1',
-            ticket_id: 'ticket-1',
-        });
-        mocks.getServiceDeskTicketDetail.mockResolvedValueOnce(refreshedTicket);
-
-        const fetchMock = vi.fn().mockResolvedValueOnce(new Response(null, { status: 200 }));
-        vi.stubGlobal('fetch', fetchMock);
-
-        const onChanged = vi.fn();
-        const onClose = vi.fn();
-        const user = userEvent.setup();
-
-        render(<TicketDetails initial={initialTicket} onChanged={onChanged} onClose={onClose} />);
-
-        await waitFor(() =>
-            expect(screen.getByText(/Contratos e ativos do cliente \(1 contratos, 1 ativos\)/)).toBeInTheDocument(),
-        );
-
-        const uploadButton = screen.getByRole('button', { name: 'Enviar anexo' });
-        expect(uploadButton).toBeDisabled();
-
-        const pdfFile = new File(['%PDF-1.4 content'], 'diagnostico.pdf', {
-            type: 'application/pdf',
-        });
-        const fileInput = screen.getByLabelText(/Arquivo \(PDF, PNG, JPEG ou TXT, até 5 MB\)/i);
-        fireEvent.change(fileInput, { target: { files: [pdfFile] } });
-
-        expect(uploadButton).toBeEnabled();
-        await user.click(uploadButton);
-
-        await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Anexo registrado.'));
-
-        expect(mocks.requestServiceDeskAttachmentUpload).toHaveBeenCalledWith({
-            ticketId: 'ticket-1',
-            filename: 'diagnostico.pdf',
-            mimeType: 'application/pdf',
-            size: pdfFile.size,
-        });
-
-        expect(fetchMock).toHaveBeenCalledTimes(1);
-        const [uploadUrl, uploadInit] = fetchMock.mock.calls[0] as [string, RequestInit];
-        expect(uploadUrl).toBe(
-            'https://storage.example.test/upload/sign/service-desk/diagnostico.pdf?token=tok-123',
-        );
-        expect(uploadInit.method).toBe('PUT');
-        expect(uploadInit.headers).toEqual({ 'x-upsert': 'false' });
-        expect(uploadInit.body).toBeInstanceOf(FormData);
-
-        const sentForm = uploadInit.body as FormData;
-        expect(sentForm.get('cacheControl')).toBe('3600');
-        const uploadedEntry = sentForm.get('');
-        expect(uploadedEntry).toBeInstanceOf(Blob);
-
-        expect(mocks.completeServiceDeskAttachmentUpload).toHaveBeenCalledWith({
-            ticketId: 'ticket-1',
-            filename: 'diagnostico.pdf',
-            mimeType: 'application/pdf',
-            size: pdfFile.size,
-            path: 'org-1/ticket-1/diagnostico.pdf',
-        });
-        expect(onChanged).toHaveBeenCalledTimes(1);
-        expect(mocks.getServiceDeskTicketDetail).toHaveBeenCalledWith('ticket-1');
-        expect(screen.getByRole('button', { name: 'diagnostico.pdf' })).toBeInTheDocument();
-    });
-
-    it('aborts completion and shows error alert when direct PUT to signed URL fails', async () => {
-        mocks.requestServiceDeskAttachmentUpload.mockResolvedValueOnce({
-            path: 'org-1/ticket-1/erro.txt',
-            token: 'tok-err',
-            signedUrl: 'https://storage.example.test/upload/sign/service-desk/erro.txt',
-        });
-
-        const fetchMock = vi.fn().mockResolvedValueOnce(new Response('Forbidden', { status: 403 }));
-        vi.stubGlobal('fetch', fetchMock);
-
-        const user = userEvent.setup();
-        render(
-            <TicketDetails
-                initial={makeTicketDetail()}
-                onChanged={vi.fn()}
-                onClose={vi.fn()}
-            />,
-        );
-
-        await waitFor(() =>
-            expect(screen.getByText(/Contratos e ativos do cliente/)).toBeInTheDocument(),
-        );
-
-        const txtFile = new File(['log line'], 'erro.txt', { type: 'text/plain' });
-        const fileInput = screen.getByLabelText(/Arquivo \(PDF, PNG, JPEG ou TXT, até 5 MB\)/i);
-        fireEvent.change(fileInput, { target: { files: [txtFile] } });
-
-        await user.click(screen.getByRole('button', { name: 'Enviar anexo' }));
-
-        await waitFor(() =>
-            expect(screen.getByRole('alert')).toHaveTextContent(
-                'Operação não confirmada. Consulte o histórico antes de repetir.',
-            ),
-        );
-        expect(mocks.completeServiceDeskAttachmentUpload).not.toHaveBeenCalled();
     });
 });
 

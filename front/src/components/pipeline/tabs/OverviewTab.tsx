@@ -10,7 +10,7 @@ interface OverviewTabProps {
     deal: Deal;
     onViewStakeholders: () => void;
     onViewProducts: () => void;
-    onViewCommunications: () => void;
+    onViewHistory: () => void;
 }
 
 const stageLabels: Record<string, string> = {
@@ -26,7 +26,7 @@ function recorded(value?: string | null) {
     return value?.trim() ? value : 'Não informado';
 }
 
-export function OverviewTab({ deal, onViewStakeholders, onViewProducts, onViewCommunications }: OverviewTabProps) {
+export function OverviewTab({ deal, onViewStakeholders, onViewProducts, onViewHistory }: OverviewTabProps) {
     const products = Array.isArray(deal.deal_products) ? deal.deal_products : [];
     const healthScore = typeof deal.health_score === 'number' && Number.isFinite(deal.health_score)
         ? Math.max(0, Math.min(100, deal.health_score)) : null;
@@ -55,10 +55,10 @@ export function OverviewTab({ deal, onViewStakeholders, onViewProducts, onViewCo
                 onClick: onViewStakeholders,
             }
             : {
-                title: 'Revisar as comunicações',
+                title: 'Revisar o histórico',
                 description: 'Consulte o histórico disponível antes do próximo contato.',
-                label: 'Ver comunicações',
-                onClick: onViewCommunications,
+                label: 'Ver histórico',
+                onClick: onViewHistory,
             };
 
     return (
