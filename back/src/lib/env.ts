@@ -193,10 +193,40 @@ export const bootstrapRolesEnvSchema = z.object({
     CRM_BACKUP_PASSWORD: requiredPasswordSchema('CRM_BACKUP_PASSWORD'),
 });
 
+const MICROSOFT_DISALLOWED_TENANTS = new Set(['common', 'organizations', 'consumers']);
+
+export const microsoftAuthEnvSchema = z.object({
+    BETTER_AUTH_SECRET: z
+        .string({ error: () => 'BETTER_AUTH_SECRET é obrigatória.' })
+        .trim()
+        .min(32, 'BETTER_AUTH_SECRET deve ter pelo menos 32 caracteres.'),
+    BETTER_AUTH_URL: z
+        .string({ error: () => 'BETTER_AUTH_URL é obrigatória.' })
+        .trim()
+        .refine((raw) => {
+            if (!isValidUrlWithProtocols(raw, HTTP_PROTOCOLS)) return false;
+            const parsed = new URL(raw);
+            return !parsed.username && !parsed.password && parsed.pathname === '/' && !parsed.search && !parsed.hash;
+        }, 'BETTER_AUTH_URL deve ser uma origem HTTP/HTTPS válida sem caminho, credenciais, query ou fragmento.')
+        .transform((raw) => new URL(raw).origin),
+    MS_TENANT_ID: z
+        .string({ error: () => 'MS_TENANT_ID é obrigatória.' })
+        .trim()
+        .refine(
+            (value) => !MICROSOFT_DISALLOWED_TENANTS.has(value.toLowerCase()),
+            'MS_TENANT_ID deve ser o GUID do tenant da Infodive, nunca "common", "organizations" ou "consumers".',
+        )
+        .pipe(z.uuid('MS_TENANT_ID deve ser um GUID (UUID) válido do tenant Microsoft.'))
+        .transform((value) => value.toLowerCase()),
+    MS_CLIENT_ID: requiredNonEmptyStringSchema('MS_CLIENT_ID'),
+    MS_CLIENT_SECRET: requiredNonEmptyStringSchema('MS_CLIENT_SECRET'),
+});
+
 export type BackEnv = z.infer<typeof backEnvSchema>;
 export type MigratorEnv = z.infer<typeof migratorEnvSchema>;
 export type StorageEnv = z.infer<typeof storageEnvSchema>;
 export type BootstrapRolesEnv = z.infer<typeof bootstrapRolesEnvSchema>;
+export type MicrosoftAuthEnv = z.infer<typeof microsoftAuthEnvSchema>;
 
 export const STRUCTURAL_SEED_ENV_KEYS = [
     'DATABASE_URL',
@@ -287,4 +317,11 @@ export function parseBootstrapRolesEnv(
     rawEnv: Record<string, string | undefined> = process.env,
 ): BootstrapRolesEnv {
     return parseWithSchema('bootstrap-roles', bootstrapRolesEnvSchema, rawEnv);
+}
+
+/** Validated on demand for Better Auth + Microsoft Entra ID login (Story 4.1). */
+export function parseMicrosoftAuthEnv(
+    rawEnv: Record<string, string | undefined> = process.env,
+): MicrosoftAuthEnv {
+    return parseWithSchema('microsoft-auth', microsoftAuthEnvSchema, rawEnv);
 }
