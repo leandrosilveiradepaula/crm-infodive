@@ -12,9 +12,13 @@ export const operationalNames = [
 export type OperationalName = typeof operationalNames[number];
 
 export async function observeApi<T extends Response>(operation: OperationalName, handler: () => Promise<T>): Promise<T> {
-    const requestId = crypto.randomUUID();
-    const start = performance.now();
+    let requestId: string | undefined;
+    let start: number | undefined;
+    // Metadata availability must not prevent the business operation from running.
+    try { requestId = crypto.randomUUID(); } catch { /* omit request metadata */ }
+    try { start = performance.now(); } catch { /* omit timing metadata */ }
     function record(status: number | null, outcome: 'response' | 'exception') {
+        if (requestId === undefined || start === undefined) return;
         // Telemetry must not turn a confirmed write into a failed response.
         try {
             const event = JSON.stringify({ event: 'crm.api', version: 1, operation,
@@ -27,7 +31,10 @@ export async function observeApi<T extends Response>(operation: OperationalName,
         const response = await handler();
         // Preserve streaming bodies, redirect semantics, NextResponse cookies and
         // every existing header. Some Response instances have immutable headers.
-        try { response.headers.set('X-CRM-Request-Id', requestId); } catch { /* no response cloning */ }
+        try {
+            if (requestId === undefined) response.headers.delete('X-CRM-Request-Id');
+            else response.headers.set('X-CRM-Request-Id', requestId);
+        } catch { /* no response cloning */ }
         record(response.status, 'response');
         return response;
     } catch (error) {
