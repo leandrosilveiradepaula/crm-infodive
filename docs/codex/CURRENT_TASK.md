@@ -1,5 +1,13 @@
 ## Owner-authorized native Responses source audit
 
+Mission: `cont-rpc-error-shape-187be8155e49968dd5601c3e`; source: `8c828bd5f528a4759dd898d64bc9dcad53c1de69`; branch: `codex/crm-autonomo-commercial-8c828bd5f528`. Draft-first authorization under root-owned program r2-20261209. Controlled merge requires a separate root grant; otherwise human merge.
+
+Goal: Source-only correction of commercialRpcError in the explicitly authorized TypeScript source file. Editing this file in an isolated Git candidate and creating the designated synthetic regression test are authorized; production deployment, runtime access and live database calls are prohibited. The current helper passes error.message into Object.hasOwn; non-string runtime values can invoke toString or Symbol.toPrimitive and throw or impersonate a known identifier. Require typeof message === "string" before lookup; preserve exact known messages and fallback for all other values. Regression: a non-string message that coerces to a known identifier and a non-string message whose coercion throws, plus valid known and unknown strings. Use the exact regression_path with a direct Vitest it/test and expect, import the real helper from ../../lib/commercial-rpc-errors. Do not modify pagination or other functions, source access rules, database, financial logic, workflow or production deployment. Return blocked if evidence changed.
+
+Generated paths: `src/lib/commercial-rpc-errors.ts`, `src/services/__tests__/crm-autonomo-commercial-audit-187be8155e49968d.test.ts`. Model did not execute tests. Required CRM validation, PG16/17 and real authenticated local QA on the exact head. No deployment, schema, provider or role changes.
+
+## Owner-authorized native Responses source audit
+
 Mission: `cont-contracts-9387c3422dae1989f0c3dd9f`; source: `7f1db2a26c878a6f84a2de85b8a4f367c45244d8`; branch: `codex/crm-autonomo-contracts-automations-7f1db2a26c87`. Draft-first authorization under root-owned program r2-20261209. Controlled merge requires a separate root grant; otherwise human merge.
 
 Goal: Audit current contract and automation response validation and identity consistency. Revalidate prior fixes first. Find a real remaining error or return no_change. Preserve existing RPC signatures, tenant checks, permissions, status transitions, valid historical values, financial formulas, supported actions, and all old tests. Never call providers or databases. No new roles or features.
