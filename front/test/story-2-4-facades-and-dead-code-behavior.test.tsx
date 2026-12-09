@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OrgSettings } from '@crm/back/contracts/settings';
+import { organizationSchema } from '@crm/back/contracts/organization';
 
 const mocks = vi.hoisted(() => ({
     pathname: '/dashboard',
@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
     toggleTheme: vi.fn(),
     setTheme: vi.fn(),
     saveOrgSettings: vi.fn(),
+    getOrganization: vi.fn(),
     requirePermission: vi.fn(),
     readOperationalReadiness: vi.fn(),
 }));
@@ -50,7 +51,7 @@ vi.mock('@/hooks/useAuth', () => ({
             avatar_url: '',
             organization_id: 'org-1',
         },
-        permissions: ['dashboard:read', 'deals:read', 'leads:read', 'clients:read', 'contacts:read', 'activities:read', 'orders:read', 'products:read', 'costs:read', 'mail:read', 'automations:manage', 'goals:read', 'settings:manage_organization'],
+        permissions: ['dashboard:read', 'deals:read', 'leads:read', 'clients:read', 'contacts:read', 'activities:read', 'orders:read', 'products:read', 'costs:read', 'mail:read', 'automations:manage', 'goals:read', 'settings:manage_organization', 'settings:manage_users', 'audit:view'],
         signOut: mocks.signOut,
     }),
 }));
@@ -64,6 +65,9 @@ vi.mock('@/hooks/useDeals', () => ({
 
 vi.mock('@/api-clients/settings', () => ({
     saveOrgSettings: mocks.saveOrgSettings,
+    getOrganization: mocks.getOrganization,
+    getOrganizationLogo: vi.fn().mockResolvedValue(null),
+    uploadOrganizationLogo: vi.fn(),
 }));
 
 vi.mock('@/components/settings/PipelineSettings', () => ({
@@ -129,23 +133,18 @@ const LIVE_MENU_ROUTES = new Set([
 
 const REMOVED_ROUTES = ['/design-preview', '/debug', '/goals-commissions', '/sales-orders', '/proposals'];
 
-function makeOrgSettings(): OrgSettings {
-    return {
-        name: 'Empresa Sintética',
-        cnpj: '12.345.678/0001-90',
-        phone: '+55 11 0000-0000',
-        email: 'contato@example.invalid',
-        address: 'Rua Exemplo, 100',
-        logo_url: '',
-        primary_color: '#2563eb',
-        secondary_color: '#1e40af',
-    };
+function makeOrgSettings() {
+    return organizationSchema.parse({
+        id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Empresa Sintética',
+        revision: 0, updated_at: '2026-12-01T12:00:00.000Z',
+    });
 }
 
 describe('Story 2.4 — Facades, legacy redirects, and dead code removed', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mocks.pathname = '/dashboard';
+        mocks.getOrganization.mockResolvedValue(makeOrgSettings());
     });
 
     it('renders Sidebar across all areas with only live routes and no removed redirect or facade links', () => {
@@ -186,18 +185,20 @@ describe('Story 2.4 — Facades, legacy redirects, and dead code removed', () =>
 
     it('renders SettingsClientPage without Segurança tab and without no-op Alterar Logo button', async () => {
         const user = userEvent.setup();
-        render(<SettingsClientPage initialOrgSettings={makeOrgSettings()} />);
+        render(<SettingsClientPage />);
 
-        for (const expectedTab of ['Geral', 'Identidade', 'Perfil', 'Funil', 'Equipe', 'Auditoria']) {
+        for (const expectedTab of ['Organização', 'Perfil', 'Equipe', 'Auditoria']) {
             expect(screen.getByRole('tab', { name: new RegExp(expectedTab, 'i') })).toBeInTheDocument();
         }
         expect(screen.queryByRole('tab', { name: /Segurança/i })).toBeNull();
 
-        await user.click(screen.getByRole('tab', { name: /Identidade/i }));
-
-        expect(await screen.findByText('Identidade Visual')).toBeInTheDocument();
+        expect(screen.queryByRole('tab', { name: /Funil|Identidade|Geral/i })).toBeNull();
+        expect(await screen.findByLabelText('Razão social ou nome fantasia')).toHaveValue('Empresa Sintética');
+        expect(screen.getByLabelText('Logo da Organização')).toHaveAttribute('type', 'file');
         expect(screen.queryByRole('button', { name: /Alterar Logo/i })).toBeNull();
-        expect(screen.getByRole('button', { name: /Salvar Identidade/i })).toBeEnabled();
+        expect(screen.getAllByRole('button', { name: /Salvar Organização/i })).toHaveLength(1);
+        await user.click(screen.getByRole('tab', { name: /Perfil/i }));
+        expect(await screen.findByText('OrganizationThemeSettingsMock')).toBeInTheDocument();
     });
 
     it('offers only executable triggers and actions in NewAutomationModal', async () => {

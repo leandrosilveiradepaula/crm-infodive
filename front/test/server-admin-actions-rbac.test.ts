@@ -11,7 +11,7 @@ const mocked = vi.hoisted(() => ({
     getUserProfile:vi.fn(),
   },
   settingsService: {
-    getOrgSettings:vi.fn(),saveOrgSettings:vi.fn(),
+    getOrgSettings:vi.fn(),
     getPipelineStages:vi.fn(),savePipelineStages:vi.fn(),
   },
 }));
@@ -21,7 +21,9 @@ vi.mock('@crm/back/lib/admin-audit',()=>({requireAuditedAdminAction:mocked.requi
 vi.mock('@crm/back/lib/auth-server',()=>({requireSessionContext:mocked.requireSessionContext}));
 vi.mock('@crm/back/lib/supabase/admin',()=>({createAdminClient:mocked.createAdminClient}));
 vi.mock('@crm/back/services/UserService',()=>({UserService:mocked.userService}));
-vi.mock('@crm/back/services/SettingsService',()=>({SettingsService:mocked.settingsService}));
+vi.mock('@crm/back/services/SettingsService', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@crm/back/services/SettingsService')>(), SettingsService: mocked.settingsService,
+}));
 vi.mock('next/cache',()=>({revalidatePath:vi.fn()}));
 
 import * as settings from '@crm/back/api/settings';
@@ -39,7 +41,6 @@ const directWrites: Array<[string,()=>Promise<unknown>]> = [
   ['archiveUserAction settings',()=>settings.archiveUserAction(ID)],
   ['updateUserProfile',()=>settings.updateUserProfile(ID,{role:'admin'})],
   ['createInvitationAction',()=>settings.createInvitationAction('example@invalid.test','admin')],
-  ['saveOrgSettings',()=>settings.saveOrgSettings({name:'x'})],
   ['savePipelineStages',()=>settings.savePipelineStages([])],
   ['updateUserAction alternate',()=>users.updateUserAction(ID,{role:'admin'})],
   ['archiveUserAction alternate',()=>users.archiveUserAction(ID)],
@@ -88,7 +89,12 @@ describe('direct Server Action RBAC, not UI hiding',()=>{
     expect(mocked.userService.updateUserRole).not.toHaveBeenCalled();
     expect(mocked.userService.archiveUser).not.toHaveBeenCalled();
     expect(mocked.settingsService.savePipelineStages).not.toHaveBeenCalled();
-    expect(mocked.settingsService.saveOrgSettings).not.toHaveBeenCalled();
+  });
+
+  it('requires a new-database Actor for organization writes instead of using the legacy session', async () => {
+    await expect(settings.saveOrgSettings({ name: 'Synthetic Organization', revision: 0 }))
+      .rejects.toMatchObject({ code: 'CRM_UNAUTHENTICATED' });
+    expect(mocked.createAdminClient).not.toHaveBeenCalled();
   });
 
   it.each(directReads)('denies privileged read %s without server role',async (_name,execute)=>{
