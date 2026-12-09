@@ -1,6 +1,6 @@
 import type { OrgSettings } from '@crm/back/contracts/settings';
 import type { PipelineOrderSnapshot } from '@crm/back/contracts/pipeline-order';
-import type { UserProfile } from '@crm/back/contracts/user';
+import type { OrganizationTeamMember, UserProfile } from '@crm/back/contracts/user';
 import type { Organization, OrganizationSettingsInput } from '@crm/back/contracts/organization';
 import type { PresignedDownloadGrant, PresignedUploadGrant, StoredFileRecord } from '@crm/back/contracts/stored-file';
 import { callDomainApi, RpcClientError } from './rpc-client';
@@ -87,6 +87,10 @@ export async function saveOrgSettings(
 
 export function getOrganization(): Promise<Organization> {
     return callDomainApi(ENDPOINT, 'getOrganization', []);
+}
+
+export function getOrganizationTeam(): Promise<OrganizationTeamMember[]> {
+    return callDomainApi(ENDPOINT, 'getOrganizationTeam', []);
 }
 
 export function getOrganizationLogo(): Promise<PresignedDownloadGrant | null> {

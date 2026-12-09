@@ -209,6 +209,8 @@ export function createSettingsApi(deps: {
         handler: async (input: ConfirmFileUploadInput) => service.confirmLogoUpload(await requireActor(), input) }),
     getOrganizationLogo: declareRpcOperation({ schema: organizationReadArgsSchema, kind: 'read',
         handler: async () => service.getOrganizationLogo(await requireActor()) }),
+    getOrganizationTeam: declareRpcOperation({ schema: organizationReadArgsSchema, kind: 'read',
+        handler: async () => service.getOrganizationTeam(await requireActor()) }),
     getPipelineStages,
     savePipelineStages,
     getAuditLogs,

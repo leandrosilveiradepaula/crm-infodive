@@ -157,6 +157,31 @@ describe.skipIf(!pgDsn)('organization settings, authorization and transactional 
         }
     });
 
+    it('projects only the confirmed login timestamp or null, independently of profile edits, within the actor organization', async () => {
+        const login = '2026-12-01T12:00:00.000Z';
+        const ops = database.rolePool('crm_ops');
+        try {
+            await ops.query('UPDATE public.profiles SET last_login_at = $1, updated_at = $2 WHERE id = $3',
+                [login, '2026-12-08T18:00:00.000Z', seller.userId]);
+            await ops.query(`INSERT INTO public.profiles (organization_id, name, email, role)
+                VALUES ($1, 'Never Entered', 'settings-never@synthetic.invalid', 'vendedor')`, [org]);
+            const handler = createSettingsApi({ requireActor: async () => admin, organizationService: service });
+            const response = await handler(request('getOrganizationTeam'));
+            expect(response.status).toBe(200);
+            const team = await service.getOrganizationTeam(admin);
+            expect(team.find((member) => member.id === seller.userId)?.lastLogin).toBe(login);
+            expect(team.find((member) => member.name === 'Never Entered')?.lastLogin).toBeNull();
+            expect(team.some((member) => member.id === otherAdmin.userId)).toBe(false);
+            expect(team[0]).not.toHaveProperty('auth_user_id');
+            await ops.query('UPDATE public.profiles SET updated_at = $1 WHERE id = $2',
+                ['2026-12-09T20:00:00.000Z', seller.userId]);
+            expect((await service.getOrganizationTeam(admin)).find((member) => member.id === seller.userId)?.lastLogin).toBe(login);
+            for (const actor of [seller, operations]) {
+                await expect(service.getOrganizationTeam(actor)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+            }
+        } finally { await ops.end(); }
+    });
+
     it('rejects untrusted actor fields and origins and fails closed without a new-DB session', async () => {
         const handler = createSettingsApi({ requireActor: async () => admin, organizationService: service });
         const current = await service.getOrganization(admin);

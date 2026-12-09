@@ -9,6 +9,8 @@ import { findOrganization, updateOrganization } from '../repositories/organizati
 import { createDatabaseStoredFilesStore } from '../repositories/stored-files-repository';
 import { createS3StorageBucketRepository, type StorageBucketPort } from '../repositories/storage-bucket-repository';
 import { createFileStorageService } from './FileStorageService';
+import { organizationTeamMemberSchema } from '../contracts/user';
+import { listProfiles } from '../repositories/profiles-repository';
 
 export type { OrgSettings };
 
@@ -113,5 +115,17 @@ export function createOrganizationSettingsService(deps: {
         return fileService().authorizeDownload(actor, { file_id: organization.logo_file_id });
     }
 
-    return { getOrganization, saveOrganization, requestLogoUpload, confirmLogoUpload, getOrganizationLogo };
+    async function getOrganizationTeam(actor: Actor) {
+        if (!canAccessPermission(actor, 'settings:manage_users', { organizationId: actor.organizationId })) {
+            throw new CrmApiError('CRM_FORBIDDEN');
+        }
+        return runWithActor(actor, async (tx) => (await listProfiles(tx)).map((profile) => organizationTeamMemberSchema.parse({
+            id: profile.id, name: profile.name, email: profile.email, role: profile.role, roles: [profile.role],
+            status: profile.status === 'archived' ? 'inactive' : 'active',
+            lastLogin: profile.last_login_at?.toISOString() ?? null,
+            avatar: profile.name.split(' ').map((name) => name[0]).join('').slice(0, 2).toUpperCase(),
+        })));
+    }
+
+    return { getOrganization, saveOrganization, requestLogoUpload, confirmLogoUpload, getOrganizationLogo, getOrganizationTeam };
 }
