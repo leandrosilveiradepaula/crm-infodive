@@ -32,29 +32,12 @@ interface MockAdminClient {
     from: ReturnType<typeof vi.fn<(table: string) => MockAdminTable>>;
 }
 
-interface AuthSignInResult {
-    data: {
-        user: { id: string; email?: string } | null;
-        session: { access_token: string } | null;
-    };
-    error: { message: string } | null;
-}
-
-interface AuthSignUpResult {
-    data: {
-        user: { id: string } | null;
-    };
-    error: { message: string } | null;
-}
-
 const mocks = vi.hoisted(() => ({
     cookieGet: vi.fn<(name: string) => MockCookieEntry | undefined>(),
     cookieSet: vi.fn<(name: string, value: string, options?: Record<string, unknown>) => void>(),
     cookieDelete: vi.fn<(name: string) => void>(),
     cookieGetAll: vi.fn<() => MockCookieEntry[]>(),
     headerGet: vi.fn<(name: string) => string | null>(),
-    signInWithPassword: vi.fn<(creds: { email: string; password: string }) => Promise<AuthSignInResult>>(),
-    signUp: vi.fn<(payload: Record<string, unknown>) => Promise<AuthSignUpResult>>(),
     createAdminClient: vi.fn<() => MockAdminClient>(),
     getSession: vi.fn<() => Promise<MockSessionObject>>(),
     requireSessionContext: vi.fn<() => Promise<{ userId: string; organizationId: string }>>(),
@@ -62,12 +45,7 @@ const mocks = vi.hoisted(() => ({
     getUserProfile: vi.fn<
         (userId: string, organizationId: string) => Promise<{ success: boolean; data?: Record<string, unknown> }>
     >(),
-    startInvitedSignup: vi.fn<
-        (client: unknown, token: unknown, name: unknown, password: unknown) => Promise<{ error?: string; success?: string }>
-    >(),
-    redeemInvitedLogin: vi.fn<
-        (client: unknown, token: unknown, userId: string, accessToken: string, email: unknown) => Promise<string | null>
-    >(),
+    handleAuthApi: vi.fn<(request: Request) => Promise<Response>>(),
     logOperationalError: vi.fn<(operation: string, error?: unknown) => void>(),
     themeUpdateUser: vi.fn<(theme: 'light' | 'dark') => Promise<{ success: boolean }>>(),
     themeUpdateOrg: vi.fn<(theme: 'light' | 'dark') => Promise<{ success: boolean }>>(),
@@ -94,15 +72,6 @@ vi.mock('next/headers', () => ({
     })),
 }));
 
-vi.mock('@supabase/supabase-js', () => ({
-    createClient: vi.fn(() => ({
-        auth: {
-            signInWithPassword: mocks.signInWithPassword,
-            signUp: mocks.signUp,
-        },
-    })),
-}));
-
 vi.mock('@crm/back/lib/supabase/admin', () => ({
     createAdminClient: mocks.createAdminClient,
 }));
@@ -125,10 +94,8 @@ vi.mock('@crm/back/services/UserService', () => ({
     },
 }));
 
-vi.mock('@crm/back/lib/invitation-onboarding', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('@crm/back/lib/invitation-onboarding')>()),
-    startInvitedSignup: mocks.startInvitedSignup,
-    redeemInvitedLogin: mocks.redeemInvitedLogin,
+vi.mock('@crm/back/api/auth', () => ({
+    handleAuthApi: mocks.handleAuthApi,
 }));
 
 vi.mock('@crm/back/lib/operational-telemetry', () => ({
@@ -164,8 +131,7 @@ vi.mock('@crm/back/services/DealService', () => ({
     },
 }));
 
-import { POST as loginPost } from '@/app/api/auth/login/route';
-import { POST as signupPost } from '@/app/api/auth/signup/route';
+import { GET as authCatchAllGet, POST as authCatchAllPost } from '@/app/api/auth/[...all]/route';
 import { POST as logoutPost } from '@/app/api/auth/logout/route';
 import { GET as meGet } from '@/app/api/auth/me/route';
 import { POST as themePost } from '@/app/api/crm/theme/route';
@@ -184,24 +150,6 @@ function createMockSession(initial?: Partial<SessionData>): MockSessionObject {
         destroy: vi.fn<() => void>(),
         save: vi.fn<() => Promise<void>>(async () => undefined),
     };
-}
-
-function createProfileAdminClient(options: {
-    profileResult?: ProfileQueryResult;
-    upsertResult?: UpsertResult;
-}): { client: MockAdminClient; table: MockAdminTable } {
-    const table = {} as MockAdminTable;
-    table.select = vi.fn(() => table);
-    table.eq = vi.fn(() => table);
-    table.maybeSingle = vi.fn(
-        async () => options.profileResult ?? { data: { organization_id: TEST_ORG_ID, status: 'active' }, error: null },
-    );
-    table.upsert = vi.fn(async () => options.upsertResult ?? { error: null });
-    const client: MockAdminClient = {
-        from: vi.fn(() => table),
-    };
-    mocks.createAdminClient.mockReturnValue(client);
-    return { client, table };
 }
 
 function jsonRequest(url: string, body: unknown, method = 'POST'): Request {
@@ -229,244 +177,38 @@ describe('auth API routes', () => {
         vi.unstubAllEnvs();
     });
 
-    describe('POST /api/auth/login', () => {
-        it('returns 405 on wrong HTTP method', async () => {
-            const response = await loginPost(new Request('http://localhost/api/auth/login', { method: 'GET' }));
-
-            expect(response.status).toBe(405);
-            expect(response.headers.get('Cache-Control')).toBe('private, no-store');
-            expect(await response.json()).toEqual({ ok: false, error: 'Method not allowed' });
-        });
-
-        it('returns 400 on malformed JSON payload', async () => {
-            const request = new Request('http://localhost/api/auth/login', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: '{invalid-json',
-            });
-
-            const response = await loginPost(request);
-
-            expect(response.status).toBe(400);
-            expect(await response.json()).toEqual({ ok: false, error: 'Payload inválido.' });
-        });
-
-        it('returns 401 when email or password is missing', async () => {
-            const response = await loginPost(
-                jsonRequest('http://localhost/api/auth/login', { email: '   ', password: '' }),
+    describe('/api/auth/[...all] thin adapter', () => {
+        it('delegates POST /api/auth/sign-in/social to back handleAuthApi', async () => {
+            mocks.handleAuthApi.mockResolvedValue(
+                Response.json({ url: 'https://login.microsoftonline.com/tenant/oauth2/v2.0/authorize' }, { status: 200 }),
             );
 
-            expect(response.status).toBe(401);
-            expect(await response.json()).toEqual({ ok: false, error: 'Email ou senha incorretos.' });
-            expect(mocks.signInWithPassword).not.toHaveBeenCalled();
-        });
-
-        it('returns 401 with email confirmation guidance when Supabase reports unconfirmed email', async () => {
-            mocks.signInWithPassword.mockResolvedValue({
-                data: { user: null, session: null },
-                error: { message: 'Email not confirmed' },
+            const request = jsonRequest('http://localhost/api/auth/sign-in/social', {
+                provider: 'microsoft',
+                callbackURL: '/dashboard',
             });
-
-            const response = await loginPost(
-                jsonRequest('http://localhost/api/auth/login', {
-                    email: 'seller@infodive.com.br',
-                    password: 'secret-password',
-                }),
-            );
-
-            expect(response.status).toBe(401);
-            expect(await response.json()).toEqual({
-                ok: false,
-                error: 'Por favor, confirme seu email antes de fazer login. Verifique sua caixa de entrada.',
-            });
-        });
-
-        it('returns 401 and skips session creation when user profile is inactive or lacks a valid organization', async () => {
-            mocks.signInWithPassword.mockResolvedValue({
-                data: {
-                    user: { id: TEST_USER_ID },
-                    session: { access_token: 'jwt-access-token' },
-                },
-                error: null,
-            });
-            createProfileAdminClient({
-                profileResult: { data: { organization_id: TEST_ORG_ID, status: 'inactive' }, error: null },
-            });
-
-            const response = await loginPost(
-                jsonRequest('http://localhost/api/auth/login', {
-                    email: 'revoked@infodive.com.br',
-                    password: 'secret-password',
-                }),
-            );
-
-            expect(response.status).toBe(401);
-            expect(await response.json()).toEqual({
-                ok: false,
-                error: 'Conta sem organização ativa. Use o link de convite válido ou procure o administrador.',
-            });
-            expect(mocks.getSession).not.toHaveBeenCalled();
-            expect(mocks.redeemInvitedLogin).not.toHaveBeenCalled();
-        });
-
-        it('redeems an invite only for an unassigned profile and refuses login when redemption is not confirmed', async () => {
-            const invite = '22222222-2222-4222-8222-222222222222';
-            mocks.signInWithPassword.mockResolvedValue({
-                data: { user: { id: TEST_USER_ID }, session: { access_token: 'jwt-access-token' } },
-                error: null,
-            });
-            createProfileAdminClient({ profileResult: { data: { organization_id: null, status: 'active' }, error: null } });
-            mocks.redeemInvitedLogin.mockResolvedValue(null);
-
-            const response = await loginPost(
-                jsonRequest('http://localhost/api/auth/login', {
-                    email: 'invited@infodive.com.br', password: 'secret-password', invite_token: invite,
-                }),
-            );
-
-            expect(response.status).toBe(401);
-            expect(await response.json()).toEqual({
-                ok: false,
-                error: 'Não foi possível ativar o convite. Procure o administrador.',
-            });
-            expect(mocks.redeemInvitedLogin).toHaveBeenCalledWith(
-                expect.anything(), invite, TEST_USER_ID, 'jwt-access-token', 'invited@infodive.com.br',
-            );
-            expect(mocks.getSession).not.toHaveBeenCalled();
-        });
-
-        it('refuses login when the reloaded profile does not carry the redeemed organization', async () => {
-            mocks.signInWithPassword.mockResolvedValue({
-                data: { user: { id: TEST_USER_ID }, session: { access_token: 'jwt-access-token' } },
-                error: null,
-            });
-            const { table } = createProfileAdminClient({
-                profileResult: { data: { organization_id: null, status: 'active' }, error: null },
-            });
-            mocks.redeemInvitedLogin.mockResolvedValue(TEST_ORG_ID);
-
-            const response = await loginPost(
-                jsonRequest('http://localhost/api/auth/login', {
-                    email: 'invited@infodive.com.br', password: 'secret-password',
-                    invite_token: '22222222-2222-4222-8222-222222222222',
-                }),
-            );
-
-            expect(response.status).toBe(401);
-            expect(await response.json()).toEqual({ ok: false, error: 'Vínculo do convite não confirmado.' });
-            expect(table.maybeSingle).toHaveBeenCalledTimes(2);
-            expect(mocks.getSession).not.toHaveBeenCalled();
-        });
-
-        it('authenticates active profile, rotates iron session, clears stale mail cookies, and sets httpOnly access cookie', async () => {
-            mocks.signInWithPassword.mockResolvedValue({
-                data: {
-                    user: { id: TEST_USER_ID, email: 'user@infodive.com.br' },
-                    session: { access_token: 'fresh-supabase-jwt' },
-                },
-                error: null,
-            });
-            createProfileAdminClient({
-                profileResult: { data: { organization_id: TEST_ORG_ID, status: 'active' }, error: null },
-            });
-            const oldSession = createMockSession({ isLoggedIn: true, userId: 'old-user' });
-            const newSession = createMockSession();
-            mocks.getSession.mockResolvedValueOnce(oldSession).mockResolvedValueOnce(newSession);
-
-            const response = await loginPost(
-                jsonRequest('http://localhost/api/auth/login', {
-                    email: 'user@infodive.com.br',
-                    password: 'valid-password',
-                }),
-            );
+            const response = await authCatchAllPost(request);
 
             expect(response.status).toBe(200);
-            expect(response.headers.get('Cache-Control')).toBe('private, no-store');
-            expect(await response.json()).toEqual({ ok: true, redirectTo: '/dashboard' });
-
-            expect(oldSession.destroy).toHaveBeenCalledTimes(1);
-            expect(newSession.userId).toBe(TEST_USER_ID);
-            expect(newSession.organizationId).toBe(TEST_ORG_ID);
-            expect(newSession.isLoggedIn).toBe(true);
-            expect(newSession.save).toHaveBeenCalledTimes(1);
-
-            for (const staleCookie of [
-                'crm_provider_token',
-                'crm_refresh_token',
-                'crm_mail_binding',
-                'crm_mail_intent',
-            ]) {
-                expect(mocks.cookieDelete).toHaveBeenCalledWith(staleCookie);
-            }
-            expect(mocks.cookieSet).toHaveBeenCalledWith(
-                'crm_access_token',
-                'fresh-supabase-jwt',
-                expect.objectContaining({
-                    httpOnly: true,
-                    sameSite: 'lax',
-                    maxAge: 60 * 60 * 24 * 7,
-                }),
-            );
-        });
-
-        it('returns 500 and logs operational error when an unexpected failure occurs', async () => {
-            mocks.signInWithPassword.mockRejectedValue(new Error('supabase outage'));
-
-            const response = await loginPost(
-                jsonRequest('http://localhost/api/auth/login', {
-                    email: 'user@infodive.com.br',
-                    password: 'valid-password',
-                }),
-            );
-
-            expect(response.status).toBe(500);
+            expect(mocks.handleAuthApi).toHaveBeenCalledWith(request);
             expect(await response.json()).toEqual({
-                ok: false,
-                error: 'Erro interno ao processar a autenticação.',
+                url: 'https://login.microsoftonline.com/tenant/oauth2/v2.0/authorize',
             });
-            expect(mocks.logOperationalError).toHaveBeenCalledWith('api.auth.login', expect.any(Error));
-        });
-    });
-
-    describe('POST /api/auth/signup', () => {
-        const body = { invite_token: '22222222-2222-4222-8222-222222222222', name: 'Invited Seller', password: 'strong-password' };
-
-        it('delegates to the invitation module and never writes a profile directly', async () => {
-            mocks.startInvitedSignup.mockResolvedValue({ success: 'Conta criada! Confirme seu email.' });
-
-            const response = await signupPost(jsonRequest('http://localhost/api/auth/signup', body));
-
-            expect(response.status).toBe(200);
-            expect(await response.json()).toEqual({ ok: true, success: 'Conta criada! Confirme seu email.' });
-            expect(mocks.startInvitedSignup).toHaveBeenCalledWith(
-                expect.anything(), body.invite_token, body.name, body.password,
-            );
-            expect(mocks.createAdminClient).not.toHaveBeenCalled();
         });
 
-        it('passes a missing invite_token through as null and returns 400 on refusal', async () => {
-            mocks.startInvitedSignup.mockResolvedValue({ error: 'Convite inválido.' });
-
-            const response = await signupPost(
-                jsonRequest('http://localhost/api/auth/signup', { name: 'New User', password: 'strong-password' }),
+        it('delegates GET /api/auth/callback/microsoft to back handleAuthApi', async () => {
+            mocks.handleAuthApi.mockResolvedValue(
+                new Response(null, { status: 302, headers: { Location: 'http://localhost/dashboard' } }),
             );
 
-            expect(response.status).toBe(400);
-            expect(await response.json()).toEqual({ ok: false, error: 'Convite inválido.' });
-            expect(mocks.startInvitedSignup).toHaveBeenCalledWith(expect.anything(), null, 'New User', 'strong-password');
-        });
-
-        it('returns 500 when an unexpected error is thrown during signup', async () => {
-            mocks.startInvitedSignup.mockRejectedValue(new Error('db unreachable'));
-
-            const response = await signupPost(jsonRequest('http://localhost/api/auth/signup', body));
-
-            expect(response.status).toBe(500);
-            expect(await response.json()).toEqual({
-                ok: false,
-                error: 'Não foi possível concluir a autenticação.',
+            const request = new Request('http://localhost/api/auth/callback/microsoft?code=abc&state=xyz', {
+                method: 'GET',
             });
-            expect(mocks.logOperationalError).toHaveBeenCalledWith('api.auth.signup', expect.any(Error));
+            const response = await authCatchAllGet(request);
+
+            expect(response.status).toBe(302);
+            expect(response.headers.get('Location')).toBe('http://localhost/dashboard');
+            expect(mocks.handleAuthApi).toHaveBeenCalledWith(request);
         });
     });
 
