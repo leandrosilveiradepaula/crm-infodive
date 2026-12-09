@@ -19,8 +19,11 @@ const actionLabels: Record<string, string> = {
     'file.upload_authorized': 'Envio de arquivo autorizado',
     'file.confirmed': 'Arquivo confirmado',
     'file.deleted': 'Arquivo excluído',
+    'lead.created': 'Lead cadastrado',
+    'lead.updated': 'Lead atualizado',
+    'lead.deleted': 'Lead excluído',
 };
-const entityLabels: Record<string, string> = { profiles: 'Usuário', organizations: 'Organização', stored_files: 'Arquivo' };
+const entityLabels: Record<string, string> = { profiles: 'Usuário', organizations: 'Organização', stored_files: 'Arquivo', leads: 'Lead' };
 function displayLabel(labels: Readonly<Record<string, string>>, value: string) {
     return Object.hasOwn(labels, value) ? labels[value] : value;
 }
