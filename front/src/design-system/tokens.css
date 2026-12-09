@@ -448,8 +448,6 @@
   --ds-mail-workspace-min-height: 24rem;
   --ds-mail-workspace-offset: 13rem;
   --ds-mail-connection-max: 38rem;
-  --ds-ticket-queue-width: minmax(16rem, 1fr);
-  --ds-ticket-detail-width: minmax(0, 2fr);
   --ds-settings-form-max: 64rem;
   --ds-deal-drawer-height: 100dvh;
   --ds-chart-disclosure-max-height: 8rem;
@@ -1195,19 +1193,19 @@ select.ds-type-control.ds-select-external-indicator { appearance: none; }
 .ds-mail-list-pane { inline-size: 100%; }
 .ds-mail-reading-pane { overflow: hidden; }
 .ds-mail-list-tools { flex: 0 1 auto; min-height: 0; max-height: 45%; overflow-y: auto; }
-.ds-mail-message-row, .ds-ticket-row {
+.ds-mail-message-row {
   padding: var(--ds-table-cell-padding) var(--ds-card-padding-inline);
   border-inline-start: var(--ds-space-unit) solid transparent;
   overflow-wrap: anywhere;
   background: var(--card);
   color: var(--foreground);
 }
-.ds-mail-message-row[data-selected="true"], .ds-ticket-row[data-selected="true"] {
+.ds-mail-message-row[data-selected="true"] {
   border-inline-start-color: var(--primary);
   background: var(--surface-subtle);
   color: var(--foreground);
 }
-.ds-mail-message-row:hover, .ds-ticket-row:hover { background: var(--surface-subtle); }
+.ds-mail-message-row:hover { background: var(--surface-subtle); }
 .ds-workspace-detail-section {
   min-width: 0;
   border-top: 1px solid var(--border);
@@ -1216,14 +1214,9 @@ select.ds-type-control.ds-select-external-indicator { appearance: none; }
 .ds-workspace-detail-content { display: grid; min-width: 0; gap: var(--ds-card-gap); margin-block-start: var(--ds-card-gap); }
 .ds-workspace-detail-content > * { min-width: 0; overflow-wrap: anywhere; }
 .ds-workspace-panel-header [data-slot="workspace-panel-title"] { overflow-wrap: anywhere; }
-.ds-ticket-workspace, .ds-knowledge-workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--ds-card-gap); }
 .ds-settings-form { max-inline-size: var(--ds-settings-form-max); }
 @media (min-width: 1024px) {
   .ds-mail-list-pane { inline-size: var(--ds-mail-list-width); border-inline-end-width: 1px; }
-}
-@media (min-width: 1280px) {
-  .ds-ticket-workspace[data-selected="true"] { grid-template-columns: var(--ds-ticket-queue-width) var(--ds-ticket-detail-width); }
-  .ds-knowledge-workspace { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* Shared detail shell is unlayered so the dialog's generic utility defaults cannot override its geometry. */

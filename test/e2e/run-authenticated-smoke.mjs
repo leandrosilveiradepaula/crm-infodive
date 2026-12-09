@@ -13,7 +13,7 @@ const defaultRoutes = [
     '/dashboard', '/pipeline', '/leads', '/contacts', '/customers', '/activities',
     '/contracts', '/proposals', '/products', '/sales', '/sales-orders',
     '/reports', '/goals', '/goals-commissions', '/automations', '/inbox',
-    '/service-desk', '/service-desk/knowledge', '/integrations', '/settings',
+    '/integrations', '/settings',
     '/price-lists', '/design-preview',
 ];
 const viewports = [
@@ -316,13 +316,13 @@ async function assertDirectoryCardGrid(page, expected) {
 
 /** Validate the actual shared controls without changing filters or records. */
 async function assertSharedFilterComposition(page, route) {
-    if (!['/leads','/customers','/contacts','/products','/activities','/contracts','/pipeline','/service-desk','/automations'].includes(route)) return;
+    if (!['/leads','/customers','/contacts','/products','/activities','/contracts','/pipeline','/automations'].includes(route)) return;
     const bar=page.locator('[data-slot="crm-filter-bar"]').filter({has:page.locator('[data-slot="filter-search"]')});
     await bar.waitFor({state:'visible'});
     const result=await bar.evaluate(async (node, route)=>{
         const search=node.querySelector('[data-slot="filter-search"] input');
         const selectors=[...node.querySelectorAll('[data-filter-control]')].filter(e=>e.getClientRects().length);
-        const expected={'/leads':2,'/customers':3,'/contacts':2,'/products':2,'/activities':2,'/contracts':1,'/pipeline':0,'/service-desk':2,'/automations':0}[route];
+        const expected={'/leads':2,'/customers':3,'/contacts':2,'/products':2,'/activities':2,'/contracts':1,'/pipeline':0,'/automations':0}[route];
         if(!search||selectors.length!==expected)return false;
         const elements=[search,...selectors];
         const root=document.documentElement;
@@ -1311,61 +1311,6 @@ async function assertOpportunityDialogKeyboard(page, opener, closeAction) {
     }
 }
 
-// The Service Desk action is a popup button, not a permanent IDREF to a
-// portal that is unmounted while closed. Exercise both actual DOM states.
-async function assertServiceDeskCreateDialog(page,source,capture,artifactDir,screenshotName) {
-    const queue=page.getByRole('region',{name:'Lista de chamados'});
-    const opener=page.getByRole('button',{name:'Novo chamado',exact:true});
-    const form=page.getByRole('form',{name:'Novo chamado'});
-    await queue.waitFor({state:'visible',timeout:8000});
-    async function assertClosed(){
-        if(await form.count())throw Error('CRM_SD_QUEUE_NOT_PRIMARY');
-        const valid=await opener.evaluate(node=>
-            node.getAttribute('aria-haspopup')==='dialog' &&
-            (node.getAttribute('aria-controls')||'').trim().split(/\s+/).filter(Boolean)
-                .every(id=>document.getElementById(id)!==null));
-        if(!valid)throw Error('CRM_SD_CREATE_OPENER_ARIA');
-    }
-    await assertClosed();
-    await opener.focus();
-    await page.keyboard.press('Enter');
-    const dialog=page.getByRole('dialog',{name:'Novo chamado',exact:true});
-    await dialog.waitFor({state:'visible'});
-    await form.waitFor({state:'visible'});
-    // Let the actual finite dialog entrance finish before measuring or auditing.
-    await dialog.evaluate(async node=>{
-        const animations=node.getAnimations({subtree:true}).filter(a=>
-            Number.isFinite(a.effect?.getComputedTiming().endTime));
-        await Promise.allSettled(animations.map(a=>a.finished));
-    });
-    const geometry=await dialog.evaluate(node=>{
-        const box=node.getBoundingClientRect();
-        const submit=node.querySelector('button[type="submit"]')?.getBoundingClientRect();
-        const ids=(node.getAttribute('aria-describedby')||'').trim().split(/\s+/).filter(Boolean);
-        const description=ids.length===1?document.getElementById(ids[0]):null;
-        const descBounds=description?.getBoundingClientRect();
-        return {
-            fits:box.left>=-1&&box.right<=innerWidth+1&&box.top>=-1&&box.bottom<=innerHeight+1&&
-                !!submit&&submit.top>=box.top-1&&submit.bottom<=box.bottom+1,
-            description:!!description&&node.contains(description)&&!!description.textContent?.trim()&&
-                !!descBounds&&descBounds.width>0&&descBounds.height>0&&
-                descBounds.top>=box.top-1&&descBounds.bottom<=box.bottom+1&&
-                getComputedStyle(description).backgroundColor===getComputedStyle(description.parentElement).backgroundColor&&
-                getComputedStyle(description).backgroundColor!=='rgba(0, 0, 0, 0)'
-        };
-    });
-    if(!geometry.fits)throw Error('CRM_SD_CREATE_DIALOG_CLIPPED');
-    if(!geometry.description)throw Error('CRM_SD_CREATE_DESCRIPTION_SURFACE');
-    if(!await assertFormDialogComposition(dialog))throw Error('CRM_SD_SHARED_FORM_COMPOSITION');
-    await assertAutomationDialogIsolation(page,dialog);
-    const audit=await runAxe(page,source);
-    if(capture)await page.screenshot({path:resolve(artifactDir,screenshotName),fullPage:true});
-    await assertOpportunityDialogKeyboard(page,opener);
-    await queue.waitFor({state:'visible'});
-    await assertClosed();
-    return audit;
-}
-
 async function assertOpportunitySections(page, dialog, capture, artifactDir, screenshotPrefix, source) {
     // A secondary destination belongs to the labelled region selected by the
     // combobox, not to a Radix tabpanel whose trigger does not exist.
@@ -1423,7 +1368,7 @@ async function assertOpportunitySections(page, dialog, capture, artifactDir, scr
     });
     if (!moreReadable) throw new Error('CRM_DEAL_MORE_LABEL_CLIPPED');
     await more.click();
-    for (const label of ['Parceiros', 'Clientes', 'Documentos', 'Comunicações', 'Histórico']) {
+    for (const label of ['Parceiros', 'Clientes', 'Documentos', 'Histórico']) {
         if (!(await page.getByRole('option', { name: label, exact: true }).isVisible())) {
             throw new Error('An existing opportunity section is not reachable from the overflow menu.');
         }
@@ -1636,7 +1581,6 @@ async function assertOpportunitySections(page, dialog, capture, artifactDir, scr
     // Exercise the remaining secondary destinations without changing records.
     for (const item of [
         { label: 'Documentos', slug: 'documents' },
-        { label: 'Comunicações', slug: 'omnichannel' },
     ]) {
         await more.click();
         await page.getByRole('option', { name: item.label, exact: true }).click();
@@ -1948,24 +1892,6 @@ try {
                         // the actual disconnected state; do not simulate Graph.
                         await page.getByRole('heading',{name:'Conecte sua conta Office 365',exact:true}).waitFor({state:'visible',timeout:8000});
                         if(await page.getByRole('button',{name:'Nova Mensagem',exact:true}).count())throw Error('INBOX_UNBOUND_COMPOSE_VISIBLE');
-                    }
-                    if (local && profileIndex === 0 && ['/service-desk', '/service-desk/knowledge'].includes(route)) {
-                        // The isolated stack installs the actual module schema.
-                        if(route==='/service-desk') {
-                            const dialogAxe=await assertServiceDeskCreateDialog(page,source,capture,artifactDir,
-                                account.label+'-service-desk-create-'+viewport.name+'-'+theme+'.png');
-                            const dialogIssues=dialogAxe.violationsCount+dialogAxe.incompleteCount;
-                            if(dialogIssues){
-                                a11yFailureCount++;
-                                a11yFailedRoutes.add('/service-desk?create');
-                                const finding={profileIndex,route,state:'service-desk-create',viewport:viewport.name,theme,
-                                    violations:dialogAxe.violations,incomplete:dialogAxe.incomplete};
-                                if(results.failures.length<MAX_A11Y_DIAGNOSTICS)results.failures.push(finding);
-                                process.stderr.write('CRM_SD_CREATE_AXE_DETAIL='+JSON.stringify(finding)+'\n');
-                            }
-                            profileResult.checks.push({route,state:'service-desk-create',viewport:viewport.name,theme,status:dialogIssues?'failed':'passed'});
-                        } else await page.getByRole('heading',{name:'Novo rascunho',exact:true}).waitFor({state:'visible',timeout:8000});
-                        if(await page.getByRole('alert').filter({hasText:'Acesso indisponível'}).count())throw Error('SERVICE_DESK_UNAVAILABLE');
                     }
                     await assertWorkspaceComposition(page, route);
                     if (local && profileIndex === 0) {
@@ -2709,21 +2635,6 @@ try {
                                 });
                             });
                             if (!stagesFit) throw new Error('CRM_FINAL_TABLET_KANBAN_CLIPPED');
-                        }
-                        if (route === '/service-desk') {
-                            phase = 'tablet-service-desk-create';
-                            const dialogAudit=await assertServiceDeskCreateDialog(page,source,capture,artifactDir,
-                                account.label+'-service-desk-create-tablet-'+theme+'.png');
-                            const dialogIssues=dialogAudit.violationsCount+dialogAudit.incompleteCount;
-                            if(dialogIssues){
-                                a11yFailureCount++;
-                                a11yFailedRoutes.add('/service-desk?create');
-                                const finding={profileIndex,route,state:'service-desk-create',viewport:'tablet',theme,
-                                    violations:dialogAudit.violations,incomplete:dialogAudit.incomplete};
-                                if(results.failures.length<MAX_A11Y_DIAGNOSTICS)results.failures.push(finding);
-                                process.stderr.write('CRM_SD_CREATE_AXE_DETAIL='+JSON.stringify(finding)+'\n');
-                            }
-                            profileResult.checks.push({route,state:'service-desk-create',viewport:'tablet',theme,status:dialogIssues?'failed':'passed'});
                         }
                         phase = 'tablet-axe';
                         const audit = await runAxe(page, source);

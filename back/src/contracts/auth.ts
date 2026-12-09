@@ -24,9 +24,7 @@ export type Permission =
     | 'integrations:manage'
     | 'audit:view'
     | 'goals:manage'
-    | 'documents:write'
-    | 'service_desk:access'
-    | 'service_desk:acknowledge_escalation';
+    | 'documents:write';
 
 export interface AuthContextType {
     user: { id: string; email?: string } | null;

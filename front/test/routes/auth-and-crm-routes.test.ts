@@ -73,10 +73,6 @@ const mocks = vi.hoisted(() => ({
     themeUpdateOrg: vi.fn<(theme: 'light' | 'dark') => Promise<{ success: boolean }>>(),
     themeGetUser: vi.fn<() => Promise<'light' | 'dark'>>(),
     themeGetOrg: vi.fn<() => Promise<Record<string, unknown>>>(),
-    serviceDeskWorkspace: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
-    serviceDeskListTickets: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
-    serviceDeskCreateTicket: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
-    serviceDeskUnused: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
     goalsGetUsers: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
     goalsUpdateUser: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
     goalsUnused: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
@@ -146,30 +142,6 @@ vi.mock('@crm/back/services/ThemeService', () => ({
     getOrganizationTheme: mocks.themeGetOrg,
 }));
 
-vi.mock('@crm/back/services/ServiceDeskService', () => ({
-    getServiceDeskWorkspace: mocks.serviceDeskWorkspace,
-    getServiceDeskAccountContext: mocks.serviceDeskUnused,
-    getServiceDeskTicketDetail: mocks.serviceDeskUnused,
-    acknowledgeServiceDeskEscalation: mocks.serviceDeskUnused,
-    assignServiceDeskTicket: mocks.serviceDeskUnused,
-    listServiceDeskTickets: mocks.serviceDeskListTickets,
-    listServiceDeskAccounts: mocks.serviceDeskUnused,
-    listServiceDeskContracts: mocks.serviceDeskUnused,
-    createServiceDeskTicket: mocks.serviceDeskCreateTicket,
-    transitionServiceDeskTicket: mocks.serviceDeskUnused,
-    addServiceDeskComment: mocks.serviceDeskUnused,
-    recordServiceDeskTime: mocks.serviceDeskUnused,
-    listServiceDeskKnowledge: mocks.serviceDeskUnused,
-    createServiceDeskKnowledge: mocks.serviceDeskUnused,
-    updateServiceDeskKnowledge: mocks.serviceDeskUnused,
-    transitionServiceDeskKnowledge: mocks.serviceDeskUnused,
-    linkServiceDeskKnowledge: mocks.serviceDeskUnused,
-    listServiceDeskAttachments: mocks.serviceDeskUnused,
-    requestServiceDeskAttachmentUpload: mocks.serviceDeskUnused,
-    completeServiceDeskAttachmentUpload: mocks.serviceDeskUnused,
-    getServiceDeskAttachmentUrl: mocks.serviceDeskUnused,
-}));
-
 vi.mock('@crm/back/services/GoalsCommissionsService', () => ({
     getUsersWithGoals: mocks.goalsGetUsers,
     updateUserGoals: mocks.goalsUpdateUser,
@@ -197,7 +169,6 @@ import { POST as signupPost } from '@/app/api/auth/signup/route';
 import { POST as logoutPost } from '@/app/api/auth/logout/route';
 import { GET as meGet } from '@/app/api/auth/me/route';
 import { POST as themePost } from '@/app/api/crm/theme/route';
-import { POST as serviceDeskPost } from '@/app/api/crm/service-desk/route';
 import { POST as goalsPost } from '@/app/api/crm/goals/route';
 import { POST as pipelinePost } from '@/app/api/crm/pipeline/route';
 
@@ -630,55 +601,6 @@ describe('CRM domain RPC routes', () => {
                 ok: false,
                 error: { code: 'CRM_UNAUTHENTICATED', message: 'Unauthorized: No active session' },
             });
-        });
-    });
-
-    describe('/api/crm/service-desk', () => {
-        it('executes valid RPC op with arguments', async () => {
-            const tickets = [{ id: 'ticket-1', subject: 'VPN offline' }];
-            mocks.serviceDeskListTickets.mockResolvedValue(tickets);
-
-            const response = await serviceDeskPost(
-                jsonRequest('http://localhost/api/crm/service-desk', {
-                    op: 'listServiceDeskTickets',
-                    args: [{ status: 'open' }],
-                }),
-            );
-
-            expect(response.status).toBe(200);
-            expect(mocks.serviceDeskListTickets).toHaveBeenCalledWith({ status: 'open' });
-            expect(await response.json()).toEqual({ ok: true, data: tickets });
-        });
-
-        it('returns 404 for unknown operation and 405 for wrong method', async () => {
-            const unknownResponse = await serviceDeskPost(
-                jsonRequest('http://localhost/api/crm/service-desk', { op: 'unknownOp' }),
-            );
-            expect(unknownResponse.status).toBe(404);
-
-            const wrongMethodResponse = await serviceDeskPost(
-                new Request('http://localhost/api/crm/service-desk', { method: 'DELETE' }),
-            );
-            expect(wrongMethodResponse.status).toBe(405);
-        });
-
-        it('returns 401 when service rejects with Unauthorized and 403 on Forbidden', async () => {
-            mocks.serviceDeskWorkspace.mockRejectedValueOnce(new Error('Unauthorized: session expired'));
-            const unauth = await serviceDeskPost(
-                jsonRequest('http://localhost/api/crm/service-desk', { op: 'getServiceDeskWorkspace' }),
-            );
-            expect(unauth.status).toBe(401);
-
-            mocks.serviceDeskCreateTicket.mockRejectedValueOnce(
-                new Error('Forbidden: server-side permission required'),
-            );
-            const forbidden = await serviceDeskPost(
-                jsonRequest('http://localhost/api/crm/service-desk', {
-                    op: 'createServiceDeskTicket',
-                    args: [{ subject: 'Test' }],
-                }),
-            );
-            expect(forbidden.status).toBe(403);
         });
     });
 

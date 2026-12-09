@@ -27,7 +27,6 @@ const baseJourneys=[
     'contract-draft-document-pdf-and-internal-acceptance',
     'automation-configure-activate-real-event-task-history',
     'automation-daily-schedule-real-task-and-receipt',
-    'service-desk-actual-ticket-context-and-history',
     'mailbox-disconnect-preserves-crm-session-and-blocks-unbound-cursors',
     'reporting-snapshot-real-scope-and-commercial-values',
     'commercial-recommendation-local-real-acceptance',
