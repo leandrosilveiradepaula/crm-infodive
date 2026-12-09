@@ -1,0 +1,103 @@
+import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { z } from 'zod';
+import { parseBackEnv } from '../lib/env';
+import { logOperationalError } from '../lib/operational-telemetry';
+import * as schema from './schema';
+
+const actorBrand: unique symbol = Symbol('ResolvedActor');
+
+/** Produced only from the trusted identity resolved by PostgreSQL (AD-16). */
+export type Actor = Readonly<{
+    userId: string;
+    organizationId: string;
+    role: 'admin' | 'vendedor' | 'operacoes';
+    [actorBrand]: true;
+}>;
+
+const identitySchema = z.object({
+    authUserId: z.string().trim().min(1),
+    msOid: z.uuid(),
+    email: z.email().trim().nullable(),
+}).strict();
+
+const resolvedActorSchema = z.object({
+    profile_id: z.uuid(),
+    organization_id: z.uuid(),
+    role: z.enum(['admin', 'vendedor', 'operacoes']),
+});
+
+export type ActorIdentity = z.infer<typeof identitySchema>;
+type Database = ReturnType<typeof drizzle<typeof schema>>;
+export type ActorTransaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+
+export class ActorUnavailableError extends Error {
+    constructor() {
+        super('Usuário indisponível ou arquivado. Procure um administrador.');
+        this.name = 'ActorUnavailableError';
+    }
+}
+
+/** The pool and raw Drizzle client remain private; only transaction callbacks
+ * and the inventoried identity function can access them. Env is validated here,
+ * rather than on import, while the running application still uses Supabase. */
+export function createActorDatabase(options: {
+    env?: Record<string, string | undefined>;
+    maxConnections?: number;
+} = {}) {
+    const env = parseBackEnv(options.env);
+    const pool = new Pool({ connectionString: env.DATABASE_URL, max: options.maxConnections ?? 5 });
+    pool.on('error', (error: Error) => logOperationalError('db.pool', error));
+    const db = drizzle(pool, { schema });
+    const issuedActors = new WeakSet<Actor>();
+
+    async function resolveActor(identity: ActorIdentity): Promise<Actor> {
+        const input = identitySchema.parse(identity);
+        const result = await db.execute(sql`SELECT profile_id, organization_id, role
+            FROM public.resolve_actor(${input.authUserId}::text, ${input.msOid}::uuid, ${input.email}::text)`);
+        const parsed = resolvedActorSchema.safeParse(result.rows[0]);
+        if (result.rows.length !== 1 || !parsed.success) throw new ActorUnavailableError();
+        const actor: Actor = Object.freeze({
+            userId: parsed.data.profile_id,
+            organizationId: parsed.data.organization_id,
+            role: parsed.data.role,
+            [actorBrand]: true as const,
+        });
+        issuedActors.add(actor);
+        return actor;
+    }
+
+    async function withActor<T>(actor: Actor, work: (tx: ActorTransaction) => Promise<T>): Promise<T> {
+        // Also enforce provenance at runtime: a cast/spread or an actor from a
+        // different pool must not turn client-supplied tenant IDs into authority.
+        if (!issuedActors.has(actor)) throw new ActorUnavailableError();
+        return db.transaction(async (tx) => {
+            await tx.execute(sql`SELECT set_config('app.organization_id', ${actor.organizationId}, true),
+                set_config('app.user_id', ${actor.userId}, true)`);
+            const active = await tx.query.profiles.findFirst({
+                columns: { id: true },
+                where: (profile, { and, eq }) => and(eq(profile.id, actor.userId), eq(profile.status, 'active')),
+            });
+            if (!active) throw new ActorUnavailableError();
+            return work(tx);
+        });
+    }
+
+    return { resolveActor, withActor, close: () => pool.end() };
+}
+
+let appDatabase: ReturnType<typeof createActorDatabase> | undefined;
+
+function getAppDatabase() {
+    return appDatabase ??= createActorDatabase();
+}
+
+/** Call with the server-verified provider identity, never request body claims. */
+export function resolveActor(identity: ActorIdentity): Promise<Actor> {
+    return getAppDatabase().resolveActor(identity);
+}
+
+export function withActor<T>(actor: Actor, work: (tx: ActorTransaction) => Promise<T>): Promise<T> {
+    return getAppDatabase().withActor(actor, work);
+}

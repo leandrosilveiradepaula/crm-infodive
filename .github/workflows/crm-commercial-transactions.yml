@@ -7,7 +7,8 @@ on:
       - 'back/src/db/**'
       - 'back/drizzle.config.ts'
       - 'back/src/lib/env.ts'
-      - 'back/test/db-foundation.pg.test.ts'
+      - 'back/test/db/**'
+      - 'back/src/repositories/**'
       - 'docker-compose.yml'
       - 'back/src/services/AccountService.ts'
       - 'back/src/services/SettingsService.ts'
@@ -134,4 +135,4 @@ jobs:
         env:
           CRM_FOUNDATION_PG_DSN: 'postgresql://crm_ci:crm_ci@127.0.0.1:5432/crm_foundation_test'
           CRM_FOUNDATION_PG_REQUIRED: 'true'
-        run: npx --workspace=back vitest run test/db-foundation.pg.test.ts
+        run: npx --workspace=back vitest run test/db/
