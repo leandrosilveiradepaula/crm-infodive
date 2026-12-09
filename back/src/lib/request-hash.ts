@@ -14,12 +14,12 @@ async function canonicalValue(value: unknown): Promise<unknown> {
                 bytes: Buffer.from(await entry.arrayBuffer()).toString('base64') }];
         }));
         // Field order is significant for repeated form fields, like array order.
-        return { form: entries };
+        return ['form', entries];
     }
-    if (Array.isArray(value)) return Promise.all(value.map(canonicalValue));
+    if (Array.isArray(value)) return ['array', await Promise.all(value.map(canonicalValue))];
     if (value !== null && typeof value === 'object') {
-        return Object.fromEntries(await Promise.all(Object.keys(value).sort().map(async (key) =>
-            [key, await canonicalValue((value as Record<string, unknown>)[key])])));
+        return ['object', await Promise.all(Object.keys(value).sort().map(async (key) =>
+            [key, await canonicalValue((value as Record<string, unknown>)[key])]))];
     }
     if (value === null || typeof value === 'string' || typeof value === 'boolean'
         || (typeof value === 'number' && Number.isFinite(value))) return value;

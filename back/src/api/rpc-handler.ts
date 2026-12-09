@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import { CrmApiError, CRM_ERRORS, rpcPayloadSchema, type CrmErrorCode } from '../contracts/api-rpc';
 import { idempotencyKeySchema, type StoredRpcResponse } from '../contracts/request-protection';
 import { withActor, type Actor, type ActorTransaction } from '../db/actor';
+import { hasDatabaseDetails } from '../lib/database-error';
 import { EnvValidationError, parseRpcEnv } from '../lib/env';
 import { logOperationalError } from '../lib/operational-telemetry';
 import { executeIdempotentRpc, serializeRpcFailure, serializeRpcSuccess } from '../services/IdempotencyService';
@@ -75,14 +76,6 @@ function legacyOperation(domain: string, handler: DomainRpcHandler): RpcOperatio
             return serializeRpcSuccess(await (handler as (...params: unknown[]) => Promise<unknown>)(...args));
         },
     };
-}
-
-function hasDatabaseDetails(error: unknown, seen = new Set<object>()): boolean {
-    if (!error || typeof error !== 'object' || seen.has(error)) return false;
-    seen.add(error);
-    if ('details' in error || 'hint' in error) return true;
-    if ('code' in error && typeof error.code === 'string' && /^[0-9A-Z]{5}$/.test(error.code)) return true;
-    return 'cause' in error && hasDatabaseDetails(error.cause, seen);
 }
 
 function classifyError(error: unknown, legacy: boolean): CrmApiError {

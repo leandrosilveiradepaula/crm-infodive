@@ -274,6 +274,21 @@ describe.skipIf(!pgDsn)('request protection (PostgreSQL 18.7, Story 3.5)', () =>
         expect((await ops.query(`SELECT id FROM public.audit_events WHERE "after" ->> 'email' = $1`, [email])).rows).toHaveLength(0);
     });
 
+    it.each([{ details: 'Synthetic private row' }, { hint: 'Synthetic private schema' }, { cause: { code: '23505' } }])
+        ('sanitizes typed errors containing database details and never caches them: %j', async (details) => {
+            const key = randomUUID();
+            const error = Object.assign(new CrmApiError('CRM_CONFLICT', 'Synthetic private failure'), details);
+            const work = vi.fn(async () => { throw error; });
+            const handle = handlerFor(actorA, work);
+            for (let attempt = 0; attempt < 2; attempt++) {
+                const response = await handle(request(key));
+                expect(response.status).toBe(500);
+                expect(await response.json()).toEqual({ ok: false, error: { code: 'CRM_INTERNAL', message: CRM_ERRORS.CRM_INTERNAL.message } });
+            }
+            expect(work).toHaveBeenCalledTimes(2); expect(await cached(key)).toHaveLength(0);
+            expect(logError).toHaveBeenCalledTimes(2);
+        });
+
     it('expires after 24 hours and deletes an expired response before reusing its key', async () => {
         const key = randomUUID(); const work = vi.fn(async () => randomUUID());
         const handle = handlerFor(actorA, work);

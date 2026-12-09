@@ -1,6 +1,7 @@
 import { CrmApiError, type RpcEnvelope } from '../contracts/api-rpc';
 import type { StoredRpcResponse } from '../contracts/request-protection';
 import { withActor, type Actor, type ActorTransaction } from '../db/actor';
+import { hasDatabaseDetails } from '../lib/database-error';
 import { parseRequestProtectionEnv } from '../lib/env';
 import { hashRequestIdentifier, hashRpcArguments } from '../lib/request-hash';
 import { deleteExpiredIdempotencyKeys, findIdempotencyResponse, lockIdempotencyKey,
@@ -38,7 +39,7 @@ export async function executeIdempotentRpc(input: {
         try {
             response = await tx.transaction(async (actionTx) => serializeRpcSuccess(await work(actionTx)));
         } catch (error) {
-            if (!(error instanceof CrmApiError) || error.status < 400 || error.status >= 500) throw error;
+            if (!(error instanceof CrmApiError) || hasDatabaseDetails(error) || error.status < 400 || error.status >= 500) throw error;
             response = serializeRpcFailure(error);
         }
         await storeIdempotencyResponse(tx, { operation: input.operation, keyHash, requestHash, response });

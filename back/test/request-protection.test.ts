@@ -108,4 +108,11 @@ describe('canonical request fingerprints', () => {
         expect(hashRequestIdentifier(SECRET, 'rate-limit:login', token)).not.toBe(keyHash);
         expect(hashRequestIdentifier(`${SECRET}-rotated`, 'idempotency-key', token)).not.toBe(keyHash);
     });
+
+    it('distinguishes a form from JSON imitating its canonical fields', async () => {
+        const form = new FormData(); form.set('note', 'synthetic');
+        const formHash = await hashRpcArguments(SECRET, [form]);
+        expect(await hashRpcArguments(SECRET, [{ form: [['note', { text: 'synthetic' }]] }])).not.toBe(formHash);
+        expect(await hashRpcArguments(SECRET, [['form', [['note', { text: 'synthetic' }]]]])).not.toBe(formHash);
+    });
 });
