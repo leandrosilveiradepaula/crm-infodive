@@ -27,6 +27,8 @@ Informações que **não estão no código** e que alguém precisa saber antes d
 
 > **Nota (história 3.1 — fundação do banco novo):** As migrations legadas do Supabase foram arquivadas sem alteração de conteúdo em `back/supabase/migrations-archive/` (fora do caminho aplicável) e o schema novo versionado com Drizzle nasceu em `back/src/db/schema/` e `back/db/migrations/` (com papéis em `back/db/bootstrap-roles.sql`). **A produção atual no Supabase não é alterada por essa mudança**; nada do app passa a usar o banco novo até os épicos de porte e o cutover humano no Épico 11.
 
+> **História 3.2 — perfis e ator no banco novo:** `0002_profiles_actor_rls` cria `profiles`, o vínculo de identidade `resolve_actor` e os grants por coluna; também revoga DELETE de `organizations` para `crm_app`. `profiles` tem RLS sem FORCE: seu dono `crm_migrator` resolve o primeiro login sem contexto exclusivamente pela função `resolve_actor` (AD-16), com `search_path` fixo e EXECUTE apenas para `crm_app`. `crm_ops` mantém a exceção operacional de DML e `crm_backup`, a de leitura. A aplicação atual, incluindo `requireSessionContext`, permanece no Supabase; nenhuma migration nova foi aplicada em ambiente hospedado.
+
 O repositório **não bate 1:1** com o histórico do banco de produção. Havia 72 SQLs no repo contra 55 versões registradas. As migrations históricas que faltam **não podem** ser reaplicadas em massa. Nunca rode `supabase db push`, `db reset` nem replay do diretório inteiro contra produção.
 
 Para verificar: `supabase migration list --linked` ou `select version from supabase_migrations.schema_migrations order by 1`.
