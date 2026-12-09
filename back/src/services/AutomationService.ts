@@ -13,6 +13,13 @@ function asRecord(value: unknown): Record<string, unknown> | null {
         ? (value as Record<string, unknown>)
         : null;
 }
+const TIME_BASED_UNAVAILABLE_ERROR = 'Automação por tempo não está disponível nesta versão.';
+
+function isTimeBasedTrigger(trigger: unknown): boolean {
+    const record = asRecord(trigger);
+    return record?.type === 'time_based';
+}
+
 function mapRule(raw:unknown,org:string):Automation {
     const row=asRecord(raw);
     const trigger=asRecord(row?.trigger);
@@ -27,9 +34,10 @@ function mapRule(raw:unknown,org:string):Automation {
         .map((item)=>asRecord(item))
         .filter((a): a is Record<string, unknown> => Boolean(a && typeof a.type === 'string'))
         .map((a)=>({...a,config:asRecord(a.config)??{}})) as unknown as Automation['actions'];
+    const runtimeState=trigger.type==='time_based'?'legacy':row.runtime_state;
     return {id:row.id,name:row.name,description:typeof row.description==='string'?row.description:'',
         category:row.category as Automation['category'],
-        enabled:row.enabled,runtimeState:row.runtime_state,revision:row.revision,
+        enabled:row.enabled,runtimeState,revision:row.revision,
         trigger:{type:trigger.type as Automation['trigger']['type'],config:(asRecord(trigger.config)??{}) as Automation['trigger']['config']},
         conditions:row.conditions as Automation['conditions'],
         actions,
@@ -72,15 +80,14 @@ export class AutomationService {
         const history:AutomationExecution[]=data.history.map((item:unknown)=>{
             const r=asRecord(item);
             if(!r||typeof r.id!=='string'||!UUID.test(r.id)||(r.status!=='success'&&r.status!=='failed'&&r.status!=='skipped')||
-                (r.trigger!=='deal_created'&&r.trigger!=='deal_moved'&&r.trigger!=='time_based')||typeof r.executed_at!=='string')
+                (r.trigger!=='deal_created'&&r.trigger!=='deal_moved')||typeof r.executed_at!=='string')
                 throw new Error('Execução inválida.');
-            if(r.trigger==='time_based'&&(typeof r.scheduled_for!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(r.scheduled_for))) throw new Error('Data programada inválida.');
             const actionCount=count(r.action_count);
             if((r.status==='success')!==(actionCount>0)|| (r.status==='success'&&r.reason!==null))
                 throw new Error('Recibo de execução inválido.');
             const reasonKey=typeof r.reason==='string'?r.reason:null;
             return {id:r.id,automationId:id,executedAt:r.executed_at,status:r.status,trigger:r.trigger,
-                actions:[],actionCount,scheduledFor:r.trigger==='time_based'?(r.scheduled_for as string):undefined,
+                actions:[],actionCount,
                 error:reasonKey?reasons[reasonKey]??'Execução não concluída.':undefined};
         });
         if(history.length>100||history.length>automation.executionCount||new Set(history.map(r=>r.id)).size!==history.length)
@@ -109,12 +116,27 @@ export class AutomationService {
         }
     }
     static async createAutomation(userId:string,organizationId:string,rule:Partial<Automation>){
+        if(isTimeBasedTrigger(rule.trigger)) return {success:false as const,error:TIME_BASED_UNAVAILABLE_ERROR};
         return this.mutate(userId,organizationId,'create',null,null,payload(rule));
     }
     static async updateAutomation(userId:string,id:string,organizationId:string,rule:Partial<Automation>){
+        if(isTimeBasedTrigger(rule.trigger)) return {success:false as const,error:TIME_BASED_UNAVAILABLE_ERROR};
         return this.mutate(userId,organizationId,'update',id,rule.revision??null,payload(rule));
     }
     static async toggleAutomation(userId:string,id:string,organizationId:string,enabled:boolean,revision:string){
+        if(!id||!UUID.test(id)||!revision||!HASH.test(revision)){
+            return {success:false as const,error:'Atualize o fluxo antes de continuar.'};
+        }
+        if(enabled){
+            const {data,error}=await createAdminClient().rpc('crm_read_automations',{p_org:organizationId,p_actor:userId,p_id:id});
+            const automationRow=asRecord(data?.automation);
+            if(error||data?.success!==true||automationRow?.id!==id){
+                return {success:false as const,error:commercialRpcError(error,'Não foi possível consultar o fluxo.')};
+            }
+            if(isTimeBasedTrigger(automationRow.trigger)){
+                return {success:false as const,error:TIME_BASED_UNAVAILABLE_ERROR};
+            }
+        }
         return this.mutate(userId,organizationId,'toggle',id,revision,{enabled});
     }
     static async deleteAutomation(userId:string,id:string,organizationId:string,revision:string){

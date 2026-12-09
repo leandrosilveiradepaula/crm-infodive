@@ -4,7 +4,6 @@ export type TriggerType =
     | 'deal_created'
     | 'activity_created'
     | 'proposal_sent'
-    | 'time_based'
     | 'field_updated'
     | 'deal_stagnant'
     | 'proposal_not_viewed'
@@ -40,7 +39,6 @@ export interface Trigger {
         stage?: string;
         days?: number;
         field?: string;
-        dailyAt?: string;
         value?: AutomationScalarValue;
         [key: string]: unknown;
     };
@@ -73,7 +71,6 @@ export interface AutomationExecution {
     id: string;
     automationId: string;
     executedAt: string;
-    scheduledFor?: string;
     status: 'success' | 'failed' | 'skipped';
     trigger: string;
     actions: string[];
