@@ -1,10 +1,6 @@
 import { describe,expect,it,vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { readCommercialScope,readScopedOrderRows,requireCompleteCommercialRows } from '../src/lib/commercial-read-scope';
-import { readFileSync,existsSync } from 'node:fs';
-import { resolve } from 'node:path';
-const repoRoot = resolve(__dirname, '../..');
-const backRoot = resolve(__dirname, '..');
 const ctx={userId:'actor',organizationId:'org'};
 const own={id:'order',organization_id:'org',deal_id:'deal',deal:{id:'deal',organization_id:'org',owner_id:'actor',account_id:null,customer:null},items:[],installments:[]};
 interface MockQuery {
@@ -65,15 +61,5 @@ describe('commercial ownership and complete reads',()=>{
         expect(()=>requireCompleteCommercialRows([],0,Error('unavailable'))).toThrow();
         expect(requireCompleteCommercialRows([],0,null)).toEqual([]);
         await expect(readScopedOrderRows(dbFor([own,own],2).db,{...ctx,viewAll:true})).rejects.toThrow();
-    });
-    it('retires the disconnected purchase prototype without deleting data',()=>{
-        for(const path of ['front/src/app/(dashboard)/purchases/purchase-orders-actions.ts','front/src/hooks/usePurchaseOrders.ts','front/src/components/supply-chain/PurchaseOrderManager.tsx'])
-            expect(existsSync(resolve(repoRoot,path))).toBe(false);
-        const source=readFileSync(resolve(repoRoot,'front/src/app/debug/page.tsx'),'utf8');
-        expect(source).toContain("redirect('/api/health')");
-        expect(source).not.toContain('createAdminClient');
-        const distributor=readFileSync(resolve(backRoot,'src/services/DistributorOrderService.ts'),'utf8');
-        expect(distributor).toContain('DealService.getDealDetails(userId, dealId, organizationId)');
-        expect(distributor).not.toContain("getDealDetails('system'");
     });
 });

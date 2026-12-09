@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { countViolations, compareCounts, countOperationalTypographyViolations, countSemanticTypographyOverrides } from '../scripts/check-design-token-policy.mjs';
+import {
+  countViolations,
+  compareCounts,
+  countOperationalTypographyViolations,
+  countSemanticTypographyOverrides,
+  findOperationalFormTypographyIssues,
+} from '../scripts/check-design-token-policy.mjs';
 
 test('detects local palette, gradients, typography, radius and shadows', () => {
   const counts = countViolations('bg-gradient-to-r from-blue-50 to-white text-emerald-600 text-[9px] rounded-xl shadow-lg');
@@ -40,4 +46,23 @@ test('one semantic role owns the entire typography tuple', () => {
   assert.equal(countSemanticTypographyOverrides('ds-type-body sm:text-body-ui'), 1);
   assert.equal(countSemanticTypographyOverrides('className="ds-type-emphasis text-foreground"'), 0);
   assert.equal(countSemanticTypographyOverrides('className="ds-type-metadata-emphasis text-muted-foreground"'), 0);
+});
+
+test('operational form typography enforces ds-type-control and central select contract', () => {
+  assert.deepEqual(
+    findOperationalFormTypographyIssues('front/src/components/example.tsx', '<input className="ds-type-control" /><input type="checkbox" /><NativeSelect className="ds-type-control" />'),
+    [],
+  );
+  assert.equal(
+    findOperationalFormTypographyIssues('front/src/components/example.tsx', '<input className="ds-type-body" />').length,
+    1,
+  );
+  assert.equal(
+    findOperationalFormTypographyIssues('front/src/components/example.tsx', '<select className="ds-type-control appearance-none" />').length,
+    2,
+  );
+  assert.deepEqual(
+    findOperationalFormTypographyIssues('front/src/components/ui/native-select.tsx', '<select className="ds-type-control" />'),
+    [],
+  );
 });
