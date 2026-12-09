@@ -1,3 +1,11 @@
+## Owner-authorized native Responses source audit
+
+Mission: `cont-telemetry-47da685227967fc1da1a7882`; source: `2cb9da452e88c4000b7eda26a79d6ed32209f7a9`; branch: `codex/crm-autonomo-operations-2cb9da452e88`. Draft-only authorization under root-owned program r2-20261209. Human merge only.
+
+Goal: Audit operational telemetry failure isolation: randomUUID and the initial performance clock are outside the protected block; demonstrate whether metadata failure prevents a legitimate handler before fixing. Audit safe response metadata, preserving existing operation names, request-id contract, privacy, stream and cookie behavior. Fix only demonstrated defects with a new regression; otherwise no_change. Never emit payloads, identifiers, raw errors, tokens or external calls.
+
+Generated paths: `src/lib/operational-telemetry.ts`, `src/services/__tests__/crm-autonomo-operations-audit-47da685227967fc1.test.ts`. Model did not execute tests. Required CRM validation, PG16/17 and real authenticated local QA on the exact head. No deployment, schema, provider or role changes.
+
 ## Owner-enabled CRM autonomous backlog — Operacao, integracoes e limites de IA
 
 The owner enabled the resident CRM agent to perform cohesive development blocks without repetitive approvals. This task is generated from the root-owned installed campaign policy; it authorizes isolated work, commits and one same-repository draft PR for this block only. Human merge, production/migration, cost-expansion and role-policy gates remain mandatory. Source snapshot: `a9befc8b55f7e6761232843e5654d7096ae844a2`; candidate branch: `codex/crm-autonomo-operations-a9befc8b55f7`. References (historical; revalidate): #23, #24, #20.
