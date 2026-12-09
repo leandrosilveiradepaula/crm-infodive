@@ -1,23 +1,7 @@
 // Tipos para o sistema de automações
-export type TriggerType =
-    | 'deal_moved'
-    | 'deal_created'
-    | 'activity_created'
-    | 'proposal_sent'
-    | 'field_updated'
-    | 'deal_stagnant'
-    | 'proposal_not_viewed'
-    | 'deal_value_zero'
-    | 'deal_no_products';
+export type TriggerType = 'deal_moved' | 'deal_created';
 
-export type ActionType =
-    | 'create_task'
-    | 'send_email'
-    | 'send_notification'
-    | 'update_field'
-    | 'create_activity'
-    | 'move_deal'
-    | 'assign_to';
+export type ActionType = 'create_task';
 
 export type ConditionOperator =
     | 'equals'
@@ -97,15 +81,6 @@ export interface Automation {
     skippedCount?: number;
     runtimeState?: 'ready' | 'legacy' | 'invalid';
     revision?: string;
-}
-
-export interface EmailTemplate {
-    id: string;
-    name: string;
-    subject: string;
-    body: string;
-    variables: string[];
-    category: 'welcome' | 'followup' | 'proposal' | 'thank_you' | 'reengagement' | 'reminder';
 }
 
 export interface AutomationStats {

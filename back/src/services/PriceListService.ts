@@ -9,17 +9,10 @@ import {
     type PriceListItem,
 } from '../contracts/price-list-import';
 import { assembleSupplierCostReferences, SUPPLIER_BATCH_LIMIT } from '../contracts/supplier-cost-references';
-import type { ColumnMapping, ParsedRow } from '../contracts/excel';
 
 export type PriceList = PriceListSummary;
-export interface PriceListTemplate {
-    id: string;
-    manufacturer: string;
-    column_mapping: ColumnMapping;
-}
 
 const unavailable = 'Não foi possível consultar as tabelas de preço.';
-const legacyDisabled = 'Utilize a nova importação com prévia e confirmação.';
 
 function publicError(error: unknown) {
     const value = error as { message?: string; code?: string };
@@ -258,59 +251,4 @@ export async function confirmPriceListAction(input: unknown, expected: unknown, 
     } catch (error) {
         return { success: false as const, error: publicError(error) };
     }
-}
-
-// These disconnected legacy entrypoints lacked a currency, an atomic receipt,
-// and an immutable history contract. Keep them fail-closed, including direct calls
-// from stale clients; no attempt to query non-existent legacy tables.
-export async function importPriceListAction(
-    _name: string,
-    _manufacturer: string,
-    _fileName: string,
-    _products: ParsedRow[],
-) {
-    void _name;
-    void _manufacturer;
-    void _fileName;
-    void _products;
-    try {
-        await requirePermission('products:edit');
-    } catch {
-        return { success: false as const, error: legacyDisabled };
-    }
-    return { success: false as const, error: legacyDisabled };
-}
-
-export async function saveTemplateAction(_manufacturer: string, _mapping: ColumnMapping) {
-    void _manufacturer;
-    void _mapping;
-    try {
-        await requirePermission('products:edit');
-    } catch {
-        return { success: false as const, error: legacyDisabled };
-    }
-    return { success: false as const, error: legacyDisabled };
-}
-
-export async function getTemplateAction(_manufacturer: string) {
-    void _manufacturer;
-    try {
-        await requirePermission('products:edit');
-    } catch {
-        return { success: false as const, error: legacyDisabled };
-    }
-    return { success: false as const, error: legacyDisabled };
-}
-
-export async function deletePriceListAction(_id: string) {
-    void _id;
-    try {
-        await requirePermission('products:delete');
-    } catch {
-        return { success: false as const, error: 'Operação não permitida.' };
-    }
-    return {
-        success: false as const,
-        error: 'O histórico de importações é preservado e não pode ser excluído.',
-    };
 }

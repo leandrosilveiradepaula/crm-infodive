@@ -98,15 +98,11 @@ describe('direct Server Action RBAC, not UI hiding',()=>{
 
   it('denies price-list reads and writes even when the action returns a failure envelope',async ()=>{
     const attempts=[
-      ()=>priceLists.saveTemplateAction('vendor',{} as Parameters<typeof priceLists.saveTemplateAction>[1]),
-      ()=>priceLists.importPriceListAction('list','vendor','file.csv',[]),
-      ()=>priceLists.deletePriceListAction(ID),
       ()=>priceLists.getPriceLists(),
       ()=>priceLists.getPriceListItems(ID),
       ()=>priceLists.getSupplierCostReferences(ID),
       ()=>priceLists.previewPriceListAction({}),
       ()=>priceLists.confirmPriceListAction({},[],ID),
-      ()=>priceLists.getTemplateAction('vendor'),
     ];
     for(const attempt of attempts){
       const result=await attempt();

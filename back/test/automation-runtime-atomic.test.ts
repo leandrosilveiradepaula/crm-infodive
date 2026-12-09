@@ -127,6 +127,43 @@ describe('automation runtime server authority',()=>{
         const activatedMoved = await toggleAutomation(ID, true, revision);
         expect(activatedMoved).toMatchObject({ success: true, data: { id: ID, enabled: true, trigger: { type: 'deal_moved' } } });
     });
+    it('refuses non-existent triggers and actions and no longer exposes getTemplates',async()=>{
+        const unsupportedTrigger = {
+            ...definition,
+            trigger: { type: 'deal_stagnant', config: {} },
+        } as unknown as Partial<Automation>;
+        const unsupportedAction = {
+            ...definition,
+            actions: [{ type: 'send_email', config: { title: 'Enviar' } }],
+        } as unknown as Partial<Automation>;
+
+        expect(await createAutomation(unsupportedTrigger)).toEqual({
+            success: false,
+            error: 'Gatilho ou ação de automação não suportado nesta versão.',
+        });
+        expect(await updateAutomation(ID, { ...unsupportedAction, revision })).toEqual({
+            success: false,
+            error: 'Gatilho ou ação de automação não suportado nesta versão.',
+        });
+        expect(mock.rpc).not.toHaveBeenCalled();
+
+        mock.rpc.mockResolvedValueOnce({
+            data: {
+                success: true,
+                automation: { ...row, trigger: { type: 'proposal_sent', config: {} } },
+                history: [],
+            },
+            error: null,
+        });
+        expect(await toggleAutomation(ID, true, revision)).toEqual({
+            success: false,
+            error: 'Gatilho ou ação de automação não suportado nesta versão.',
+        });
+
+        const automationsApi = await import('../src/api/automations');
+        expect('getTemplates' in automationsApi).toBe(false);
+        expect('getTemplates' in AutomationService).toBe(false);
+    });
     it('does not query rules for a revoked session',async()=>{
         mock.session.mockRejectedValue(new Error('Unauthorized'));
         await expect(getAutomationWorkspace()).rejects.toThrow();

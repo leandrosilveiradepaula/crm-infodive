@@ -11,7 +11,6 @@ const ADMIN_EVENT_PERMISSIONS = {
   'organization.save': 'settings:manage_organization',
   'pipeline.save': 'settings:configure_pipeline',
   'products.pricelist.update': 'products:edit',
-  'products.pricelist.delete': 'products:delete',
 } as const satisfies Record<string, Permission>;
 
 export type AdminAuditEvent = keyof typeof ADMIN_EVENT_PERMISSIONS;

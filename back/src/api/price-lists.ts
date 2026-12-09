@@ -4,16 +4,11 @@ import {
     getSupplierCostReferences,
     previewPriceListAction,
     confirmPriceListAction,
-    importPriceListAction,
-    saveTemplateAction,
-    getTemplateAction,
-    deletePriceListAction,
     type PriceList,
-    type PriceListTemplate,
 } from '../services/PriceListService';
 import { createDomainRpcHandler } from './rpc-handler';
 
-export type { PriceList, PriceListTemplate };
+export type { PriceList };
 
 export {
     getPriceLists,
@@ -21,10 +16,6 @@ export {
     getSupplierCostReferences,
     previewPriceListAction,
     confirmPriceListAction,
-    importPriceListAction,
-    saveTemplateAction,
-    getTemplateAction,
-    deletePriceListAction,
 };
 
 export const handlePriceListsApi = createDomainRpcHandler('price-lists', {
@@ -33,8 +24,4 @@ export const handlePriceListsApi = createDomainRpcHandler('price-lists', {
     getSupplierCostReferences,
     previewPriceListAction,
     confirmPriceListAction,
-    importPriceListAction,
-    saveTemplateAction,
-    getTemplateAction,
-    deletePriceListAction,
 });

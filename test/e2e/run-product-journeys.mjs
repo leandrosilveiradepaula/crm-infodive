@@ -830,13 +830,13 @@ try {
     });
     await scenario('real-orders-list-and-status-write',async()=>{
         check(order&&seedDeal,'DEPENDENCY');
-        await go(page,'/sales-orders');
+        await go(page,'/sales?tab=orders');
         const row=page.getByRole('row').filter({hasText:seedDeal.title}).first();
         await row.waitFor({state:'visible'});
         await row.getByRole('button',{name:'Mudar para Entregue'}).click();
         const changed=await persisted(()=>db.from('sales_orders').select('id,status,total_value').eq('organization_id',org).eq('id',order.id).eq('status','entregue'),'ORDER_STATUS');
         check(Number(changed.total_value)===Number(order.total_value),'ORDER_AMOUNT_CHANGED');
-        await go(page,'/sales-orders'); await page.getByRole('row').filter({hasText:seedDeal.title}).first().getByText('Entregue',{exact:true}).waitFor({state:'visible'});
+        await go(page,'/sales?tab=orders'); await page.getByRole('row').filter({hasText:seedDeal.title}).first().getByText('Entregue',{exact:true}).waitFor({state:'visible'});
         await capture(page,'journey-order-reopened');
     });
     await scenario('sales-owner-read-scope-and-debug-retirement',async()=>{
@@ -863,11 +863,11 @@ try {
         check(adminPayload.success===true&&Array.isArray(adminPayload.alerts)&&
             adminPayload.alerts.some(a=>a.orderId===ownOrder.id&&a.type==='pagamento_atrasado')&&
             adminPayload.alerts.some(a=>a.orderId===order.id&&a.type==='pagamento_atrasado'),'SALES_SCOPE_ADMIN_BOTH_ALERTS');
-        await go(page,'/sales-orders');
+        await go(page,'/sales?tab=orders');
         await page.getByRole('row').filter({hasText:ownTitle}).first().waitFor({state:'visible'});
         await page.getByRole('row').filter({hasText:seedDeal.title}).first().waitFor({state:'visible'});
         const seller=await newPage(); await login(seller,sellerAccount);
-        await go(seller,'/sales-orders');
+        await go(seller,'/sales?tab=orders');
         await seller.getByRole('row').filter({hasText:ownTitle}).first().waitFor({state:'visible'});
         check(await seller.getByRole('row').filter({hasText:seedDeal.title}).count()===0,'SALES_SCOPE_FOREIGN_OWNER');
         const alerts=await seller.request.get(base+'/api/sales/alerts');
@@ -875,10 +875,12 @@ try {
         const payload=await alerts.json();
         check(payload.success===true&&Array.isArray(payload.alerts)&&payload.alerts.some(a=>a.orderId===ownOrder.id&&a.type==='pagamento_atrasado')&&
             !payload.alerts.some(a=>a.orderId===order.id),'SALES_SCOPE_ALERTS_OWNERSHIP');
-        const debug=await seller.request.get(base+'/debug');
-        check(debug.status()===403&&(await debug.json()).error==='Acesso negado.','DEBUG_ROLE_DENIED');
-        const adminDebug=await page.request.get(base+'/debug');
-        check(adminDebug.status()===200&&Object.keys(await adminDebug.json()).sort().join(',')==='checks,status','DEBUG_NO_RECORDS');
+        const debugPage=await page.request.get(base+'/debug');
+        check(debugPage.status()===404,'DEBUG_ROUTE_REMOVED');
+        const healthDenied=await seller.request.get(base+'/api/health');
+        check(healthDenied.status()===403&&(await healthDenied.json()).error==='Acesso negado.','HEALTH_ROLE_DENIED');
+        const adminHealth=await page.request.get(base+'/api/health');
+        check(adminHealth.status()===200&&Object.keys(await adminHealth.json()).sort().join(',')==='checks,status','HEALTH_NO_RECORDS');
         await capture(seller,'journey-sales-owner-scope');
     });
     await scenario('independent-tenant-and-api-boundary',async()=>{

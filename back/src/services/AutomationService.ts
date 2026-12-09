@@ -1,5 +1,5 @@
 import { createAdminClient } from '../lib/supabase/admin';
-import type { Automation, AutomationExecution, EmailTemplate } from '../contracts/automation';
+import type { Automation, AutomationExecution } from '../contracts/automation';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -14,10 +14,31 @@ function asRecord(value: unknown): Record<string, unknown> | null {
         : null;
 }
 const TIME_BASED_UNAVAILABLE_ERROR = 'Automação por tempo não está disponível nesta versão.';
+const UNSUPPORTED_DEFINITION_ERROR = 'Gatilho ou ação de automação não suportado nesta versão.';
+const SUPPORTED_TRIGGERS = new Set(['deal_created', 'deal_moved']);
+const SUPPORTED_ACTIONS = new Set(['create_task']);
 
 function isTimeBasedTrigger(trigger: unknown): boolean {
     const record = asRecord(trigger);
     return record?.type === 'time_based';
+}
+
+function unsupportedRuleError(trigger: unknown, actions: unknown): string | null {
+    if (isTimeBasedTrigger(trigger)) return TIME_BASED_UNAVAILABLE_ERROR;
+    const triggerRecord = asRecord(trigger);
+    if (!triggerRecord || typeof triggerRecord.type !== 'string' || !SUPPORTED_TRIGGERS.has(triggerRecord.type)) {
+        return UNSUPPORTED_DEFINITION_ERROR;
+    }
+    if (!Array.isArray(actions) || actions.length === 0) {
+        return UNSUPPORTED_DEFINITION_ERROR;
+    }
+    for (const action of actions) {
+        const actionRecord = asRecord(action);
+        if (!actionRecord || typeof actionRecord.type !== 'string' || !SUPPORTED_ACTIONS.has(actionRecord.type)) {
+            return UNSUPPORTED_DEFINITION_ERROR;
+        }
+    }
+    return null;
 }
 
 function mapRule(raw:unknown,org:string):Automation {
@@ -34,7 +55,10 @@ function mapRule(raw:unknown,org:string):Automation {
         .map((item)=>asRecord(item))
         .filter((a): a is Record<string, unknown> => Boolean(a && typeof a.type === 'string'))
         .map((a)=>({...a,config:asRecord(a.config)??{}})) as unknown as Automation['actions'];
-    const runtimeState=trigger.type==='time_based'?'legacy':row.runtime_state;
+    const runtimeState =
+        !SUPPORTED_TRIGGERS.has(trigger.type) || actions.some((a) => !SUPPORTED_ACTIONS.has(a.type))
+            ? 'legacy'
+            : row.runtime_state;
     return {id:row.id,name:row.name,description:typeof row.description==='string'?row.description:'',
         category:row.category as Automation['category'],
         enabled:row.enabled,runtimeState,revision:row.revision,
@@ -116,11 +140,13 @@ export class AutomationService {
         }
     }
     static async createAutomation(userId:string,organizationId:string,rule:Partial<Automation>){
-        if(isTimeBasedTrigger(rule.trigger)) return {success:false as const,error:TIME_BASED_UNAVAILABLE_ERROR};
+        const unsupported=unsupportedRuleError(rule.trigger,rule.actions);
+        if(unsupported) return {success:false as const,error:unsupported};
         return this.mutate(userId,organizationId,'create',null,null,payload(rule));
     }
     static async updateAutomation(userId:string,id:string,organizationId:string,rule:Partial<Automation>){
-        if(isTimeBasedTrigger(rule.trigger)) return {success:false as const,error:TIME_BASED_UNAVAILABLE_ERROR};
+        const unsupported=unsupportedRuleError(rule.trigger,rule.actions);
+        if(unsupported) return {success:false as const,error:unsupported};
         return this.mutate(userId,organizationId,'update',id,rule.revision??null,payload(rule));
     }
     static async toggleAutomation(userId:string,id:string,organizationId:string,enabled:boolean,revision:string){
@@ -133,19 +159,14 @@ export class AutomationService {
             if(error||data?.success!==true||automationRow?.id!==id){
                 return {success:false as const,error:commercialRpcError(error,'Não foi possível consultar o fluxo.')};
             }
-            if(isTimeBasedTrigger(automationRow.trigger)){
-                return {success:false as const,error:TIME_BASED_UNAVAILABLE_ERROR};
+            const unsupported=unsupportedRuleError(automationRow.trigger,automationRow.actions);
+            if(unsupported){
+                return {success:false as const,error:unsupported};
             }
         }
         return this.mutate(userId,organizationId,'toggle',id,revision,{enabled});
     }
     static async deleteAutomation(userId:string,id:string,organizationId:string,revision:string){
         return this.mutate(userId,organizationId,'delete',id,revision,{});
-    }
-    static async getTemplates(userId:string,organizationId:string):Promise<EmailTemplate[]>{
-        await this.getWorkspace(userId,organizationId);
-        const {data,error}=await createAdminClient().from('email_templates').select('*').eq('organization_id',organizationId).order('name');
-        if(error||!data) throw new Error('Não foi possível consultar os modelos.');
-        return data as unknown as EmailTemplate[];
     }
 }

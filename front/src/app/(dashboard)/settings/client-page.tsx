@@ -8,7 +8,6 @@ import { PipelineSettings } from '@/components/settings/PipelineSettings';
 import { OrganizationThemeSettings } from '@/components/settings/OrganizationThemeSettings';
 import { ProfileSettings } from '@/components/settings/ProfileSettings';
 import { UsersSettings } from '@/components/settings/UsersSettings';
-import { SecurityTab } from '@/components/settings/SecurityTab';
 import { AuditLogTab } from '@/components/settings/AuditLogTab';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,9 +15,9 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Separator } from '@/components/ui/separator';
-import { 
-    Settings, Shield, Users, Kanban, Save, Loader2, 
-    Building2, Mail, Palette, Database 
+import {
+    Settings, Users, Kanban, Save, Loader2,
+    Building2, Mail, Palette, Database
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTheme } from 'next-themes';
@@ -47,23 +46,20 @@ function BrandingSettings({ initial }: { initial: OrgSettings }) {
             <WorkspacePanelHeader title="Identidade Visual" description="Customize como sua empresa aparece no CRM e nas Propostas." />
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-[var(--ds-workspace-grid-gap)]">
-                {/* Logo Upload */}
+                {/* Logo Preview */}
                 <div className="space-y-3">
                     <Label className="ds-case-default tracking-normal text-metadata-ui font-semibold text-muted-foreground">Logo da Empresa</Label>
-                    <div className="flex items-center gap-6 p-5 bg-muted/20 border-2 border-dashed border-border rounded-[var(--radius-panel)] group hover:border-primary/50 transition-all">
-                        <div className="h-20 w-20 bg-card rounded-[var(--radius-panel)] border border-border flex items-center justify-center overflow-hidden shadow-inner group-hover:scale-105 transition-transform">
+                    <div className="flex items-center gap-6 p-5 bg-muted/20 border border-border rounded-[var(--radius-panel)]">
+                        <div className="h-20 w-20 bg-card rounded-[var(--radius-panel)] border border-border flex items-center justify-center overflow-hidden shadow-inner">
                             {form.logo_url ? (
                                 <img src={form.logo_url} alt="Logo" className="w-full h-full object-contain" />
                             ) : (
                                 <Building2 className="h-7 w-7 text-muted-foreground opacity-30" />
                             )}
                         </div>
-                        <div className="space-y-2">
-                            <Button variant="outline" size="sm" className="font-bold ds-case-default text-metadata-ui tracking-normal border-border hover:bg-muted">
-                                Alterar Logo
-                            </Button>
-                            <p className="text-metadata-ui text-muted-foreground font-medium ds-case-default tracking-normal">PNG ou SVG. Máx 2MB.</p>
-                        </div>
+                        <p className="text-metadata-ui text-muted-foreground font-medium ds-case-default tracking-normal">
+                            Exibida no CRM e nas propostas comerciais quando configurada na organização.
+                        </p>
                     </div>
                 </div>
 
@@ -293,9 +289,9 @@ function GeneralSettings({ initial }: { initial: OrgSettings }) {
 export function SettingsClientPage({ initialOrgSettings }: { initialOrgSettings: OrgSettings }) {
     return (
         <WorkspaceFrame>
-            <PageHeader 
-                title="Configurações" 
-                description="Gestão organizacional, segurança e personalização." 
+            <PageHeader
+                title="Configurações"
+                description="Gestão organizacional, equipe e personalização."
             />
 
             <Tabs defaultValue="general" className="w-full">
@@ -315,9 +311,6 @@ export function SettingsClientPage({ initialOrgSettings }: { initialOrgSettings:
                     <TabsTrigger value="users">
                         <Users className="h-4 w-4" /> Equipe
                     </TabsTrigger>
-                    <TabsTrigger value="security">
-                        <Shield className="h-4 w-4" /> Segurança
-                    </TabsTrigger>
                     <TabsTrigger value="audit">
                         <Database className="h-4 w-4" /> Auditoria
                     </TabsTrigger>
@@ -329,7 +322,6 @@ export function SettingsClientPage({ initialOrgSettings }: { initialOrgSettings:
                     <TabsContent value="profile" className="mt-0 outline-none"><ProfileSettings /></TabsContent>
                     <TabsContent value="pipeline" className="mt-0 outline-none"><PipelineSettings /></TabsContent>
                     <TabsContent value="users" className="mt-0 outline-none"><UsersSettings /></TabsContent>
-                    <TabsContent value="security" className="mt-0 outline-none"><SecurityTab /></TabsContent>
                     <TabsContent value="audit" className="mt-0 outline-none"><AuditLogTab /></TabsContent>
                 </WorkspacePanel>
             </Tabs>

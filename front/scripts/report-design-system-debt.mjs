@@ -19,7 +19,7 @@ function surfaceKind(file) {
 function family(path) {
   const normalized = path.split(sep).join('/');
   if (/\/pipeline\/|\/DealCard|\/DealModal|\/DealForm/.test(normalized)) return 'Pipeline e drawers';
-  if (/\/dashboard\/|\/layout\/|\/design-preview\//.test(normalized)) return 'Shell e Dashboard';
+  if (/\/dashboard\/|\/layout\//.test(normalized)) return 'Shell e Dashboard';
   if (/\/(?:leads|contacts|customers|proposals|sales|products|price-lists)\//.test(normalized)) return 'Comercial';
   if (/\/(?:inbox|activities|automations)\//.test(normalized)) return 'Operacao';
   if (/\/(?:reports|goals|settings)\//.test(normalized)) return 'Analytics e admin';

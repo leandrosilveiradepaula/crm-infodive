@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Menu, Search, Moon, Sun, Bell } from 'lucide-react';
+import { Menu, Search, Moon, Sun } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/components/providers/ThemeProvider';
 import { Button } from '@/components/ui/button';
@@ -93,11 +93,6 @@ export function Header({ onMenuClick, isMobileMenuOpen = false, isSidebarCollaps
                     <Sun className="h-5 w-5 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
                     <Moon className="absolute h-5 w-5 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
                     <span className="sr-only">Alternar tema</span>
-                </Button>
-
-                {/* No notification feed is connected here. Do not imply unread events. */}
-                <Button variant="ghost" size="icon" disabled aria-label="Notificações indisponíveis" title="Notificações indisponíveis">
-                    <Bell className="h-5 w-5" aria-hidden="true" />
                 </Button>
             </div>
 

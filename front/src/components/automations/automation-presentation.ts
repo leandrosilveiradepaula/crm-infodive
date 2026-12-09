@@ -3,23 +3,10 @@ import type { Automation, TriggerType, ActionType } from '@/types/automation';
 const triggerLabels: Record<TriggerType, string> = {
     deal_moved: 'Oportunidade movida',
     deal_created: 'Oportunidade criada',
-    activity_created: 'Atividade criada',
-    proposal_sent: 'Proposta enviada',
-    field_updated: 'Campo atualizado',
-    deal_stagnant: 'Oportunidade estagnada',
-    proposal_not_viewed: 'Proposta não visualizada',
-    deal_value_zero: 'Oportunidade sem valor',
-    deal_no_products: 'Oportunidade sem produtos',
 };
 
 const actionLabels: Record<ActionType, string> = {
     create_task: 'Criar tarefa',
-    send_email: 'Enviar e-mail',
-    send_notification: 'Enviar notificação',
-    update_field: 'Atualizar campo',
-    create_activity: 'Criar atividade',
-    move_deal: 'Mover oportunidade',
-    assign_to: 'Atribuir responsável',
 };
 
 export function automationTriggerLabel(type: string) {

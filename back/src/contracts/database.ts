@@ -1322,39 +1322,6 @@ export type Database = {
         };
         Relationships: [];
       };
-      email_templates: {
-        Row: {
-          id: string;
-          organization_id: string;
-          name: string;
-          subject: string | null;
-          body: string | null;
-          content: string | null;
-          created_at: string;
-          updated_at: string | null;
-        };
-        Insert: {
-          id?: string;
-          organization_id: string;
-          name: string;
-          subject?: string | null;
-          body?: string | null;
-          content?: string | null;
-          created_at?: string;
-          updated_at?: string | null;
-        };
-        Update: {
-          id?: string;
-          organization_id?: string;
-          name?: string;
-          subject?: string | null;
-          body?: string | null;
-          content?: string | null;
-          created_at?: string;
-          updated_at?: string | null;
-        };
-        Relationships: [];
-      };
       invitations: {
         Row: {
           id: string;

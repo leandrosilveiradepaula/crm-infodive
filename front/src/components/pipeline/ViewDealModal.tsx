@@ -24,7 +24,6 @@ import { StakeholdersTab } from './tabs/StakeholdersTab';
 import { OverviewTab } from './tabs/OverviewTab';
 import { HistoryTab } from './tabs/HistoryTab';
 import { FilesTab } from './tabs/FilesTab';
-import { RiskRadar } from './ai/RiskRadar';
 import { DealSuggestedActions } from './ai/DealSuggestedActions';
 import { ProposalsTab } from '../proposals/ProposalsTab';
 import { formatCurrency } from '@/utils/format';
@@ -364,10 +363,8 @@ export function ViewDealModal({
 
                             <DealLostFeedbackSection deal={deal} />
 
-                            <div className="space-y-6">
-                                <div data-qa-region="deal-risk"><RiskRadar deal={deal} /></div>
-                                <div className="h-px bg-surface-subtle" />
-                                <div data-qa-region="deal-actions"><DealSuggestedActions dealId={deal.id} /></div>
+                            <div data-qa-region="deal-actions">
+                                <DealSuggestedActions dealId={deal.id} />
                             </div>
 
                             <div className="ds-panel-highlight p-4 border relative overflow-hidden group">

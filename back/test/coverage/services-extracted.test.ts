@@ -481,7 +481,7 @@ describe('Extracted backend services coverage', () => {
             });
         });
 
-        it('previews, confirms, and fails closed on deletePriceListAction', async () => {
+        it('previews and confirms price-list imports with permission checks', async () => {
             const validInput = {
                 name: 'Import Nov',
                 manufacturer: 'Cisco',
@@ -525,16 +525,6 @@ describe('Extracted backend services coverage', () => {
                 REQUEST_ID,
             );
             expect(confirmed).toEqual({ success: true, id: BATCH_ID, total: 1, created: 1 });
-
-            const deletedAllowed = await PriceListService.deletePriceListAction(BATCH_ID);
-            expect(deletedAllowed).toEqual({
-                success: false,
-                error: 'O histórico de importações é preservado e não pode ser excluído.',
-            });
-
-            mocked.requirePermission.mockRejectedValueOnce(new Error('Forbidden'));
-            const deletedDenied = await PriceListService.deletePriceListAction(BATCH_ID);
-            expect(deletedDenied).toEqual({ success: false, error: 'Operação não permitida.' });
         });
     });
 
