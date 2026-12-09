@@ -79,7 +79,7 @@ export function AutomationHistorySheet({ automation, open, onOpenChange }: Autom
                         :<><p className="text-metadata-ui text-muted-foreground">Últimas {data.history.length} execuções de {displayed.executionCount}.</p>
                             <ul className="space-y-2">{data.history.map(run=><li key={run.id} className="border-t border-border pt-2 text-body-ui">
                                 <p className="font-semibold">{run.status==='success'?'Concluída':run.status==='failed'?'Falhou':'Ignorada'}</p>
-                                <p>{automationTriggerLabel(run.trigger)} · {new Date(run.executedAt).toLocaleString('pt-BR')}{run.scheduledFor?' · Dia programado: '+run.scheduledFor.split('-').reverse().join('/'):''}</p>
+                                <p>{automationTriggerLabel(run.trigger)} · {new Date(run.executedAt).toLocaleString('pt-BR')}</p>
                                 {run.status==='success'?<p>{run.actionCount} tarefa(s) criada(s)</p>:<p className="text-muted-foreground">{run.error||'Nenhuma tarefa criada.'}</p>}
                             </li>)}</ul></>}
                     </section>

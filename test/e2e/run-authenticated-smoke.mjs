@@ -11,9 +11,9 @@ const require = createRequire(import.meta.url);
 const REQUIRED_ENV = ['CRM_E2E_BASE_URL', 'CRM_E2E_TEST_TARGET'];
 const defaultRoutes = [
     '/dashboard', '/pipeline', '/leads', '/contacts', '/customers', '/activities',
-    '/contracts', '/proposals', '/products', '/sales', '/sales-orders',
+    '/proposals', '/products', '/sales', '/sales-orders',
     '/reports', '/goals', '/goals-commissions', '/automations', '/inbox',
-    '/integrations', '/settings',
+    '/settings',
     '/price-lists', '/design-preview',
 ];
 const viewports = [
@@ -316,13 +316,13 @@ async function assertDirectoryCardGrid(page, expected) {
 
 /** Validate the actual shared controls without changing filters or records. */
 async function assertSharedFilterComposition(page, route) {
-    if (!['/leads','/customers','/contacts','/products','/activities','/contracts','/pipeline','/automations'].includes(route)) return;
+    if (!['/leads','/customers','/contacts','/products','/activities','/pipeline','/automations'].includes(route)) return;
     const bar=page.locator('[data-slot="crm-filter-bar"]').filter({has:page.locator('[data-slot="filter-search"]')});
     await bar.waitFor({state:'visible'});
     const result=await bar.evaluate(async (node, route)=>{
         const search=node.querySelector('[data-slot="filter-search"] input');
         const selectors=[...node.querySelectorAll('[data-filter-control]')].filter(e=>e.getClientRects().length);
-        const expected={'/leads':2,'/customers':3,'/contacts':2,'/products':2,'/activities':2,'/contracts':1,'/pipeline':0,'/automations':0}[route];
+        const expected={'/leads':2,'/customers':3,'/contacts':2,'/products':2,'/activities':2,'/pipeline':0,'/automations':0}[route];
         if(!search||selectors.length!==expected)return false;
         const elements=[search,...selectors];
         const root=document.documentElement;
@@ -415,37 +415,6 @@ async function assertAdministrativeComposition(page,route,source,capture,artifac
         await auditState('security');
         await page.getByRole('tab',{name:'Geral',exact:true}).click();
         await page.getByRole('heading',{name:'Dados da Instituição',exact:true}).waitFor({state:'visible'});
-    }else if(route==='/integrations'){
-        await page.getByRole('tab',{name:'API e Webhooks',exact:true}).click();
-        await page.getByRole('heading',{name:'Webhooks',exact:true}).waitFor({state:'visible'});
-        await assertWorkspaceComposition(page,route);
-        await auditState('api-webhooks');
-        const opener=page.getByRole('button',{name:'Novo rascunho',exact:true});
-        await opener.focus();
-        await page.keyboard.press('Enter');
-        const dialog=page.getByRole('dialog',{name:'Novo rascunho de webhook'});
-        await dialog.waitFor({state:'visible',timeout:8000});
-        await page.waitForTimeout(450);
-        if(!await assertFormDialogComposition(dialog))throw Error('CRM_WEBHOOK_SHARED_FORM_COMPOSITION');
-        const actualState=await dialog.evaluate(node=>{
-            const shell=document.querySelector('[data-slot="crm-dashboard-shell"]');
-            const input=node.querySelector('input[type="url"]');
-            const help=document.getElementById(input?.getAttribute('aria-describedby')||'');
-            const description=node.querySelector('[data-slot="dialog-description"]');
-            const range=document.createRange();
-            if(!description||!help||!input||!shell?.inert||!node.contains(document.activeElement))return false;
-            range.selectNodeContents(description);
-            const bounds=description.getBoundingClientRect();
-            return help.textContent.includes('sem credenciais')&&node.contains(help)&&
-                description.textContent==='Sem envio externo.'&&[...range.getClientRects()].every(r=>r.left>=bounds.left-1&&r.right<=bounds.right+1&&r.top>=bounds.top-1&&r.bottom<=bounds.bottom+1);
-        });
-        if(!actualState)throw Error('CRM_WEBHOOK_FOCUS_AND_GUIDANCE');
-        await auditState('webhook-draft');
-        // Exercise the existing focus trap and actual return-to-opener check
-        // through the Cancel action, without submitting or contacting a URL.
-        await assertOpportunityDialogKeyboard(page,opener,()=>dialog.getByRole('button',{name:'Cancelar',exact:true}).click());
-        await page.getByRole('tab',{name:'Integrações',exact:true}).click();
-        await page.getByRole('heading',{name:'Microsoft 365',exact:true}).waitFor({state:'visible'});
     }
 }
 
@@ -458,7 +427,7 @@ async function assertWorkspaceComposition(page, route) {
         const grids=Array.from(document.querySelectorAll('[data-slot="workspace-grid"]')).filter(visible);
         const panels=Array.from(document.querySelectorAll('[data-slot="workspace-panel"]')).filter(visible);
         const requiresBand=['/dashboard','/pipeline','/reports','/sales','/leads','/customers','/contacts','/products','/automations'].includes(route);
-        const requiresGrid=['/dashboard','/reports','/sales','/integrations','/automations'].includes(route);
+        const requiresGrid=['/dashboard','/reports','/sales','/automations'].includes(route);
         const root=getComputedStyle(document.documentElement);
         const tokenPx=name=>{
             const raw=root.getPropertyValue(name).trim();
@@ -470,7 +439,7 @@ async function assertWorkspaceComposition(page, route) {
         return {
             bandPresent:!requiresBand||bands.length>0,
             gridPresent:!requiresGrid||grids.length>0,
-            framePresent:!(requiresBand||['/settings','/integrations'].includes(route))||!!document.querySelector('[data-workspace-frame]'),
+            framePresent:!(requiresBand||route==='/settings')||!!document.querySelector('[data-workspace-frame]'),
             summaries:bands.every(band=>{
                 const css=getComputedStyle(band);
                 const tiles=Array.from(band.querySelectorAll('[data-slot="stats-tile"]'));
@@ -1897,7 +1866,7 @@ try {
                     if (local && profileIndex === 0) {
                         phase = 'shared-filter-composition';
                         await assertSharedFilterComposition(page, route);
-                        if(['/settings','/integrations'].includes(route)){
+                        if(route==='/settings'){
                             phase='administrative-composition';
                             await assertAdministrativeComposition(page,route,source,capture,artifactDir,account.label+'-'+route.slice(1)+'-'+viewport.name+'-'+theme);
                             profileResult.checks.push({route,state:'administrative-composition',viewport:viewport.name,theme,status:'passed'});
@@ -2652,7 +2621,7 @@ try {
                         await assertWorkspaceComposition(page, route);
                         phase = 'tablet-shared-filter-composition';
                         await assertSharedFilterComposition(page, route);
-                        if(['/settings','/integrations'].includes(route)){
+                        if(route==='/settings'){
                             phase='tablet-administrative-composition';
                             await assertAdministrativeComposition(page,route,source,capture,artifactDir,account.label+'-'+route.slice(1)+'-tablet-'+theme);
                             profileResult.checks.push({route,state:'administrative-composition',viewport:'tablet',theme,status:'passed'});

@@ -1,11 +1,8 @@
 import { createDomainRpcHandler } from './rpc-handler';
 import type { Account } from '../contracts/account';
 import type { DocumentCategory } from '../contracts/document';
-import type { CustomerAsset, ServiceContract } from '../contracts/postSales';
 import { AccountService } from '../services/AccountService';
 import { DocumentService } from '../services/DocumentService';
-import { AssetService } from '../services/AssetService';
-import { ServiceContractService } from '../services/ServiceContractService';
 import { requireSessionContext } from '../lib/auth-server';
 import { requirePermission } from '../lib/server-authorization';
 
@@ -80,48 +77,6 @@ export async function deleteAccountDocument(documentId: string) {
     return await DocumentService.deleteDocument(userId, organizationId, documentId);
 }
 
-// Post-sales: Assets
-export async function getAccountAssets(accountId: string) {
-    const { userId, organizationId } = await requirePermission('clients:view_all');
-    return await AssetService.getAssets(userId, organizationId, accountId);
-}
-
-export async function createAccountAsset(payload: Partial<CustomerAsset>) {
-    const { userId, organizationId } = await requirePermission('clients:view_all');
-    return await AssetService.createAsset(userId, organizationId, payload);
-}
-
-export async function updateAccountAsset(assetId: string, updates: Partial<CustomerAsset>) {
-    const { userId, organizationId } = await requirePermission('clients:view_all');
-    return await AssetService.updateAsset(userId, organizationId, assetId, updates);
-}
-
-export async function deleteAccountAsset(assetId: string) {
-    const { userId, organizationId } = await requirePermission('clients:view_all');
-    return await AssetService.deleteAsset(userId, organizationId, assetId);
-}
-
-// Post-sales: Service Contracts
-export async function getAccountContracts(accountId: string) {
-    const { userId, organizationId } = await requirePermission('clients:view_all');
-    return await ServiceContractService.getContracts(userId, organizationId, accountId);
-}
-
-export async function createAccountContract(payload: Partial<ServiceContract>) {
-    const { userId, organizationId } = await requirePermission('clients:view_all');
-    return await ServiceContractService.createContract(userId, organizationId, payload);
-}
-
-export async function updateAccountContract(contractId: string, updates: Partial<ServiceContract>) {
-    const { userId, organizationId } = await requirePermission('clients:view_all');
-    return await ServiceContractService.updateContract(userId, organizationId, contractId, updates);
-}
-
-export async function deleteAccountContract(contractId: string) {
-    const { userId, organizationId } = await requirePermission('clients:view_all');
-    return await ServiceContractService.deleteContract(userId, organizationId, contractId);
-}
-
 export const handleCustomersApi = createDomainRpcHandler('customers', {
     getAccounts,
     getSimpleAccounts,
@@ -133,12 +88,4 @@ export const handleCustomersApi = createDomainRpcHandler('customers', {
     uploadAccountDocument,
     getAccountDocumentSignedUrl,
     deleteAccountDocument,
-    getAccountAssets,
-    createAccountAsset,
-    updateAccountAsset,
-    deleteAccountAsset,
-    getAccountContracts,
-    createAccountContract,
-    updateAccountContract,
-    deleteAccountContract,
 });

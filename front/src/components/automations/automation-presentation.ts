@@ -5,7 +5,6 @@ const triggerLabels: Record<TriggerType, string> = {
     deal_created: 'Oportunidade criada',
     activity_created: 'Atividade criada',
     proposal_sent: 'Proposta enviada',
-    time_based: 'Horário programado',
     field_updated: 'Campo atualizado',
     deal_stagnant: 'Oportunidade estagnada',
     proposal_not_viewed: 'Proposta não visualizada',

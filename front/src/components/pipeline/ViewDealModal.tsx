@@ -4,7 +4,7 @@ import React, { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import {
     X, Save, Package, DollarSign, FileText, Building2,
-    Edit2, Scroll, CheckSquare, Copy, LayoutDashboard,
+    Edit2, CheckSquare, Copy, LayoutDashboard,
 } from 'lucide-react';
 import { Dialog, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { DetailDialogContent, DetailDialogHeader, DetailDialogActions } from '@/components/layout/DetailDialogComposition';
@@ -75,7 +75,7 @@ export function ViewDealModal({
         deal, setDeal, activeTab, setActiveTab, isEditing, setIsEditing,
         isLoading, isProductsLoading, setIsProductsLoading, accounts, allContacts,
         formData, setFormData, proposalsRefreshKey,
-        setShowContractBuilder, setShowHandoverModal,
+        setShowHandoverModal,
         setFocusedProposal, setShowViewProposalModal,
         handleAccountChange, handleSave, handleDuplicate, handleStageChange,
     } = controller;
@@ -383,10 +383,6 @@ export function ViewDealModal({
                                     <FileText className="h-4 w-4 text-info" />
                                     Proposta
                                 </button>
-                                <button onClick={() => setShowContractBuilder(true)} className="flex-1 bg-muted/50 hover:bg-muted/50 text-foreground py-3 px-4 rounded-[var(--radius-panel)] font-bold text-metadata-ui transition-colors flex items-center justify-center gap-2 border border-border hover:border-success/40">
-                                    <Scroll className="h-4 w-4 text-success-readable" />
-                                    Contrato
-                                </button>
                             </div>
                             {deal.stage === 'won' && (
                                 <button onClick={() => setShowHandoverModal(true)} className="w-full py-3 bg-success-subtle hover:bg-success-subtle text-success-readable rounded-[var(--radius-panel)] font-bold text-metadata-ui transition-colors flex items-center justify-center gap-2 border border-success/30">
@@ -398,7 +394,7 @@ export function ViewDealModal({
                     </aside>
                 </div>
 
-                <DealSubModals controller={controller} distributors={distributors} onContractSaved={() => router.refresh()} />
+                <DealSubModals controller={controller} distributors={distributors} />
             </DetailDialogContent>
         </Dialog>
     );

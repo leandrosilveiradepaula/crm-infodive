@@ -21,7 +21,6 @@ export type Permission =
     | 'settings:manage_users'
     | 'settings:configure_pipeline'
     | 'settings:manage_organization'
-    | 'integrations:manage'
     | 'audit:view'
     | 'goals:manage'
     | 'documents:write';

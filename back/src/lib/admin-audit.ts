@@ -10,13 +10,6 @@ const ADMIN_EVENT_PERMISSIONS = {
   'users.invite': 'settings:manage_users',
   'organization.save': 'settings:manage_organization',
   'pipeline.save': 'settings:configure_pipeline',
-  'integrations.toggle': 'integrations:manage',
-  'integrations.apikey.create': 'integrations:manage',
-  'integrations.apikey.revoke': 'integrations:manage',
-  'integrations.apikey.delete': 'integrations:manage',
-  'integrations.webhook.create': 'integrations:manage',
-  'integrations.webhook.delete': 'integrations:manage',
-  'integrations.webhook.pause': 'integrations:manage',
   'products.pricelist.update': 'products:edit',
   'products.pricelist.delete': 'products:delete',
 } as const satisfies Record<string, Permission>;
