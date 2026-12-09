@@ -385,6 +385,10 @@ describe('Better Auth session security, controlled clock, archival revocation, a
         );
         expect(firstMe.status).toBe(200);
         expect(firstMe.headers.get('cache-control')).toBe('private, no-store');
+        expect(harness.resolveActor).toHaveBeenLastCalledWith(
+            { authUserId: expect.any(String), msOid: harness.oid, email: null },
+            { recordLogin: false },
+        );
         const firstBody = (await firstMe.json()) as {
             profile: { role: string };
             permissions: string[];

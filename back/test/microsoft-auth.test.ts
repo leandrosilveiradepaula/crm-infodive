@@ -477,11 +477,14 @@ describe('Better Auth Microsoft HTTP flow with mocked Entra provider (Story 4.1)
         expect(location.pathname).toBe('/login');
         expect(location.searchParams.get('error')).toBe('profile_inactive');
         expect(getMicrosoftAuthErrorMessage(location.searchParams.get('error'))).toContain('Procure um Admin');
-        expect(resolveActor).toHaveBeenCalledWith({
-            authUserId: expect.any(String),
-            msOid: oid,
-            email: 'unregistered@example.invalid',
-        });
+        expect(resolveActor).toHaveBeenCalledWith(
+            {
+                authUserId: expect.any(String),
+                msOid: oid,
+                email: 'unregistered@example.invalid',
+            },
+            { recordLogin: true },
+        );
         expect(memoryDb.session).toHaveLength(0);
         expect(memoryDb.account).toHaveLength(0);
         expect(
@@ -550,10 +553,13 @@ describe('Better Auth Microsoft HTTP flow with mocked Entra provider (Story 4.1)
         expect(memoryDb.user).toHaveLength(1);
         expect(memoryDb.account).toHaveLength(1);
         expect(memoryDb.session).toHaveLength(2);
-        expect(resolveActor).toHaveBeenLastCalledWith({
-            authUserId: firstAuthUserId,
-            msOid: oid,
-            email: 'novo.email.vendedor@example.invalid',
-        });
+        expect(resolveActor).toHaveBeenLastCalledWith(
+            {
+                authUserId: firstAuthUserId,
+                msOid: oid,
+                email: 'novo.email.vendedor@example.invalid',
+            },
+            { recordLogin: true },
+        );
     });
 });

@@ -34,6 +34,12 @@ const resolvedActorSchema = z.object({
 });
 
 export type ActorIdentity = z.infer<typeof identitySchema>;
+
+export interface ResolveActorOptions {
+    /** True only during confirmed login callbacks; false (default) for per-request reads. */
+    readonly recordLogin?: boolean;
+}
+
 type Database = ReturnType<typeof drizzle<typeof schema>>;
 export type ActorTransaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 
@@ -65,10 +71,14 @@ export function createActorDatabase(options: {
     });
     const issuedActors = new WeakSet<Actor>();
 
-    async function resolveActor(identity: ActorIdentity): Promise<Actor> {
+    async function resolveActor(
+        identity: ActorIdentity,
+        options: ResolveActorOptions = {},
+    ): Promise<Actor> {
         const input = identitySchema.parse(identity);
+        const recordLogin = options.recordLogin === true;
         const result = await db.execute(sql`SELECT profile_id, organization_id, role
-            FROM public.resolve_actor(${input.authUserId}::text, ${input.msOid}::uuid, ${input.email}::text)`);
+            FROM public.resolve_actor(${input.authUserId}::text, ${input.msOid}::uuid, ${input.email}::text, ${recordLogin}::boolean)`);
         const parsed = resolvedActorSchema.safeParse(result.rows[0]);
         if (result.rows.length !== 1 || !parsed.success) throw new ActorUnavailableError();
         const actor: Actor = Object.freeze({
@@ -152,8 +162,11 @@ function getAppDatabase() {
 }
 
 /** Call with the server-verified provider identity, never request body claims. */
-export function resolveActor(identity: ActorIdentity): Promise<Actor> {
-    return getAppDatabase().resolveActor(identity);
+export function resolveActor(
+    identity: ActorIdentity,
+    options?: ResolveActorOptions,
+): Promise<Actor> {
+    return getAppDatabase().resolveActor(identity, options);
 }
 
 export function withActor<T>(actor: Actor, work: (tx: ActorTransaction) => Promise<T>): Promise<T> {

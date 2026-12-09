@@ -64,6 +64,13 @@
       "when": 1796855488281,
       "tag": "0008_organization_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796859292708,
+      "tag": "0009_resolve_actor_record_login",
+      "breakpoints": true
     }
   ]
 }

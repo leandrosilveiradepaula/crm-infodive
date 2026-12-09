@@ -8,6 +8,7 @@ import {
     resolveActor as defaultResolveActor,
     type Actor,
     type ActorIdentity,
+    type ResolveActorOptions,
 } from '../db/actor';
 import { evaluateSessionLifecycle } from '../domain/session-policy';
 import { getMicrosoftAuth, type MicrosoftAuthInstance } from '../services/AuthService';
@@ -17,7 +18,10 @@ import { tryGetRequestContext, type BackendRequestContext } from './request-cont
 export interface RequestActorDependencies {
     readonly getAuth?: () => MicrosoftAuthInstance;
     readonly findMicrosoftOid?: (authUserId: string) => Promise<string | null>;
-    readonly resolveActor?: (identity: ActorIdentity) => Promise<Actor>;
+    readonly resolveActor?: (
+        identity: ActorIdentity,
+        options?: ResolveActorOptions,
+    ) => Promise<Actor>;
     readonly deleteSessionByToken?: (token: string) => Promise<void>;
     readonly deleteSessionsByUserId?: (authUserId: string) => Promise<void>;
     readonly now?: () => Date;
@@ -139,11 +143,14 @@ export function createRequestActorResolver(deps: RequestActorDependencies = {}) 
         }
 
         try {
-            return await resolveActorFn({
-                authUserId: session.userId,
-                msOid,
-                email: null,
-            });
+            return await resolveActorFn(
+                {
+                    authUserId: session.userId,
+                    msOid,
+                    email: null,
+                },
+                { recordLogin: false },
+            );
         } catch (error) {
             if (error instanceof ActorUnavailableError) {
                 // FR-2: archiving a user revokes all open sessions on the next request.

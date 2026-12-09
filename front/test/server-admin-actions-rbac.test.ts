@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CrmApiError } from '@crm/back/contracts/api-rpc';
 
 const mocked = vi.hoisted(() => ({
   requirePermission: vi.fn(),
@@ -47,6 +48,7 @@ describe('direct Server Action RBAC, not UI hiding',()=>{
     mocked.requirePermission.mockRejectedValue(new Error('Forbidden: server-side permission required'));
     mocked.requireAuditedAdminAction.mockRejectedValue(new Error('Forbidden: server-side permission required'));
     mocked.requireSessionContext.mockRejectedValue(new Error('Unauthorized'));
+    mocked.requireRequestActor.mockRejectedValue(new CrmApiError('CRM_UNAUTHENTICATED'));
   });
 
   it.each(directWrites)('denies %s before any service-role mutation',async (_name,execute)=>{

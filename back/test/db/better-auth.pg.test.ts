@@ -733,4 +733,103 @@ describe.skipIf(!pgDsn)('Better Auth Microsoft login and auth schema (PostgreSQL
             runWithRequestContext(createRequestContextFromCookies(cookieTwo), () => requireActor()),
         ).rejects.toMatchObject({ code: 'CRM_UNAUTHENTICATED', status: 401 });
     });
+
+    it('keeps last_login_at unchanged and lock-free across requests, updating it only on confirmed logins (Story 4.2, migration 0009)', async () => {
+        const profileId = randomUUID();
+        const oid = randomUUID();
+        const email = `last-login-split-${profileId.slice(0, 8)}@example.invalid`;
+        await ops.query(
+            `INSERT INTO public.profiles (id, organization_id, name, email, role, status)
+             VALUES ($1, $2, 'Last Login Split User', $3, 'vendedor', 'active')`,
+            [profileId, orgId, email],
+        );
+
+        // 1. Initial login links profile and records last_login_at.
+        const firstLogin = await runOAuthCallback(
+            { tid: TENANT_ID, oid, email, name: 'Last Login Split User' },
+            '192.0.2.87',
+        );
+        expect(firstLogin.status).toBe(302);
+        const cookieHeader = buildCookieHeader(firstLogin);
+
+        const afterFirstLogin = await ops.query<{ last_login_at: Date | null }>(
+            `SELECT last_login_at FROM public.profiles WHERE id = $1`,
+            [profileId],
+        );
+        expect(afterFirstLogin.rows[0].last_login_at).toBeInstanceOf(Date);
+
+        // Backdate last_login_at so any unintended UPDATE during requests is unmistakably detected.
+        const backdated = new Date(Date.now() - 3_600_000);
+        await ops.query(`UPDATE public.profiles SET last_login_at = $1 WHERE id = $2`, [
+            backdated,
+            profileId,
+        ]);
+
+        const requireActor = createRequestActorResolver({
+            getAuth: () => auth,
+            findMicrosoftOid: app.findMicrosoftOidByAuthUserId,
+            resolveActor: app.resolveActor,
+            deleteSessionByToken: app.deleteAuthSessionByToken,
+            deleteSessionsByUserId: app.deleteAuthSessionsByUserId,
+        });
+        const handleMe = createSessionApiHandler({
+            requestActor: requireActor,
+            loadProfile: (actor) => app.withActor(actor, (tx) => findProfileById(tx, actor.userId)),
+        });
+
+        // 2. Two authenticated requests after login must NOT change last_login_at.
+        const firstRequest = await runWithRequestContext(
+            createRequestContextFromCookies(cookieHeader),
+            () => handleMe(),
+        );
+        expect(firstRequest.status).toBe(200);
+
+        const secondRequest = await runWithRequestContext(
+            createRequestContextFromCookies(cookieHeader),
+            () => handleMe(),
+        );
+        expect(secondRequest.status).toBe(200);
+
+        const afterRequests = await ops.query<{ last_login_at: Date }>(
+            `SELECT last_login_at FROM public.profiles WHERE id = $1`,
+            [profileId],
+        );
+        expect(afterRequests.rows[0].last_login_at.getTime()).toBe(backdated.getTime());
+
+        // 3. Per-request resolution (p_record_login = false) must NOT take a FOR UPDATE lock:
+        //    even while another transaction holds FOR UPDATE on this profile row, requireActor succeeds without blocking.
+        const lockClient = await ops.connect();
+        try {
+            await lockClient.query('BEGIN');
+            await lockClient.query(`SELECT id FROM public.profiles WHERE id = $1 FOR UPDATE`, [
+                profileId,
+            ]);
+
+            const actorWhileLocked = await Promise.race([
+                runWithRequestContext(createRequestContextFromCookies(cookieHeader), () =>
+                    requireActor(),
+                ),
+                new Promise<never>((_, reject) => {
+                    setTimeout(() => reject(new Error('requireActor blocked on FOR UPDATE lock')), 2_000);
+                }),
+            ]);
+            expect(actorWhileLocked.userId).toBe(profileId);
+        } finally {
+            await lockClient.query('ROLLBACK').catch(() => undefined);
+            lockClient.release();
+        }
+
+        // 4. A new confirmed Microsoft login DOES update last_login_at.
+        const secondLogin = await runOAuthCallback(
+            { tid: TENANT_ID, oid, email, name: 'Last Login Split User' },
+            '192.0.2.88',
+        );
+        expect(secondLogin.status).toBe(302);
+
+        const afterSecondLogin = await ops.query<{ last_login_at: Date }>(
+            `SELECT last_login_at FROM public.profiles WHERE id = $1`,
+            [profileId],
+        );
+        expect(afterSecondLogin.rows[0].last_login_at.getTime()).toBeGreaterThan(backdated.getTime());
+    });
 });
