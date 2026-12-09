@@ -50,7 +50,7 @@ vi.mock('@/hooks/useAuth', () => ({
             avatar_url: '',
             organization_id: 'org-1',
         },
-        permissions: ['dashboard:read', 'deals:read', 'leads:read', 'clients:read', 'contacts:read', 'activities:read', 'orders:read', 'products:read', 'costs:read', 'mail:read', 'automations:manage', 'goals:read', 'settings:manage_organization'],
+        permissions: ['dashboard:read', 'deals:read', 'leads:read', 'clients:read', 'contacts:read', 'activities:read', 'orders:read', 'products:read', 'costs:read', 'mail:read', 'automations:manage', 'goals:read', 'settings:manage_organization', 'audit:view'],
         signOut: mocks.signOut,
     }),
 }));
@@ -124,7 +124,7 @@ const LIVE_MENU_ROUTES = new Set([
     '/automations',
     '/reports',
     '/goals',
-    '/settings',
+    '/settings', '/audit',
 ]);
 
 const REMOVED_ROUTES = ['/design-preview', '/debug', '/goals-commissions', '/sales-orders', '/proposals'];

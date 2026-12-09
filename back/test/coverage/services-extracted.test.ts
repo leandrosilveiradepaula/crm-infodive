@@ -22,7 +22,6 @@ vi.mock('../../src/lib/admin-audit', () => ({
 
 import * as GoalsCommissionsService from '../../src/services/GoalsCommissionsService';
 import * as PriceListService from '../../src/services/PriceListService';
-import { getAuditLogs, createAuditLog } from '../../src/services/AuditService';
 import { getOrCreateDealRoom } from '../../src/services/DealRoomService';
 import { fetchPublicRoomData } from '../../src/services/PublicDealRoomService';
 import * as ThemeService from '../../src/services/ThemeService';
@@ -525,57 +524,6 @@ describe('Extracted backend services coverage', () => {
                 REQUEST_ID,
             );
             expect(confirmed).toEqual({ success: true, id: BATCH_ID, total: 1, created: 1 });
-        });
-    });
-
-    describe('AuditService', () => {
-        it('lists org-scoped audit logs behind audit:view permission and rejects client-supplied createAuditLog', async () => {
-            const db = setupMockDb({
-                tables: {
-                    audit_logs: [
-                        {
-                            data: [
-                                {
-                                    id: 'log-1',
-                                    user_name: 'admin@org.test',
-                                    action: 'users.invite',
-                                    details: 'Invited member',
-                                    category: 'security',
-                                    created_at: '2026-12-01T10:00:00Z',
-                                    ip_address: null,
-                                },
-                            ],
-                            error: null,
-                        },
-                    ],
-                },
-            });
-
-            const logs = await getAuditLogs();
-            expect(mocked.requirePermission).toHaveBeenCalledWith('audit:view');
-            expect(hasEqCall(db.queries[0], 'organization_id', ORG)).toBe(true);
-            expect(logs).toEqual([
-                {
-                    id: 'log-1',
-                    user: 'admin@org.test',
-                    action: 'users.invite',
-                    details: 'Invited member',
-                    category: 'security',
-                    timestamp: '2026-12-01T10:00:00Z',
-                    ip: '0.0.0.0',
-                },
-            ]);
-
-            mocked.createAdminClient.mockClear();
-            const forged = await createAuditLog({
-                user: 'attacker',
-                action: 'fake.event',
-                details: 'spoofed',
-                category: 'security',
-                ip: '1.2.3.4',
-            });
-            expect(forged).toEqual({ success: false, error: 'Forbidden: audit trail is server controlled' });
-            expect(mocked.createAdminClient).not.toHaveBeenCalled();
         });
     });
 

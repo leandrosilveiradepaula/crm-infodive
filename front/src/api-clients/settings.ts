@@ -5,16 +5,6 @@ import { callDomainApi } from './rpc-client';
 
 const ENDPOINT = '/api/crm/settings';
 
-export interface AuditLog {
-    id: string;
-    user: string;
-    action: string;
-    details: string;
-    category: 'auth' | 'system' | 'security' | 'lead' | 'deal';
-    timestamp: string;
-    ip: string;
-}
-
 export interface UpdateUserProfileInput {
     name?: string;
     full_name?: string;
@@ -94,14 +84,4 @@ export async function savePipelineStages(
     { success: true; data: PipelineOrderSnapshot } | { success: false; error: string }
 > {
     return callDomainApi(ENDPOINT, 'savePipelineStages', [order, revision]);
-}
-
-export async function getAuditLogs(): Promise<AuditLog[]> {
-    return callDomainApi<AuditLog[]>(ENDPOINT, 'getAuditLogs', []);
-}
-
-export async function createAuditLog(
-    log: Omit<AuditLog, 'id' | 'timestamp'>,
-): Promise<{ success: boolean; error?: string }> {
-    return callDomainApi(ENDPOINT, 'createAuditLog', [log]);
 }

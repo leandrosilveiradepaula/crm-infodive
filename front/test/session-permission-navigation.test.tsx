@@ -20,6 +20,17 @@ function session(role: Role, permissions: Permission[], loading = false): AuthCo
 }
 
 describe('menu and actions consume session capabilities', () => {
+    it('shows the audit destination only with the session audit:view capability', () => {
+        mocks.pathname = '/audit';
+        const view = (permissions: Permission[]) => <AuthContext.Provider value={session('admin', permissions)}>
+            <Sidebar isMobileMenuOpen setIsMobileMenuOpen={vi.fn()} isCollapsed={false} />
+        </AuthContext.Provider>;
+        const { rerender } = render(view(['audit:view']));
+        expect(screen.getByRole('link', { name: 'Auditoria' })).toHaveAttribute('href', '/audit');
+        rerender(view([]));
+        expect(screen.queryByRole('link', { name: 'Auditoria' })).toBeNull();
+    });
+
     it('hides operations quick writes while preserving permitted command navigation', () => {
         const scroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
         Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });

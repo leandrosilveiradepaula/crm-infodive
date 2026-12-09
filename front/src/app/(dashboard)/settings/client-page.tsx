@@ -1,5 +1,5 @@
 'use client';
-
+import { PermissionGate } from '@/components/auth/PermissionGate';
 
 import { organizationBrandDefaults } from '@/design-system/domain-visual-defaults';
 import { useState, useSyncExternalStore } from 'react';
@@ -311,9 +311,9 @@ export function SettingsClientPage({ initialOrgSettings }: { initialOrgSettings:
                     <TabsTrigger value="users">
                         <Users className="h-4 w-4" /> Equipe
                     </TabsTrigger>
-                    <TabsTrigger value="audit">
+                    <PermissionGate permission="audit:view"><TabsTrigger value="audit">
                         <Database className="h-4 w-4" /> Auditoria
-                    </TabsTrigger>
+                    </TabsTrigger></PermissionGate>
                 </TabsList>
 
                 <WorkspacePanel>

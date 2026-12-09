@@ -5,14 +5,11 @@ import { requireAuditedAdminAction } from '../lib/admin-audit';
 import { logOperationalError } from '../lib/operational-telemetry';
 import { UserService } from '../services/UserService';
 import { SettingsService } from '../services/SettingsService';
-import { getAuditLogs, createAuditLog, type AuditLog } from '../services/AuditService';
 import type { OrgSettings } from '../contracts/settings';
 import type { Profile } from '../contracts/profile';
 import type { UserProfile } from '../contracts/user';
 import { adminProfilePatch, displayRole } from '../lib/profile-write-contract';
 import { createDomainRpcHandler } from './rpc-handler';
-
-export type { AuditLog };
 
 export interface UpdateUserProfileInput {
     name?: string;
@@ -178,10 +175,6 @@ export async function savePipelineStages(order: unknown, revision: unknown = nul
     return await SettingsService.savePipelineStages(userId, organizationId, order, revision);
 }
 
-// ─── AUDIT LOGS ─────────────────────────────────────────────────────────────
-
-export { getAuditLogs, createAuditLog };
-
 export const handleSettingsApi = createDomainRpcHandler('settings', {
     getUsers,
     getUserProfiles,
@@ -194,6 +187,4 @@ export const handleSettingsApi = createDomainRpcHandler('settings', {
     saveOrgSettings,
     getPipelineStages,
     savePipelineStages,
-    getAuditLogs,
-    createAuditLog,
 });
