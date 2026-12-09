@@ -13,23 +13,29 @@ export const COMMERCIAL_SCHEMA_BOOTSTRAP_FILES = [
     'test/fixtures/sql/QA_SUPABASE_IDENTITY_BASELINE.sql',
     'test/fixtures/sql/QA_SUPABASE_COMMERCIAL_SCHEMA.sql',
     'test/e2e/local-qa/commercial-transaction-fixture.sql',
-    'back/supabase/migrations/20261027123000_service_desk_crm_module.sql',
-    'back/supabase/migrations/20261027145000_service_desk_private_attachments.sql',
-    'back/supabase/migrations/20261129171349_crm_commercial_transactions.sql',
+    'back/supabase/migrations-archive/20261027123000_service_desk_crm_module.sql',
+    'back/supabase/migrations-archive/20261027145000_service_desk_private_attachments.sql',
+    'back/supabase/migrations-archive/20261129171349_crm_commercial_transactions.sql',
 ] as const;
 
 const MINIMAL_AUTH_STUB_SQL = `
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+  BEGIN
     CREATE ROLE anon NOLOGIN;
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+  EXCEPTION WHEN duplicate_object OR unique_violation THEN
+    NULL;
+  END;
+  BEGIN
     CREATE ROLE authenticated NOLOGIN;
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+  EXCEPTION WHEN duplicate_object OR unique_violation THEN
+    NULL;
+  END;
+  BEGIN
     CREATE ROLE service_role NOLOGIN BYPASSRLS;
-  END IF;
+  EXCEPTION WHEN duplicate_object OR unique_violation THEN
+    NULL;
+  END;
 END
 $$;
 CREATE SCHEMA auth;
