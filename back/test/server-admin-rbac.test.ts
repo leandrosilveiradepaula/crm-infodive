@@ -59,6 +59,7 @@ describe('shared role matrix and server-owned permissions', () => {
   it('requires the actual active database role, never signed session role', async () => {
     const client=clientFor({ role: 'vendedor', status: 'active', organization_id: ORG });
     await expect(requirePermission('settings:manage_users')).rejects.toThrow('Forbidden');
+    await expect(requirePermission('settings:manage_users')).rejects.toMatchObject({ code: 'CRM_FORBIDDEN', status: 403 });
     expect(client.select).toHaveBeenCalledWith('role,status,organization_id');
     expect(client.eq).toHaveBeenCalledWith('id',USER);
     expect(client.eq).toHaveBeenCalledWith('organization_id',ORG);

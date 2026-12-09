@@ -2,6 +2,7 @@ import { getAdminDb, type AdminDb } from './supabase/context';
 import { requireSessionContext, type AuthorizedSessionContext } from './auth-server';
 import { isKnownRole, roleAllowsPermission } from '../contracts/permission-matrix';
 import type { Permission, Role } from '../contracts/auth';
+import { CrmApiError } from '../contracts/api-rpc';
 
 export interface AuthorizedActorContext extends AuthorizedSessionContext {
   admin: AdminDb;
@@ -49,7 +50,7 @@ export async function requireActiveRoleForPermission(
 ): Promise<Role> {
   const role = await resolveActiveProfileRole(admin, userId, organizationId);
   if (!role || !roleAllowsPermission(role, permission)) {
-    throw new Error(errorMessage);
+    throw new CrmApiError('CRM_FORBIDDEN', errorMessage);
   }
   return role;
 }

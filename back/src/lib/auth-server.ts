@@ -1,6 +1,7 @@
 import { getRequestContext } from './request-context';
 import { getSession } from './session';
 import { createAdminClient } from './supabase/admin';
+import { CrmApiError } from '../contracts/api-rpc';
 
 export interface AuthorizedSessionContext {
     userId: string;
@@ -21,7 +22,7 @@ export async function requireSessionContext(): Promise<AuthorizedSessionContext>
     const session = await getSession();
 
     if (!session.isLoggedIn || !session.userId || !UUID.test(session.userId)) {
-        throw new Error('Unauthorized: No active session');
+        throw new CrmApiError('CRM_UNAUTHENTICATED', 'Unauthorized: No active session');
     }
 
     const admin = createAdminClient();
@@ -34,7 +35,7 @@ export async function requireSessionContext(): Promise<AuthorizedSessionContext>
     if (error || !profile || profile.status !== 'active' ||
         typeof profile.organization_id !== 'string' ||
         !UUID.test(profile.organization_id)) {
-        throw new Error('Unauthorized: Profile unavailable, inactive or without organization');
+        throw new CrmApiError('CRM_UNAUTHENTICATED', 'Unauthorized: Profile unavailable, inactive or without organization');
     }
 
     return {
@@ -47,7 +48,7 @@ export async function requireSessionContext(): Promise<AuthorizedSessionContext>
 export async function requireUserId(): Promise<string> {
     const context = await requireSessionContext();
     if (getRequestContext().getHeader('X-User-Id') !== context.userId) {
-        throw new Error('Unauthorized: Invalid user header');
+        throw new CrmApiError('CRM_UNAUTHENTICATED', 'Unauthorized: Invalid user header');
     }
     return context.userId;
 }
