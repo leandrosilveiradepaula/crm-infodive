@@ -15,7 +15,7 @@ if (os.environ.get("CRM_SD_ISOLATED")!="true"
     raise SystemExit("REFUSING_NON_ISOLATED_CRM_SD_DATABASE")
 
 root=Path(__file__).resolve().parents[2]
-migration=(root/"back/supabase/migrations/20261027123000_service_desk_crm_module.sql").read_text()
+migration=(root/"back/supabase/migrations-archive/20261027123000_service_desk_crm_module.sql").read_text()
 A=UUID("11111111-1111-4111-8111-111111111111")
 B=UUID("22222222-2222-4222-8222-222222222222")
 S=UUID("33333333-3333-4333-8333-333333333333")
@@ -77,7 +77,7 @@ with psycopg.connect(dsn,autocommit=True) as db:
     for cid,org,aid in [(CO1,O1,AC1),(CO2,O2,AC2)]:
         db.execute("INSERT INTO public.service_contracts VALUES(%s,%s,%s,'Contract')",(cid,org,aid))
     db.execute(migration)
-    db.execute((root/'back/supabase/migrations/20261027145000_service_desk_private_attachments.sql').read_text())
+    db.execute((root/'back/supabase/migrations-archive/20261027145000_service_desk_private_attachments.sql').read_text())
 
     assert one(db,"SELECT count(*) FROM pg_tables WHERE schemaname='service_desk'")==15
     for role in ["anon","authenticated"]:

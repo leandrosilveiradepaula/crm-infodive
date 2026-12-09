@@ -42,7 +42,7 @@ describe('Complementary product readiness contract', () => {
     });
     it('requires versioned pipeline and exact product evidence instead of a green skipped journey', () => {
         const workflow=source('.github/workflows/crm-e2e-local.yml');
-        const migration='supabase/migrations/20261201170512_crm_pipeline_configuration.sql';
+        const migration='supabase/migrations-archive/20261201170512_crm_pipeline_configuration.sql';
         expect(workflow).toContain('node test/e2e/run-product-journeys.mjs || status=1');
         expect(workflow).toContain('Require exact candidate product journey evidence');
         expect(workflow).toMatch(/node (?:front\/)?scripts\/verify-product-qa-evidence\.mjs/);
