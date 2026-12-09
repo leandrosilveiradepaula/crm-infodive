@@ -2,6 +2,7 @@ import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { ActorTransaction } from '../db/actor';
 import { profiles, type Profile } from '../db/schema';
+import { appendAuditEvent } from './audit-events-repository';
 
 const profileFieldsSchema = z.object({
     name: z.string().trim().min(1),
@@ -28,13 +29,29 @@ export async function createProfile(tx: ActorTransaction, fields: ProfileFields)
         VALUES (NULLIF(current_setting('app.organization_id', true), '')::uuid,
             ${input.name}, ${input.email}, ${input.role}, ${input.status}) RETURNING *`);
     const [profile] = result.rows;
+    await appendAuditEvent(tx, {
+        action: 'profile.created', entity: 'profiles', entity_id: profile.id, before: null,
+        after: { role: profile.role, status: profile.status, email: profile.email, changed_fields: Object.keys(input) },
+    });
     return profile;
 }
 
 export async function updateProfile(tx: ActorTransaction, profileId: string, fields: ProfileFields) {
     const input = profileFieldsSchema.parse(fields);
+    const id = z.uuid().parse(profileId);
+    const [previous] = await tx.select().from(profiles).where(eq(profiles.id, id)).for('update');
+    if (!previous) throw new Error('Perfil não encontrado ou alteração sem permissão.');
     const [profile] = await tx.update(profiles).set({ ...input, updated_at: new Date() })
-        .where(eq(profiles.id, z.uuid().parse(profileId))).returning();
+        .where(eq(profiles.id, id)).returning();
     if (!profile) throw new Error('Perfil não encontrado ou alteração sem permissão.');
+    const changedFields = (Object.keys(input) as Array<keyof ProfileFields>).filter((field) => input[field] !== previous[field]);
+    const changedEmail = previous.email !== profile.email;
+    await appendAuditEvent(tx, {
+        action: 'profile.updated', entity: 'profiles', entity_id: profile.id,
+        before: { role: previous.role, status: previous.status, changed_fields: changedFields,
+            ...(changedEmail ? { email: previous.email } : {}) },
+        after: { role: profile.role, status: profile.status, changed_fields: changedFields,
+            ...(changedEmail ? { email: profile.email } : {}) },
+    });
     return profile;
 }
