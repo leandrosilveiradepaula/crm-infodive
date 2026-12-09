@@ -1,3 +1,4 @@
+import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -7,6 +8,7 @@ import { parseBackEnv } from '../lib/env';
 import { logOperationalError } from '../lib/operational-telemetry';
 import { incrementRateLimit } from '../repositories/rate-limit-repository';
 import * as schema from './schema';
+import { betterAuthDrizzleSchema } from './schema/auth';
 
 const actorBrand: unique symbol = Symbol('ResolvedActor');
 
@@ -52,6 +54,14 @@ export function createActorDatabase(options: {
     const pool = new Pool({ connectionString: env.DATABASE_URL, max: options.maxConnections ?? 5 });
     pool.on('error', (error: Error) => logOperationalError('db.pool', error));
     const db = drizzle(pool, { schema });
+    // AD-16: Better Auth shares the crm_app pool but is restricted to schema `auth`.
+    // The raw Drizzle client remains private inside this module (AD-4).
+    const authDb = drizzle(pool, { schema: betterAuthDrizzleSchema });
+    const betterAuthAdapter = drizzleAdapter(authDb, {
+        provider: 'pg',
+        schema: betterAuthDrizzleSchema,
+        transaction: true,
+    });
     const issuedActors = new WeakSet<Actor>();
 
     async function resolveActor(identity: ActorIdentity): Promise<Actor> {
@@ -98,7 +108,7 @@ export function createActorDatabase(options: {
         });
     }
 
-    return { resolveActor, withActor, consumeRateLimit, close: () => pool.end() };
+    return { resolveActor, withActor, consumeRateLimit, betterAuthAdapter, close: () => pool.end() };
 }
 
 let appDatabase: ReturnType<typeof createActorDatabase> | undefined;
@@ -118,4 +128,9 @@ export function withActor<T>(actor: Actor, work: (tx: ActorTransaction) => Promi
 
 export function consumeRateLimit(scope: RateLimitScope, keyHash: string): Promise<boolean> {
     return getAppDatabase().consumeRateLimit(scope, keyHash);
+}
+
+/** Better Auth Drizzle adapter restricted to the `auth` schema (AD-4, AD-16). */
+export function getBetterAuthAdapter() {
+    return getAppDatabase().betterAuthAdapter;
 }
