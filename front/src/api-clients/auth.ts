@@ -55,11 +55,26 @@ export async function signInWithMicrosoft(callbackURL = '/dashboard'): Promise<M
     return { ok: false, error: MICROSOFT_AUTH_ERRORS.default };
 }
 
-export async function logout(): Promise<void> {
-    await fetch('/api/auth/logout', {
+export async function logout(): Promise<{ ok: boolean; redirectTo?: string }> {
+    const response = await fetch('/api/auth/logout', {
         method: 'POST',
         credentials: 'same-origin',
     });
+
+    const payload = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        redirectTo?: unknown;
+    } | null;
+
+    const redirectTo =
+        payload && typeof payload.redirectTo === 'string' && payload.redirectTo.length > 0
+            ? payload.redirectTo
+            : undefined;
+
+    return {
+        ok: response.ok,
+        redirectTo,
+    };
 }
 
 export async function getSessionData(): Promise<{ isLoggedIn: boolean; userId?: string }> {

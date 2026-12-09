@@ -1,11 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { handleAuthApi } from '../../src/api/auth';
+import { handleAuthApi, handleLogoutApi } from '../../src/api/auth';
+import { createSessionApiHandler } from '../../src/api/session';
 import { CRM_ERRORS } from '../../src/contracts/api-rpc';
 import { MICROSOFT_CALLBACK_PATH, MICROSOFT_SIGN_IN_PATH } from '../../src/contracts/auth';
 import { createActorDatabase } from '../../src/db/actor';
-import { createMicrosoftAuth } from '../../src/services/AuthService';
+import { buildMicrosoftLogoutUrl } from '../../src/domain/microsoft-identity';
+import { permissionsForRole } from '../../src/domain/permission-matrix';
+import { SESSION_IDLE_TIMEOUT_MS } from '../../src/domain/session-policy';
+import { createRequestActorResolver } from '../../src/lib/request-actor';
+import { runWithRequestContext, type BackendRequestContext } from '../../src/lib/request-context';
+import { findProfileById } from '../../src/repositories/profiles-repository';
+import { createMicrosoftAuth, getMicrosoftLogoutUrl } from '../../src/services/AuthService';
 import { enforceLoginRateLimit } from '../../src/services/RateLimitService';
 import { pgDsn, useFoundationDatabase } from './pg-harness';
 import { assertDatabaseSchemaCompliance } from './schema-guards';
@@ -35,6 +42,40 @@ function buildCookieHeader(response: Response): string {
         .map((cookie) => cookie.split(';')[0])
         .filter(Boolean)
         .join('; ');
+}
+
+function createRequestContextFromCookies(cookieHeader: string): BackendRequestContext {
+    const entries = cookieHeader
+        .split(';')
+        .map((part) => part.trim())
+        .filter(Boolean)
+        .map((part) => {
+            const idx = part.indexOf('=');
+            return idx === -1
+                ? { name: part, value: '' }
+                : { name: part.slice(0, idx).trim(), value: part.slice(idx + 1).trim() };
+        });
+
+    return {
+        getCookie(name: string) {
+            return entries.find((entry) => entry.name === name)?.value;
+        },
+        getAllCookies() {
+            return entries;
+        },
+        setCookie() {
+            // No-op in request-actor integration tests.
+        },
+        deleteCookie() {
+            // No-op in request-actor integration tests.
+        },
+        getHeader(name: string) {
+            if (name.toLowerCase() === 'cookie') {
+                return cookieHeader || undefined;
+            }
+            return undefined;
+        },
+    };
 }
 
 describe.skipIf(!pgDsn)('Better Auth Microsoft login and auth schema (PostgreSQL 18.7, Story 4.1)', () => {
@@ -422,5 +463,274 @@ describe.skipIf(!pgDsn)('Better Auth Microsoft login and auth schema (PostgreSQL
             ok: false,
             error: { code: 'CRM_RATE_LIMITED', message: CRM_ERRORS.CRM_RATE_LIMITED.message },
         });
+    });
+
+    it('resolves live Actor, /api/auth/me permissions, and reflects role changes on the next request (Story 4.2)', async () => {
+        const profileId = randomUUID();
+        const oid = randomUUID();
+        const email = `live-role-${profileId.slice(0, 8)}@example.invalid`;
+        await ops.query(
+            `INSERT INTO public.profiles (id, organization_id, name, email, role, status)
+             VALUES ($1, $2, 'Live Role User', $3, 'vendedor', 'active')`,
+            [profileId, orgId, email],
+        );
+
+        const callback = await runOAuthCallback(
+            { tid: TENANT_ID, oid, email, name: 'Live Role User' },
+            '192.0.2.81',
+        );
+        expect(callback.status).toBe(302);
+        const cookieHeader = buildCookieHeader(callback);
+
+        const requireActor = createRequestActorResolver({
+            getAuth: () => auth,
+            findMicrosoftOid: app.findMicrosoftOidByAuthUserId,
+            resolveActor: app.resolveActor,
+            deleteSessionByToken: app.deleteAuthSessionByToken,
+            deleteSessionsByUserId: app.deleteAuthSessionsByUserId,
+        });
+        const handleMe = createSessionApiHandler({
+            requestActor: requireActor,
+            loadProfile: (actor) => app.withActor(actor, (tx) => findProfileById(tx, actor.userId)),
+        });
+
+        const initialMe = await runWithRequestContext(
+            createRequestContextFromCookies(cookieHeader),
+            () => handleMe(),
+        );
+        expect(initialMe.status).toBe(200);
+        const initialBody = (await initialMe.json()) as {
+            isLoggedIn: boolean;
+            userId: string;
+            profile: { role: string };
+            permissions: string[];
+        };
+        expect(initialBody.isLoggedIn).toBe(true);
+        expect(initialBody.userId).toBe(profileId);
+        expect(initialBody.profile.role).toBe('vendedor');
+        expect(initialBody.permissions).toEqual(permissionsForRole('vendedor'));
+
+        // Promote profile in PostgreSQL without touching cookies -> next request reads live role.
+        await ops.query(`UPDATE public.profiles SET role = 'admin' WHERE id = $1`, [profileId]);
+
+        const promotedMe = await runWithRequestContext(
+            createRequestContextFromCookies(cookieHeader),
+            () => handleMe(),
+        );
+        expect(promotedMe.status).toBe(200);
+        const promotedBody = (await promotedMe.json()) as {
+            profile: { role: string };
+            permissions: string[];
+        };
+        expect(promotedBody.profile.role).toBe('admin');
+        expect(promotedBody.permissions).toEqual(permissionsForRole('admin'));
+    });
+
+    it('enforces 8h idle and 7d absolute expiration in PostgreSQL and deletes expired auth.session rows (Story 4.2)', async () => {
+        const profileId = randomUUID();
+        const oid = randomUUID();
+        const email = `ttl-${profileId.slice(0, 8)}@example.invalid`;
+        await ops.query(
+            `INSERT INTO public.profiles (id, organization_id, name, email, role, status)
+             VALUES ($1, $2, 'TTL User', $3, 'vendedor', 'active')`,
+            [profileId, orgId, email],
+        );
+
+        const firstCallback = await runOAuthCallback(
+            { tid: TENANT_ID, oid, email, name: 'TTL User' },
+            '192.0.2.82',
+        );
+        expect(firstCallback.status).toBe(302);
+        const firstCookie = buildCookieHeader(firstCallback);
+
+        const linked = await ops.query<{ auth_user_id: string }>(
+            `SELECT auth_user_id FROM public.profiles WHERE id = $1`,
+            [profileId],
+        );
+        const authUserId = linked.rows[0].auth_user_id;
+
+        // 1. Controlled clock past 8h idle timeout rejects and removes the session row in auth.session.
+        const idleExpiredResolver = createRequestActorResolver({
+            getAuth: () => auth,
+            findMicrosoftOid: app.findMicrosoftOidByAuthUserId,
+            resolveActor: app.resolveActor,
+            deleteSessionByToken: app.deleteAuthSessionByToken,
+            deleteSessionsByUserId: app.deleteAuthSessionsByUserId,
+            now: () => new Date(Date.now() + SESSION_IDLE_TIMEOUT_MS + 1_000),
+        });
+        await expect(
+            runWithRequestContext(createRequestContextFromCookies(firstCookie), () =>
+                idleExpiredResolver(),
+            ),
+        ).rejects.toMatchObject({ code: 'CRM_UNAUTHENTICATED', status: 401 });
+
+        const afterIdle = await ops.query<{ total: string }>(
+            `SELECT count(*)::text AS total FROM auth.session WHERE user_id = $1`,
+            [authUserId],
+        );
+        expect(afterIdle.rows[0].total).toBe('0');
+
+        // 2. Fresh session whose created_at is > 7 days ago (even with a non-expired sliding expires_at)
+        //    is rejected for exceeding the 7-day absolute cap and deleted from auth.session.
+        const secondCallback = await runOAuthCallback(
+            { tid: TENANT_ID, oid, email, name: 'TTL User' },
+            '192.0.2.83',
+        );
+        expect(secondCallback.status).toBe(302);
+        const secondCookie = buildCookieHeader(secondCallback);
+
+        await ops.query(
+            `UPDATE auth.session
+             SET created_at = now() - interval '7 days' - interval '1 minute',
+                 expires_at = now() + interval '4 hours'
+             WHERE user_id = $1`,
+            [authUserId],
+        );
+
+        const liveResolver = createRequestActorResolver({
+            getAuth: () => auth,
+            findMicrosoftOid: app.findMicrosoftOidByAuthUserId,
+            resolveActor: app.resolveActor,
+            deleteSessionByToken: app.deleteAuthSessionByToken,
+            deleteSessionsByUserId: app.deleteAuthSessionsByUserId,
+        });
+        await expect(
+            runWithRequestContext(createRequestContextFromCookies(secondCookie), () =>
+                liveResolver(),
+            ),
+        ).rejects.toMatchObject({ code: 'CRM_UNAUTHENTICATED', status: 401 });
+
+        const afterAbsolute = await ops.query<{ total: string }>(
+            `SELECT count(*)::text AS total FROM auth.session WHERE user_id = $1`,
+            [authUserId],
+        );
+        expect(afterAbsolute.rows[0].total).toBe('0');
+    });
+
+    it('deletes the auth.session row on logout and returns the tenant Microsoft logout URL (Story 4.2)', async () => {
+        const profileId = randomUUID();
+        const oid = randomUUID();
+        const email = `logout-${profileId.slice(0, 8)}@example.invalid`;
+        await ops.query(
+            `INSERT INTO public.profiles (id, organization_id, name, email, role, status)
+             VALUES ($1, $2, 'Logout User', $3, 'vendedor', 'active')`,
+            [profileId, orgId, email],
+        );
+
+        const callback = await runOAuthCallback(
+            { tid: TENANT_ID, oid, email, name: 'Logout User' },
+            '192.0.2.84',
+        );
+        expect(callback.status).toBe(302);
+        const cookieHeader = buildCookieHeader(callback);
+
+        const linked = await ops.query<{ auth_user_id: string }>(
+            `SELECT auth_user_id FROM public.profiles WHERE id = $1`,
+            [profileId],
+        );
+        const authUserId = linked.rows[0].auth_user_id;
+
+        const beforeLogout = await ops.query<{ total: string }>(
+            `SELECT count(*)::text AS total FROM auth.session WHERE user_id = $1`,
+            [authUserId],
+        );
+        expect(beforeLogout.rows[0].total).toBe('1');
+
+        const logoutResponse = await handleLogoutApi(
+            new Request(`${BASE_URL}/api/auth/logout`, {
+                method: 'POST',
+                headers: { Origin: BASE_URL, Cookie: cookieHeader },
+            }),
+            { getAuth: () => auth, getLogoutUrl: () => getMicrosoftLogoutUrl(AUTH_ENV) },
+        );
+        expect(logoutResponse.status).toBe(200);
+        expect(await logoutResponse.json()).toEqual({
+            ok: true,
+            success: true,
+            redirectTo: buildMicrosoftLogoutUrl(TENANT_ID, `${BASE_URL}/login`),
+        });
+
+        const afterLogout = await ops.query<{ total: string }>(
+            `SELECT count(*)::text AS total FROM auth.session WHERE user_id = $1`,
+            [authUserId],
+        );
+        expect(afterLogout.rows[0].total).toBe('0');
+
+        const requireActor = createRequestActorResolver({
+            getAuth: () => auth,
+            findMicrosoftOid: app.findMicrosoftOidByAuthUserId,
+            resolveActor: app.resolveActor,
+            deleteSessionByToken: app.deleteAuthSessionByToken,
+            deleteSessionsByUserId: app.deleteAuthSessionsByUserId,
+        });
+        await expect(
+            runWithRequestContext(createRequestContextFromCookies(cookieHeader), () =>
+                requireActor(),
+            ),
+        ).rejects.toMatchObject({ code: 'CRM_UNAUTHENTICATED', status: 401 });
+    });
+
+    it('revokes all open PostgreSQL auth.session rows on the next request after archiving a profile (Story 4.2)', async () => {
+        const profileId = randomUUID();
+        const oid = randomUUID();
+        const email = `archive-revoke-${profileId.slice(0, 8)}@example.invalid`;
+        await ops.query(
+            `INSERT INTO public.profiles (id, organization_id, name, email, role, status)
+             VALUES ($1, $2, 'Archive Revoke User', $3, 'vendedor', 'active')`,
+            [profileId, orgId, email],
+        );
+
+        const sessionOne = await runOAuthCallback(
+            { tid: TENANT_ID, oid, email, name: 'Archive Revoke User' },
+            '192.0.2.85',
+        );
+        const sessionTwo = await runOAuthCallback(
+            { tid: TENANT_ID, oid, email, name: 'Archive Revoke User' },
+            '192.0.2.86',
+        );
+        expect(sessionOne.status).toBe(302);
+        expect(sessionTwo.status).toBe(302);
+        const cookieOne = buildCookieHeader(sessionOne);
+        const cookieTwo = buildCookieHeader(sessionTwo);
+
+        const linked = await ops.query<{ auth_user_id: string }>(
+            `SELECT auth_user_id FROM public.profiles WHERE id = $1`,
+            [profileId],
+        );
+        const authUserId = linked.rows[0].auth_user_id;
+
+        const beforeArchive = await ops.query<{ total: string }>(
+            `SELECT count(*)::text AS total FROM auth.session WHERE user_id = $1`,
+            [authUserId],
+        );
+        expect(beforeArchive.rows[0].total).toBe('2');
+
+        // Archive profile in PostgreSQL.
+        await ops.query(`UPDATE public.profiles SET status = 'archived' WHERE id = $1`, [profileId]);
+
+        const requireActor = createRequestActorResolver({
+            getAuth: () => auth,
+            findMicrosoftOid: app.findMicrosoftOidByAuthUserId,
+            resolveActor: app.resolveActor,
+            deleteSessionByToken: app.deleteAuthSessionByToken,
+            deleteSessionsByUserId: app.deleteAuthSessionsByUserId,
+        });
+
+        // Next request on session 1 is immediately rejected and deletes ALL open sessions for the user.
+        await expect(
+            runWithRequestContext(createRequestContextFromCookies(cookieOne), () => requireActor()),
+        ).rejects.toMatchObject({ code: 'CRM_UNAUTHENTICATED', status: 401 });
+
+        const afterArchive = await ops.query<{ total: string }>(
+            `SELECT count(*)::text AS total FROM auth.session WHERE user_id = $1`,
+            [authUserId],
+        );
+        expect(afterArchive.rows[0].total).toBe('0');
+
+        // Even if reactivated later, previously revoked session 2 cannot be reused.
+        await ops.query(`UPDATE public.profiles SET status = 'active' WHERE id = $1`, [profileId]);
+        await expect(
+            runWithRequestContext(createRequestContextFromCookies(cookieTwo), () => requireActor()),
+        ).rejects.toMatchObject({ code: 'CRM_UNAUTHENTICATED', status: 401 });
     });
 });

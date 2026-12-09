@@ -39,13 +39,31 @@ export interface AuthContextType {
 export const MICROSOFT_SIGN_IN_PATH = '/api/auth/sign-in/social';
 export const MICROSOFT_CALLBACK_PATH = '/api/auth/callback/microsoft';
 
-/** Only relative app paths (never protocol-relative or external URLs) are accepted. */
+export const BETTER_AUTH_SESSION_COOKIE_NAMES = [
+    '__Secure-better-auth.session_token',
+    'better-auth.session_token',
+] as const;
+
+export const LEGACY_AUTH_AND_MAIL_COOKIE_NAMES = [
+    'crm_access_token',
+    'crm_iron_session',
+    'crm_provider_token',
+    'crm_refresh_token',
+    'crm_mail_binding',
+    'crm_mail_intent',
+    'crm_mail_connection',
+] as const;
+
+/** Only relative app paths (never protocol-relative, backslash-prefixed, or external URLs) are accepted. */
 const safeRelativePathSchema = z
     .string()
     .trim()
     .min(1)
     .max(200)
-    .refine((value) => value.startsWith('/') && !value.startsWith('//'), 'Caminho de redirecionamento inválido.');
+    .refine(
+        (value) => value.startsWith('/') && !value.startsWith('//') && !value.includes('\\'),
+        'Caminho de redirecionamento inválido.',
+    );
 
 export const microsoftSocialSignInSchema = z.strictObject({
     provider: z.literal('microsoft'),

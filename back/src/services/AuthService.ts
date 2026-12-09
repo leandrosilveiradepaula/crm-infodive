@@ -10,9 +10,15 @@ import {
     type ActorIdentity,
 } from '../db/actor';
 import {
+    buildMicrosoftLogoutUrl,
     parseMicrosoftIdTokenClaims,
     validateMicrosoftIdentityClaims,
 } from '../domain/microsoft-identity';
+import {
+    clampSessionExpiresAt,
+    SESSION_IDLE_TIMEOUT_SECONDS,
+    SESSION_REFRESH_INTERVAL_SECONDS,
+} from '../domain/session-policy';
 import { parseMicrosoftAuthEnv, type MicrosoftAuthEnv } from '../lib/env';
 import { logOperationalError } from '../lib/operational-telemetry';
 
@@ -66,6 +72,8 @@ export function createMicrosoftAuth(deps: CreateMicrosoftAuthDependencies = {}) 
     const env: MicrosoftAuthEnv = parseMicrosoftAuthEnv(deps.env);
     const resolveActorFn: ResolveActorFn = deps.resolveActor ?? defaultResolveActor;
     const database = deps.database ?? getBetterAuthAdapter();
+    const useSecureCookies =
+        env.BETTER_AUTH_URL.startsWith('https://') || process.env.NODE_ENV === 'production';
 
     return betterAuth({
         secret: env.BETTER_AUTH_SECRET,
@@ -73,6 +81,22 @@ export function createMicrosoftAuth(deps: CreateMicrosoftAuthDependencies = {}) 
         basePath: '/api/auth',
         trustedOrigins: [env.BETTER_AUTH_URL],
         database,
+        session: {
+            expiresIn: SESSION_IDLE_TIMEOUT_SECONDS,
+            updateAge: SESSION_REFRESH_INTERVAL_SECONDS,
+            cookieCache: {
+                enabled: false,
+            },
+        },
+        advanced: {
+            useSecureCookies,
+            defaultCookieAttributes: {
+                httpOnly: true,
+                sameSite: 'lax',
+                secure: useSecureCookies,
+                path: '/',
+            },
+        },
         emailAndPassword: {
             enabled: false,
         },
@@ -226,6 +250,42 @@ export function createMicrosoftAuth(deps: CreateMicrosoftAuthDependencies = {}) 
                         });
                     },
                 },
+                update: {
+                    async before(session) {
+                        if (!session.expiresAt) {
+                            return;
+                        }
+                        const createdAt =
+                            session.createdAt instanceof Date
+                                ? session.createdAt
+                                : typeof session.createdAt === 'string'
+                                    ? new Date(session.createdAt)
+                                    : null;
+                        if (!createdAt || Number.isNaN(createdAt.getTime())) {
+                            return;
+                        }
+                        const candidate =
+                            session.expiresAt instanceof Date
+                                ? session.expiresAt
+                                : new Date(session.expiresAt);
+                        if (Number.isNaN(candidate.getTime())) {
+                            return false;
+                        }
+                        const clamped = clampSessionExpiresAt({
+                            createdAt,
+                            candidateExpiresAt: candidate,
+                        });
+                        if (Date.now() >= clamped.getTime()) {
+                            return false;
+                        }
+                        return {
+                            data: {
+                                ...session,
+                                expiresAt: clamped,
+                            },
+                        };
+                    },
+                },
             },
         },
     });
@@ -237,4 +297,11 @@ let cachedAuthInstance: MicrosoftAuthInstance | undefined;
 
 export function getMicrosoftAuth(): MicrosoftAuthInstance {
     return (cachedAuthInstance ??= createMicrosoftAuth());
+}
+
+export function getMicrosoftLogoutUrl(
+    rawEnv: Record<string, string | undefined> = process.env,
+): string {
+    const env = parseMicrosoftAuthEnv(rawEnv);
+    return buildMicrosoftLogoutUrl(env.MS_TENANT_ID, `${env.BETTER_AUTH_URL}/login`);
 }

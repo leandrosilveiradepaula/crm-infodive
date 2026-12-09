@@ -1,5 +1,5 @@
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { z } from 'zod';
@@ -9,7 +9,7 @@ import { parseBackEnv } from '../lib/env';
 import { logOperationalError } from '../lib/operational-telemetry';
 import { incrementRateLimit } from '../repositories/rate-limit-repository';
 import * as schema from './schema';
-import { betterAuthDrizzleSchema } from './schema/auth';
+import { authAccount, authSession, betterAuthDrizzleSchema } from './schema/auth';
 
 const actorBrand: unique symbol = Symbol('ResolvedActor');
 
@@ -110,7 +110,39 @@ export function createActorDatabase(options: {
         });
     }
 
-    return { resolveActor, withActor, consumeRateLimit, betterAuthAdapter, close: () => pool.end() };
+    async function findMicrosoftOidByAuthUserId(authUserId: string): Promise<string | null> {
+        const trimmed = authUserId.trim();
+        if (!trimmed) return null;
+        const rows = await authDb
+            .select({ accountId: authAccount.accountId })
+            .from(authAccount)
+            .where(and(eq(authAccount.userId, trimmed), eq(authAccount.providerId, 'microsoft')))
+            .limit(1);
+        return rows[0]?.accountId ?? null;
+    }
+
+    async function deleteAuthSessionByToken(token: string): Promise<void> {
+        const trimmed = token.trim();
+        if (!trimmed) return;
+        await authDb.delete(authSession).where(eq(authSession.token, trimmed));
+    }
+
+    async function deleteAuthSessionsByUserId(authUserId: string): Promise<void> {
+        const trimmed = authUserId.trim();
+        if (!trimmed) return;
+        await authDb.delete(authSession).where(eq(authSession.userId, trimmed));
+    }
+
+    return {
+        resolveActor,
+        withActor,
+        consumeRateLimit,
+        betterAuthAdapter,
+        findMicrosoftOidByAuthUserId,
+        deleteAuthSessionByToken,
+        deleteAuthSessionsByUserId,
+        close: () => pool.end(),
+    };
 }
 
 let appDatabase: ReturnType<typeof createActorDatabase> | undefined;
@@ -135,4 +167,16 @@ export function consumeRateLimit(scope: RateLimitScope, keyHash: string): Promis
 /** Better Auth Drizzle adapter restricted to the `auth` schema (AD-4, AD-16). */
 export function getBetterAuthAdapter() {
     return getAppDatabase().betterAuthAdapter;
+}
+
+export function findMicrosoftOidByAuthUserId(authUserId: string): Promise<string | null> {
+    return getAppDatabase().findMicrosoftOidByAuthUserId(authUserId);
+}
+
+export function deleteAuthSessionByToken(token: string): Promise<void> {
+    return getAppDatabase().deleteAuthSessionByToken(token);
+}
+
+export function deleteAuthSessionsByUserId(authUserId: string): Promise<void> {
+    return getAppDatabase().deleteAuthSessionsByUserId(authUserId);
 }

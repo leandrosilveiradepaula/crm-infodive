@@ -201,6 +201,45 @@ describe('AuthProvider', () => {
         expect(screen.getByTestId('auth-user')).toHaveTextContent('none');
     });
 
+    it('redirects to the tenant Microsoft logout URL when /api/auth/logout returns redirectTo', async () => {
+        const msLogoutUrl = 'https://login.microsoftonline.com/11111111-2222-4333-8444-555555555555/oauth2/v2.0/logout?post_logout_redirect_uri=https%3A%2F%2Fcrm.example.invalid%2Flogin';
+        const assignSpy = vi.fn();
+        vi.stubGlobal('location', { ...window.location, assign: assignSpy });
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValueOnce(
+                new Response(
+                    JSON.stringify({
+                        isLoggedIn: true,
+                        permissions: ['deals:edit'],
+                        userId: 'user-seller',
+                        profile: { id: 'user-seller', full_name: 'Seller', avatar_url: null, role: 'vendedor', organization_id: 'org-1' },
+                    }),
+                    { status: 200, headers: { 'Content-Type': 'application/json' } },
+                ),
+            )
+            .mockResolvedValueOnce(
+                new Response(JSON.stringify({ ok: true, redirectTo: msLogoutUrl }), {
+                    status: 200,
+                    headers: { 'Content-Type': 'application/json' },
+                }),
+            );
+        vi.stubGlobal('fetch', fetchMock);
+
+        const user = userEvent.setup();
+        render(
+            <AuthProvider>
+                <AuthConsumerProbe />
+            </AuthProvider>,
+        );
+
+        await waitFor(() => expect(screen.getByTestId('auth-loading')).toHaveTextContent('false'));
+        await user.click(screen.getByRole('button', { name: 'Sair' }));
+
+        await waitFor(() => expect(assignSpy).toHaveBeenCalledWith(msLogoutUrl));
+        expect(screen.getByTestId('auth-user')).toHaveTextContent('none');
+    });
+
     it('handles unauthenticated 401 responses cleanly without throwing', async () => {
         const fetchMock = vi.fn().mockResolvedValueOnce(new Response(null, { status: 401 }));
         vi.stubGlobal('fetch', fetchMock);

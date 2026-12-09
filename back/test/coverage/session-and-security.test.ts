@@ -24,8 +24,6 @@ vi.mock('@supabase/supabase-js', () => ({
 }));
 
 import { getSessionSecret } from '../../src/lib/session-secret';
-import { defaultSession, getSessionOptions } from '../../src/lib/session-options';
-import { getSession } from '../../src/lib/session';
 import {
     runWithRequestContext,
     type BackendRequestContext,
@@ -65,7 +63,7 @@ function createMemoryContext() {
     return { ctx, cookies, writes };
 }
 
-describe('session secret, options and request-scoped session', () => {
+describe('legacy mail HMAC secret validation', () => {
     beforeEach(() => {
         vi.resetAllMocks();
         vi.unstubAllEnvs();
@@ -82,37 +80,6 @@ describe('session secret, options and request-scoped session', () => {
         expect(() => getSessionSecret()).toThrow(/SESSION_SECRET/);
         vi.stubEnv('SESSION_SECRET', VALID_SECRET);
         expect(getSessionSecret()).toBe(VALID_SECRET);
-    });
-
-    it('builds secure iron-session options dynamically at runtime', () => {
-        vi.stubEnv('SESSION_SECRET', VALID_SECRET);
-        vi.stubEnv('NODE_ENV', 'production');
-        const options = getSessionOptions();
-        expect(options.password).toBe(VALID_SECRET);
-        expect(options.cookieName).toBe('crm_iron_session');
-        expect(options.cookieOptions).toEqual({
-            secure: true,
-            httpOnly: true,
-            sameSite: 'lax',
-        });
-    });
-
-    it('returns default unauthenticated session and persists cookies via RequestContext', async () => {
-        vi.stubEnv('SESSION_SECRET', VALID_SECRET);
-        const { ctx, writes } = createMemoryContext();
-
-        const session = await runWithRequestContext(ctx, async () => {
-            const s = await getSession();
-            expect(s.isLoggedIn).toBe(defaultSession.isLoggedIn);
-            s.userId = USER;
-            s.organizationId = ORG;
-            s.isLoggedIn = true;
-            await s.save();
-            return s;
-        });
-
-        expect(session.isLoggedIn).toBe(true);
-        expect(writes.some((w) => w.name === 'crm_iron_session' && w.value.length > 0)).toBe(true);
     });
 });
 
