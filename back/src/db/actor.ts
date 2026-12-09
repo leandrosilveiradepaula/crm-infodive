@@ -2,8 +2,10 @@ import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { z } from 'zod';
+import { rateLimitScopeSchema, type RateLimitScope } from '../contracts/request-protection';
 import { parseBackEnv } from '../lib/env';
 import { logOperationalError } from '../lib/operational-telemetry';
+import { incrementRateLimit } from '../repositories/rate-limit-repository';
 import * as schema from './schema';
 
 const actorBrand: unique symbol = Symbol('ResolvedActor');
@@ -84,7 +86,19 @@ export function createActorDatabase(options: {
         });
     }
 
-    return { resolveActor, withActor, close: () => pool.end() };
+    /** Pre-auth counters have a separate, key-scoped transaction. Returning the
+     * decision commits denied attempts too; callers throw 429 after commit. */
+    async function consumeRateLimit(scope: RateLimitScope, keyHash: string): Promise<boolean> {
+        rateLimitScopeSchema.parse(scope);
+        z.string().regex(/^[a-f0-9]{64}$/).parse(keyHash);
+        return db.transaction(async (tx) => {
+            await tx.execute(sql`SELECT set_config('app.rate_limit_scope', ${scope}, true),
+                set_config('app.rate_limit_key', ${keyHash}, true)`);
+            return incrementRateLimit(tx, scope, keyHash);
+        });
+    }
+
+    return { resolveActor, withActor, consumeRateLimit, close: () => pool.end() };
 }
 
 let appDatabase: ReturnType<typeof createActorDatabase> | undefined;
@@ -100,4 +114,8 @@ export function resolveActor(identity: ActorIdentity): Promise<Actor> {
 
 export function withActor<T>(actor: Actor, work: (tx: ActorTransaction) => Promise<T>): Promise<T> {
     return getAppDatabase().withActor(actor, work);
+}
+
+export function consumeRateLimit(scope: RateLimitScope, keyHash: string): Promise<boolean> {
+    return getAppDatabase().consumeRateLimit(scope, keyHash);
 }

@@ -123,6 +123,14 @@ export const structuralSeedOptionalEnvSchema = z.object({
 
 export const backEnvSchema = structuralSeedOptionalEnvSchema.extend({
     DATABASE_URL: requiredPostgresUrlSchema('DATABASE_URL'),
+    CRM_REQUEST_HASH_SECRET: optionalNonEmptyStringSchema('CRM_REQUEST_HASH_SECRET', 32),
+    CRM_TRUSTED_PROXY: z.enum(['none', 'vercel']).optional(),
+});
+
+export const requestProtectionEnvSchema = z.object({
+    CRM_REQUEST_HASH_SECRET: z.string({ error: 'CRM_REQUEST_HASH_SECRET é obrigatória.' })
+        .trim().min(32, 'CRM_REQUEST_HASH_SECRET deve ter pelo menos 32 caracteres.'),
+    CRM_TRUSTED_PROXY: z.enum(['none', 'vercel']).default('none'),
 });
 
 export const migratorEnvSchema = z.object({
@@ -269,6 +277,10 @@ export function parseStorageEnv(
     rawEnv: Record<string, string | undefined> = process.env,
 ): StorageEnv {
     return parseWithSchema('storage', storageEnvSchema, rawEnv);
+}
+
+export function parseRequestProtectionEnv(rawEnv: Record<string, string | undefined> = process.env) {
+    return parseWithSchema('request-protection', requestProtectionEnvSchema, rawEnv);
 }
 
 export function parseBootstrapRolesEnv(
