@@ -214,11 +214,13 @@ describe.skipIf(!pgDsn)('Better Auth Microsoft login and auth schema (PostgreSQL
             role: string;
             ms_oid: string;
             auth_user_id: string;
-        }>(`SELECT id, role, ms_oid, auth_user_id FROM public.profiles WHERE id = $1`, [sellerId]);
+            last_login_at: Date | null;
+        }>(`SELECT id, role, ms_oid, auth_user_id, last_login_at FROM public.profiles WHERE id = $1`, [sellerId]);
         expect(linkedProfile.rows).toHaveLength(1);
         expect(linkedProfile.rows[0].role).toBe('vendedor');
         expect(linkedProfile.rows[0].ms_oid).toBe(sellerOid);
         expect(linkedProfile.rows[0].auth_user_id).toBeTruthy();
+        expect(linkedProfile.rows[0].last_login_at).toBeInstanceOf(Date);
         const boundAuthUserId = linkedProfile.rows[0].auth_user_id;
 
         // First-link audit event recorded by public.resolve_actor (Story 3.4).
@@ -231,7 +233,31 @@ describe.skipIf(!pgDsn)('Better Auth Microsoft login and auth schema (PostgreSQL
             { action: 'profile.identity_linked', entity: 'profiles', entity_id: sellerId },
         ]);
 
-        // Subsequent login: Microsoft email changed to another profile's email -> still resolves seller by oid!
+        // Backdate last_login_at via crm_ops to prove a confirmed returning login updates it,
+        // while a refused login (foreign tid) leaves it untouched.
+        const backdated = new Date(Date.now() - 3_600_000);
+        await ops.query(`UPDATE public.profiles SET last_login_at = $1 WHERE id = $2`, [backdated, sellerId]);
+
+        const refusedForeignTid = await runOAuthCallback(
+            {
+                tid: OTHER_TENANT_ID,
+                oid: sellerOid,
+                email: sellerEmail,
+                name: 'Vendedor Sintético',
+            },
+            '192.0.2.46',
+        );
+        expect(refusedForeignTid.status).toBe(302);
+        expect(new URL(refusedForeignTid.headers.get('location')!, BASE_URL).searchParams.get('error')).toBe('tenant_mismatch');
+
+        const afterRefused = await ops.query<{ last_login_at: Date }>(
+            `SELECT last_login_at FROM public.profiles WHERE id = $1`,
+            [sellerId],
+        );
+        expect(afterRefused.rows[0].last_login_at.getTime()).toBe(backdated.getTime());
+
+        // Subsequent login: Microsoft email changed to another profile's email -> still resolves seller by oid
+        // and updates last_login_at!
         const secondCallback = await runOAuthCallback(
             {
                 tid: TENANT_ID,
@@ -244,12 +270,22 @@ describe.skipIf(!pgDsn)('Better Auth Microsoft login and auth schema (PostgreSQL
         expect(secondCallback.status).toBe(302);
         expect(new URL(secondCallback.headers.get('location')!, BASE_URL).pathname).toBe('/dashboard');
 
-        // Confirm admin profile was NEVER linked, and seller profile kept exact same binding & role.
-        const adminProfile = await ops.query<{ ms_oid: string | null; auth_user_id: string | null }>(
-            `SELECT ms_oid, auth_user_id FROM public.profiles WHERE id = $1`,
+        const afterSecondLogin = await ops.query<{ last_login_at: Date }>(
+            `SELECT last_login_at FROM public.profiles WHERE id = $1`,
+            [sellerId],
+        );
+        expect(afterSecondLogin.rows[0].last_login_at.getTime()).toBeGreaterThan(backdated.getTime());
+
+        // Confirm admin profile was NEVER linked and still has NULL last_login_at.
+        const adminProfile = await ops.query<{
+            ms_oid: string | null;
+            auth_user_id: string | null;
+            last_login_at: Date | null;
+        }>(
+            `SELECT ms_oid, auth_user_id, last_login_at FROM public.profiles WHERE id = $1`,
             [adminId],
         );
-        expect(adminProfile.rows).toEqual([{ ms_oid: null, auth_user_id: null }]);
+        expect(adminProfile.rows).toEqual([{ ms_oid: null, auth_user_id: null, last_login_at: null }]);
 
         const actorAfterChange = await app.resolveActor({
             authUserId: boundAuthUserId,
@@ -261,6 +297,25 @@ describe.skipIf(!pgDsn)('Better Auth Microsoft login and auth schema (PostgreSQL
             organizationId: orgId,
             role: 'vendedor',
         });
+
+        // Story 4.5 reads profiles.last_login_at via crm_app, while crm_app cannot forge it directly.
+        const visibleLastLogin = await app.withActor(actorAfterChange, async (tx) => {
+            const row = await tx.query.profiles.findFirst({
+                columns: { last_login_at: true },
+                where: (profile, { eq }) => eq(profile.id, sellerId),
+            });
+            return row?.last_login_at ?? null;
+        });
+        expect(visibleLastLogin).toBeInstanceOf(Date);
+
+        const appPool = database.rolePool('crm_app', 1);
+        try {
+            await expect(
+                appPool.query(`UPDATE public.profiles SET last_login_at = now() WHERE id = $1`, [sellerId]),
+            ).rejects.toMatchObject({ code: '42501' });
+        } finally {
+            await appPool.end();
+        }
     });
 
     it('rolls back auth.user and creates no session when tenant account has no active profile or is archived', async () => {
@@ -325,6 +380,13 @@ describe.skipIf(!pgDsn)('Better Auth Microsoft login and auth schema (PostgreSQL
                 (SELECT count(*) FROM auth.session)::text AS sessions
         `);
         expect(afterCounts.rows).toEqual(beforeCounts.rows);
+
+        // Archived profile must never receive a last_login_at timestamp on refused login.
+        const archivedProfile = await ops.query<{ last_login_at: Date | null }>(
+            `SELECT last_login_at FROM public.profiles WHERE id = $1`,
+            [archivedId],
+        );
+        expect(archivedProfile.rows).toEqual([{ last_login_at: null }]);
     });
 
     it('enforces the real Postgres rate_limit_counters cap of 10 login attempts per 15 minutes per IP', async () => {

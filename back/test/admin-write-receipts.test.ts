@@ -14,10 +14,10 @@ function chain(result:unknown) {
 describe('administrative write contract',()=>{
     beforeEach(()=>vi.resetAllMocks());
     it.each([null,'administrator','__proto__','constructor',123,{},''])('rejects unknown role %j',role=>expect(assignableRole(role)).toBeNull());
-    it('normalizes the UI alias without granting a role not in the server matrix',()=>{
-        expect(assignableRole('sales')).toBe('vendedor');expect(assignableRole('support')).toBe('support');
-        expect(displayRole('vendedor')).toBe('sales');expect(displayRole('support')).toBe('support');expect(displayRole('legacy')).toBe('legacy');
-        expect(adminProfilePatch({name:'QA',roles:['sales','manager'],organization_id:OTHER,commission_rate:99})).toEqual({full_name:'QA',roles:['vendedor','manager'],role:'vendedor'});
+    it('accepts only canonical FR-3 roles',()=>{
+        expect(assignableRole('sales')).toBeNull();expect(assignableRole('support')).toBeNull();expect(assignableRole('manager')).toBeNull();
+        expect(displayRole('vendedor')).toBe('vendedor');expect(displayRole('support')).toBe('support');expect(displayRole('legacy')).toBe('legacy');
+        expect(adminProfilePatch({name:'QA',roles:['vendedor','operacoes'],organization_id:OTHER,commission_rate:99})).toEqual({full_name:'QA',roles:['vendedor','operacoes'],role:'vendedor'});
     });
     it.each([{}, {role:'unknown'}, {roles:[]}, {roles:['sales','vendedor']}, {roles:['admin',null]}, {name:'A',full_name:'B'}, {name:42}, {status:'unknown'}, {organization_id:OTHER}])('rejects invalid/no writable payload %j',input=>expect(adminProfilePatch(input,true)).toBeNull());
     it.each([null,{id:OTHER,organization_id:ORG},{id:ID,organization_id:OTHER}])('never reports success for a missing or mismatched receipt %j',async data=>{
@@ -30,10 +30,10 @@ describe('administrative write contract',()=>{
     });
     it('preserves a verified receipt and maps both name aliases',async()=>{
         const q=chain({data:{id:ID,organization_id:ORG},error:null});mock.client.mockReturnValue({from:()=>q});
-        expect(await UserService.updateUserProfile(ID,ORG,{name:'QA',roles:['sales','support']})).toEqual({success:true});
-        expect(q.update).toHaveBeenCalledWith(expect.objectContaining({full_name:'QA',role:'vendedor',roles:['vendedor','support']}));
-        expect(await UserService.updateUserRole(ID,ORG,'support')).toEqual({success:true});
-        expect(q.update).toHaveBeenLastCalledWith({role:'support'});
+        expect(await UserService.updateUserProfile(ID,ORG,{name:'QA',roles:['vendedor','operacoes']})).toEqual({success:true});
+        expect(q.update).toHaveBeenCalledWith(expect.objectContaining({full_name:'QA',role:'vendedor',roles:['vendedor','operacoes']}));
+        expect(await UserService.updateUserRole(ID,ORG,'operacoes')).toEqual({success:true});
+        expect(q.update).toHaveBeenLastCalledWith({role:'operacoes'});
     });
     it('rejects unknown roles and invalid profile data before accessing the database',async()=>{
         expect((await UserService.updateUserRole(ID,ORG,'__proto__')).success).toBe(false);

@@ -15,16 +15,14 @@ import type { UserProfile } from '@crm/back/contracts/user';
 
 const ROLE_LABELS: Record<string, string> = {
     admin: 'Administrador',
-    manager: 'Gerente',
-    sales: 'Vendedor',
-    support: 'Suporte',
+    vendedor: 'Vendedor',
+    operacoes: 'Operações',
 };
 
 const ROLE_COLORS: Record<string, string> = {
     admin: 'bg-primary/15 text-primary border-primary/20',
-    manager: 'bg-info/15 text-info border-info/20',
-    sales: 'bg-success/15 text-success-readable border-success/20',
-    support: 'bg-warning/15 text-warning-readable border-warning/20',
+    vendedor: 'bg-success/15 text-success-readable border-success/20',
+    operacoes: 'bg-warning/15 text-warning-readable border-warning/20',
 };
 
 export function UsersSettings() {
@@ -125,7 +123,7 @@ export function UsersSettings() {
                                                 <p className="text-body-ui font-semibold text-foreground tracking-normal">{user.name}</p>
                                                 <div className="flex flex-wrap gap-1.5 mt-0.5">
                                                     {(user.roles && user.roles.length > 0 ? user.roles : [user.role]).map((role, idx) => (
-                                                        <Badge key={idx} className={`text-metadata-ui border font-semibold ds-case-default tracking-normal px-2 py-0.5 rounded-[var(--radius-control)] ${ROLE_COLORS[role] || ROLE_COLORS.sales}`}>
+                                                        <Badge key={idx} className={`text-metadata-ui border font-semibold ds-case-default tracking-normal px-2 py-0.5 rounded-[var(--radius-control)] ${ROLE_COLORS[role] || ROLE_COLORS.vendedor}`}>
                                                             {ROLE_LABELS[role] || role}
                                                         </Badge>
                                                     ))}

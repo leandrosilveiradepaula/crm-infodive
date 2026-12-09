@@ -1,3 +1,4 @@
+import { permissionsForRole } from '../../../back/src/domain/permission-matrix';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionData } from '@crm/back/lib/session-options';
 import { CrmApiError, CRM_ERRORS } from '@crm/back/contracts/api-rpc';
@@ -269,7 +270,7 @@ describe('auth API routes', () => {
             const profile = {
                 id: TEST_USER_ID,
                 full_name: 'Ana Comercial',
-                role: 'gerente',
+                role: 'vendedor',
                 organization_id: TEST_ORG_ID,
             };
             mocks.getUserProfile.mockResolvedValue({ success: true, data: profile });
@@ -282,6 +283,7 @@ describe('auth API routes', () => {
                 isLoggedIn: true,
                 userId: TEST_USER_ID,
                 profile,
+                permissions: permissionsForRole('vendedor'),
             });
         });
     });

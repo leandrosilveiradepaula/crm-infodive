@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { z } from 'zod';
 import { rateLimitScopeSchema, type RateLimitScope } from '../contracts/request-protection';
+import { CrmApiError } from '../contracts/api-rpc';
 import { parseBackEnv } from '../lib/env';
 import { logOperationalError } from '../lib/operational-telemetry';
 import { incrementRateLimit } from '../repositories/rate-limit-repository';
@@ -88,10 +89,11 @@ export function createActorDatabase(options: {
             await tx.execute(sql`SELECT set_config('app.organization_id', ${actor.organizationId}, true),
                 set_config('app.user_id', ${actor.userId}, true)`);
             const active = await tx.query.profiles.findFirst({
-                columns: { id: true },
+                columns: { id: true, role: true },
                 where: (profile, { and, eq }) => and(eq(profile.id, actor.userId), eq(profile.status, 'active')),
             });
             if (!active) throw new ActorUnavailableError();
+            if (active.role !== actor.role) throw new CrmApiError('CRM_FORBIDDEN');
             return work(tx);
         });
     }

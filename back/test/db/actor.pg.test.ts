@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import type { Pool, PoolConfig } from 'pg';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { ActorUnavailableError, createActorDatabase, type Actor, type ActorIdentity } from '../../src/db/actor';
+import { ActorUnavailableError, createActorDatabase, type Actor, type ActorIdentity, type ActorTransaction } from '../../src/db/actor';
 import { createProfile, findProfileById, listProfiles, updateProfile } from '../../src/repositories/profiles-repository';
 import { pgDsn, useFoundationDatabase } from './pg-harness';
 
@@ -169,8 +169,10 @@ describe.skipIf(!pgDsn)('profiles and actor isolation (PostgreSQL 18.7, Story 3.
         const actor = await seedActor(orgA, 'admin');
         await ops.query(`UPDATE public.profiles SET role = 'vendedor' WHERE id = $1`, [actor.userId]);
         expect(actor.role).toBe('admin');
-        await expect(app.withActor(actor, (tx) => createProfile(tx, { ...fields, email: 'demoted@example.invalid' })))
-            .rejects.toMatchObject({ cause: { code: '42501' } });
+        const work = vi.fn((tx: ActorTransaction) => createProfile(tx, { ...fields, email: 'demoted@example.invalid' }));
+        await expect(app.withActor(actor, work)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN', status: 403 });
+        expect(work).not.toHaveBeenCalled();
+        expect((await ops.query(`SELECT id FROM public.profiles WHERE email = 'demoted@example.invalid'`)).rows).toEqual([]);
     });
 
     it('shows no rows outside withActor, including before the first transaction on a fresh connection', async () => {

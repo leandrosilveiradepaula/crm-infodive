@@ -41,8 +41,8 @@ function publicError(error: unknown) {
 }
 
 export async function getPriceLists() {
+    const { organizationId } = await requirePermission('costs:read');
     try {
-        const { organizationId } = await requirePermission('products:edit');
         const db = createAdminClient();
         const { data, count, error } = await db
             .from('crm_price_list_batches')
@@ -63,8 +63,8 @@ export async function getPriceLists() {
 }
 
 export async function getPriceListItems(id: string) {
+    const { organizationId } = await requirePermission('costs:read');
     try {
-        const { organizationId } = await requirePermission('products:edit');
         if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) {
             throw new Error('CRM_PRICE_LIST_INVALID');
         }
@@ -95,8 +95,8 @@ export async function getPriceListItems(id: string) {
 /** Same cost-access permission as supplier-list history; tenant and product
  * identity are checked before reading any supplier costs. */
 export async function getSupplierCostReferences(productId: string) {
+    const { organizationId } = await requirePermission('costs:read');
     try {
-        const { organizationId } = await requirePermission('products:edit');
         if (
             typeof productId !== 'string' ||
             !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId)

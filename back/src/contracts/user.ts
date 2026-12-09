@@ -1,3 +1,5 @@
+import type { Role } from './auth';
+
 export interface CommissionRules {
     hardware: { new: number; base: number };
     software: { new: number; base: number };
@@ -17,8 +19,8 @@ export interface UserProfile {
     name: string;
     email: string;
     phone?: string;
-    role: 'admin' | 'manager' | 'sales' | 'support';
-    roles: ('admin' | 'manager' | 'sales' | 'support')[];
+    role: Role;
+    roles: Role[];
     status: 'active' | 'inactive';
     lastLogin: string;
     avatar: string;

@@ -12,7 +12,7 @@ vi.mock('../src/lib/supabase/admin', () => ({
   createAdminClient: mocked.createAdminClient,
 }));
 
-import { roleAllowsPermission } from '../src/contracts/permission-matrix';
+import { roleAllowsPermission } from '../src/domain/permission-matrix';
 import { requirePermission } from '../src/lib/server-authorization';
 import { requireAuditedAdminAction } from '../src/lib/admin-audit';
 
@@ -47,7 +47,7 @@ describe('shared role matrix and server-owned permissions', () => {
   it('uses the same explicit role policy in UI and server', () => {
     expect(roleAllowsPermission('admin','settings:manage_users')).toBe(true);
     expect(roleAllowsPermission('admin','audit:view')).toBe(true);
-    expect(roleAllowsPermission('manager','settings:configure_pipeline')).toBe(true);
+    expect(roleAllowsPermission('manager','settings:configure_pipeline')).toBe(false);
     expect(roleAllowsPermission('manager','settings:manage_users')).toBe(false);
     expect(roleAllowsPermission('manager','audit:view')).toBe(false);
     expect(roleAllowsPermission('vendedor','settings:manage_users')).toBe(false);

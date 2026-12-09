@@ -117,6 +117,12 @@ export const storedFiles = pgTable(
                 )`,
             withCheck: sql`${table.organization_id} = ${currentOrganizationId}
                 AND (${table.deleted_by} IS NULL OR ${table.deleted_by} = ${currentUserId})
+                AND (${table.status} <> 'deleted' OR EXISTS (
+                    SELECT 1 FROM public.profiles AS actor
+                    WHERE actor.id = ${currentUserId}
+                      AND actor.organization_id = ${currentOrganizationId}
+                      AND actor.status = 'active' AND actor.role = 'admin'
+                ))
                 AND EXISTS (
                     SELECT 1 FROM public.profiles AS actor
                     WHERE actor.id = ${currentUserId}

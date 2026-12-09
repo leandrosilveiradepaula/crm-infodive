@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AuthorizedSessionContext } from './auth-server';
-import { isKnownRole, roleAllowsPermission } from '../contracts/permission-matrix';
+import { isKnownRole, permissionScope } from '../domain/permission-matrix';
+import { CrmApiError } from '../contracts/api-rpc';
 
 export type CommercialReadScope = AuthorizedSessionContext & { viewAll: boolean };
 
@@ -65,9 +66,9 @@ export async function readCommercialScope(db: SupabaseClient, ctx: AuthorizedSes
         .eq('id',ctx.userId).eq('organization_id',ctx.organizationId).maybeSingle();
     if (error || !data || data.status !== 'active' || data.organization_id !== ctx.organizationId ||
         !isKnownRole(data.role)) {
-        throw new Error('Perfil comercial indisponível.');
+        throw new CrmApiError('CRM_FORBIDDEN', 'Perfil comercial indisponível.');
     }
-    return { ...ctx, viewAll: roleAllowsPermission(data.role,'deals:view_all') };
+    return { ...ctx, viewAll: permissionScope(data.role, 'orders:read') === 'all' };
 }
 
 /** A PostgREST cap can be smaller than the requested limit. Never present a

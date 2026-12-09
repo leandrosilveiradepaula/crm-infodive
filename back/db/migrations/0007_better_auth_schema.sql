@@ -52,6 +52,7 @@ CREATE TABLE "auth"."verification" (
 );
 --> statement-breakpoint
 ALTER TABLE "auth"."verification" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "profiles" ADD COLUMN "last_login_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "auth"."account" ADD CONSTRAINT "account_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "auth"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "auth"."session" ADD CONSTRAINT "session_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "auth"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "auth_account_user_id_idx" ON "auth"."account" USING btree ("user_id");--> statement-breakpoint
@@ -86,3 +87,46 @@ REVOKE ALL ON TABLE "auth"."user", "auth"."session", "auth"."account", "auth"."v
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "auth"."user", "auth"."session", "auth"."account", "auth"."verification" TO crm_app, crm_ops;
 --> statement-breakpoint
 GRANT SELECT ON TABLE "auth"."user", "auth"."session", "auth"."account", "auth"."verification" TO crm_backup;
+--> statement-breakpoint
+-- Story 4.1 / AD-16 / NFR-20: keeps public.resolve_actor(text, uuid, text) as
+-- the sole SECURITY DEFINER function in the inventory, owned by crm_migrator
+-- with fixed search_path, now recording last_login_at atomically on every
+-- confirmed active login (and never on refused attempts).
+CREATE OR REPLACE FUNCTION public.resolve_actor(p_auth_user_id text, p_oid uuid, p_email text)
+RETURNS TABLE (profile_id uuid, organization_id uuid, role text)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    matched public.profiles%ROWTYPE;
+BEGIN
+    IF p_auth_user_id IS NULL OR length(btrim(p_auth_user_id)) = 0 OR p_oid IS NULL THEN RETURN; END IF;
+    SELECT p.* INTO matched FROM public.profiles AS p WHERE p.ms_oid = p_oid FOR UPDATE;
+    IF NOT FOUND THEN
+        IF p_email IS NULL OR length(btrim(p_email)) = 0 THEN RETURN; END IF;
+        SELECT p.* INTO matched FROM public.profiles AS p
+        WHERE lower(p.email) = lower(btrim(p_email)) FOR UPDATE;
+        IF NOT FOUND THEN RETURN; END IF;
+    END IF;
+    IF matched.status <> 'active' THEN RETURN; END IF;
+    IF matched.ms_oid IS NULL AND matched.auth_user_id IS NULL THEN
+        UPDATE public.profiles AS p
+        SET auth_user_id = p_auth_user_id, ms_oid = p_oid, last_login_at = now(), updated_at = now()
+        WHERE p.id = matched.id;
+        INSERT INTO public.audit_events (organization_id, actor_id, action, entity, entity_id, "before", "after")
+        VALUES (matched.organization_id, matched.id, 'profile.identity_linked', 'profiles', matched.id,
+            '{"auth_linked":false,"microsoft_linked":false}'::jsonb,
+            '{"auth_linked":true,"microsoft_linked":true}'::jsonb);
+    ELSIF matched.ms_oid IS DISTINCT FROM p_oid OR matched.auth_user_id IS DISTINCT FROM p_auth_user_id THEN
+        RETURN;
+    ELSE
+        UPDATE public.profiles AS p
+        SET last_login_at = now()
+        WHERE p.id = matched.id;
+    END IF;
+    RETURN QUERY SELECT matched.id, matched.organization_id, matched.role;
+EXCEPTION WHEN unique_violation THEN
+    RETURN;
+END;
+$$;

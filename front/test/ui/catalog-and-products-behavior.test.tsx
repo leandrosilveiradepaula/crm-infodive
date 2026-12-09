@@ -1,3 +1,4 @@
+import { permissionsForRole } from '../../../back/src/domain/permission-matrix';
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -29,7 +30,7 @@ function makeAuth(userId: string, organizationId: string): AuthContextType {
         profile,
         loading: false,
         isAdmin: false,
-        isManager: false,
+        permissions: permissionsForRole('vendedor'),
         signOut: async () => undefined,
     };
 }

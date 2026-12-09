@@ -2,8 +2,10 @@ import {
     STORED_FILE_ENTITY_TYPES,
     type StoredFileEntityType,
 } from '../contracts/stored-file';
+import type { Permission, Role } from '../contracts/auth';
+import { canAccessPermission, isKnownRole, roleAllowsPermission, type PermissionTarget } from './permission-matrix';
 
-export type FileActorRole = 'admin' | 'vendedor' | 'operacoes';
+export type FileActorRole = Role;
 
 export interface FileActorContext {
     readonly userId: string;
@@ -15,7 +17,8 @@ export type FileAction = 'upload' | 'download' | 'delete';
 
 export interface FileAuthorizationTarget {
     readonly organizationId?: string;
-    readonly uploadedBy?: string;
+    readonly entityType?: StoredFileEntityType;
+    readonly parent?: PermissionTarget;
 }
 
 export interface UploadedObjectVerification {
@@ -23,23 +26,24 @@ export interface UploadedObjectVerification {
     readonly reason?: string;
 }
 
-const VALID_ROLES: ReadonlySet<string> = new Set<FileActorRole>(['admin', 'vendedor', 'operacoes']);
 const VALID_ENTITY_TYPES: ReadonlySet<string> = new Set<string>(STORED_FILE_ENTITY_TYPES);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * Regra mínima de permissão de arquivos da Story 3.7:
- * - Ator ativo da mesma Organização pode enviar (`upload`) e baixar (`download`);
- * - Excluir (`delete`) só o autor do upload (`uploadedBy === actor.userId`) ou `admin`.
- *
- * A História 4.3 substitui esta regra pela matriz única de permissões (FR-3 / AD-7).
- */
+const FILE_PERMISSIONS: Readonly<Record<StoredFileEntityType, { upload: Permission; download: Permission }>> = {
+    account: { upload: 'clients:edit', download: 'clients:read' },
+    deal: { upload: 'deals:edit', download: 'deals:read' },
+    proposal: { upload: 'proposals:edit', download: 'proposals:read' },
+    sales_order: { upload: 'orders:edit', download: 'orders:read' },
+    organization: { upload: 'settings:manage_organization', download: 'settings:manage_organization' },
+};
+
+/** Files inherit the parent permission. Uploader identity never proves ownership. */
 export function canPerformFileAction(
     actor: FileActorContext,
     action: FileAction,
     target?: FileAuthorizationTarget,
 ): boolean {
-    if (!VALID_ROLES.has(actor.role)) {
+    if (!isKnownRole(actor.role)) {
         return false;
     }
     if (!UUID_RE.test(actor.organizationId) || !UUID_RE.test(actor.userId)) {
@@ -48,11 +52,14 @@ export function canPerformFileAction(
     if (target?.organizationId !== undefined && target.organizationId !== actor.organizationId) {
         return false;
     }
-    if (action === 'upload' || action === 'download') {
-        return true;
-    }
     if (action === 'delete') {
-        return actor.role === 'admin' || (typeof target?.uploadedBy === 'string' && target.uploadedBy === actor.userId);
+        return roleAllowsPermission(actor.role, 'files:delete');
+    }
+    if (action === 'upload' || action === 'download') {
+        // Preliminary check before reading file metadata; no URL is issued here.
+        if (!target?.entityType) return Object.values(FILE_PERMISSIONS).some((entry) => roleAllowsPermission(actor.role, entry[action]));
+        const permission = FILE_PERMISSIONS[target.entityType][action];
+        return canAccessPermission(actor, permission, target.parent ?? { organizationId: actor.organizationId });
     }
     return false;
 }

@@ -1,6 +1,6 @@
 import { getAdminDb, type AdminDb } from '../lib/supabase/context';
 import { requireActiveRoleForPermission } from '../lib/server-authorization';
-import { roleAllowsPermission } from '../contracts/permission-matrix';
+import { roleAllowsPermission } from '../domain/permission-matrix';
 import type { EntityDocument, DocumentCategory, EntityType } from '../contracts/document';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
 import { reserveStorageUpload, confirmedStorageLinkRejection, queueRejectedStorageUpload } from '../lib/storage-upload-intent';

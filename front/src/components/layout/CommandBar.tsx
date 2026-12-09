@@ -7,6 +7,8 @@ import { useRouter } from 'next/navigation'; // Next.js adaptation
 import {
     LayoutDashboard, Briefcase, Users, Plus, ArrowRight, Loader2
 } from 'lucide-react';
+import { PermissionGate } from '@/components/auth/PermissionGate';
+import { usePermissions } from '@/hooks/usePermissions';
 import { useDeals } from '../../hooks/useDeals';
 import { searchGlobal, type GlobalSearchResult } from '@/api-clients/dashboard';
 import './CommandPalette.css';
@@ -30,6 +32,7 @@ export const CommandBar = ({ open, onOpenChange }: CommandBarProps) => {
     const [foundDeals, setFoundDeals] = useState<GlobalSearchResult['deals']>([]);
     const [foundCustomers, setFoundCustomers] = useState<GlobalSearchResult['customers']>([]);
 
+    const { can } = usePermissions();
     const router = useRouter(); // Next.js adaptation
     const { deals, updateDealStage } = useDeals();
 
@@ -142,7 +145,7 @@ export const CommandBar = ({ open, onOpenChange }: CommandBarProps) => {
                             {/* SEARCH RESULTS MODE */}
                             {(foundDeals.length > 0 || foundCustomers.length > 0) && (
                                 <>
-                                    {foundDeals.length > 0 && (
+                                    {can('deals:read') && foundDeals.length > 0 && (
                                         <Command.Group heading="Oportunidades encontradas" className="command-group">
                                             {foundDeals.map(deal => (
                                                 <Command.Item
@@ -160,7 +163,7 @@ export const CommandBar = ({ open, onOpenChange }: CommandBarProps) => {
                                         </Command.Group>
                                     )}
 
-                                    {foundCustomers.length > 0 && (
+                                    {can('clients:read') && foundCustomers.length > 0 && (
                                         <Command.Group heading="Empresas encontradas" className="command-group">
                                             {foundCustomers.map(client => (
                                                 <Command.Item
@@ -184,36 +187,36 @@ export const CommandBar = ({ open, onOpenChange }: CommandBarProps) => {
                             {search.length < 2 && (
                                 <>
                                     <Command.Group heading="Ações rápidas" className="command-group">
-                                        <Command.Item value="new-deal" onSelect={() => handleSelect(() => router.push('/pipeline?newDeal=true'))} className="command-item">
+                                        <PermissionGate permission="deals:create"><Command.Item value="new-deal" onSelect={() => handleSelect(() => router.push('/pipeline?newDeal=true'))} className="command-item">
                                             <Plus className="command-icon text-success-readable" />
                                             <span>Criar Nova Oportunidade</span>
                                             <kbd className="command-kbd">SHIFT+C</kbd>
-                                        </Command.Item>
-                                        <Command.Item value="new-customer" onSelect={() => handleSelect(() => router.push('/customers?new=true'))} className="command-item">
+                                        </Command.Item></PermissionGate>
+                                        <PermissionGate permission="clients:create"><Command.Item value="new-customer" onSelect={() => handleSelect(() => router.push('/customers?new=true'))} className="command-item">
                                             <Users className="command-icon text-primary" />
                                             <span>Cadastrar Nova Empresa</span>
-                                        </Command.Item>
-                                        <Command.Item value="move-opportunity" onSelect={() => pushPage('move-deal')} className="command-item">
+                                        </Command.Item></PermissionGate>
+                                        <PermissionGate permission="deals:edit"><Command.Item value="move-opportunity" onSelect={() => pushPage('move-deal')} className="command-item">
                                             <ArrowRight className="command-icon text-warning-readable" />
                                             <span>Mover Oportunidade...</span>
-                                        </Command.Item>
+                                        </Command.Item></PermissionGate>
                                     </Command.Group>
 
                                     <Command.Group heading="Navegação" className="command-group">
-                                        <Command.Item value="nav-dashboard" onSelect={() => handleSelect(() => router.push('/dashboard'))} className="command-item">
+                                        <PermissionGate permission="dashboard:read"><Command.Item value="nav-dashboard" onSelect={() => handleSelect(() => router.push('/dashboard'))} className="command-item">
                                             <LayoutDashboard className="command-icon" />
                                             <span>Dashboard</span>
-                                        </Command.Item>
-                                        <Command.Item value="nav-pipeline" onSelect={() => handleSelect(() => router.push('/pipeline'))} className="command-item">
+                                        </Command.Item></PermissionGate>
+                                        <PermissionGate permission="deals:read"><Command.Item value="nav-pipeline" onSelect={() => handleSelect(() => router.push('/pipeline'))} className="command-item">
                                             <Briefcase className="command-icon" />
                                             <span>Pipeline</span>
                                             <kbd className="command-kbd">G P</kbd>
-                                        </Command.Item>
-                                        <Command.Item value="nav-customers" onSelect={() => handleSelect(() => router.push('/customers'))} className="command-item">
+                                        </Command.Item></PermissionGate>
+                                        <PermissionGate permission="clients:read"><Command.Item value="nav-customers" onSelect={() => handleSelect(() => router.push('/customers'))} className="command-item">
                                             <Users className="command-icon" />
                                             <span>Empresas</span>
                                             <kbd className="command-kbd">G C</kbd>
-                                        </Command.Item>
+                                        </Command.Item></PermissionGate>
                                     </Command.Group>
                                 </>
                             )}
@@ -221,7 +224,7 @@ export const CommandBar = ({ open, onOpenChange }: CommandBarProps) => {
                     )}
 
                     {/* --- SUB-PAGE: MOVE DEAL --- */}
-                    {activePage === 'move-deal' && (
+                    {can('deals:edit') && activePage === 'move-deal' && (
                         <Command.Group heading="Selecione uma oportunidade" className="command-group">
                             {deals.slice(0, 20).map(deal => (
                                 <Command.Item
@@ -246,7 +249,7 @@ export const CommandBar = ({ open, onOpenChange }: CommandBarProps) => {
                     )}
 
                     {/* --- SUB-PAGE: PICK STAGE --- */}
-                    {activePage === 'pick-stage' && (
+                    {can('deals:edit') && activePage === 'pick-stage' && (
                         <Command.Group heading="Selecione um estágio" className="command-group">
                             {['qualification', 'proposal', 'negotiation', 'won', 'lost'].map(stage => (
                                 <Command.Item key={stage} onSelect={() => handleMoveDeal(stage)} className="command-item">
