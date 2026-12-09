@@ -2,7 +2,13 @@ name: CRM commercial transactions PostgreSQL
 on:
   pull_request:
     paths:
-      - 'back/supabase/migrations/**'
+      - 'back/supabase/migrations-archive/**'
+      - 'back/db/**'
+      - 'back/src/db/**'
+      - 'back/drizzle.config.ts'
+      - 'back/src/lib/env.ts'
+      - 'back/test/db-foundation.pg.test.ts'
+      - 'docker-compose.yml'
       - 'back/src/services/AccountService.ts'
       - 'back/src/services/SettingsService.ts'
       - 'back/scripts/verify_crm_commercial_transactions_pg.py'
@@ -87,4 +93,45 @@ jobs:
         env:
           CRM_CHARACTERIZATION_PG_DSN: 'postgresql://crm_ci:crm_ci@127.0.0.1:5432/crm_transactions_test'
           CRM_CHARACTERIZATION_PG_REQUIRED: 'true'
-        run: npx --workspace=back vitest run .pg.test.ts
+        run: npx --workspace=back vitest run test/characterization/closing.pg.test.ts test/characterization/goals.pg.test.ts
+  postgres-foundation:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: crm_ci
+          POSTGRES_PASSWORD: crm_ci
+          POSTGRES_DB: crm_foundation_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U crm_ci -d crm_foundation_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install Node dependencies for PostgreSQL foundation tests
+        run: npm ci
+      - name: Ensure psql client is installed
+        run: |
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: PostgreSQL 18.7 foundation tests (bootstrap roles, Drizzle migrations, RLS)
+        env:
+          CRM_FOUNDATION_PG_DSN: 'postgresql://crm_ci:crm_ci@127.0.0.1:5432/crm_foundation_test'
+          CRM_FOUNDATION_PG_REQUIRED: 'true'
+        run: npx --workspace=back vitest run test/db-foundation.pg.test.ts

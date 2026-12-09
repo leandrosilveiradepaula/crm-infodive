@@ -1,0 +1,133 @@
+-- Bootstrap de papéis do PostgreSQL (AD-5).
+-- Executado por superusuário (local via docker compose, CI, ou humano no Railway)
+-- separadamente das migrations, pois pg_dump não inclui papéis.
+--
+-- Senhas são sempre passadas como variáveis do psql (-v), nunca gravadas em arquivo:
+--   psql "$DATABASE_URL_ADMIN" -X -v ON_ERROR_STOP=1 \
+--     -v crm_migrator_password="$CRM_MIGRATOR_PASSWORD" \
+--     -v crm_app_password="$CRM_APP_PASSWORD" \
+--     -v crm_public_password="$CRM_PUBLIC_PASSWORD" \
+--     -v crm_ops_password="$CRM_OPS_PASSWORD" \
+--     -v crm_backup_password="$CRM_BACKUP_PASSWORD" \
+--     -f back/db/bootstrap-roles.sql
+
+\if :{?crm_migrator_password}
+\else
+DO $$ BEGIN RAISE EXCEPTION 'CRM_BOOTSTRAP_MISSING_VAR: informe -v crm_migrator_password=...'; END $$;
+\endif
+
+\if :{?crm_app_password}
+\else
+DO $$ BEGIN RAISE EXCEPTION 'CRM_BOOTSTRAP_MISSING_VAR: informe -v crm_app_password=...'; END $$;
+\endif
+
+\if :{?crm_public_password}
+\else
+DO $$ BEGIN RAISE EXCEPTION 'CRM_BOOTSTRAP_MISSING_VAR: informe -v crm_public_password=...'; END $$;
+\endif
+
+\if :{?crm_ops_password}
+\else
+DO $$ BEGIN RAISE EXCEPTION 'CRM_BOOTSTRAP_MISSING_VAR: informe -v crm_ops_password=...'; END $$;
+\endif
+
+\if :{?crm_backup_password}
+\else
+DO $$ BEGIN RAISE EXCEPTION 'CRM_BOOTSTRAP_MISSING_VAR: informe -v crm_backup_password=...'; END $$;
+\endif
+
+BEGIN;
+
+SELECT
+    set_config('crm_bootstrap.crm_migrator_password', :'crm_migrator_password', true),
+    set_config('crm_bootstrap.crm_app_password', :'crm_app_password', true),
+    set_config('crm_bootstrap.crm_public_password', :'crm_public_password', true),
+    set_config('crm_bootstrap.crm_ops_password', :'crm_ops_password', true),
+    set_config('crm_bootstrap.crm_backup_password', :'crm_backup_password', true);
+
+DO $$
+DECLARE
+    role_spec RECORD;
+    role_password TEXT;
+    db_name TEXT := current_database();
+BEGIN
+    FOR role_spec IN
+        SELECT *
+        FROM (
+            VALUES
+                ('crm_migrator', 'NOBYPASSRLS', 'crm_bootstrap.crm_migrator_password'),
+                ('crm_app', 'NOBYPASSRLS', 'crm_bootstrap.crm_app_password'),
+                ('crm_public', 'NOBYPASSRLS', 'crm_bootstrap.crm_public_password'),
+                ('crm_ops', 'BYPASSRLS', 'crm_bootstrap.crm_ops_password'),
+                ('crm_backup', 'BYPASSRLS', 'crm_bootstrap.crm_backup_password')
+        ) AS specs(rolname, rls_attr, setting_key)
+    LOOP
+        role_password := current_setting(role_spec.setting_key, true);
+        IF role_password IS NULL OR length(btrim(role_password)) = 0 THEN
+            RAISE EXCEPTION 'CRM_BOOTSTRAP_EMPTY_PASSWORD: senha vazia para o papel %', role_spec.rolname;
+        END IF;
+
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_spec.rolname) THEN
+            EXECUTE format(
+                'CREATE ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT %s PASSWORD %L',
+                role_spec.rolname,
+                role_spec.rls_attr,
+                role_password
+            );
+        ELSE
+            EXECUTE format(
+                'ALTER ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT %s PASSWORD %L',
+                role_spec.rolname,
+                role_spec.rls_attr,
+                role_password
+            );
+        END IF;
+    END LOOP;
+
+    -- Restringe acesso público padrão no banco atual.
+    EXECUTE format('REVOKE ALL ON DATABASE %I FROM PUBLIC', db_name);
+    EXECUTE format(
+        'GRANT CONNECT ON DATABASE %I TO crm_migrator, crm_app, crm_public, crm_ops, crm_backup',
+        db_name
+    );
+    EXECUTE format('GRANT CREATE ON DATABASE %I TO crm_migrator', db_name);
+END
+$$;
+
+-- Schema public sob posse do crm_migrator; PUBLIC sem permissão de criação ou uso.
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+ALTER SCHEMA public OWNER TO crm_migrator;
+GRANT USAGE ON SCHEMA public TO crm_app, crm_public, crm_ops, crm_backup;
+
+-- Schema drizzle para histórico de migrations, acessível para leitura no backup.
+CREATE SCHEMA IF NOT EXISTS drizzle AUTHORIZATION crm_migrator;
+REVOKE ALL ON SCHEMA drizzle FROM PUBLIC;
+GRANT USAGE ON SCHEMA drizzle TO crm_ops, crm_backup;
+
+-- Privilégios padrão para objetos criados por crm_migrator.
+-- crm_app e crm_public recebem grants explícitos e mínimos por migration.
+ALTER DEFAULT PRIVILEGES FOR ROLE crm_migrator IN SCHEMA public
+    REVOKE ALL ON TABLES FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES FOR ROLE crm_migrator IN SCHEMA public
+    REVOKE ALL ON SEQUENCES FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES FOR ROLE crm_migrator IN SCHEMA public
+    REVOKE ALL ON FUNCTIONS FROM PUBLIC;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE crm_migrator IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO crm_ops;
+ALTER DEFAULT PRIVILEGES FOR ROLE crm_migrator IN SCHEMA public
+    GRANT USAGE, SELECT ON SEQUENCES TO crm_ops;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE crm_migrator IN SCHEMA public
+    GRANT SELECT ON TABLES TO crm_backup;
+ALTER DEFAULT PRIVILEGES FOR ROLE crm_migrator IN SCHEMA public
+    GRANT SELECT ON SEQUENCES TO crm_backup;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE crm_migrator IN SCHEMA drizzle
+    REVOKE ALL ON TABLES FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES FOR ROLE crm_migrator IN SCHEMA drizzle
+    GRANT SELECT ON TABLES TO crm_backup;
+ALTER DEFAULT PRIVILEGES FOR ROLE crm_migrator IN SCHEMA drizzle
+    GRANT SELECT ON SEQUENCES TO crm_backup;
+
+COMMIT;

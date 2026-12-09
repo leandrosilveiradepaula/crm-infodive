@@ -21,7 +21,7 @@ if (os.environ.get("CRM_RLS_ISOLATED_TEST")!="true"
     raise SystemExit("REFUSING_NON_ISOLATED_CRM_DATABASE")
 
 root=Path(__file__).resolve().parents[2]
-migration=(root/"back/supabase/migrations/20261026204500_crm_authoritative_tenant_rls.sql").read_text()
+migration=(root/"back/supabase/migrations-archive/20261026204500_crm_authoritative_tenant_rls.sql").read_text()
 assert migration.lstrip().startswith("-- P0:")
 assert migration.rstrip().endswith("COMMIT;")
 
