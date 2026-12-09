@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client';
 import '../../../front/src/app/globals.css';
 import { AiSuggestionsPanel } from '@/components/activities/AiSuggestionsPanel';
 import { TopPerformersWidget } from '@/components/dashboard/TopPerformersWidget';
-import DesignPreviewPage from '@/app/(dashboard)/design-preview/page';
 import { GoalsTab } from '@/components/goals/tabs/GoalsTab';
 import AutomationsClientPage from '@/app/(dashboard)/automations/client-page';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -87,13 +86,13 @@ function App() {
         {
             id: 'qa-automation-1', name: 'Follow-up QA fictício', description: 'Lembrete automático de exemplo',
             enabled: true, category: 'followup', trigger: { type: 'deal_created', config: {} },
-            conditions: [], actions: [{ type: 'send_notification', config: {} }], createdBy: 'qa-synthetic',
+            conditions: [], actions: [{ type: 'create_task', config: { title: 'Follow-up QA' } }], createdBy: 'qa-synthetic',
             createdAt: '2026-01-01', updatedAt: '2026-01-01', executionCount: 10, successCount: 8, failureCount: 2,
         },
         {
             id: 'qa-automation-2', name: 'Fluxo pausado de teste', description: 'Validação de contraste do fluxo pausado',
-            enabled: false, category: 'alert', trigger: { type: 'deal_stagnant', config: {} },
-            conditions: [], actions: [{ type: 'create_task', config: {} }], createdBy: 'qa-synthetic',
+            enabled: false, category: 'alert', trigger: { type: 'deal_moved', config: {} },
+            conditions: [], actions: [{ type: 'create_task', config: { title: 'Revisar etapa' } }], createdBy: 'qa-synthetic',
             createdAt: '2026-01-01', updatedAt: '2026-01-01', executionCount: 0, successCount: 0, failureCount: 0,
         },
     ];
@@ -160,9 +159,6 @@ function App() {
                         <TabsContent value="commissions">Comissões demonstrativas</TabsContent>
                     </Tabs>
                 </section>
-                <section aria-label="Prévia real do sistema de design" className="min-w-0 lg:col-span-2">
-                    <DesignPreviewPage />
-                </section>
                 <section aria-label="Resumo compartilhado dos módulos" className="min-w-0 lg:col-span-2">
                     <StatsGrid items={[
                         { label: 'Total de Leads', value: 3, description: 'Base completa', icon: Users, color: 'text-primary', gradient: '', border: '' },
@@ -177,7 +173,7 @@ function App() {
                         email: 'contato@example.invalid', phone: '+55 11 0000-0000', city: 'Cidade QA',
                         status: 'Novo', interest: 'Software', created_at: '2026-01-01',
                     } as any} onEdit={() => { throw new Error('QA read-only'); }} onDelete={() => { throw new Error('QA read-only'); }}
-                        onConvert={() => { throw new Error('QA read-only'); }} onEnrich={() => { throw new Error('QA read-only'); }} />
+                        onConvert={() => { throw new Error('QA read-only'); }} />
                     <ContactCard contact={{
                         id: 'fake-contact', name: 'Contato QA de teste', role: 'Gerente',
                         email: 'contato@example.invalid', mobile_phone: '+55 11 0000-0000',

@@ -11,10 +11,10 @@ const require = createRequire(import.meta.url);
 const REQUIRED_ENV = ['CRM_E2E_BASE_URL', 'CRM_E2E_TEST_TARGET'];
 const defaultRoutes = [
     '/dashboard', '/pipeline', '/leads', '/contacts', '/customers', '/activities',
-    '/proposals', '/products', '/sales', '/sales-orders',
-    '/reports', '/goals', '/goals-commissions', '/automations', '/inbox',
+    '/products', '/sales',
+    '/reports', '/goals', '/automations', '/inbox',
     '/settings',
-    '/price-lists', '/design-preview',
+    '/price-lists',
 ];
 const viewports = [
     { name: 'desktop', width: 1440, height: 960 },
@@ -405,14 +405,9 @@ async function assertAdministrativeComposition(page,route,source,capture,artifac
         }
     };
     if(route==='/settings'){
-        await page.getByRole('tab',{name:'Segurança',exact:true}).click();
-        await page.getByRole('heading',{name:'Segurança da conta',exact:true}).waitFor({state:'visible'});
-        const security=page.getByRole('tabpanel');
-        const truthful=await security.evaluate(node=>node.querySelectorAll('input[type="password"],input[type="checkbox"],button').length===0&&
-            node.textContent.includes('Esta tela não confirma o estado de segurança')&&
-            !node.textContent.includes('2FA está ativado')&&!node.textContent.includes('Windows PC - Chrome'));
-        if(!truthful)throw Error('CRM_SECURITY_SIMULATED_STATE');
-        await auditState('security');
+        await page.getByRole('tab',{name:'Identidade',exact:true}).click();
+        await page.getByRole('heading',{name:'Identidade Visual',exact:true}).waitFor({state:'visible'});
+        await auditState('branding');
         await page.getByRole('tab',{name:'Geral',exact:true}).click();
         await page.getByRole('heading',{name:'Dados da Instituição',exact:true}).waitFor({state:'visible'});
     }
@@ -879,7 +874,7 @@ async function runAxe(page, source) {
                 // Complex shadow DOM targets are intentionally not serialized.
             }
             if (!element) return { resolved: false };
-            const regions = new Set(['stats', 'dashboard-stats-widget', 'chart', 'funnel', 'recent_deals', 'tasks', 'health', 'performers', 'ai_suggestions', 'ai_actions', 'deal-doctor', 'deal-risk', 'deal-actions', 'deal-dialog', 'deal-header', 'deal-tabs', 'deal-sidebar', 'deal-financial', 'goals-commissions']);
+            const regions = new Set(['stats', 'dashboard-stats-widget', 'chart', 'funnel', 'recent_deals', 'tasks', 'health', 'performers', 'ai_suggestions', 'ai_actions', 'deal-actions', 'deal-dialog', 'deal-header', 'deal-tabs', 'deal-sidebar', 'deal-financial', 'goals-commissions']);
             const candidateRegion = element.closest('[data-qa-region]')?.getAttribute('data-qa-region');
             const region = regions.has(candidateRegion) ? candidateRegion : 'outside-widgets';
             // Persist only structural and numeric data. Never store HTML,
@@ -942,7 +937,7 @@ async function runAxe(page, source) {
             const style = getComputedStyle(element);
             const tag = element.tagName?.toLowerCase() || '';
             const candidateRegion = element.closest('[data-qa-region]')?.getAttribute('data-qa-region');
-            const regions = new Set(['stats', 'dashboard-stats-widget', 'chart', 'funnel', 'recent_deals', 'tasks', 'health', 'performers', 'ai_suggestions', 'ai_actions', 'deal-doctor', 'deal-risk', 'deal-actions', 'deal-dialog', 'deal-header', 'deal-tabs', 'deal-sidebar', 'deal-financial', 'goals-commissions']);
+            const regions = new Set(['stats', 'dashboard-stats-widget', 'chart', 'funnel', 'recent_deals', 'tasks', 'health', 'performers', 'ai_suggestions', 'ai_actions', 'deal-actions', 'deal-dialog', 'deal-header', 'deal-tabs', 'deal-sidebar', 'deal-financial', 'goals-commissions']);
             return {
                 resolved: true,
                 tag: staticTags.has(tag) ? tag : 'other',

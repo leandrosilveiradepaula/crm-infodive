@@ -152,7 +152,7 @@ try {
                             'Campos em ambos os temas', 'Contrato tipográfico dos controles', 'Indicadores de desempenho sintéticos', 'Navegação de vendas responsiva',
                             'Resumo compartilhado dos módulos', 'Cards reais de leads e contatos fictícios',
                             'Estados vazios dos módulos', 'Abas de metas e comissões mobile',
-                            'Prévia real do sistema de design', 'Metas reais com dados sintéticos',
+                            'Metas reais com dados sintéticos',
                             'Automações reais com dados sintéticos',
                         ]);
                         const styles = [];

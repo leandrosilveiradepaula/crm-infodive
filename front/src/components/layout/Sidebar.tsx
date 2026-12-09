@@ -30,10 +30,8 @@ const navigationAreas: NavArea[] = [
     ] },
     { label: 'Receita', href: '/sales', icon: CircleDollarSign, items: [
         { href: '/sales', label: 'Vendas', icon: CircleDollarSign },
-        { href: '/sales-orders', label: 'Pedidos', icon: FileSpreadsheet },
         { href: '/products', label: 'Produtos', icon: Package },
         { href: '/price-lists', label: 'Tabelas de preço', icon: FileSpreadsheet },
-        { href: '/proposals', label: 'Propostas', icon: FileSpreadsheet },
     ] },
     { label: 'Operação', href: '/inbox', icon: Inbox, items: [
         { href: '/inbox', label: 'Inbox', icon: Inbox },
@@ -41,7 +39,7 @@ const navigationAreas: NavArea[] = [
     ] },
     { label: 'Análises', href: '/reports', icon: PieChart, items: [
         { href: '/reports', label: 'Relatórios', icon: PieChart },
-        { href: '/goals', label: 'Metas', icon: Target, match: (path) => path === '/goals' || path.startsWith('/goals-commissions') },
+        { href: '/goals', label: 'Metas', icon: Target },
     ] },
     { label: 'Administração', href: '/settings', icon: Settings, items: [
         { href: '/settings', label: 'Configurações', icon: Settings },

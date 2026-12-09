@@ -1,5 +1,5 @@
 import { callDomainApi } from './rpc-client';
-import type { Automation, AutomationExecution, EmailTemplate } from '@crm/back/contracts/automation';
+import type { Automation, AutomationExecution } from '@crm/back/contracts/automation';
 
 const ENDPOINT = '/api/crm/automations';
 
@@ -63,8 +63,4 @@ export async function deleteAutomation(
     revision: string,
 ): Promise<AutomationDeleteResult> {
     return callDomainApi<AutomationDeleteResult>(ENDPOINT, 'deleteAutomation', [id, revision]);
-}
-
-export async function getTemplates(): Promise<EmailTemplate[]> {
-    return callDomainApi<EmailTemplate[]>(ENDPOINT, 'getTemplates');
 }

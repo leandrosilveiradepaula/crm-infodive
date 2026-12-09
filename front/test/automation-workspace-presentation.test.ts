@@ -39,10 +39,11 @@ describe('Automation workspace presentation helpers', () => {
         expect(() => requireConfirmedAutomationMutation(undefined)).toThrow();
     });
 
-    it('translates known action and trigger IDs without changing persisted identifiers', () => {
-        expect(automationTriggerLabel('deal_stagnant')).toBe('Oportunidade estagnada');
-        expect(automationActionLabel('send_email')).toBe('Enviar e-mail');
+    it('translates supported action and trigger IDs and formats unknown identifiers safely', () => {
+        expect(automationTriggerLabel('deal_created')).toBe('Oportunidade criada');
+        expect(automationTriggerLabel('deal_moved')).toBe('Oportunidade movida');
         expect(automationActionLabel('create_task')).toBe('Criar tarefa');
+        expect(automationTriggerLabel('legacy_trigger')).toBe('legacy trigger');
         expect(automationActionLabel('custom_future_action')).toBe('custom future action');
     });
 });

@@ -44,10 +44,10 @@ export const QA_ACCOUNTS = Object.freeze([
         tenant: 'primary',
         routes: [
             '/dashboard', '/pipeline', '/leads', '/contacts', '/customers', '/activities',
-            '/proposals', '/products', '/sales', '/sales-orders',
-            '/reports', '/goals', '/goals-commissions', '/automations', '/inbox',
+            '/products', '/sales',
+            '/reports', '/goals', '/automations', '/inbox',
             '/settings',
-            '/price-lists', '/design-preview',
+            '/price-lists',
         ],
     },
     {

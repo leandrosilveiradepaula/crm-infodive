@@ -1,5 +1,5 @@
 import { createDomainRpcHandler } from './rpc-handler';
-import type { Automation, EmailTemplate } from '../contracts/automation';
+import type { Automation } from '../contracts/automation';
 import { requireSessionContext } from '../lib/auth-server';
 import { AutomationService } from '../services/AutomationService';
 
@@ -37,11 +37,6 @@ export async function deleteAutomation(id: string, revision: string) {
     return await AutomationService.deleteAutomation(userId, id, organizationId, revision);
 }
 
-export async function getTemplates(): Promise<EmailTemplate[]> {
-    const { userId, organizationId } = await requireSessionContext();
-    return AutomationService.getTemplates(userId, organizationId);
-}
-
 export const handleAutomationsApi = createDomainRpcHandler('automations', {
     getAutomationWorkspace,
     getAutomations,
@@ -50,5 +45,4 @@ export const handleAutomationsApi = createDomainRpcHandler('automations', {
     updateAutomation,
     toggleAutomation,
     deleteAutomation,
-    getTemplates,
 });
