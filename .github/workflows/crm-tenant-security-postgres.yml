@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, 'preview/**']
     paths:
-      - 'back/supabase/migrations/20261026204500_crm_authoritative_tenant_rls.sql'
+      - 'back/supabase/migrations-archive/20261026204500_crm_authoritative_tenant_rls.sql'
       - 'back/scripts/verify_crm_tenant_hardening_pg.py'
       - 'back/src/lib/auth-server.ts'
       - 'back/src/api/auth.ts'
