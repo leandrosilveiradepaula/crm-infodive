@@ -1,11 +1,4 @@
-import { z } from 'zod';
-
-const teamRoleSchema = z.enum(['admin', 'vendedor', 'operacoes']);
-export const organizationTeamMemberSchema = z.strictObject({
-    id: z.uuid(), name: z.string(), email: z.email(), role: teamRoleSchema, roles: z.array(teamRoleSchema),
-    status: z.enum(['active', 'inactive']), lastLogin: z.iso.datetime({ offset: true }).nullable(), avatar: z.string(),
-});
-export type OrganizationTeamMember = z.infer<typeof organizationTeamMemberSchema>;
+import type { Role } from './auth';
 
 export interface CommissionRules {
     hardware: { new: number; base: number };
@@ -21,8 +14,16 @@ export interface QuarterlyGoals {
     q4: number;
 }
 
-export interface UserProfile extends OrganizationTeamMember {
+export interface UserProfile {
+    id: string;
+    name: string;
+    email: string;
     phone?: string;
+    role: Role;
+    roles: Role[];
+    status: 'active' | 'inactive';
+    lastLogin: string;
+    avatar: string;
     monthly_goal?: number;
     yearly_goal?: number;
     quarterly_goals?: QuarterlyGoals;

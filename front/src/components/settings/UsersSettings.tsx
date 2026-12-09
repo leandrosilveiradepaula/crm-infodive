@@ -3,7 +3,7 @@
 import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
-import { getOrganizationTeam, updateUserProfile } from '@/api-clients/settings';
+import { getUsers, updateUserProfile } from '@/api-clients/settings';
 import { ArchiveUserModal } from './ArchiveUserModal';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -31,13 +31,15 @@ export function UsersSettings() {
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [archivingUser, setArchivingUser] = useState<UserProfile | null>(null);
     const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
-    const { profile: currentProfile } = useAuth();
+    const { user: currentUser } = useAuth();
 
     const fetchUsers = async () => {
         setLoading(true);
         setErrorMsg(null);
         try {
-            setUsers(await getOrganizationTeam());
+            const result = await getUsers();
+            if (result.error) setErrorMsg(result.error);
+            else setUsers(result.users);
         } catch (err: unknown) {
             setErrorMsg(err instanceof Error && err.message ? err.message : 'Erro ao carregar usuários.');
         } finally {
@@ -79,7 +81,7 @@ export function UsersSettings() {
                         </div>
                     </div>
                     <div className="flex items-center gap-3">
-                        <Button variant="ghost" size="icon" aria-label="Atualizar equipe" onClick={fetchUsers} className="text-muted-foreground hover:bg-muted/50 rounded-[var(--radius-panel)] h-11 w-11" disabled={loading}>
+                        <Button variant="ghost" size="icon" onClick={fetchUsers} className="text-muted-foreground hover:bg-muted/50 rounded-[var(--radius-panel)] h-11 w-11" disabled={loading}>
                             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
                         </Button>
                     </div>
@@ -102,7 +104,7 @@ export function UsersSettings() {
                     ) : (
                         <div className="grid grid-cols-1 gap-3">
                             {users.map((user) => (
-                                <div key={user.id} className="flex flex-col gap-3 p-4 bg-card rounded-[var(--radius-panel)] border border-border hover:border-primary/30 transition-all group sm:flex-row sm:items-center sm:justify-between">
+                                <div key={user.id} className="flex items-center justify-between p-4 bg-card rounded-[var(--radius-panel)] border border-border hover:border-primary/30 transition-all group">
                                     <div className="flex items-center gap-4">
                                         <div className="relative">
                                             <Avatar className="h-12 w-12 border border-border group-hover:border-primary/30 transition-all">
@@ -110,7 +112,7 @@ export function UsersSettings() {
                                                     {user.name?.charAt(0) || 'U'}
                                                 </AvatarFallback>
                                             </Avatar>
-                                            {user.id === currentProfile?.id && (
+                                            {user.id === currentUser?.id && (
                                                 <div className="absolute -bottom-1 -right-1 h-4 w-4 bg-success rounded-full border-2 border-background flex items-center justify-center" title="Você">
                                                     <div className="h-1 w-1 bg-white rounded-full animate-pulse" />
                                                 </div>
@@ -136,20 +138,18 @@ export function UsersSettings() {
                                         </div>
                                     </div>
 
-                                    <div className="flex items-center justify-between gap-3 sm:gap-6">
-                                        <div className="flex flex-col gap-1 sm:items-end">
-                                            <p className="text-metadata-ui ds-case-default font-bold text-muted-foreground tracking-normal">Último login</p>
+                                    <div className="flex items-center gap-6">
+                                        <div className="hidden lg:flex flex-col items-end gap-1">
+                                            <p className="text-metadata-ui ds-case-default font-bold text-muted-foreground tracking-normal">Último Acesso</p>
                                             <div className="flex items-center gap-1.5 text-metadata-ui text-foreground">
                                                 <Clock className="h-3 w-3 text-muted-foreground" />
-                                                {user.lastLogin ? <time dateTime={user.lastLogin}>
-                                                    {new Date(user.lastLogin).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}
-                                                </time> : <span>Nunca entrou</span>}
+                                                <span>{user.lastLogin}</span>
                                             </div>
                                         </div>
                                         <div className="w-px h-8 bg-border hidden md:block" />
                                         <RowActionsMenu label={`Ações do usuário ${user.name}`} actions={[
                                             {label:'Editar usuário',icon:Edit2,disabled:user.status === 'inactive',onAction:()=>setEditingUser(user)},
-                                            {label:'Arquivar usuário',icon:UserMinus,destructive:true,disabled:user.id === currentProfile?.id || user.status === 'inactive',onAction:()=>setArchivingUser(user)}
+                                            {label:'Arquivar usuário',icon:UserMinus,destructive:true,disabled:user.id === currentUser?.id || user.status === 'inactive',onAction:()=>setArchivingUser(user)}
                                         ]} />
                                     </div>
                                 </div>
