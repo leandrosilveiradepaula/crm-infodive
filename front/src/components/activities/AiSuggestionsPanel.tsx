@@ -4,11 +4,11 @@ import { useState, useEffect, type ReactNode } from 'react';
 import { Typography } from '@/components/ui/typography';
 import { Button } from '@/components/ui/button';
 import {
-    Sparkles, Phone, Mail, Users, CheckSquare, Check, X, Loader2,
+    Bell, Phone, Mail, Users, CheckSquare, Check, X, Loader2,
     ChevronDown, ChevronUp, Zap, ArrowRight, RefreshCw
 } from 'lucide-react';
 import type { AiActivitySuggestion } from '@/types/ai-suggestion';
-import { getSuggestions, acceptSuggestion, dismissSuggestion } from '@/api-clients/activities';
+import { getSuggestions, refreshSuggestions, acceptSuggestion, dismissSuggestion } from '@/api-clients/activities';
 import { toast } from 'sonner';
 
 interface AiSuggestionsPanelProps {
@@ -31,17 +31,8 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
     const handleGenerate = async () => {
         setGenerating(true);
         try {
-            const res = await fetch('/api/gemini/suggest-activities', { 
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ force: true, ...(dealId?{dealId}:{}) })
-            });
-            if (!res.ok) {
-                const errorData = await res.json().catch(() => ({}));
-                throw new Error(errorData.error || 'Failed to generate');
-            }
-            const result=await res.json();
-            if(result.success!==true||result.source!=='commercial_rules_v1'||!Array.isArray(result.suggestions)||!Number.isSafeInteger(result.created))throw Error('Geração não confirmada.');
+            const result = await refreshSuggestions(dealId);
+            if(result.source!=='commercial_rules_v1'||!Array.isArray(result.suggestions)||!Number.isSafeInteger(result.created))throw Error('Atualização não confirmada.');
             setSuggestions(result.suggestions);setCanManage(result.canManage===true);setLookupError(false);
             toast.success(result.created+' nova(s) recomendação(ões) por regras comerciais.');
         } catch (err: unknown) {
@@ -182,7 +173,7 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
             >
                 <div className="flex min-w-0 flex-1 basis-48 items-center gap-2">
                     <div className={`shrink-0 ${compact ? 'p-1.5' : 'p-2'} bg-surface-subtle rounded-[var(--radius-control)]`}>
-                        <Sparkles className={`${compact ? 'h-3.5 w-3.5' : 'h-4 w-4'} text-muted-foreground`} />
+                        <Bell className={`${compact ? 'h-3.5 w-3.5' : 'h-4 w-4'} text-muted-foreground`} />
                     </div>
                     <div className="min-w-0">
                         <Typography as="h2" variant="sectionTitle" data-slot={compact ? 'dashboard-widget-title' : 'typography'} className="break-words">

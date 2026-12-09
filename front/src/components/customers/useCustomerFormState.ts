@@ -7,11 +7,9 @@ import { createAccount, updateAccount } from '@/api-clients/customers';
 import { CONFIG } from '@/lib/config';
 import type { Account, AccountBranch, AccountContact } from '@/types/account';
 import {
-    applyParsedCompanyData,
     createEmptyBranch,
     createEmptyContact,
     createEmptyCustomerFormData,
-    type ParsedCompanyData,
 } from './customer-form-helpers';
 
 interface UseCustomerFormStateOptions {
@@ -31,12 +29,10 @@ export function useCustomerFormState({
     const saveInFlight = useRef(false);
     const saveErrorRef = useRef<HTMLDivElement>(null);
     const [loadingCep, setLoadingCep] = useState(false);
-    const [isParserOpen, setIsParserOpen] = useState(false);
     const [formData, setFormData] = useState<Partial<Account>>(() =>
         customer ? { ...customer } : createEmptyCustomerFormData(),
     );
     const [newTag, setNewTag] = useState('');
-    const [targetBranchId, setTargetBranchId] = useState<string | null>(null);
 
     const resetKey = `${open ? 'open' : 'closed'}:${customer?.id ?? 'new'}:${customer?.aggregate_revision ?? ''}`;
     const [syncedKey, setSyncedKey] = useState(resetKey);
@@ -49,11 +45,6 @@ export function useCustomerFormState({
     useEffect(() => {
         if (saveError) saveErrorRef.current?.focus();
     }, [saveError]);
-
-    const handleCompanyParsed = (data: ParsedCompanyData) => {
-        setFormData((prev) => applyParsedCompanyData(prev, data, targetBranchId));
-        if (targetBranchId) setTargetBranchId(null);
-    };
 
     const handleCepSearch = async () => {
         if (!formData.zip || formData.zip.length < 8) return;
@@ -169,14 +160,10 @@ export function useCustomerFormState({
         saveInFlight,
         saveErrorRef,
         loadingCep,
-        isParserOpen,
-        setIsParserOpen,
         formData,
         setFormData,
         newTag,
         setNewTag,
-        setTargetBranchId,
-        handleCompanyParsed,
         handleCepSearch,
         handleSubmit,
         addContact,

@@ -24,7 +24,6 @@ import { StakeholdersTab } from './tabs/StakeholdersTab';
 import { OverviewTab } from './tabs/OverviewTab';
 import { HistoryTab } from './tabs/HistoryTab';
 import { FilesTab } from './tabs/FilesTab';
-import { DealDoctorFinal } from './ai/DealDoctorFinal';
 import { RiskRadar } from './ai/RiskRadar';
 import { DealSuggestedActions } from './ai/DealSuggestedActions';
 import { ProposalsTab } from '../proposals/ProposalsTab';
@@ -373,21 +372,6 @@ export function ViewDealModal({
                             <DealLostFeedbackSection deal={deal} />
 
                             <div className="space-y-6">
-                                <div data-qa-region="deal-doctor">
-                                    <DealDoctorFinal
-                                        deal={deal}
-                                        onClose={() => {}}
-                                        onAnalysisComplete={(analysis) => {
-                                            setDeal((prev) => ({
-                                                ...prev,
-                                                health_score: analysis.healthScore,
-                                                health_trend: analysis.trend,
-                                                risk_factors: analysis.riskFactors,
-                                            }));
-                                        }}
-                                    />
-                                </div>
-                                <div className="h-px bg-surface-subtle" />
                                 <div data-qa-region="deal-risk"><RiskRadar deal={deal} /></div>
                                 <div className="h-px bg-surface-subtle" />
                                 <div data-qa-region="deal-actions"><DealSuggestedActions dealId={deal.id} /></div>

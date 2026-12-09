@@ -28,8 +28,6 @@ export const policies = {
  * Extending this list is a one-way migration; do not suppress an active violation.
  */
 export const fullyMigratedModules = Object.freeze([
-  'front/src/components/ai/AiAssistant.tsx',
-  'front/src/components/pipeline/ai/DealDoctorFinal.tsx',
   'front/src/app/(dashboard)/dashboard/client-page.tsx',
   'front/src/components/pipeline/ViewDealModal.tsx',
   'front/src/components/ui/button.tsx',
@@ -59,14 +57,10 @@ export const fullyMigratedModules = Object.freeze([
   'front/src/components/charts/ProductAnalysis.tsx',
   'front/src/components/charts/RevenueForecast.tsx',
   'front/src/components/charts/SalesPerformance.tsx',
-  'front/src/components/contacts/SignatureParserModal.tsx',
   'front/src/components/contracts/ContractBuilder.tsx',
-  'front/src/components/customers/CompanyParserModal.tsx',
   'front/src/components/customers/ImportCustomersModal.tsx',
   'front/src/components/leads/LeadConversionModal.tsx',
-  'front/src/components/leads/LeadEnrichmentModal.tsx',
   'front/src/components/omnichannel/SmartTimeline.tsx',
-  'front/src/components/pipeline/ai/AIEmailDrafter.tsx',
   'front/src/components/portal/DealRoomPortal.tsx',
   'front/src/components/products/ProductFormModal.tsx',
   'front/src/components/proposals/TemplateCard.tsx',

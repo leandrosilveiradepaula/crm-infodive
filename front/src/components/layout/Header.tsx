@@ -1,11 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Menu, Search, Moon, Sun, Bell, Bot } from 'lucide-react';
+import { Menu, Search, Moon, Sun, Bell } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/components/providers/ThemeProvider';
 import { Button } from '@/components/ui/button';
-import { AiAssistant } from '@/components/ai/AiAssistant';
 import { CommandBar } from './CommandBar';
 import { cn } from '@/lib/utils';
 import { usePathname } from 'next/navigation';
@@ -22,7 +21,6 @@ export function Header({ onMenuClick, isMobileMenuOpen = false, isSidebarCollaps
     const { toggleTheme } = useTheme();
     const pathname = usePathname();
     const { profile } = useAuth();
-    const [isAiOpen, setIsAiOpen] = useState(false);
     const [isCommandOpen, setIsCommandOpen] = useState(false);
 
     useEffect(() => {
@@ -84,15 +82,6 @@ export function Header({ onMenuClick, isMobileMenuOpen = false, isSidebarCollaps
                 <Button variant="ghost" size="icon" className="md:hidden" aria-label="Buscar no CRM" onClick={() => setIsCommandOpen(true)}>
                     <Search className="h-5 w-5" />
                 </Button>
-                <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => setIsAiOpen(true)}
-                    className="text-primary hover:bg-accent"
-                    title="Assistente CRM"
-                >
-                    <Bot className="h-5 w-5" />
-                </Button>
 
                 <Button
                     variant="ghost"
@@ -112,7 +101,6 @@ export function Header({ onMenuClick, isMobileMenuOpen = false, isSidebarCollaps
                 </Button>
             </div>
 
-            <AiAssistant isOpen={isAiOpen} onClose={() => setIsAiOpen(false)} />
             <CommandBar open={isCommandOpen} onOpenChange={setIsCommandOpen} />
         </header>
     );

@@ -1,5 +1,6 @@
 import { createAdminClient } from '../lib/supabase/admin';
 import { type Account } from '../contracts/account';
+import { MAX_ACCOUNT_IMPORT_ROWS, validateAccountImportRow } from '../contracts/customer-import';
 import { normalizeCasing, normalizeTaxId, normalizeZip } from '../contracts/string-utils';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
 import { logOperationalError } from '../lib/operational-telemetry';
@@ -149,17 +150,32 @@ export class AccountService {
 
     static async bulkCreateAccounts(userId: string, organizationId: string, accounts: unknown[]) {
         const results = { created: 0, updated: 0, failed: 0, errors: [] as string[] };
-        if (!Array.isArray(accounts) || accounts.length > 1000) throw new Error('Lote de empresas inválido.');
-        // A failed contact invalidates that company's transaction, not the
-        // already completed transactions of the other companies in the batch.
-        for (const item of accounts) {
-            const account = (item && typeof item === 'object' && !Array.isArray(item) ? item : {}) as Partial<Account>;
+        if (!Array.isArray(accounts) || accounts.length === 0) {
+            throw new Error('Lote de empresas inválido.');
+        }
+        if (accounts.length > MAX_ACCOUNT_IMPORT_ROWS) {
+            throw new Error(`A importação permite no máximo ${MAX_ACCOUNT_IMPORT_ROWS} contas por arquivo.`);
+        }
+        // A failed row or contact invalidates only that company's transaction,
+        // without blocking the remaining valid rows in the batch.
+        for (let index = 0; index < accounts.length; index++) {
+            const rowNumber = index + 1;
+            const validation = validateAccountImportRow(accounts[index]);
+            if (!validation.valid) {
+                results.failed++;
+                results.errors.push(`Linha ${rowNumber}: ${validation.reason}`);
+                continue;
+            }
+            const account = validation.account as Partial<Account>;
             const result = await this.saveAccount(userId, organizationId, 'import', null, account);
             if (!result.success) {
                 results.failed++;
-                results.errors.push(result.error);
-            } else if (result.created) results.created++;
-            else results.updated++;
+                results.errors.push(`Linha ${rowNumber}: ${result.error}`);
+            } else if (result.created) {
+                results.created++;
+            } else {
+                results.updated++;
+            }
         }
         return results;
     }

@@ -2,7 +2,7 @@
 
 import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import type { Lead } from '@crm/back/contracts/lead';
-import { Mail, Phone, Building, Briefcase, CheckCircle, Trash2, Edit, Sparkles } from 'lucide-react';
+import { Mail, Phone, Building, Briefcase, CheckCircle, Trash2, Edit } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -13,10 +13,9 @@ interface LeadCardProps {
     onEdit: (lead: Lead) => void;
     onDelete: (lead: Lead) => void;
     onConvert: (lead: Lead) => void;
-    onEnrich: (lead: Lead) => void;
 }
 
-export function LeadCard({ lead, onEdit, onDelete, onConvert, onEnrich }: LeadCardProps) {
+export function LeadCard({ lead, onEdit, onDelete, onConvert }: LeadCardProps) {
     const statusColors = {
         'Novo': 'bg-surface-subtle text-foreground border-border',
         'Convertido': 'bg-success-subtle text-foreground border-border',
@@ -29,7 +28,6 @@ export function LeadCard({ lead, onEdit, onDelete, onConvert, onEnrich }: LeadCa
             <CardContent className="p-3 relative z-10">
                 <div className="absolute top-2 right-2">
                     <RowActionsMenu label={`Ações do lead ${lead.contact_name || lead.company || ''}`} actions={[
-                        {label:'Pesquisar empresa',icon:Sparkles,onAction:()=>onEnrich(lead)},
                         {label:'Editar',icon:Edit,onAction:()=>onEdit(lead)},
                         {label:'Excluir',icon:Trash2,destructive:true,onAction:()=>onDelete(lead)}
                     ]} />

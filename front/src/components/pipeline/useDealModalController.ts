@@ -80,7 +80,6 @@ export function useDealModalController({
     const [allContacts, setAllContacts] = useState<Contact[]>([]);
     const [contactsLoaded, setContactsLoaded] = useState(false);
 
-    const [showEmailDrafter, setShowEmailDrafter] = useState(false);
     const [showContractBuilder, setShowContractBuilder] = useState(false);
     const [showLostModal, setShowLostModal] = useState(false);
     const [showWonWizard, setShowWonWizard] = useState(false);
@@ -306,7 +305,6 @@ export function useDealModalController({
         deal, setDeal, activeTab, setActiveTab, isEditing, setIsEditing,
         isLoading, isProductsLoading, setIsProductsLoading, accounts, allContacts,
         formData, setFormData, proposalsRefreshKey,
-        showEmailDrafter, setShowEmailDrafter,
         showContractBuilder, setShowContractBuilder,
         showLostModal, setShowLostModal,
         showWonWizard, setShowWonWizard,

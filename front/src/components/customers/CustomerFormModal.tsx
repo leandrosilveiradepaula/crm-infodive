@@ -1,7 +1,7 @@
 'use client';
 
 import { useId } from 'react';
-import { CreditCard, Loader2, Plus, Search, Sparkles, X } from 'lucide-react';
+import { CreditCard, Loader2, Plus, Search, X } from 'lucide-react';
 
 import { Dialog } from '@/components/ui/dialog';
 import { FormDialogContent, FormDialogHeader, FormDialogForm, FormDialogFields, FormDialogFooter } from '@/components/layout/FormDialogComposition';
@@ -11,7 +11,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { ThemeInput, ThemeLabel, ThemeSectionHeader } from '@/components/ui/theme/ThemeComponents';
 
-import { CompanyParserModal } from './CompanyParserModal';
 import { CustomerContactsSection } from './CustomerContactsSection';
 import { CustomerBranchesSection } from './CustomerBranchesSection';
 import { CustomerFormSelect } from './CustomerFormSelect';
@@ -39,14 +38,10 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
         saveInFlight,
         saveErrorRef,
         loadingCep,
-        isParserOpen,
-        setIsParserOpen,
         formData,
         setFormData,
         newTag,
         setNewTag,
-        setTargetBranchId,
-        handleCompanyParsed,
         handleCepSearch,
         handleSubmit,
         addContact,
@@ -66,12 +61,6 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                 <FormDialogHeader
                     title={customer ? 'Editar Empresa' : 'Nova Empresa'}
                     description="Gerenciar informações, contatos e endereço da empresa."
-                    action={!customer && (
-                        <Button variant="outline" size="sm" type="button" onClick={() => setIsParserOpen(true)} className="w-full sm:w-auto">
-                            <Sparkles aria-hidden="true" />
-                            Preencher com IA (CNPJ/Print)
-                        </Button>
-                    )}
                 />
 
                 <FormDialogForm onSubmit={handleSubmit}>
@@ -275,10 +264,6 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                         onAddBranch={addBranch}
                         onUpdateBranch={updateBranch}
                         onRemoveBranch={removeBranch}
-                        onOpenParser={(id) => {
-                            setTargetBranchId(id);
-                            setIsParserOpen(true);
-                        }}
                     />
 
                     </FormDialogFields>
@@ -293,12 +278,6 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                     </FormDialogFooter>
                 </FormDialogForm>
             </FormDialogContent>
-
-            <CompanyParserModal
-                isOpen={isParserOpen}
-                onClose={() => setIsParserOpen(false)}
-                onDataParsed={handleCompanyParsed}
-            />
         </Dialog>
     );
 }

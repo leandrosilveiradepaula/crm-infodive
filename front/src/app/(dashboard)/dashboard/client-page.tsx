@@ -104,7 +104,7 @@ export const DashboardClientPage = ({ initialRecentDeals, initialDeals }: Dashbo
     const getWidgetLabel = (id: string) => {
         const labels: Record<string, string> = {
             ai_suggestions: 'Sugestões de Contatos',
-            ai_actions: 'Ações Sugeridas (IA)',
+            ai_actions: 'Lembretes comerciais',
             stats: 'Estatísticas Principais',
             chart: 'Gráfico de Desempenho',
             recent_deals: 'Oportunidades recentes',

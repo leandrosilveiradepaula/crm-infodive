@@ -31,12 +31,6 @@ export interface SalesRiskAlert {
     days: number;
 }
 
-export interface SalesAlertAnalysis {
-    analysis: string;
-    suggestion: string;
-    priority: string;
-}
-
 export interface StatusDataPoint {
     name: string;
     value: number;

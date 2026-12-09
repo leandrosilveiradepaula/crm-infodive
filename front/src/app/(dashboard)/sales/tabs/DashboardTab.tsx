@@ -22,7 +22,6 @@ import { SalesSecondaryCharts } from '@/components/sales/SalesSecondaryCharts';
 import { SalesInsightsRow } from '@/components/sales/SalesInsightsRow';
 import {
     computeSalesDashboardMetrics,
-    type SalesAlertAnalysis,
     type SalesRiskAlert,
 } from './dashboard-metrics';
 
@@ -34,9 +33,6 @@ interface DashboardTabProps {
 export function DashboardTab({ orders, onNavigateToOrders }: DashboardTabProps) {
     const [alerts, setAlerts] = React.useState<SalesRiskAlert[]>([]);
     const [isLoadingAlerts, setIsLoadingAlerts] = React.useState(true);
-    const [selectedAlert, setSelectedAlert] = React.useState<SalesRiskAlert | null>(null);
-    const [isAnalyzing, setIsAnalyzing] = React.useState(false);
-    const [aiAnalysis, setAiAnalysis] = React.useState<SalesAlertAnalysis | null>(null);
 
     React.useEffect(() => {
         const fetchAlerts = async () => {
@@ -55,27 +51,8 @@ export function DashboardTab({ orders, onNavigateToOrders }: DashboardTabProps) 
         fetchAlerts();
     }, []);
 
-    const handleDeepAnalysis = async (alert: SalesRiskAlert) => {
-        setSelectedAlert(alert);
-        setIsAnalyzing(true);
-        setAiAnalysis(null);
-        try {
-            const res = await fetch('/api/sales/alerts', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ orderId: alert.orderId, alertType: alert.type }),
-            });
-            const data = await res.json();
-            if (data.success) {
-                setAiAnalysis(data.data);
-            } else {
-                toast.error('Falha na análise da IA');
-            }
-        } catch {
-            toast.error('Erro ao conectar com o serviço de IA');
-        } finally {
-            setIsAnalyzing(false);
-        }
+    const handleSelectAlert = (alert: SalesRiskAlert) => {
+        onNavigateToOrders(alert.type === 'faturamento_atrasado' ? 'pedido_gerado' : 'active');
     };
 
     const metrics = useMemo(() => computeSalesDashboardMetrics(orders), [orders]);
@@ -199,15 +176,11 @@ export function DashboardTab({ orders, onNavigateToOrders }: DashboardTabProps) 
                     </WorkspacePanel>
                 </div>
 
-                {/* AI RISK ALERTS SECTION */}
+                {/* RISK ALERTS SECTION */}
                 <SalesRiskAlertsPanel
                     alerts={alerts}
                     isLoadingAlerts={isLoadingAlerts}
-                    selectedAlert={selectedAlert}
-                    isAnalyzing={isAnalyzing}
-                    aiAnalysis={aiAnalysis}
-                    onAnalyzeAlert={handleDeepAnalysis}
-                    onCloseModal={() => setSelectedAlert(null)}
+                    onSelectAlert={handleSelectAlert}
                 />
             </WorkspaceGrid>
 
