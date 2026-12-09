@@ -57,4 +57,19 @@ describe.each(['json', 'form'] as const)('RPC client %s', (format) => {
         fetchMock.mockRejectedValue(new Error('Synthetic private connection detail'));
         await expect(call()).rejects.toMatchObject({ code: 'CRM_INTERNAL', message: 'Não foi possível conectar ao CRM. Tente novamente.' });
     });
+
+    it('sends a caller-retained Idempotency-Key on retries and exposes conflicts/rate limits', async () => {
+        function retry() {
+            const options = { idempotencyKey: 'synthetic-stable-key' };
+            return format === 'json' ? callDomainApi('/api/crm/synthetic', 'save', [], options)
+                : callDomainFormApi('/api/crm/synthetic', 'save', [], new FormData(), options);
+        }
+        for (const code of ['CRM_CONFLICT', 'CRM_RATE_LIMITED'] as const) {
+            fetchMock.mockResolvedValue(Response.json({ ok: false, error: { code, message: CRM_ERRORS[code].message } }, { status: CRM_ERRORS[code].status }));
+            await expect(retry()).rejects.toMatchObject({ code, status: CRM_ERRORS[code].status });
+        }
+        for (const [, init] of fetchMock.mock.calls) {
+            expect(new Headers(init?.headers).get('Idempotency-Key')).toBe('synthetic-stable-key');
+        }
+    });
 });

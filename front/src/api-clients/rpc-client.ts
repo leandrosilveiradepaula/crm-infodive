@@ -30,19 +30,24 @@ async function send<T>(endpoint: string, init: RequestInit): Promise<T> {
     return readResponse<T>(response);
 }
 
-export function callDomainApi<T>(endpoint: string, op: string, args: unknown[] = []): Promise<T> {
+export interface RpcRequestOptions { idempotencyKey?: string }
+
+export function callDomainApi<T>(endpoint: string, op: string, args: unknown[] = [], options: RpcRequestOptions = {}): Promise<T> {
     return send<T>(endpoint, {
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json',
+            ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}) },
         body: JSON.stringify({ op, args }),
     });
 }
 
-export function callDomainFormApi<T>(endpoint: string, op: string, metaArgs: unknown[], formData: FormData): Promise<T> {
+export function callDomainFormApi<T>(endpoint: string, op: string, metaArgs: unknown[], formData: FormData,
+    options: RpcRequestOptions = {}): Promise<T> {
     const payloadForm = new FormData();
     payloadForm.set('__op', op);
     payloadForm.set('__args', JSON.stringify(metaArgs));
     for (const [key, value] of formData.entries()) {
         if (key !== '__op' && key !== '__args') payloadForm.append(key, value);
     }
-    return send<T>(endpoint, { body: payloadForm });
+    return send<T>(endpoint, { body: payloadForm,
+        ...(options.idempotencyKey ? { headers: { 'Idempotency-Key': options.idempotencyKey } } : {}) });
 }
