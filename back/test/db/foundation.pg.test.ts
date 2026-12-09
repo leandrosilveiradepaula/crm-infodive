@@ -1,141 +1,15 @@
-import { execFileSync, spawnSync } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
-import { resolve } from 'node:path';
-import { Pool } from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-
-const REPO_ROOT = resolve(__dirname, '../..');
-const BOOTSTRAP_ROLES_SQL = resolve(REPO_ROOT, 'back/db/bootstrap-roles.sql');
-const ALLOWED_LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost']);
-const IDENTIFIER_REGEX = /^[a-z_][a-z0-9_]*$/;
-
-function validateLocalDsn(rawDsn: string): URL {
-    let parsed: URL;
-    try {
-        parsed = new URL(rawDsn);
-    } catch {
-        throw new Error('CRM_FOUNDATION_PG_UNSAFE_TARGET: invalid PostgreSQL DSN');
-    }
-
-    if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') {
-        throw new Error(`CRM_FOUNDATION_PG_UNSAFE_TARGET: unsupported protocol "${parsed.protocol}"`);
-    }
-
-    if (!ALLOWED_LOCAL_HOSTS.has(parsed.hostname.toLowerCase())) {
-        throw new Error(
-            `CRM_FOUNDATION_PG_UNSAFE_TARGET: refusing non-local host "${parsed.hostname}"`,
-        );
-    }
-
-    if (!parsed.pathname || parsed.pathname === '/') {
-        throw new Error('CRM_FOUNDATION_PG_UNSAFE_TARGET: DSN must include a database name');
-    }
-
-    return parsed;
-}
-
-function resolveFoundationPgDsn(): string | null {
-    const raw = process.env.CRM_FOUNDATION_PG_DSN?.trim();
-    const required = process.env.CRM_FOUNDATION_PG_REQUIRED === 'true';
-
-    if (!raw) {
-        if (required) {
-            throw new Error(
-                'CRM_FOUNDATION_PG_REQUIRED: CRM_FOUNDATION_PG_DSN must be set when CRM_FOUNDATION_PG_REQUIRED=true',
-            );
-        }
-        return null;
-    }
-
-    validateLocalDsn(raw);
-    return raw;
-}
-
-function runPsql(dsn: string, args: string[], input?: string): string {
-    return execFileSync('psql', [dsn, '-X', '-q', '-v', 'ON_ERROR_STOP=1', ...args], {
-        input,
-        encoding: 'utf-8',
-        timeout: 30_000,
-        stdio: ['pipe', 'pipe', 'pipe'],
-    });
-}
-
-function buildRoleDsn(baseDbUrl: URL, role: string, password: string): string {
-    const roleUrl = new URL(baseDbUrl.toString());
-    roleUrl.username = role;
-    roleUrl.password = password;
-    return roleUrl.toString();
-}
-
-const pgDsn = resolveFoundationPgDsn();
+import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { BOOTSTRAP_ROLES_SQL, pgDsn, REPO_ROOT, useFoundationDatabase } from './pg-harness';
 
 describe.skipIf(!pgDsn)('database foundation integration (PostgreSQL 18.7, Story 3.1)', () => {
-    const dbName = `crm_found_${randomBytes(6).toString('hex')}`;
-    const passwords = {
-        crm_migrator: `mig_${randomBytes(12).toString('hex')}`,
-        crm_app: `app_${randomBytes(12).toString('hex')}`,
-        crm_public: `pub_${randomBytes(12).toString('hex')}`,
-        crm_ops: `ops_${randomBytes(12).toString('hex')}`,
-        crm_backup: `bak_${randomBytes(12).toString('hex')}`,
-    };
-
-    let dbUrl: URL;
-    let dbDsn: string;
-
-    function runBootstrapRoles(): void {
-        runPsql(dbDsn, [
-            '-v', `crm_migrator_password=${passwords.crm_migrator}`,
-            '-v', `crm_app_password=${passwords.crm_app}`,
-            '-v', `crm_public_password=${passwords.crm_public}`,
-            '-v', `crm_ops_password=${passwords.crm_ops}`,
-            '-v', `crm_backup_password=${passwords.crm_backup}`,
-            '-f', BOOTSTRAP_ROLES_SQL,
-        ]);
-    }
-
-    function runDbMigrate(): void {
-        const migratorDsn = buildRoleDsn(dbUrl, 'crm_migrator', passwords.crm_migrator);
-        const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-        const result = spawnSync(npmCmd, ['run', 'db:migrate'], {
-            cwd: REPO_ROOT,
-            env: {
-                ...process.env,
-                DATABASE_URL_MIGRATOR: migratorDsn,
-            },
-            encoding: 'utf-8',
-            timeout: 60_000,
-        });
-        if (result.status !== 0) {
-            throw new Error(
-                `npm run db:migrate failed (exit ${String(result.status)}):\n${result.stderr}\n${result.stdout}`,
-            );
-        }
-    }
-
-    beforeAll(() => {
-        if (!pgDsn) {
-            throw new Error('CRM_FOUNDATION_PG_REQUIRED: missing DSN');
-        }
-        if (!IDENTIFIER_REGEX.test(dbName)) {
-            throw new Error(`Invalid database name: ${dbName}`);
-        }
-        const parsedAdmin = validateLocalDsn(pgDsn);
-        dbUrl = new URL(parsedAdmin.toString());
-        dbUrl.pathname = `/${dbName}`;
-        dbDsn = dbUrl.toString();
-
-        runPsql(pgDsn, ['-t', '-A'], `CREATE DATABASE ${dbName};`);
-    }, 60_000);
-
-    afterAll(() => {
-        if (!pgDsn) return;
-        runPsql(pgDsn, ['-t', '-A'], `DROP DATABASE IF EXISTS ${dbName} WITH (FORCE);`);
-    }, 30_000);
+    const database = useFoundationDatabase();
 
     it('rejects bootstrap-roles.sql when password variables are not passed via psql -v', () => {
         const result = spawnSync(
             'psql',
-            [dbDsn, '-X', '-v', 'ON_ERROR_STOP=1', '-f', BOOTSTRAP_ROLES_SQL],
+            [database.dbDsn, '-X', '-v', 'ON_ERROR_STOP=1', '-f', BOOTSTRAP_ROLES_SQL],
             { encoding: 'utf-8', timeout: 15_000 },
         );
         expect(result.status).not.toBe(0);
@@ -143,15 +17,15 @@ describe.skipIf(!pgDsn)('database foundation integration (PostgreSQL 18.7, Story
     });
 
     it('bootstraps the 5 AD-5 roles idempotently and applies Drizzle migrations cleanly', async () => {
-        runBootstrapRoles();
+        database.bootstrapRoles();
         // Idempotency check on bootstrap-roles.sql
-        runBootstrapRoles();
+        database.bootstrapRoles();
 
         // Apply Drizzle migrations as crm_migrator and verify idempotency
-        runDbMigrate();
-        runDbMigrate();
+        database.migrate();
+        database.migrate();
 
-        const adminPool = new Pool({ connectionString: dbDsn });
+        const adminPool = database.rolePool();
         try {
             const rolesResult = await adminPool.query<{
                 rolname: string;
@@ -267,10 +141,10 @@ describe.skipIf(!pgDsn)('database foundation integration (PostgreSQL 18.7, Story
         const orgA = randomUUID();
         const orgB = randomUUID();
 
-        const opsPool = new Pool({ connectionString: buildRoleDsn(dbUrl, 'crm_ops', passwords.crm_ops) });
-        const appPool = new Pool({ connectionString: buildRoleDsn(dbUrl, 'crm_app', passwords.crm_app) });
-        const publicPool = new Pool({ connectionString: buildRoleDsn(dbUrl, 'crm_public', passwords.crm_public) });
-        const backupPool = new Pool({ connectionString: buildRoleDsn(dbUrl, 'crm_backup', passwords.crm_backup) });
+        const opsPool = database.rolePool('crm_ops');
+        const appPool = database.rolePool('crm_app');
+        const publicPool = database.rolePool('crm_public');
+        const backupPool = database.rolePool('crm_backup');
 
         try {
             await opsPool.query(
