@@ -77,6 +77,6 @@ GRANT INSERT (scope, key_hash, window_start, request_count, expires_at) ON publi
 GRANT UPDATE (request_count, updated_at) ON public.rate_limit_counters TO crm_app;
 --> statement-breakpoint
 -- Runtime DELETE is restricted by expiry AND scope in RLS. Human crm_ops has
--- BYPASSRLS for global expiry maintenance (AD-5); it cannot update responses or
--- reset counters, and neither runtime nor ops may TRUNCATE either table.
+-- BYPASSRLS for global expiry maintenance (AD-5); it cannot UPDATE responses or
+-- counter values, and neither runtime nor ops may TRUNCATE either table.
 GRANT DELETE ON public.idempotency_keys, public.rate_limit_counters TO crm_app, crm_ops;
