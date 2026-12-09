@@ -1,0 +1,825 @@
+{
+  "id": "81fdbd97-3113-49ea-86ad-6c6f1f63f329",
+  "prevId": "e228efa7-b97d-4d6d-9f64-97865f9f9871",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.audit_events": {
+      "name": "audit_events",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "NULLIF(current_setting('app.organization_id', true), '')::uuid"
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "NULLIF(current_setting('app.user_id', true), '')::uuid"
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entity": {
+          "name": "entity",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entity_id": {
+          "name": "entity_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "before": {
+          "name": "before",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "after": {
+          "name": "after",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "occurred_at": {
+          "name": "occurred_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "audit_events_organization_occurred_idx": {
+          "name": "audit_events_organization_occurred_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "occurred_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "audit_events_organization_id_organizations_id_fk": {
+          "name": "audit_events_organization_id_organizations_id_fk",
+          "tableFrom": "audit_events",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "audit_events_actor_id_profiles_id_fk": {
+          "name": "audit_events_actor_id_profiles_id_fk",
+          "tableFrom": "audit_events",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "actor_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "audit_events_admin_read": {
+          "name": "audit_events_admin_read",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"audit_events\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (\n            SELECT 1 FROM public.profiles AS actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n            AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin'\n        )"
+        },
+        "audit_events_actor_insert": {
+          "name": "audit_events_actor_insert",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "crm_app"
+          ],
+          "withCheck": "\"audit_events\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"audit_events\".\"actor_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid\n            AND EXISTS (SELECT 1 FROM public.profiles AS actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n                AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)"
+        },
+        "audit_events_identity_link_insert": {
+          "name": "audit_events_identity_link_insert",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "crm_migrator"
+          ],
+          "withCheck": "\"audit_events\".\"action\" = 'profile.identity_linked' AND \"audit_events\".\"entity\" = 'profiles'\n            AND \"audit_events\".\"entity_id\" = \"audit_events\".\"actor_id\"\n            AND \"audit_events\".\"before\" = '{\"auth_linked\":false,\"microsoft_linked\":false}'::jsonb\n            AND \"audit_events\".\"after\" = '{\"auth_linked\":true,\"microsoft_linked\":true}'::jsonb\n            AND EXISTS (SELECT 1 FROM public.profiles AS linked WHERE linked.id = \"audit_events\".\"actor_id\"\n                AND linked.organization_id = \"audit_events\".\"organization_id\" AND linked.status = 'active'\n                AND linked.auth_user_id IS NOT NULL AND linked.ms_oid IS NOT NULL)"
+        }
+      },
+      "checkConstraints": {
+        "audit_events_action_check": {
+          "name": "audit_events_action_check",
+          "value": "length(\"audit_events\".\"action\") <= 120 AND \"audit_events\".\"action\" ~ '^[a-z][a-z0-9_.]*$'"
+        },
+        "audit_events_entity_check": {
+          "name": "audit_events_entity_check",
+          "value": "length(\"audit_events\".\"entity\") <= 80 AND \"audit_events\".\"entity\" ~ '^[a-z][a-z0-9_]*$'"
+        },
+        "audit_events_before_object_check": {
+          "name": "audit_events_before_object_check",
+          "value": "\"audit_events\".\"before\" IS NULL OR jsonb_typeof(\"audit_events\".\"before\") = 'object'"
+        },
+        "audit_events_after_object_check": {
+          "name": "audit_events_after_object_check",
+          "value": "\"audit_events\".\"after\" IS NULL OR jsonb_typeof(\"audit_events\".\"after\") = 'object'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.idempotency_keys": {
+      "name": "idempotency_keys",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "NULLIF(current_setting('app.organization_id', true), '')::uuid"
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "NULLIF(current_setting('app.user_id', true), '')::uuid"
+        },
+        "operation": {
+          "name": "operation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key_hash": {
+          "name": "key_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_hash": {
+          "name": "request_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "response_status": {
+          "name": "response_status",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "response_body": {
+          "name": "response_body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now() + interval '24 hours'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "idempotency_keys_scope_key_idx": {
+          "name": "idempotency_keys_scope_key_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "actor_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "operation",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "key_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idempotency_keys_expires_idx": {
+          "name": "idempotency_keys_expires_idx",
+          "columns": [
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idempotency_keys_actor_idx": {
+          "name": "idempotency_keys_actor_idx",
+          "columns": [
+            {
+              "expression": "actor_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "idempotency_keys_organization_id_organizations_id_fk": {
+          "name": "idempotency_keys_organization_id_organizations_id_fk",
+          "tableFrom": "idempotency_keys",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "idempotency_keys_actor_id_profiles_id_fk": {
+          "name": "idempotency_keys_actor_id_profiles_id_fk",
+          "tableFrom": "idempotency_keys",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "actor_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "idempotency_keys_actor_read": {
+          "name": "idempotency_keys_actor_read",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "crm_app"
+          ],
+          "using": "organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor_id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND EXISTS (SELECT 1 FROM public.profiles AS actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n        AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active')"
+        },
+        "idempotency_keys_actor_insert": {
+          "name": "idempotency_keys_actor_insert",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "crm_app"
+          ],
+          "withCheck": "organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor_id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND EXISTS (SELECT 1 FROM public.profiles AS actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n        AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active')"
+        },
+        "idempotency_keys_expired_delete": {
+          "name": "idempotency_keys_expired_delete",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "crm_app"
+          ],
+          "using": "organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor_id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND EXISTS (SELECT 1 FROM public.profiles AS actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n        AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active') AND expires_at <= statement_timestamp()"
+        }
+      },
+      "checkConstraints": {
+        "idempotency_keys_operation_check": {
+          "name": "idempotency_keys_operation_check",
+          "value": "length(\"idempotency_keys\".\"operation\") BETWEEN 1 AND 200"
+        },
+        "idempotency_keys_hash_check": {
+          "name": "idempotency_keys_hash_check",
+          "value": "\"idempotency_keys\".\"key_hash\" ~ '^[a-f0-9]{64}$' AND \"idempotency_keys\".\"request_hash\" ~ '^[a-f0-9]{64}$'"
+        },
+        "idempotency_keys_status_check": {
+          "name": "idempotency_keys_status_check",
+          "value": "\"idempotency_keys\".\"response_status\" = 200 OR \"idempotency_keys\".\"response_status\" BETWEEN 400 AND 499"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.organizations": {
+      "name": "organizations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "organizations_slug_unique": {
+          "name": "organizations_slug_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "slug"
+          ]
+        }
+      },
+      "policies": {
+        "organizations_tenant_isolation": {
+          "name": "organizations_tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"organizations\".\"id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid",
+          "withCheck": "\"organizations\".\"id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid"
+        }
+      },
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.profiles": {
+      "name": "profiles",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "auth_user_id": {
+          "name": "auth_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ms_oid": {
+          "name": "ms_oid",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "profiles_organization_id_idx": {
+          "name": "profiles_organization_id_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "profiles_email_lower_unique": {
+          "name": "profiles_email_lower_unique",
+          "columns": [
+            {
+              "expression": "lower(\"email\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "profiles_organization_id_organizations_id_fk": {
+          "name": "profiles_organization_id_organizations_id_fk",
+          "tableFrom": "profiles",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "profiles_auth_user_id_unique": {
+          "name": "profiles_auth_user_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "auth_user_id"
+          ]
+        },
+        "profiles_ms_oid_unique": {
+          "name": "profiles_ms_oid_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "ms_oid"
+          ]
+        }
+      },
+      "policies": {
+        "profiles_tenant_read": {
+          "name": "profiles_tenant_read",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"profiles\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid"
+        },
+        "profiles_admin_insert": {
+          "name": "profiles_admin_insert",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "crm_app"
+          ],
+          "withCheck": "\"profiles\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (\n    SELECT 1 FROM public.profiles AS actor\n    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n      AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n      AND actor.status = 'active' AND actor.role = 'admin'\n)"
+        },
+        "profiles_admin_update": {
+          "name": "profiles_admin_update",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"profiles\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (\n    SELECT 1 FROM public.profiles AS actor\n    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n      AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n      AND actor.status = 'active' AND actor.role = 'admin'\n)",
+          "withCheck": "\"profiles\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (\n    SELECT 1 FROM public.profiles AS actor\n    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n      AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n      AND actor.status = 'active' AND actor.role = 'admin'\n)"
+        }
+      },
+      "checkConstraints": {
+        "profiles_name_not_blank": {
+          "name": "profiles_name_not_blank",
+          "value": "length(btrim(\"profiles\".\"name\")) > 0"
+        },
+        "profiles_email_not_blank": {
+          "name": "profiles_email_not_blank",
+          "value": "length(btrim(\"profiles\".\"email\")) > 0 AND \"profiles\".\"email\" = btrim(\"profiles\".\"email\")"
+        },
+        "profiles_role_check": {
+          "name": "profiles_role_check",
+          "value": "\"profiles\".\"role\" IN ('admin', 'vendedor', 'operacoes')"
+        },
+        "profiles_status_check": {
+          "name": "profiles_status_check",
+          "value": "\"profiles\".\"status\" IN ('active', 'archived')"
+        },
+        "profiles_identity_pair_check": {
+          "name": "profiles_identity_pair_check",
+          "value": "(\"profiles\".\"auth_user_id\" IS NULL AND \"profiles\".\"ms_oid\" IS NULL)\n            OR (\"profiles\".\"auth_user_id\" IS NOT NULL AND length(btrim(\"profiles\".\"auth_user_id\")) > 0 AND \"profiles\".\"ms_oid\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.rate_limit_counters": {
+      "name": "rate_limit_counters",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key_hash": {
+          "name": "key_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "window_start": {
+          "name": "window_start",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_count": {
+          "name": "request_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "rate_limit_counters_scope_window_idx": {
+          "name": "rate_limit_counters_scope_window_idx",
+          "columns": [
+            {
+              "expression": "scope",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "key_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "window_start",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "rate_limit_counters_expires_idx": {
+          "name": "rate_limit_counters_expires_idx",
+          "columns": [
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "rate_limit_counters_key_read": {
+          "name": "rate_limit_counters_key_read",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "crm_app"
+          ],
+          "using": "scope = NULLIF(current_setting('app.rate_limit_scope', true), '')\n    AND key_hash = NULLIF(current_setting('app.rate_limit_key', true), '')"
+        },
+        "rate_limit_counters_key_insert": {
+          "name": "rate_limit_counters_key_insert",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "crm_app"
+          ],
+          "withCheck": "scope = NULLIF(current_setting('app.rate_limit_scope', true), '')\n    AND key_hash = NULLIF(current_setting('app.rate_limit_key', true), '')"
+        },
+        "rate_limit_counters_key_update": {
+          "name": "rate_limit_counters_key_update",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "crm_app"
+          ],
+          "using": "scope = NULLIF(current_setting('app.rate_limit_scope', true), '')\n    AND key_hash = NULLIF(current_setting('app.rate_limit_key', true), '')",
+          "withCheck": "scope = NULLIF(current_setting('app.rate_limit_scope', true), '')\n    AND key_hash = NULLIF(current_setting('app.rate_limit_key', true), '')"
+        },
+        "rate_limit_counters_expired_delete": {
+          "name": "rate_limit_counters_expired_delete",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "crm_app"
+          ],
+          "using": "scope = NULLIF(current_setting('app.rate_limit_scope', true), '')\n    AND key_hash = NULLIF(current_setting('app.rate_limit_key', true), '') AND expires_at <= statement_timestamp()"
+        }
+      },
+      "checkConstraints": {
+        "rate_limit_counters_scope_check": {
+          "name": "rate_limit_counters_scope_check",
+          "value": "\"rate_limit_counters\".\"scope\" IN ('login', 'proposal_link', 'signature')"
+        },
+        "rate_limit_counters_hash_check": {
+          "name": "rate_limit_counters_hash_check",
+          "value": "\"rate_limit_counters\".\"key_hash\" ~ '^[a-f0-9]{64}$'"
+        },
+        "rate_limit_counters_count_check": {
+          "name": "rate_limit_counters_count_check",
+          "value": "\"rate_limit_counters\".\"request_count\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

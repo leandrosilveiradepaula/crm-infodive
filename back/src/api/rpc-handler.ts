@@ -1,17 +1,40 @@
 import type { z } from 'zod';
-import { CrmApiError, CRM_ERRORS, rpcPayloadSchema, type CrmErrorCode, type RpcEnvelope } from '../contracts/api-rpc';
+import { CrmApiError, CRM_ERRORS, rpcPayloadSchema, type CrmErrorCode } from '../contracts/api-rpc';
+import { idempotencyKeySchema, type StoredRpcResponse } from '../contracts/request-protection';
+import { withActor, type Actor, type ActorTransaction } from '../db/actor';
+import { hasDatabaseDetails } from '../lib/database-error';
 import { EnvValidationError, parseRpcEnv } from '../lib/env';
 import { logOperationalError } from '../lib/operational-telemetry';
+import { executeIdempotentRpc, serializeRpcFailure, serializeRpcSuccess } from '../services/IdempotencyService';
 
 export type DomainRpcHandler = (...args: never[]) => Promise<unknown>;
 const operationBrand: unique symbol = Symbol('RpcOperation');
 interface RpcOperation {
     [operationBrand]: true;
     kind: 'read' | 'write';
-    invoke(args: unknown[]): Promise<unknown>;
+    invoke(args: unknown[], context: OperationContext): Promise<StoredRpcResponse>;
     legacyOwner?: string;
 }
 export type DomainRpcRegistry = Record<string, DomainRpcHandler | RpcOperation>;
+
+interface OperationContext {
+    request: Request;
+    operation: string;
+    withActor: typeof withActor;
+}
+
+type OperationDefinition<TSchema extends z.ZodType<unknown[]>> = {
+    schema: TSchema;
+    kind: 'read' | 'write';
+    handler: (...args: z.output<TSchema>) => Promise<unknown>;
+} | {
+    schema: TSchema;
+    kind: 'write';
+    /** Must verify the session AND domain permission on every request, even a
+     * replay. Actor can only be produced by resolveActor, never request claims. */
+    idempotency: { authorize: (...args: z.output<TSchema>) => Promise<Actor> };
+    handler: (tx: ActorTransaction, ...args: z.output<TSchema>) => Promise<unknown>;
+};
 
 /** Temporary compatibility owned by the indicated domain stories. Remove each
  * entry when that domain declares its contracts; new domains require schemas. */
@@ -25,18 +48,21 @@ const legacyDomainOwners: Readonly<Record<string, string>> = {
 };
 
 /** Schemas belong in contracts/. The inferred tuple also types handler params. */
-export function declareRpcOperation<TSchema extends z.ZodType<unknown[]>>(definition: {
-    schema: TSchema;
-    kind: 'read' | 'write';
-    handler: (...args: z.output<TSchema>) => Promise<unknown>;
-}): RpcOperation {
+export function declareRpcOperation<TSchema extends z.ZodType<unknown[]>>(definition: OperationDefinition<TSchema>): RpcOperation {
     return {
         [operationBrand]: true,
         kind: definition.kind,
-        async invoke(args) {
+        async invoke(args, context) {
             const parsed = await definition.schema.safeParseAsync(args);
             if (!parsed.success) throw new CrmApiError('CRM_VALIDATION');
-            return definition.handler(...parsed.data);
+            if ('idempotency' in definition) {
+                const key = idempotencyKeySchema.safeParse(context.request.headers.get('idempotency-key'));
+                if (!key.success) throw new CrmApiError('CRM_VALIDATION', 'Informe uma Idempotency-Key válida.');
+                const actor = await definition.idempotency.authorize(...parsed.data);
+                return executeIdempotentRpc({ actor, operation: context.operation, key: key.data, args },
+                    (tx) => definition.handler(tx, ...parsed.data), context.withActor);
+            }
+            return serializeRpcSuccess(await definition.handler(...parsed.data));
         },
     };
 }
@@ -47,17 +73,9 @@ function legacyOperation(domain: string, handler: DomainRpcHandler): RpcOperatio
         [operationBrand]: true, kind: 'write', legacyOwner: owner,
         async invoke(args) {
             if (!owner) throw new CrmApiError('CRM_INTERNAL');
-            return (handler as (...params: unknown[]) => Promise<unknown>)(...args);
+            return serializeRpcSuccess(await (handler as (...params: unknown[]) => Promise<unknown>)(...args));
         },
     };
-}
-
-function hasDatabaseDetails(error: unknown, seen = new Set<object>()): boolean {
-    if (!error || typeof error !== 'object' || seen.has(error)) return false;
-    seen.add(error);
-    if ('details' in error || 'hint' in error) return true;
-    if ('code' in error && typeof error.code === 'string' && /^[0-9A-Z]{5}$/.test(error.code)) return true;
-    return 'cause' in error && hasDatabaseDetails(error.cause, seen);
 }
 
 function classifyError(error: unknown, legacy: boolean): CrmApiError {
@@ -74,10 +92,12 @@ function classifyError(error: unknown, legacy: boolean): CrmApiError {
     return new CrmApiError('CRM_INTERNAL');
 }
 
-const NO_STORE = { 'Cache-Control': 'private, no-store' };
+const NO_STORE = { 'Cache-Control': 'private, no-store', 'Content-Type': 'application/json' };
+function respond(response: StoredRpcResponse): Response {
+    return new Response(response.body, { status: response.status, headers: NO_STORE });
+}
 function failure(error: CrmApiError): Response {
-    const payload: RpcEnvelope<never> = { ok: false, error: { code: error.code, message: error.message } };
-    return Response.json(payload, { status: error.status, headers: NO_STORE });
+    return respond(serializeRpcFailure(error));
 }
 
 async function parsePayload(request: Request) {
@@ -99,7 +119,8 @@ async function parsePayload(request: Request) {
     return { op: parsed.op, args: [...parsed.args, form] };
 }
 
-export function createDomainRpcHandler(domain: string, registry: DomainRpcRegistry) {
+export function createDomainRpcHandler(domain: string, registry: DomainRpcRegistry,
+    options: { withActor?: typeof withActor } = {}) {
     return async function handleDomainRpcRequest(request: Request): Promise<Response> {
         if (request.method !== 'POST') return failure(new CrmApiError('CRM_METHOD_NOT_ALLOWED'));
         let payload;
@@ -116,9 +137,7 @@ export function createDomainRpcHandler(domain: string, registry: DomainRpcRegist
             if (operation.kind === 'write' && request.headers.get('origin') !== parseRpcEnv().SITE_URL) {
                 return failure(new CrmApiError('CRM_FORBIDDEN_ORIGIN'));
             }
-            const data = await operation.invoke(args);
-            const response: RpcEnvelope<unknown> = { ok: true, data: data === undefined ? null : data };
-            return Response.json(response, { status: 200, headers: NO_STORE });
+            return respond(await operation.invoke(args, { request, operation: `${domain}.${op}`, withActor: options.withActor ?? withActor }));
         } catch (error) {
             const classified = classifyError(error, !!operation.legacyOwner);
             if (classified.code === 'CRM_INTERNAL') logOperationalError(`api.${domain}.${op}`, error);
