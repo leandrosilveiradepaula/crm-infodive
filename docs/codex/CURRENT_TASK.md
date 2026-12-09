@@ -1,3 +1,17 @@
+## Reconciliação da proposta #282 — 2026-12-09
+
+Original draft head: `745403a19b99f66a728b23bcdffff0ac8faa4b7f`. Current main: `1a9baf322d90ff3b97c9ed83f49c841fb957e494`. The previously authorized source and regression test blobs are unchanged. All main history and CI requirements are retained. The original, explicitly authorized branch condition is restored exactly; no broadened branch pattern, credential changes or workflow gate removal. Fresh exact-head CI is required; the original human-merge gate remains in force. No new model inference or production deployment.
+
+## Owner-authorized Responses native proposal — contact/account read integrity (2026-12-09)
+
+Owner explicitly authorized this draft PR, the exact CRM CI metadata adjustments, and mandatory isolated validation. No automatic merge, production deployment, or additional paid LLM calls. Source snapshot: `2cb9da452e88c4000b7eda26a79d6ed32209f7a9`; candidate branch: `codex/crm-autonomo-commercial-2cb9da452e88` (legacy branch naming only; execution origin is Responses, not Codex). Mission: `crm-contact-links-terra-native-20261209`. Native worker job: `auto-commercial-2cb9da452e88-23001152210806272818234397450`. Request digest: `c5d5fb1adecbc29fe9ea7f26a60eaf52b71d35eb4b12bfaccaa8e51de234a35d`. References: #251, #20, #24; do not close historical issues without evidence.
+
+Goal: reject inconsistent contact/account joins and results outside the requested account while retaining existing tenant filters, pagination, standalone contacts, error contracts and all mutation methods. The original GPT Terra proposal is preserved byte-for-byte. Authorized generated paths: `src/services/ContactService.ts` and `src/services/__tests__/crm-autonomo-commercial-audit-ea85145df353e993.test.ts`. No database changes, role-policy changes, UI work, dependency changes, external provider activation or production operations.
+
+Owner-authorized controller metadata only: prepend this task record (preserve history), and add this exact branch to the existing same-repository authenticated local QA allowlist. The existing commercial PostgreSQL trigger already covers this task record. No removal or weakening of CI checks. The protected credential-bearing acceptance workflow is not part of this draft validation.
+
+Evidence: native proposal implemented with 11117 input and 2822 output tokens, ledger DONE; no tests were executed by the model. Follow-up isolated strict TypeScript compilation and 12 Node contract checks passed with synthetic client fixtures; not full Vitest or authenticated database proof. Required exact-head gates: CRM validation, both commercial PostgreSQL fixtures (16 synthetic and 17 observed), real local authenticated QA with non-skipped product journey evidence. Keep draft until exact-head CI and review. Human merge remains mandatory; no deployment or production authorization.
+
 ## Owner-authorized native Responses source audit
 
 Mission: `cont-disc-automation-error-origin-406d4c3e8529-7c6a5415ee9691b026eee254`; source: `2436b430f919a6753f6ee9b378e80735b5516693`; branch: `codex/crm-autonomo-contracts-automations-2436b430f919`. Draft-first authorization under root-owned program r2-20261209. Controlled merge requires a separate root grant; otherwise human merge.
