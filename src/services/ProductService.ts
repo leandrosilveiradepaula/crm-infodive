@@ -32,9 +32,9 @@ export class ProductService {
             if(!data||typeof data.id!=='string'||data.organization_id!==organizationId)throw Error('Gravação não confirmada.');
             return { success: true, data };
         } catch (error: any) {
-            const err = error as { code?: string; message?: string };
+            const err = (typeof error === 'object' && error !== null ? error : {}) as { code?: unknown; message?: unknown };
             console.error('[ProductService] product creation failed');
-            if (err.code === '23505' || err.message?.includes('products_sku_key')) {
+            if (err.code === '23505' || (typeof err.message === 'string' && err.message.includes('products_sku_key'))) {
                 return { success: false, error: 'Este SKU já está cadastrado.' };
             }
             return { success: false, error: 'Não foi possível salvar o produto.' };
@@ -57,9 +57,9 @@ export class ProductService {
 
             return { success: true };
         } catch (error: unknown) {
-            const err = error as { code?: string; message?: string };
+            const err = (typeof error === 'object' && error !== null ? error : {}) as { code?: unknown; message?: unknown };
             console.error('[ProductService] product update failed');
-            if (err.code === '23505' || err.message?.includes('products_sku_key')) {
+            if (err.code === '23505' || (typeof err.message === 'string' && err.message.includes('products_sku_key'))) {
                 return { success: false, error: 'Este SKU já está cadastrado.' };
             }
             return { success: false, error: 'Não foi possível atualizar o produto.' };
@@ -126,9 +126,9 @@ export class ProductService {
 
             return { success: true, data };
         } catch (error: unknown) {
-            const err = error as { code?: string; message?: string };
+            const err = (typeof error === 'object' && error !== null ? error : {}) as { code?: unknown; message?: unknown };
             console.error('[ProductService] product duplication failed');
-            if (err.code === '23505' || err.message?.includes('products_sku_key')) {
+            if (err.code === '23505' || (typeof err.message === 'string' && err.message.includes('products_sku_key'))) {
                 return { success: false, error: 'Erro ao gerar SKU único para a cópia. Tente novamente.' };
             }
             return { success: false, error: 'Não foi possível duplicar o produto.' };
