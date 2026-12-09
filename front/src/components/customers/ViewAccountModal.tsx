@@ -4,7 +4,7 @@ import React, { useState, useRef } from 'react';
 import {
     Building2, MapPin, Users, Phone, Mail, User, FolderOpen,
     Briefcase, GitBranch, Edit2, Tag,
-    LayoutDashboard, Shield, X
+    LayoutDashboard, X
 } from 'lucide-react';
 import { Dialog, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { DetailDialogContent, DetailDialogHeader, DetailDialogActions } from '@/components/layout/DetailDialogComposition';
@@ -22,10 +22,7 @@ import {
     uploadAccountDocument,
     getAccountDocumentSignedUrl,
     deleteAccountDocument,
-    getAccountAssets,
-    getAccountContracts,
 } from '@/api-clients/customers';
-import { PostSalesTab } from '@/components/customers/PostSalesTab';
 
 interface ViewAccountModalProps {
     open: boolean;
@@ -59,7 +56,6 @@ export function ViewAccountModal({ open, onOpenChange, account, onEdit }: ViewAc
         { id: 'contacts', label: 'Contatos', icon: Users },
         { id: 'branches', label: 'Filiais', icon: GitBranch },
         { id: 'documents', label: 'Documentos', icon: FolderOpen },
-        { id: 'postsales', label: 'Pós-Venda', icon: Shield },
     ];
 
     return (
@@ -252,15 +248,6 @@ export function ViewAccountModal({ open, onOpenChange, account, onEdit }: ViewAc
                             uploadDocument={uploadAccountDocument}
                             getSignedUrl={getAccountDocumentSignedUrl}
                             deleteDocument={deleteAccountDocument}
-                        />
-                    </TabsContent>
-
-                    {/* Post Sales Tab */}
-                    <TabsContent value="postsales" className="ds-detail-record-body m-0 flex-1 min-h-0">
-                        <PostSalesTab
-                            accountId={account.id}
-                            getAssets={getAccountAssets}
-                            getContracts={getAccountContracts}
                         />
                     </TabsContent>
                 </Tabs>

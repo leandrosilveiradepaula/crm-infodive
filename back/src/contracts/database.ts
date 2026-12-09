@@ -356,36 +356,6 @@ export type Database = {
           },
         ];
       };
-      api_keys: {
-        Row: {
-          id: string;
-          organization_id: string;
-          name: string;
-          token_prefix: string;
-          status: string | null;
-          created_at: string;
-          last_used_at: string | null;
-        };
-        Insert: {
-          id?: string;
-          organization_id: string;
-          name: string;
-          token_prefix: string;
-          status?: string | null;
-          created_at?: string;
-          last_used_at?: string | null;
-        };
-        Update: {
-          id?: string;
-          organization_id?: string;
-          name?: string;
-          token_prefix?: string;
-          status?: string | null;
-          created_at?: string;
-          last_used_at?: string | null;
-        };
-        Relationships: [];
-      };
       app_settings: {
         Row: {
           id: string;
@@ -681,75 +651,6 @@ export type Database = {
           },
         ];
       };
-      contracts: {
-        Row: {
-          id: string;
-          organization_id: string;
-          title: string;
-          company_name: string;
-          value: number | null;
-          status: string;
-          type: string;
-          signer_name: string | null;
-          signer_role: string | null;
-          deal_id: string | null;
-          proposal_id: string | null;
-          content_json: JsonObject | null;
-          signature_image: string | null;
-          created_at: string | null;
-          updated_at: string | null;
-        };
-        Insert: {
-          id?: string;
-          organization_id: string;
-          title: string;
-          company_name: string;
-          value?: number | null;
-          status?: string;
-          type?: string;
-          signer_name?: string | null;
-          signer_role?: string | null;
-          deal_id?: string | null;
-          proposal_id?: string | null;
-          content_json?: JsonObject | null;
-          signature_image?: string | null;
-          created_at?: string | null;
-          updated_at?: string | null;
-        };
-        Update: {
-          id?: string;
-          organization_id?: string;
-          title?: string;
-          company_name?: string;
-          value?: number | null;
-          status?: string;
-          type?: string;
-          signer_name?: string | null;
-          signer_role?: string | null;
-          deal_id?: string | null;
-          proposal_id?: string | null;
-          content_json?: JsonObject | null;
-          signature_image?: string | null;
-          created_at?: string | null;
-          updated_at?: string | null;
-        };
-        Relationships: [
-          {
-            foreignKeyName: 'contracts_deal_id_fkey';
-            columns: ['deal_id'];
-            isOneToOne: false;
-            referencedRelation: 'deals';
-            referencedColumns: ['id'];
-          },
-          {
-            foreignKeyName: 'contracts_proposal_id_fkey';
-            columns: ['proposal_id'];
-            isOneToOne: false;
-            referencedRelation: 'proposals';
-            referencedColumns: ['id'];
-          },
-        ];
-      };
       crm_price_list_batches: {
         Row: {
           id: string;
@@ -839,72 +740,6 @@ export type Database = {
             columns: ['product_id'];
             isOneToOne: false;
             referencedRelation: 'products';
-            referencedColumns: ['id'];
-          },
-        ];
-      };
-      customer_assets: {
-        Row: {
-          id: string;
-          organization_id: string;
-          account_id: string;
-          service_contract_id: string | null;
-          type: string | null;
-          manufacturer: string;
-          name_model: string;
-          serial_number_or_key: string | null;
-          purchase_date: string | null;
-          warranty_expires_at: string | null;
-          status: string | null;
-          created_by: string | null;
-          created_at: string | null;
-          updated_at: string | null;
-        };
-        Insert: {
-          id?: string;
-          organization_id: string;
-          account_id: string;
-          service_contract_id?: string | null;
-          type?: string | null;
-          manufacturer: string;
-          name_model: string;
-          serial_number_or_key?: string | null;
-          purchase_date?: string | null;
-          warranty_expires_at?: string | null;
-          status?: string | null;
-          created_by?: string | null;
-          created_at?: string | null;
-          updated_at?: string | null;
-        };
-        Update: {
-          id?: string;
-          organization_id?: string;
-          account_id?: string;
-          service_contract_id?: string | null;
-          type?: string | null;
-          manufacturer?: string;
-          name_model?: string;
-          serial_number_or_key?: string | null;
-          purchase_date?: string | null;
-          warranty_expires_at?: string | null;
-          status?: string | null;
-          created_by?: string | null;
-          created_at?: string | null;
-          updated_at?: string | null;
-        };
-        Relationships: [
-          {
-            foreignKeyName: 'customer_assets_account_id_fkey';
-            columns: ['account_id'];
-            isOneToOne: false;
-            referencedRelation: 'accounts';
-            referencedColumns: ['id'];
-          },
-          {
-            foreignKeyName: 'customer_assets_service_contract_id_fkey';
-            columns: ['service_contract_id'];
-            isOneToOne: false;
-            referencedRelation: 'service_contracts';
             referencedColumns: ['id'];
           },
         ];
@@ -1517,39 +1352,6 @@ export type Database = {
           content?: string | null;
           created_at?: string;
           updated_at?: string | null;
-        };
-        Relationships: [];
-      };
-      integrations: {
-        Row: {
-          id: string;
-          organization_id: string;
-          name: string;
-          provider: string;
-          status: string | null;
-          config_json: JsonObject | null;
-          last_sync: string | null;
-          created_at: string;
-        };
-        Insert: {
-          id?: string;
-          organization_id: string;
-          name: string;
-          provider: string;
-          status?: string | null;
-          config_json?: JsonObject | null;
-          last_sync?: string | null;
-          created_at?: string;
-        };
-        Update: {
-          id?: string;
-          organization_id?: string;
-          name?: string;
-          provider?: string;
-          status?: string | null;
-          config_json?: JsonObject | null;
-          last_sync?: string | null;
-          created_at?: string;
         };
         Relationships: [];
       };
@@ -2455,108 +2257,6 @@ export type Database = {
         };
         Relationships: [];
       };
-      service_contracts: {
-        Row: {
-          id: string;
-          organization_id: string;
-          account_id: string;
-          deal_id: string | null;
-          title: string;
-          type: string | null;
-          start_date: string | null;
-          end_date: string | null;
-          status: string | null;
-          monthly_value: number | null;
-          coverage_details: string | null;
-          created_by: string | null;
-          created_at: string | null;
-          updated_at: string | null;
-        };
-        Insert: {
-          id?: string;
-          organization_id: string;
-          account_id: string;
-          deal_id?: string | null;
-          title: string;
-          type?: string | null;
-          start_date?: string | null;
-          end_date?: string | null;
-          status?: string | null;
-          monthly_value?: number | null;
-          coverage_details?: string | null;
-          created_by?: string | null;
-          created_at?: string | null;
-          updated_at?: string | null;
-        };
-        Update: {
-          id?: string;
-          organization_id?: string;
-          account_id?: string;
-          deal_id?: string | null;
-          title?: string;
-          type?: string | null;
-          start_date?: string | null;
-          end_date?: string | null;
-          status?: string | null;
-          monthly_value?: number | null;
-          coverage_details?: string | null;
-          created_by?: string | null;
-          created_at?: string | null;
-          updated_at?: string | null;
-        };
-        Relationships: [
-          {
-            foreignKeyName: 'service_contracts_account_id_fkey';
-            columns: ['account_id'];
-            isOneToOne: false;
-            referencedRelation: 'accounts';
-            referencedColumns: ['id'];
-          },
-          {
-            foreignKeyName: 'service_contracts_deal_id_fkey';
-            columns: ['deal_id'];
-            isOneToOne: false;
-            referencedRelation: 'deals';
-            referencedColumns: ['id'];
-          },
-        ];
-      };
-      webhooks: {
-        Row: {
-          id: string;
-          organization_id: string;
-          url: string;
-          events: string[] | null;
-          status: string | null;
-          secret: string | null;
-          configuration_version: number;
-          created_at: string;
-          last_triggered: string | null;
-        };
-        Insert: {
-          id?: string;
-          organization_id: string;
-          url: string;
-          events?: string[] | null;
-          status?: string | null;
-          secret?: string | null;
-          configuration_version?: number;
-          created_at?: string;
-          last_triggered?: string | null;
-        };
-        Update: {
-          id?: string;
-          organization_id?: string;
-          url?: string;
-          events?: string[] | null;
-          status?: string | null;
-          secret?: string | null;
-          configuration_version?: number;
-          created_at?: string;
-          last_triggered?: string | null;
-        };
-        Relationships: [];
-      };
     };
     Views: {
       [_ in never]: never;
@@ -2646,10 +2346,6 @@ export type Database = {
         Args: { p_org: string; p_actor: string; p_deal: string };
         Returns: JsonObject;
       };
-      crm_execute_scheduled_automation: {
-        Args: { p_org: string; p_actor: string; p_id: string; p_deal: string; p_day: string; p_revision: string };
-        Returns: JsonObject;
-      };
       crm_import_price_list: {
         Args: { p_org: string; p_actor: string; p_request: string; p_input: JsonObject; p_expected: JsonObject[] };
         Returns: JsonObject;
@@ -2662,10 +2358,6 @@ export type Database = {
         Args: { p_org: string; p_actor: string; p_order: string; p_expected_status: string; p_path: string; p_number: string; p_installments: JsonObject[] };
         Returns: JsonObject;
       };
-      crm_manage_integration_registration: {
-        Args: { p_org: string; p_actor: string; p_kind: string; p_mode: string; p_id: string | null; p_fields: JsonObject };
-        Returns: JsonObject;
-      };
       crm_mutate_automation: {
         Args: { p_org: string; p_actor: string; p_mode: string; p_id: string | null; p_revision: string | null; p_fields: unknown };
         Returns: JsonObject;
@@ -2674,20 +2366,12 @@ export type Database = {
         Args: { p_org: string; p_actor: string; p_mode: string; p_id: string | null; p_fields: JsonObject };
         Returns: JsonObject;
       };
-      crm_mutate_contract_atomic: {
-        Args: { p_org: string; p_actor: string; p_mode: string; p_id: string | null; p_version: string | null; p_fields: JsonObject };
-        Returns: JsonObject;
-      };
       crm_mutate_deal_products: {
         Args: { p_org: string; p_actor: string; p_deal: string | null; p_mode: string; p_payload: JsonObject[] };
         Returns: JsonObject;
       };
       crm_orphan_cleanup: {
         Args: { p_org: string; p_actor: string; p_intent: string; p_ack: boolean; p_path: string };
-        Returns: JsonObject;
-      };
-      crm_plan_scheduled_automations: {
-        Args: { p_org: string; p_actor: string; p_limit: number };
         Returns: JsonObject;
       };
       crm_preview_price_list: {
@@ -2699,10 +2383,6 @@ export type Database = {
         Returns: JsonObject;
       };
       crm_read_automations: {
-        Args: { p_org: string; p_actor: string; p_id: string | null };
-        Returns: JsonObject;
-      };
-      crm_read_contracts: {
         Args: { p_org: string; p_actor: string; p_id: string | null };
         Returns: JsonObject;
       };
