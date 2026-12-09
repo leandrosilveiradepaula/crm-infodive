@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { Menu, Search, Moon, Sun } from 'lucide-react';
+import { usePermissions } from '@/hooks/usePermissions';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/components/providers/ThemeProvider';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,7 @@ export function Header({ onMenuClick, isMobileMenuOpen = false, isSidebarCollaps
     const { toggleTheme } = useTheme();
     const pathname = usePathname();
     const { profile } = useAuth();
+    const { can } = usePermissions();
     const [isCommandOpen, setIsCommandOpen] = useState(false);
 
     useEffect(() => {
@@ -50,7 +52,7 @@ export function Header({ onMenuClick, isMobileMenuOpen = false, isSidebarCollaps
                 >
                     <Menu className="h-6 w-6" />
                 </button>
-                <div className={cn("hidden items-center gap-2", hasContextNavigation(pathname) && "lg:flex")}>
+                <div className={cn("hidden items-center gap-2", hasContextNavigation(pathname, can) && "lg:flex")}>
                     <button
                         type="button"
                         aria-controls="crm-sidebar"

@@ -6,6 +6,8 @@ import { cn } from '@/lib/utils';
 import { BarChart3, Building2, Calendar, CircleDollarSign, FileSpreadsheet, Target, Inbox, Kanban, LayoutDashboard, LogOut, Package, PieChart, Settings, Users, X, Zap } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import type { Permission } from '@/types/auth';
+import { usePermissions } from '@/hooks/usePermissions';
 import { useAuth } from '@/hooks/useAuth';
 
 interface SidebarProps {
@@ -14,35 +16,35 @@ interface SidebarProps {
     isCollapsed: boolean;
 }
 
-type NavEntry = { href: string; label: string; icon: LucideIcon; match?: (pathname: string) => boolean };
+type NavEntry = { href: string; label: string; icon: LucideIcon; permission: Permission; match?: (pathname: string) => boolean };
 type NavArea = { label: string; href: string; icon: LucideIcon; items: NavEntry[] };
 
 const navigationAreas: NavArea[] = [
-    { label: 'Visão geral', href: '/dashboard', icon: LayoutDashboard, items: [{ href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard }] },
+    { label: 'Visão geral', href: '/dashboard', icon: LayoutDashboard, items: [{ permission: 'dashboard:read', href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard }] },
     { label: 'Comercial', href: '/pipeline', icon: Kanban, items: [
-        { href: '/pipeline', label: 'Pipeline', icon: Kanban, match: (path) => path.startsWith('/pipeline') },
-        { href: '/leads', label: 'Leads', icon: Users },
-        { href: '/customers', label: 'Empresas', icon: Building2 },
-        { href: '/contacts', label: 'Contatos', icon: Users },
+        { permission: 'deals:read', href: '/pipeline', label: 'Pipeline', icon: Kanban, match: (path) => path.startsWith('/pipeline') },
+        { permission: 'leads:read', href: '/leads', label: 'Leads', icon: Users },
+        { permission: 'clients:read', href: '/customers', label: 'Empresas', icon: Building2 },
+        { permission: 'contacts:read', href: '/contacts', label: 'Contatos', icon: Users },
     ] },
     { label: 'Relacionamento', href: '/activities', icon: Calendar, items: [
-        { href: '/activities', label: 'Atividades', icon: Calendar },
+        { permission: 'activities:read', href: '/activities', label: 'Atividades', icon: Calendar },
     ] },
     { label: 'Receita', href: '/sales', icon: CircleDollarSign, items: [
-        { href: '/sales', label: 'Vendas', icon: CircleDollarSign },
-        { href: '/products', label: 'Produtos', icon: Package },
-        { href: '/price-lists', label: 'Tabelas de preço', icon: FileSpreadsheet },
+        { permission: 'orders:read', href: '/sales', label: 'Vendas', icon: CircleDollarSign },
+        { permission: 'products:read', href: '/products', label: 'Produtos', icon: Package },
+        { permission: 'costs:read', href: '/price-lists', label: 'Tabelas de preço', icon: FileSpreadsheet },
     ] },
     { label: 'Operação', href: '/inbox', icon: Inbox, items: [
-        { href: '/inbox', label: 'Inbox', icon: Inbox },
-        { href: '/automations', label: 'Automações', icon: Zap },
+        { permission: 'mail:read', href: '/inbox', label: 'Inbox', icon: Inbox },
+        { permission: 'automations:manage', href: '/automations', label: 'Automações', icon: Zap },
     ] },
     { label: 'Análises', href: '/reports', icon: PieChart, items: [
-        { href: '/reports', label: 'Relatórios', icon: PieChart },
-        { href: '/goals', label: 'Metas', icon: Target },
+        { permission: 'dashboard:read', href: '/reports', label: 'Relatórios', icon: PieChart },
+        { permission: 'goals:read', href: '/goals', label: 'Metas', icon: Target },
     ] },
     { label: 'Administração', href: '/settings', icon: Settings, items: [
-        { href: '/settings', label: 'Configurações', icon: Settings },
+        { permission: 'settings:manage_organization', href: '/settings', label: 'Configurações', icon: Settings },
     ] },
 ];
 
@@ -50,19 +52,28 @@ function isEntryActive(entry: NavEntry, pathname: string) {
     return entry.match ? entry.match(pathname) : pathname === entry.href;
 }
 
-function areaForPathname(pathname: string) {
-    return navigationAreas.find((area) => area.items.some((item) => isEntryActive(item, pathname))) ?? navigationAreas[0];
+function areaForPathname(pathname: string, areas = navigationAreas) {
+    return areas.find((area) => area.items.some((item) => isEntryActive(item, pathname))) ?? areas[0];
 }
 
-export function hasContextNavigation(pathname: string) {
-    return areaForPathname(pathname).items.length > 1;
+function navigationForPermissions(can: (permission: Permission) => boolean) {
+    return navigationAreas.flatMap((area) => {
+        const items = area.items.filter((item) => can(item.permission));
+        return items.length ? [{ ...area, items, href: items[0].href }] : [];
+    });
+}
+
+export function hasContextNavigation(pathname: string, can: (permission: Permission) => boolean) {
+    return (areaForPathname(pathname, navigationForPermissions(can))?.items.length ?? 0) > 1;
 }
 
 export function Sidebar({ isMobileMenuOpen, setIsMobileMenuOpen, isCollapsed }: SidebarProps) {
     const pathname = usePathname();
     const { profile, signOut } = useAuth();
-    const activeArea = areaForPathname(pathname);
-    const railOnly = isCollapsed || activeArea.items.length === 1;
+    const { can } = usePermissions();
+    const visibleAreas = navigationForPermissions(can);
+    const activeArea = areaForPathname(pathname, visibleAreas);
+    const railOnly = isCollapsed || (activeArea?.items.length ?? 0) <= 1;
     const userProfile = profile || { full_name: 'Carregando...', role: '...', avatar_url: '' };
 
     const handleLogout = async () => {
@@ -83,11 +94,11 @@ export function Sidebar({ isMobileMenuOpen, setIsMobileMenuOpen, isCollapsed }: 
             railOnly ? 'lg:w-[var(--ds-nav-rail-width)]' : 'lg:w-[var(--ds-nav-expanded-width)]',
         )}>
             <div className="flex w-[var(--ds-nav-rail-width)] shrink-0 flex-col items-center border-r border-sidebar-border py-3">
-                <Link href="/dashboard" aria-label="Infodive CRM — Início" className="focus-ring mb-4 flex shrink-0 size-[var(--ds-nav-target-size)] items-center justify-center rounded-[var(--radius-control)] border border-sidebar-border bg-surface text-primary">
+                <Link href={visibleAreas[0]?.href ?? '/login'} aria-label="Infodive CRM — Início" className="focus-ring mb-4 flex shrink-0 size-[var(--ds-nav-target-size)] items-center justify-center rounded-[var(--radius-control)] border border-sidebar-border bg-surface text-primary">
                     <BarChart3 className="size-[var(--ds-nav-icon-size)]" aria-hidden="true" />
                 </Link>
                 <nav aria-label="Áreas principais" className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto overflow-x-hidden px-2 py-1 [scrollbar-width:thin]">
-                    {navigationAreas.map((area) => {
+                    {visibleAreas.map((area) => {
                         const Icon = area.icon;
                         const isActive = area === activeArea;
                         return <Link key={area.label} href={area.href} aria-label={area.label} aria-current={isActive ? 'page' : undefined} title={area.label} onClick={() => setIsMobileMenuOpen(false)} className={cn('focus-ring flex shrink-0 size-[var(--ds-nav-target-size)] items-center justify-center rounded-[var(--radius-control)] transition-colors', isActive ? 'bg-sidebar-primary text-sidebar-primary-foreground' : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground')}><Icon className="size-[var(--ds-nav-icon-size)]" aria-hidden="true" /></Link>;
@@ -101,11 +112,11 @@ export function Sidebar({ isMobileMenuOpen, setIsMobileMenuOpen, isCollapsed }: 
 
             <div className={cn('flex min-w-0 flex-1 flex-col overflow-hidden', railOnly && 'lg:hidden')}>
                 <div className="flex h-16 shrink-0 items-center justify-between border-b border-sidebar-border px-4">
-                    <div className="min-w-0"><p className="ds-type-label text-muted-foreground">Infodive CRM</p><h2 className="truncate ds-type-emphasis tracking-normal">{activeArea.label}</h2></div>
+                    <div className="min-w-0"><p className="ds-type-label text-muted-foreground">Infodive CRM</p><h2 className="truncate ds-type-emphasis tracking-normal">{activeArea?.label}</h2></div>
                     <button type="button" data-slot="crm-mobile-menu-close" aria-label="Fechar menu" onClick={() => setIsMobileMenuOpen(false)} className="focus-ring rounded-[var(--radius-control)] p-2 text-sidebar-foreground/70 hover:bg-sidebar-accent lg:hidden"><X className="size-5" /></button>
                 </div>
-                <nav aria-label={`Navegação de ${activeArea.label}`} className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4">
-                    {activeArea.items.map((item) => {
+                <nav aria-label={`Navegação de ${activeArea?.label}`} className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4">
+                    {activeArea?.items.map((item) => {
                         const Icon = item.icon;
                         const isActive = isEntryActive(item, pathname);
                         return <Link key={item.href} href={item.href} aria-current={isActive ? 'page' : undefined} onClick={() => setIsMobileMenuOpen(false)} className={cn('focus-ring flex min-h-[var(--ds-nav-target-size)] items-center gap-3 rounded-[var(--radius-control)] px-3 ds-type-body transition-colors', isActive ? 'bg-sidebar-primary text-sidebar-primary-foreground' : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground')}><Icon className="size-4 shrink-0" aria-hidden="true" /><span className="font-medium">{item.label}</span></Link>;

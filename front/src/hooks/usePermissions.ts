@@ -1,12 +1,11 @@
 import { useAuth } from './useAuth';
 import type { Permission } from '@/types/auth';
-import { roleAllowsPermission } from '@/lib/permission-matrix';
 
 export const usePermissions = () => {
-    const { profile } = useAuth();
+    const { permissions = [], loading } = useAuth();
 
     const can = (permission: Permission): boolean =>
-        roleAllowsPermission(profile?.role, permission);
+        !loading && permissions.includes(permission);
 
     const canAny = (...permissions: Permission[]): boolean =>
         permissions.some(p => can(p));

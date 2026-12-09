@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Permission, Role } from '@crm/back/contracts/auth';
-import { ROLE_PERMISSIONS, roleAllowsPermission } from '@crm/back/contracts/permission-matrix';
+import { permissionsForRole, roleAllowsPermission } from '../../back/src/domain/permission-matrix';
 import * as drizzleSchema from '@crm/back/db/schema';
 import type { Account } from '@crm/back/contracts/account';
 
@@ -42,6 +42,7 @@ vi.mock('@/hooks/useAuth', () => ({
             avatar_url: '',
             organization_id: 'org-1',
         },
+        permissions: ['dashboard:read', 'deals:read', 'leads:read', 'clients:read', 'contacts:read', 'activities:read', 'orders:read', 'products:read', 'costs:read', 'mail:read', 'automations:manage', 'goals:read', 'settings:manage_organization'],
         signOut: mocks.signOut,
     }),
 }));
@@ -271,11 +272,11 @@ describe('Story 2.3 — Integrations, legal contracts, scheduled automations, an
     });
 
     it('removes orphan integrations:manage permission from all roles in the permission matrix', () => {
-        const roles: Role[] = ['admin', 'manager', 'vendedor', 'support'];
+        const roles: Role[] = ['admin', 'vendedor', 'operacoes'];
         const removedPermission = 'integrations:manage' as unknown as Permission;
 
         for (const role of roles) {
-            const granted = ROLE_PERMISSIONS[role] as readonly string[];
+            const granted = permissionsForRole(role) as readonly string[];
             expect(granted).not.toContain('integrations:manage');
             expect(roleAllowsPermission(role, removedPermission)).toBe(false);
         }

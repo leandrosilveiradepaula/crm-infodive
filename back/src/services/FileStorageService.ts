@@ -20,6 +20,7 @@ import {
     type FileActorContext,
 } from '../domain/file-access';
 import type { StorageBucketPort } from '../repositories/storage-bucket-repository';
+import type { PermissionTarget } from '../domain/permission-matrix';
 
 export interface StoredFileCreateInput {
     readonly id: string;
@@ -67,6 +68,8 @@ export function createFileStorageService<TActor extends FileActorContext = FileA
     readonly bucket: StorageBucketPort;
     readonly store: StoredFilesStorePort<TActor>;
     readonly generateId?: () => string;
+    /** Query the parent in the actor organization. Missing scoped parents fail closed until their domain is ported. */
+    readonly resolveParent?: (actor: TActor, entityType: StoredFileEntityType, entityId: string) => Promise<PermissionTarget | null>;
 }) {
     const generateId = deps.generateId ?? randomUUID;
 
@@ -75,11 +78,16 @@ export function createFileStorageService<TActor extends FileActorContext = FileA
         action: FileAction,
         options?: FileOperationOptions<TActor>,
         file?: StoredFileRecord,
+        entity?: { entity_type: StoredFileEntityType; entity_id: string },
     ): Promise<void> {
+        const parentEntity = file ?? entity;
+        const parent = parentEntity && deps.resolveParent
+            ? await deps.resolveParent(actor, parentEntity.entity_type, parentEntity.entity_id) : undefined;
+        if (parent === null) throw new CrmApiError('CRM_FORBIDDEN');
         const baseAllowed = canPerformFileAction(
             actor,
             action,
-            file ? { organizationId: file.organization_id, uploadedBy: file.uploaded_by } : undefined,
+            parentEntity ? { organizationId: file?.organization_id ?? actor.organizationId, entityType: parentEntity.entity_type, parent } : undefined,
         );
         if (!baseAllowed) {
             throw new CrmApiError('CRM_FORBIDDEN');
@@ -102,7 +110,7 @@ export function createFileStorageService<TActor extends FileActorContext = FileA
             throw new CrmApiError('CRM_VALIDATION', parsed.error.issues[0]?.message);
         }
 
-        await assertAuthorized(actor, 'upload', options);
+        await assertAuthorized(actor, 'upload', options, undefined, parsed.data);
 
         const input = parsed.data;
         const fileId = generateId();
@@ -211,14 +219,14 @@ export function createFileStorageService<TActor extends FileActorContext = FileA
             throw new CrmApiError('CRM_NOT_FOUND', 'Arquivo não encontrado.');
         }
 
+        await assertAuthorized(actor, 'download', options, file);
+
         if (file.status !== 'active') {
             throw new CrmApiError(
                 'CRM_CONFLICT',
                 'Arquivo pendente de confirmação não pode gerar link de download.',
             );
         }
-
-        await assertAuthorized(actor, 'download', options, file);
 
         if (!isObjectKeyInOrganization(file.object_key, actor.organizationId)) {
             throw new CrmApiError('CRM_FORBIDDEN', 'Chave do objeto fora do escopo da Organização.');
@@ -249,10 +257,10 @@ export function createFileStorageService<TActor extends FileActorContext = FileA
             throw new CrmApiError('CRM_VALIDATION', parsed.error.issues[0]?.message);
         }
 
+        await assertAuthorized(actor, 'delete');
         const result = await deps.store.softDeleteFile(actor, parsed.data.file_id, async (file) => {
             const baseAllowed = canPerformFileAction(actor, 'delete', {
                 organizationId: file.organization_id,
-                uploadedBy: file.uploaded_by,
             });
             if (!baseAllowed) {
                 return false;

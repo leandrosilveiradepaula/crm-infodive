@@ -41,20 +41,20 @@ describe('domain/file-access (AD-11, Story 3.7)', () => {
         expect(sanitizeStoredFileName('   ...   ')).toBe('arquivo');
     });
 
-    it('enforces the minimal Story 3.7 permission rule (same org upload/download; author or admin delete)', () => {
+    it('inherits parent scope and permits deletion only to admin', () => {
         const admin: FileActorContext = { userId: USER_ADMIN, organizationId: ORG_A, role: 'admin' };
-        const seller1: FileActorContext = { userId: USER_SELLER_1, organizationId: ORG_A, role: 'vendedor' };
-        const seller2: FileActorContext = { userId: USER_SELLER_2, organizationId: ORG_A, role: 'vendedor' };
-        const otherOrgAdmin: FileActorContext = { userId: USER_ADMIN, organizationId: ORG_B, role: 'admin' };
-
-        expect(canPerformFileAction(seller1, 'upload')).toBe(true);
-        expect(canPerformFileAction(seller1, 'download', { organizationId: ORG_A })).toBe(true);
-        expect(canPerformFileAction(otherOrgAdmin, 'download', { organizationId: ORG_A })).toBe(false);
-
-        expect(canPerformFileAction(seller1, 'delete', { organizationId: ORG_A, uploadedBy: USER_SELLER_1 })).toBe(true);
-        expect(canPerformFileAction(admin, 'delete', { organizationId: ORG_A, uploadedBy: USER_SELLER_1 })).toBe(true);
-        expect(canPerformFileAction(seller2, 'delete', { organizationId: ORG_A, uploadedBy: USER_SELLER_1 })).toBe(false);
-        expect(canPerformFileAction(otherOrgAdmin, 'delete', { organizationId: ORG_A, uploadedBy: USER_ADMIN })).toBe(false);
+        const seller: FileActorContext = { userId: USER_SELLER_1, organizationId: ORG_A, role: 'vendedor' };
+        const operations: FileActorContext = { userId: USER_SELLER_2, organizationId: ORG_A, role: 'operacoes' };
+        const target = { organizationId: ORG_A, entityType: 'deal' as const, parent: { organizationId: ORG_A, ownerId: seller.userId, opportunityStatus: 'won' } };
+        expect(canPerformFileAction(seller, 'upload', target)).toBe(true);
+        expect(canPerformFileAction(seller, 'download', { ...target, parent: { ...target.parent, ownerId: USER_SELLER_2 } })).toBe(false);
+        expect(canPerformFileAction(seller, 'download', { organizationId: ORG_A, entityType: 'deal' })).toBe(false);
+        expect(canPerformFileAction(operations, 'download', target)).toBe(true);
+        expect(canPerformFileAction(operations, 'upload', target)).toBe(false);
+        expect(canPerformFileAction(operations, 'download', { ...target, parent: { ...target.parent, opportunityStatus: 'open' } })).toBe(false);
+        expect(canPerformFileAction(seller, 'delete', target)).toBe(false);
+        expect(canPerformFileAction(admin, 'delete', target)).toBe(true);
+        expect(canPerformFileAction(admin, 'download', { ...target, organizationId: ORG_B })).toBe(false);
     });
 
     it('validates uploaded object HEAD metadata against declared content-type and size', () => {

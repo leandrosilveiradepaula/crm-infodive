@@ -1,3 +1,4 @@
+import { permissionsForRole } from '../../../back/src/domain/permission-matrix';
 import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { Packer } from 'docx';
@@ -164,8 +165,8 @@ function makeUserProfile(overrides: Partial<UserProfile> = {}): UserProfile {
         id: 'user-1',
         name: 'Ana Lima',
         email: 'ana@infodive.com.br',
-        role: 'sales',
-        roles: ['sales'],
+        role: 'vendedor',
+        roles: ['vendedor'],
         status: 'active',
         lastLogin: '2026-05-01T10:00:00Z',
         avatar: '',
@@ -214,7 +215,7 @@ function makeAuthWrapper(role: Role | null) {
         profile,
         loading: false,
         isAdmin: role === 'admin',
-        isManager: role === 'admin' || role === 'manager',
+        permissions: permissionsForRole(role),
         signOut: async () => undefined,
     };
 
@@ -328,7 +329,7 @@ describe('useDeals', () => {
 });
 
 describe('usePermissions', () => {
-    it('evaluates role-based permissions accurately for admin, manager, vendedor, support, and unauthenticated', () => {
+    it('evaluates role-based permissions accurately for admin, operations, seller, and unauthenticated from session capabilities', () => {
         const adminHook = renderHook(() => usePermissions(), { wrapper: makeAuthWrapper('admin') });
         expect(adminHook.result.current.can('settings:manage_users')).toBe(true);
         expect(adminHook.result.current.can('audit:view')).toBe(true);
@@ -336,24 +337,24 @@ describe('usePermissions', () => {
             adminHook.result.current.canAll('deals:delete', 'audit:view'),
         ).toBe(true);
 
-        const managerHook = renderHook(() => usePermissions(), { wrapper: makeAuthWrapper('manager') });
-        expect(managerHook.result.current.can('deals:delete')).toBe(true);
-        expect(managerHook.result.current.can('goals:manage')).toBe(true);
-        expect(managerHook.result.current.can('settings:manage_users')).toBe(false);
-        expect(managerHook.result.current.can('products:create')).toBe(false);
-        expect(managerHook.result.current.canAll('deals:delete', 'settings:manage_users')).toBe(false);
+        const operationsHook = renderHook(() => usePermissions(), { wrapper: makeAuthWrapper('operacoes') });
+        expect(operationsHook.result.current.can('deals:delete')).toBe(false);
+        expect(operationsHook.result.current.can('goals:manage')).toBe(false);
+        expect(operationsHook.result.current.can('settings:manage_users')).toBe(false);
+        expect(operationsHook.result.current.can('products:create')).toBe(false);
+        expect(operationsHook.result.current.canAll('deals:delete', 'settings:manage_users')).toBe(false);
 
         const vendedorHook = renderHook(() => usePermissions(), { wrapper: makeAuthWrapper('vendedor') });
         expect(vendedorHook.result.current.can('deals:create')).toBe(true);
-        expect(vendedorHook.result.current.can('products:edit')).toBe(true);
+        expect(vendedorHook.result.current.can('products:edit')).toBe(false);
         expect(vendedorHook.result.current.can('deals:delete')).toBe(false);
         expect(vendedorHook.result.current.can('audit:view')).toBe(false);
         expect(vendedorHook.result.current.canAny('deals:delete', 'deals:edit')).toBe(true);
 
-        const supportHook = renderHook(() => usePermissions(), { wrapper: makeAuthWrapper('support') });
-        expect(supportHook.result.current.can('clients:view_all')).toBe(true);
-        expect(supportHook.result.current.can('deals:create')).toBe(false);
-        expect(supportHook.result.current.canAny('deals:create', 'leads:create')).toBe(false);
+        const operationsReadHook = renderHook(() => usePermissions(), { wrapper: makeAuthWrapper('operacoes') });
+        expect(operationsReadHook.result.current.can('clients:view_all')).toBe(true);
+        expect(operationsReadHook.result.current.can('deals:create')).toBe(false);
+        expect(operationsReadHook.result.current.canAny('deals:create', 'leads:create')).toBe(false);
 
         const guestHook = renderHook(() => usePermissions(), { wrapper: makeAuthWrapper(null) });
         expect(guestHook.result.current.can('clients:view_all')).toBe(false);
@@ -651,12 +652,12 @@ describe('useUsers', () => {
     });
 
     it('loads user profiles, updates optimistically, and reverts on update error', async () => {
-        const user1 = makeUserProfile({ id: 'u1', name: 'Ana Lima', role: 'sales' });
-        const user2 = makeUserProfile({ id: 'u2', name: 'Bruno Souza', role: 'support' });
+        const user1 = makeUserProfile({ id: 'u1', name: 'Ana Lima', role: 'vendedor' });
+        const user2 = makeUserProfile({ id: 'u2', name: 'Bruno Souza', role: 'operacoes' });
 
         mocks.getUserProfiles
             .mockResolvedValueOnce({ success: true, data: [user1, user2] })
-            .mockResolvedValueOnce({ success: true, data: [{ ...user1, role: 'manager' }, user2] });
+            .mockResolvedValueOnce({ success: true, data: [{ ...user1, role: 'admin' }, user2] });
         mocks.updateUserAction
             .mockResolvedValueOnce({ success: true })
             .mockResolvedValueOnce({ success: false, error: 'Não autorizado' });
@@ -667,17 +668,17 @@ describe('useUsers', () => {
         expect(result.current.users).toHaveLength(2);
 
         await act(async () => {
-            const ok = await result.current.updateUser('u1', { role: 'manager' });
+            const ok = await result.current.updateUser('u1', { role: 'admin' });
             expect(ok).toBe(true);
         });
-        expect(result.current.users[0].role).toBe('manager');
+        expect(result.current.users[0].role).toBe('admin');
 
         await act(async () => {
             const failed = await result.current.updateUser('u2', { role: 'admin' });
             expect(failed).toBe(false);
         });
         expect(result.current.error).toBe('Não autorizado');
-        expect(result.current.users[1].role).toBe('support');
+        expect(result.current.users[1].role).toBe('operacoes');
     });
 });
 

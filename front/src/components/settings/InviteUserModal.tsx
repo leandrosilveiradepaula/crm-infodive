@@ -12,7 +12,7 @@ interface InviteUserModalProps {
 
 export const InviteUserModal = ({ isOpen, onClose }: InviteUserModalProps) => {
     const [email, setEmail] = useState('');
-    const [roles, setRoles] = useState<string[]>(['sales']);
+    const [roles, setRoles] = useState<string[]>(['vendedor']);
     const [copied, setCopied] = useState(false);
     const [loading, setLoading] = useState(false);
     const [inviteLink, setInviteLink] = useState('');
@@ -27,7 +27,7 @@ export const InviteUserModal = ({ isOpen, onClose }: InviteUserModalProps) => {
         
         setLoading(true);
         try {
-            const role = roles.length > 0 ? roles[0] : 'sales';
+            const role = roles.length > 0 ? roles[0] : 'vendedor';
             const res = await createInvitationAction(email, role);
             
             if (res.success && res.inviteId) {

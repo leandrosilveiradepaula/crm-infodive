@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseInvoiceXml, parseInvoicePdfText, validInvoiceDate } from '../src/lib/invoice-extraction';
 import { validateGoalMutation, validateCampaignMutation, validateDistributionWeights } from '../src/contracts/goal-mutation-validation';
-import { roleAllowsPermission } from '../src/contracts/permission-matrix';
+import { roleAllowsPermission } from '../src/domain/permission-matrix';
 import { frozenCommissionValue } from '../src/contracts/commissionCalculator';
 
 const mock = vi.hoisted(() => ({ createAdminClient: vi.fn() }));
@@ -105,7 +105,7 @@ describe('management payload and automation truthfulness',()=>{
     });
     it('requires an authorized management role for goals',()=>{
         expect(roleAllowsPermission('admin','goals:manage')).toBe(true);
-        expect(roleAllowsPermission('manager','goals:manage')).toBe(true);
+        expect(roleAllowsPermission('manager','goals:manage')).toBe(false);
         expect(roleAllowsPermission('vendedor','goals:manage')).toBe(false);
         expect(roleAllowsPermission('support','goals:manage')).toBe(false);
         expect(roleAllowsPermission('unknown','goals:manage')).toBe(false);

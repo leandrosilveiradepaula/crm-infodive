@@ -1,3 +1,4 @@
+import { permissionsForRole } from '../../../back/src/domain/permission-matrix';
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -62,21 +63,21 @@ function makeAuthContext(role: Role | null, overrides: Partial<AuthContextType> 
         profile,
         loading: false,
         isAdmin: role === 'admin',
-        isManager: role === 'admin' || role === 'manager',
+        permissions: permissionsForRole(role),
         signOut: async () => undefined,
         ...overrides,
     };
 }
 
 function AuthConsumerProbe() {
-    const { user, profile, loading, isAdmin, isManager, signOut } = useAuth();
+    const { user, profile, loading, isAdmin, permissions, signOut } = useAuth();
     return (
         <div>
             <span data-testid="auth-loading">{String(loading)}</span>
             <span data-testid="auth-user">{user?.id ?? 'none'}</span>
             <span data-testid="auth-role">{profile?.role ?? 'none'}</span>
             <span data-testid="auth-admin">{String(isAdmin)}</span>
-            <span data-testid="auth-manager">{String(isManager)}</span>
+            <span data-testid="auth-manager">{String(permissions.includes('settings:manage_users'))}</span>
             <button type="button" onClick={() => void signOut()}>
                 Sair
             </button>
@@ -163,6 +164,7 @@ describe('AuthProvider', () => {
                 new Response(
                     JSON.stringify({
                         isLoggedIn: true,
+                        permissions: ['settings:manage_users'],
                         userId: 'user-admin',
                         profile: {
                             id: 'user-admin',
@@ -417,9 +419,9 @@ describe('SupplierCostReferences', () => {
         vi.clearAllMocks();
     });
 
-    it('renders nothing for roles without products:edit permission', () => {
+    it('renders nothing without a session cost-read grant', () => {
         const { container } = render(
-            <AuthContext.Provider value={makeAuthContext('support')}>
+            <AuthContext.Provider value={makeAuthContext(null)}>
                 <SupplierCostReferences productId="prod-1" />
             </AuthContext.Provider>,
         );
