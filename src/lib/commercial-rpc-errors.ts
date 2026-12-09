@@ -94,7 +94,7 @@ const messages: Record<string, string> = {
 };
 export function commercialRpcError(error: { message?: string } | null, fallback: string): string {
     const message = error?.message;
-    return message && Object.hasOwn(messages, message) ? messages[message] : fallback;
+    return typeof message === 'string' && Object.hasOwn(messages, message) ? messages[message] : fallback;
 }
 
 /** Read a deterministically ordered query through its final page, even under a server row cap. */
