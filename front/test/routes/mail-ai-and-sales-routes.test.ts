@@ -32,12 +32,6 @@ interface MockAdminClient {
     rpc: ReturnType<typeof vi.fn<(fn: string, params?: Record<string, unknown>) => Promise<MockAdminRpcResult>>>;
 }
 
-interface MockContract {
-    id: string;
-    content_json?: { text?: string } | null;
-    acceptance?: { matchesDocument: boolean } | null;
-}
-
 const mocks = vi.hoisted(() => ({
     cookieGet: vi.fn<(name: string) => MockCookieEntry | undefined>(),
     cookieSet: vi.fn<(name: string, value: string, options?: Record<string, unknown>) => void>(),
@@ -58,7 +52,6 @@ const mocks = vi.hoisted(() => ({
     readScopedOrderRows: vi.fn<
         (db: unknown, scope: unknown, filter?: Record<string, unknown>) => Promise<ScopedOrderRow[]>
     >(),
-    getContract: vi.fn<(userId: string, orgId: string, id: string) => Promise<MockContract>>(),
     renderToBuffer: vi.fn<(element: unknown) => Promise<Buffer>>(),
     logOperationalError: vi.fn<(operation: string, error?: unknown) => void>(),
     fetch: vi.fn<(input: string | URL | Request, init?: RequestInit) => Promise<Response>>(),
@@ -97,22 +90,12 @@ vi.mock('@crm/back/lib/commercial-read-scope', () => ({
     readScopedOrderRows: mocks.readScopedOrderRows,
 }));
 
-vi.mock('@crm/back/services/ContractService', () => ({
-    ContractService: {
-        getContract: mocks.getContract,
-    },
-}));
-
 vi.mock('@react-pdf/renderer', () => ({
     renderToBuffer: mocks.renderToBuffer,
 }));
 
 vi.mock('@crm/back/pdf/ProposalPdfDocument', () => ({
     ProposalPdfDocument: () => null,
-}));
-
-vi.mock('@crm/back/pdf/ContractPdfDocument', () => ({
-    ContractPdfDocument: () => null,
 }));
 
 vi.mock('@crm/back/lib/operational-telemetry', () => ({
@@ -131,7 +114,6 @@ import { POST as saveDraftPost } from '@/app/api/proposals/save-draft/route';
 import { POST as proposalSignPost } from '@/app/api/proposals/sign/route';
 import { GET as publicProposalGet } from '@/app/api/proposals/public/[token]/route';
 import { POST as generatePdfPost } from '@/app/api/proposals/generate-pdf/route';
-import { GET as contractPdfGet } from '@/app/api/contracts/[id]/pdf/route';
 
 const TEST_SESSION_SECRET = '0123456789abcdef0123456789abcdef0123456789abcdef';
 const TEST_USER_ID = '11111111-1111-4111-8111-111111111111';
@@ -205,7 +187,7 @@ function makeAdminMock(overrides?: {
     return client;
 }
 
-describe('mail, sales, proposals, and contracts API routes', () => {
+describe('mail, sales, and proposals API routes', () => {
     beforeEach(() => {
         vi.resetAllMocks();
         vi.stubEnv('SESSION_SECRET', TEST_SESSION_SECRET);
@@ -470,7 +452,7 @@ describe('mail, sales, proposals, and contracts API routes', () => {
         });
     });
 
-    describe('sales alerts and reconciliation routes (/api/sales/alerts, /api/sales/reconcile)', () => {
+    describe('sales alerts route (/api/sales/alerts)', () => {
         it('GET /api/sales/alerts generates overdue and stale order alerts from scoped rows', async () => {
             makeAdminMock();
             mocks.readCommercialScope.mockResolvedValue({ ...TEST_CTX, viewAll: true });
@@ -776,62 +758,6 @@ describe('mail, sales, proposals, and contracts API routes', () => {
             expect(ok.headers.get('X-Proposal-Number')).toBe('2026-099');
             const bytes = new Uint8Array(await ok.arrayBuffer());
             expect(Buffer.from(bytes).toString('utf8')).toBe('%PDF-1.4-mock');
-        });
-
-        it('GET /api/contracts/[id]/pdf enforces auth (401), missing contract (404), conflict states (409), and returns PDF (200)', async () => {
-            mocks.requireSessionContext.mockRejectedValueOnce(new Error('Unauthorized'));
-            const unauth = await contractPdfGet(
-                new Request('http://localhost/api/contracts/c-1/pdf'),
-                { params: Promise.resolve({ id: 'c-1' }) },
-            );
-            expect(unauth.status).toBe(401);
-
-            mocks.getContract.mockRejectedValueOnce(new Error('Not found'));
-            const notFound = await contractPdfGet(
-                new Request('http://localhost/api/contracts/c-missing/pdf'),
-                { params: Promise.resolve({ id: 'c-missing' }) },
-            );
-            expect(notFound.status).toBe(404);
-
-            mocks.getContract.mockResolvedValueOnce({
-                id: 'c-empty',
-                content_json: { text: '   ' },
-            });
-            const emptyText = await contractPdfGet(
-                new Request('http://localhost/api/contracts/c-empty/pdf'),
-                { params: Promise.resolve({ id: 'c-empty' }) },
-            );
-            expect(emptyText.status).toBe(409);
-
-            mocks.getContract.mockResolvedValueOnce({
-                id: 'c-mismatch',
-                content_json: { text: 'Cláusula 1 - Objeto' },
-                acceptance: { matchesDocument: false },
-            });
-            const mismatch = await contractPdfGet(
-                new Request('http://localhost/api/contracts/c-mismatch/pdf'),
-                { params: Promise.resolve({ id: 'c-mismatch' }) },
-            );
-            expect(mismatch.status).toBe(409);
-
-            mocks.getContract.mockResolvedValueOnce({
-                id: 'c-ok',
-                content_json: { text: 'Cláusula 1 - Prestação de serviços de TI.' },
-                acceptance: { matchesDocument: true },
-            });
-            mocks.renderToBuffer.mockResolvedValueOnce(Buffer.from('%PDF-1.4-contract'));
-
-            const ok = await contractPdfGet(
-                new Request('http://localhost/api/contracts/c-ok/pdf'),
-                { params: Promise.resolve({ id: 'c-ok' }) },
-            );
-            expect(ok.status).toBe(200);
-            expect(ok.headers.get('Content-Type')).toBe('application/pdf');
-            expect(ok.headers.get('Cache-Control')).toBe('private, no-store');
-            expect(ok.headers.get('X-Content-Type-Options')).toBe('nosniff');
-            expect(ok.headers.get('Content-Disposition')).toBe('attachment; filename="contrato-c-ok.pdf"');
-            const pdfBytes = new Uint8Array(await ok.arrayBuffer());
-            expect(Buffer.from(pdfBytes).toString('utf8')).toBe('%PDF-1.4-contract');
         });
     });
 });

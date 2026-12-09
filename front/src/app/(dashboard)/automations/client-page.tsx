@@ -209,7 +209,7 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
 
             <div role="note" className="flex items-start gap-3 rounded-[var(--radius-panel)] border border-border bg-surface-subtle p-3">
                 <AlertCircle className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <p className="text-body-ui text-foreground">Fluxos criam tarefas internas por evento do Pipeline ou revisão diária de oportunidades abertas, com condições, prioridade e vencimento. A revisão diária depende de executor externo; ativar um fluxo não comprova que ele esteja em operação. Fluxos novos e editados ficam pausados. Sem envio externo ou alteração automática de oportunidades.</p>
+                <p className="text-body-ui text-foreground">Fluxos criam tarefas internas por evento do Pipeline (criação ou mudança de etapa da oportunidade), com condições, prioridade e vencimento. Fluxos novos e editados ficam pausados. Sem envio externo ou alteração automática de oportunidades.</p>
             </div>
 
             {!canManage && <p className="text-body-ui text-muted-foreground">Seu perfil pode consultar os fluxos e o histórico. A configuração é restrita à gestão.</p>}
@@ -327,7 +327,6 @@ export default function AutomationsClientPage({ initialAutomations, canManage = 
                                             {automation.trigger ? automationTriggerLabel(automation.trigger.type) : 'Não configurado'}
                                         </p>
                                         {automation.runtimeState === 'ready' && <p className="mt-1 text-metadata-ui text-muted-foreground">{automation.conditions?.length ?? 0} condição(ões) · todas devem ser atendidas</p>}
-                                        {automation.runtimeState === 'ready' && automation.trigger?.type === 'time_based' && <p className="mt-1 text-body-ui text-muted-foreground">Diariamente às {automation.trigger.config.dailyAt} (Brasília) · requer executor externo</p>}
                                     </div>
                                     <div className="bg-surface-subtle p-4 rounded-[var(--radius-panel)] border border-border group-hover:border-border transition-colors">
                                         <p className="text-metadata-ui font-medium text-foreground mb-2">Ações</p>

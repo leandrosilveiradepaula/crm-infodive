@@ -962,43 +962,6 @@ try {
         const second=await external.request.post(base+'/api/proposals/sign',{data:{...payload,signerEmail:'different@example.invalid'}});
         check(second.status()===400,'DIFFERENT_SECOND_SIGNATURE_DENIED');
     });
-    await scenario('contract-draft-document-pdf-and-internal-acceptance',async()=>{
-        check(page&&org&&other,'DEPENDENCY');
-        const title='Contrato Jornada '+suffix;
-        await go(page,'/contracts');
-        await page.getByRole('button',{name:'Novo Contrato',exact:true}).first().click();
-        await page.getByLabel('Título do contrato').fill(title);
-        await page.getByLabel('Empresa',{exact:true}).fill('Empresa QA Contrato');
-        await page.getByLabel('Valor (R$)',{exact:true}).fill('123.45');
-        await page.getByLabel('Texto do contrato').fill('Documento sintético inicial.');
-        await page.getByRole('button',{name:'Salvar rascunho',exact:true}).click();
-        await page.getByRole('article',{name:'Texto salvo do contrato'}).waitFor({state:'visible'});
-        const contract=await persisted(()=>db.from('contracts').select('id,status,value,content_json').eq('organization_id',org).eq('title',title),'CONTRACT');
-        check(contract.status==='draft'&&Number(contract.value)===123.45&&contract.content_json.text==='Documento sintético inicial.','CONTRACT_PERSISTED');
-        await page.getByRole('button',{name:'Editar rascunho'}).click();
-        await page.getByLabel('Texto do contrato').fill('Documento sintético revisado.');
-        await page.getByRole('button',{name:'Salvar rascunho',exact:true}).click();
-        // A controlled textarea may expose its new text before the save completes.
-        // Require the editor to close and the saved-document article to render.
-        await page.getByRole('dialog',{name:'Editar rascunho'}).waitFor({state:'hidden'});
-        await page.getByRole('article',{name:'Texto salvo do contrato'}).filter({hasText:'Documento sintético revisado.'}).waitFor({state:'visible'});
-        const updated=await one(db.from('contracts').select('content_json').eq('id',contract.id),'CONTRACT_EDIT');
-        check(updated.content_json.text==='Documento sintético revisado.','CONTRACT_EDIT_PERSISTED');
-        const pdf=await page.request.get(base+'/api/contracts/'+contract.id+'/pdf');
-        check(pdf.ok()&&pdf.headers()['content-type']?.includes('application/pdf')&&(await pdf.body()).subarray(0,5).toString()==='%PDF-','CONTRACT_REAL_PDF');
-        const foreignPdf=await other.request.get(base+'/api/contracts/'+contract.id+'/pdf');
-        check(foreignPdf.status()===404,'CONTRACT_FOREIGN_PDF');
-        await capture(page,'contract-document-persisted');
-        await page.getByRole('button',{name:'Registrar aceite interno',exact:true}).click();
-        await page.getByRole('checkbox',{name:/Confirmo, em meu próprio nome/}).check();
-        await page.getByRole('button',{name:'Confirmar aceite interno'}).click();
-        await page.getByRole('region',{name:'Comprovante de aceite interno'}).waitFor({state:'visible'});
-        const accepted=await one(db.from('contracts').select('status,signer_name,signature_image,content_json').eq('id',contract.id),'CONTRACT_ACCEPT');
-        check(accepted.status==='signed'&&accepted.signer_name&&!accepted.signature_image&&accepted.content_json.text==='Documento sintético revisado.','CONTRACT_ACCEPT_PERSISTED');
-        check(await page.getByRole('button',{name:'Editar rascunho'}).count()===0,'CONTRACT_ACCEPT_IMMUTABLE_UI');
-        await capture(page,'contract-acceptance');
-        await page.getByRole('button',{name:'Fechar',exact:true}).click();
-    });
     await scenario('automation-configure-activate-real-event-task-history',async()=>{
         check(page&&org&&company,'DEPENDENCY');
         const flowName='Fluxo Jornada '+suffix, taskName='Tarefa Fluxo '+suffix, opportunityName='Oportunidade Fluxo '+suffix;
@@ -1082,49 +1045,6 @@ try {
             if(error?.name==='TimeoutError')throw Error('PRODUCT_QA_AUTOMATION_TIMEOUT_'+phase.toUpperCase());
             throw error;
         }
-    });
-    await scenario('automation-daily-schedule-real-task-and-receipt',async()=>{
-        check(page&&org&&company,'DEPENDENCY');
-        const actor=await one(db.from('profiles').select('id').eq('organization_id',org).eq('email',adminAccount.email),'DAILY_ACTOR');
-        const name='Revisão diária '+suffix,taskName='Tarefa diária '+suffix;
-        const deal=read(await db.from('deals').insert({organization_id:org,owner_id:actor.id,account_id:company.id,title:'QA daily '+suffix,company:company.name,stage:'qualification',value:987654321}).select('id').single(),'DAILY_DEAL');
-        await go(page,'/automations');
-        await page.getByRole('button',{name:'Criar Fluxo',exact:true}).click();
-        const wizard=page.getByRole('dialog',{name:'Novo Fluxo de Trabalho'});
-        await wizard.getByRole('textbox',{name:'Nome da automação'}).fill(name);
-        await wizard.getByRole('button',{name:'Próximo',exact:true}).click();
-        await wizard.getByRole('button',{name:/Revisão diária/}).click();
-        await wizard.getByLabel('Horário diário (Brasília)').fill('00:00');
-        await wizard.getByRole('button',{name:'Adicionar condição',exact:true}).click();
-        await wizard.getByLabel('Campo da condição 1').selectOption('value');
-        await wizard.getByLabel('Valor da condição 1').fill('987654321');
-        await wizard.getByRole('button',{name:'Próximo',exact:true}).click();
-        await wizard.getByLabel('Assunto ou título da ação 1').fill(taskName);
-        await wizard.getByRole('button',{name:'Salvar fluxo',exact:true}).click();
-        await wizard.waitFor({state:'hidden'});
-        const flow=await persisted(()=>db.from('automations').select('id,is_active,trigger_type,trigger_config').eq('organization_id',org).eq('name',name),'DAILY_FLOW');
-        check(flow.is_active===false&&flow.trigger_type==='time_based'&&flow.trigger_config.dailyAt==='00:00','DAILY_CONFIG_PERSISTED');
-        const card=page.locator('[data-slot="automation-card"]').filter({has:page.getByRole('heading',{name,exact:true})});
-        await card.getByRole('checkbox',{name:'Habilitar automação'}).click();
-        await persisted(()=>db.from('automations').select('id').eq('id',flow.id).eq('is_active',true),'DAILY_ACTIVATION');
-        const plan=read(await db.rpc('crm_plan_scheduled_automations',{p_org:org,p_actor:actor.id,p_limit:100}),'DAILY_PLAN');
-        const candidate=plan.items.find(x=>x.automation_id===flow.id&&x.deal_id===deal.id);
-        check(candidate,'DAILY_MATCHING_CANDIDATE');
-        const args={p_org:org,p_actor:actor.id,p_id:flow.id,p_deal:deal.id,p_day:plan.day,p_revision:candidate.revision};
-        const receipt=read(await db.rpc('crm_execute_scheduled_automation',args),'DAILY_EXECUTION');
-        const retry=read(await db.rpc('crm_execute_scheduled_automation',args),'DAILY_REPLAY');
-        check(receipt.status==='success'&&receipt.action_count===1&&retry.replayed===true&&retry.receipt_id===receipt.receipt_id,'DAILY_IDEMPOTENCE');
-        const tasks=read(await db.from('activities').select('id,assignedTo,source').eq('organization_id',org).eq('deal_id',deal.id).eq('title',taskName),'DAILY_TASK');
-        check(tasks.length===1&&tasks[0].assignedTo===actor.id&&tasks[0].source==='automation','DAILY_TASK_PERSISTED');
-        await go(page,'/automations');
-        await card.getByRole('button',{name:'Ver execuções'}).click();
-        const history=page.getByRole('dialog',{name:'Execuções de automação'});
-        await history.getByText('Concluída',{exact:true}).waitFor({state:'visible'});
-        await history.getByText(/Dia programado:/).waitFor({state:'visible'});
-        await history.getByRole('button',{name:'Fechar',exact:true}).click();
-        await card.getByRole('checkbox',{name:'Habilitar automação'}).click();
-        await persisted(()=>db.from('automations').select('id').eq('id',flow.id).eq('is_active',false),'DAILY_PAUSED');
-        await capture(page,'automation-daily-receipt');
     });
     await scenario('mailbox-disconnect-preserves-crm-session-and-blocks-unbound-cursors',async()=>{
         check(page&&org,'DEPENDENCY');

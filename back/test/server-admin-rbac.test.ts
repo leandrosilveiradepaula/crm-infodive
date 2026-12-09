@@ -46,14 +46,14 @@ describe('shared role matrix and server-owned permissions', () => {
 
   it('uses the same explicit role policy in UI and server', () => {
     expect(roleAllowsPermission('admin','settings:manage_users')).toBe(true);
-    expect(roleAllowsPermission('admin','integrations:manage')).toBe(true);
+    expect(roleAllowsPermission('admin','audit:view')).toBe(true);
     expect(roleAllowsPermission('manager','settings:configure_pipeline')).toBe(true);
     expect(roleAllowsPermission('manager','settings:manage_users')).toBe(false);
-    expect(roleAllowsPermission('manager','integrations:manage')).toBe(false);
+    expect(roleAllowsPermission('manager','audit:view')).toBe(false);
     expect(roleAllowsPermission('vendedor','settings:manage_users')).toBe(false);
-    expect(roleAllowsPermission('support','integrations:manage')).toBe(false);
+    expect(roleAllowsPermission('support','audit:view')).toBe(false);
     expect(roleAllowsPermission('__proto__','settings:manage_users')).toBe(false);
-    expect(roleAllowsPermission(null,'integrations:manage')).toBe(false);
+    expect(roleAllowsPermission(null,'audit:view')).toBe(false);
   });
 
   it('requires the actual active database role, never signed session role', async () => {
@@ -104,7 +104,7 @@ describe('shared role matrix and server-owned permissions', () => {
 
   it('does not execute an unaudited privileged mutation if audit storage is down', async () => {
     clientFor({role:'admin',status:'active',organization_id:ORG},null,{message:'audit table error'});
-    await expect(requireAuditedAdminAction('integrations.apikey.create')).rejects.toThrow('audit is unavailable');
+    await expect(requireAuditedAdminAction('organization.save')).rejects.toThrow('audit is unavailable');
   });
 
   it('never writes admin audit for an insufficient role', async () => {

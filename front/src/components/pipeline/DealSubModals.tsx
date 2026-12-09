@@ -1,10 +1,8 @@
 'use client';
 
 import React from 'react';
-import { toast } from 'sonner';
 import type { Deal } from '@/types/deal';
 import type { Account } from '@/types/account';
-import { ContractBuilder } from '../contracts/ContractBuilder';
 import { LostDealModal } from './LostDealModal';
 import { WonDealWizard } from './WonDealWizard';
 import { TechnicalHandoverModal } from '../handover/TechnicalHandoverModal';
@@ -16,13 +14,11 @@ type DealModalController = ReturnType<typeof useDealModalController>;
 interface DealSubModalsProps {
     controller: DealModalController;
     distributors: Account[];
-    onContractSaved: () => void;
 }
 
-export function DealSubModals({ controller, distributors, onContractSaved }: DealSubModalsProps) {
+export function DealSubModals({ controller, distributors }: DealSubModalsProps) {
     const {
         deal, setDeal,
-        showContractBuilder, setShowContractBuilder,
         showLostModal, setShowLostModal, handleConfirmLost,
         showWonWizard, setShowWonWizard,
         showHandoverModal, setShowHandoverModal,
@@ -33,18 +29,6 @@ export function DealSubModals({ controller, distributors, onContractSaved }: Dea
 
     return (
         <>
-            {showContractBuilder && (
-                <ContractBuilder
-                    deal={deal}
-                    onClose={() => setShowContractBuilder(false)}
-                    onSaved={() => {
-                        setShowContractBuilder(false);
-                        toast.success('Rascunho do contrato salvo.');
-                        onContractSaved();
-                    }}
-                />
-            )}
-
             {showLostModal && (
                 <LostDealModal
                     deal={deal}

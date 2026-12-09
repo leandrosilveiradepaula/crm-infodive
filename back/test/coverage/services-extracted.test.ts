@@ -22,7 +22,6 @@ vi.mock('../../src/lib/admin-audit', () => ({
 
 import * as GoalsCommissionsService from '../../src/services/GoalsCommissionsService';
 import * as PriceListService from '../../src/services/PriceListService';
-import * as IntegrationService from '../../src/services/IntegrationService';
 import { getAuditLogs, createAuditLog } from '../../src/services/AuditService';
 import { getOrCreateDealRoom } from '../../src/services/DealRoomService';
 import { fetchPublicRoomData } from '../../src/services/PublicDealRoomService';
@@ -36,9 +35,6 @@ const DEAL_ID = '33333333-3333-4333-8333-333333333333';
 const BATCH_ID = '44444444-4444-4444-8444-444444444444';
 const PRODUCT_ID = '55555555-5555-4555-8555-555555555555';
 const REQUEST_ID = '66666666-6666-4666-8666-666666666666';
-const INTEGRATION_ID = '77777777-7777-4777-8777-777777777777';
-const API_KEY_ID = '88888888-8888-4888-8888-888888888888';
-const WEBHOOK_ID = '99999999-9999-4999-8999-999999999999';
 const SCENARIO_ID = '12121212-1212-4212-8212-121212121212';
 const CAMPAIGN_ID = '13131313-1313-4313-8313-131313131313';
 
@@ -539,147 +535,6 @@ describe('Extracted backend services coverage', () => {
             mocked.requirePermission.mockRejectedValueOnce(new Error('Forbidden'));
             const deletedDenied = await PriceListService.deletePriceListAction(BATCH_ID);
             expect(deletedDenied).toEqual({ success: false, error: 'Operação não permitida.' });
-        });
-    });
-
-    describe('IntegrationService', () => {
-        it('lists integrations, API keys, and webhooks behind integrations:manage permission', async () => {
-            setupMockDb({
-                tables: {
-                    integrations: [
-                        {
-                            data: [
-                                {
-                                    id: INTEGRATION_ID,
-                                    organization_id: ORG,
-                                    name: 'Microsoft 365',
-                                    provider: 'azure',
-                                    status: 'connected',
-                                    last_sync: '2026-12-01T10:00:00Z',
-                                    created_at: '2026-11-01T10:00:00Z',
-                                },
-                            ],
-                            error: null,
-                        },
-                    ],
-                    api_keys: [
-                        {
-                            data: [
-                                {
-                                    id: API_KEY_ID,
-                                    organization_id: ORG,
-                                    name: 'Legacy ERP',
-                                    status: 'active',
-                                    created_at: '2026-11-01T10:00:00Z',
-                                },
-                            ],
-                            error: null,
-                        },
-                    ],
-                    webhooks: [
-                        {
-                            data: [
-                                {
-                                    id: WEBHOOK_ID,
-                                    organization_id: ORG,
-                                    url: 'https://hooks.partner.example/crm',
-                                    events: ['deal.created'],
-                                    status: 'inactive',
-                                    created_at: '2026-11-01T10:00:00Z',
-                                    last_triggered: null,
-                                    configuration_version: 1,
-                                },
-                            ],
-                            error: null,
-                        },
-                    ],
-                },
-            });
-
-            const integrations = await IntegrationService.getIntegrations();
-            expect(integrations[0]).toMatchObject({ id: INTEGRATION_ID, status: 'connected' });
-
-            const apiKeys = await IntegrationService.getApiKeys();
-            expect(apiKeys[0]).toMatchObject({ id: API_KEY_ID, name: 'Legacy ERP' });
-
-            const webhooks = await IntegrationService.getWebhooks();
-            expect(webhooks[0]).toMatchObject({
-                id: WEBHOOK_ID,
-                destination: 'https://hooks.partner.example',
-                draft: true,
-                canDelete: true,
-            });
-            expect(mocked.requirePermission).toHaveBeenCalledWith('integrations:manage');
-
-            mocked.requirePermission.mockRejectedValueOnce(new Error('Forbidden'));
-            await expect(IntegrationService.getIntegrations()).rejects.toThrow('Forbidden');
-        });
-
-        it('enforces audited admin mutations, webhook HTTPS validation, and fail-closed API key rules', async () => {
-            await expect(
-                IntegrationService.toggleIntegrationStatus(INTEGRATION_ID, 'disconnected'),
-            ).rejects.toThrow('Conexão externa ainda não suportada neste cadastro.');
-
-            await expect(IntegrationService.createApiKey('Nova Chave')).rejects.toThrow('Emissão indisponível');
-            await expect(IntegrationService.deleteApiKey(API_KEY_ID)).rejects.toThrow('Registro legado preservado');
-            await expect(
-                IntegrationService.createWebhook({
-                    url: 'https://hooks.partner.example/crm',
-                    events: ['deal.created'],
-                    status: 'active',
-                }),
-            ).rejects.toThrow('O webhook deve ser registrado pausado.');
-            await expect(
-                IntegrationService.createWebhook({
-                    url: 'http://localhost:8080/hook',
-                    events: ['deal.created'],
-                    status: 'inactive',
-                }),
-            ).rejects.toThrow('Use um endereço HTTPS público');
-
-            const db = setupMockDb({
-                rpc: {
-                    crm_manage_integration_registration: [
-                        { data: { success: true, kind: 'integration', status: 'disconnected', id: INTEGRATION_ID }, error: null },
-                        { data: { success: true, kind: 'api_key', status: 'revoked', id: API_KEY_ID }, error: null },
-                        { data: { success: true, kind: 'webhook', status: 'inactive', id: WEBHOOK_ID }, error: null },
-                        { data: { success: true, kind: 'webhook', status: 'inactive', id: WEBHOOK_ID }, error: null },
-                        { data: { success: true, kind: 'webhook', status: 'deleted', id: WEBHOOK_ID }, error: null },
-                    ],
-                },
-            });
-
-            expect(await IntegrationService.toggleIntegrationStatus(INTEGRATION_ID, 'connected')).toEqual({
-                success: true,
-                id: INTEGRATION_ID,
-                status: 'disconnected',
-            });
-            expect(await IntegrationService.revokeApiKey(API_KEY_ID)).toEqual({
-                success: true,
-                id: API_KEY_ID,
-                status: 'revoked',
-            });
-            expect(
-                await IntegrationService.createWebhook({
-                    url: 'https://hooks.partner.example/crm',
-                    events: ['deal.updated', 'deal.created'],
-                    status: 'inactive',
-                }),
-            ).toEqual({ success: true, id: WEBHOOK_ID, status: 'inactive' });
-            expect(db.rpcCalls[2].params.p_fields).toEqual({
-                url: 'https://hooks.partner.example/crm',
-                events: ['deal.created', 'deal.updated'],
-            });
-            expect(await IntegrationService.pauseWebhook(WEBHOOK_ID)).toEqual({
-                success: true,
-                id: WEBHOOK_ID,
-                status: 'inactive',
-            });
-            expect(await IntegrationService.deleteWebhook(WEBHOOK_ID)).toEqual({
-                success: true,
-                id: WEBHOOK_ID,
-                status: 'deleted',
-            });
         });
     });
 

@@ -133,6 +133,10 @@ describe('NewAutomationModal behavior', () => {
         // Step 1 -> Step 2
         await user.click(screen.getByRole('button', { name: /Próximo/i }));
         expect(screen.queryByText(/Oportunidade estagnada/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Revisão diária/i)).not.toBeInTheDocument();
+        expect(screen.queryByLabelText(/Horário diário/i)).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Oportunidade Criada/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Oportunidade Movida/i })).toBeInTheDocument();
 
         // Step 2 -> Step 3
         await user.click(screen.getByRole('button', { name: /Próximo/i }));

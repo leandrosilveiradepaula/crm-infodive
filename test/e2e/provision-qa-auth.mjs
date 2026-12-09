@@ -44,9 +44,9 @@ export const QA_ACCOUNTS = Object.freeze([
         tenant: 'primary',
         routes: [
             '/dashboard', '/pipeline', '/leads', '/contacts', '/customers', '/activities',
-            '/contracts', '/proposals', '/products', '/sales', '/sales-orders',
+            '/proposals', '/products', '/sales', '/sales-orders',
             '/reports', '/goals', '/goals-commissions', '/automations', '/inbox',
-            '/integrations', '/settings',
+            '/settings',
             '/price-lists', '/design-preview',
         ],
     },
@@ -56,7 +56,7 @@ export const QA_ACCOUNTS = Object.freeze([
         role: 'manager',
         roles: ['manager'],
         tenant: 'primary',
-        routes: ['/dashboard', '/pipeline', '/leads', '/contacts', '/customers', '/activities', '/contracts', '/products', '/reports'],
+        routes: ['/dashboard', '/pipeline', '/leads', '/contacts', '/customers', '/activities', '/products', '/reports'],
     },
     {
         email: 'qa-sales@example.invalid',
