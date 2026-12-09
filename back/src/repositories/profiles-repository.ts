@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { ActorTransaction } from '../db/actor';
 import { profiles, type Profile } from '../db/schema';
 import { appendAuditEvent } from './audit-events-repository';
+import type { AuditEventInput } from '../contracts/audit-event';
 
 const profileFieldsSchema = z.object({
     name: z.string().trim().min(1),
@@ -36,7 +37,8 @@ export async function createProfile(tx: ActorTransaction, fields: ProfileFields)
     return profile;
 }
 
-export async function updateProfile(tx: ActorTransaction, profileId: string, fields: ProfileFields) {
+export async function updateProfile(tx: ActorTransaction, profileId: string, fields: ProfileFields,
+    audit?: { action: string; details?: AuditEventInput['after'] }) {
     const input = profileFieldsSchema.parse(fields);
     const id = z.uuid().parse(profileId);
     const [previous] = await tx.select().from(profiles).where(eq(profiles.id, id)).for('update');
@@ -47,10 +49,11 @@ export async function updateProfile(tx: ActorTransaction, profileId: string, fie
     const changedFields = (Object.keys(input) as Array<keyof ProfileFields>).filter((field) => input[field] !== previous[field]);
     const changedEmail = previous.email !== profile.email;
     await appendAuditEvent(tx, {
-        action: 'profile.updated', entity: 'profiles', entity_id: profile.id,
+        action: audit?.action ?? 'profile.updated', entity: 'profiles', entity_id: profile.id,
         before: { role: previous.role, status: previous.status, changed_fields: changedFields,
             ...(changedEmail ? { email: previous.email } : {}) },
         after: { role: profile.role, status: profile.status, changed_fields: changedFields,
+            ...(audit?.details ? { details: audit.details } : {}),
             ...(changedEmail ? { email: profile.email } : {}) },
     });
     return profile;

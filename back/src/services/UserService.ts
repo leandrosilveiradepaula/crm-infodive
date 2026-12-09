@@ -1,8 +1,4 @@
 import { createAdminClient } from '../lib/supabase/admin';
-import type { Profile } from '../contracts/profile';
-import type { UserProfile } from '../contracts/user';
-import { commercialRpcError } from '../lib/commercial-rpc-errors';
-import { adminProfilePatch, assignableRole, displayRole } from '../lib/profile-write-contract';
 
 export class UserService {
     static async getUserProfile(userId: string, organizationId: string) {
@@ -18,46 +14,6 @@ export class UserService {
         return { success: true, data };
     }
 
-    static async getUsers(organizationId: string): Promise<{ users: UserProfile[]; error: string | null }> {
-        const supabase = createAdminClient();
-        const { data, error } = await supabase
-            .from('profiles')
-            .select('*')
-            .eq('organization_id', organizationId)
-            .order('full_name');
-
-        if (error) return { users: [], error: 'Não foi possível carregar os usuários.' };
-
-        const users: UserProfile[] = (data || []).map((item) => ({
-            id: item.id,
-            name: item.full_name || 'Usuário Sem Nome',
-            email: item.email || '',
-            phone: item.phone || '',
-            role: displayRole(item.role || '') as UserProfile['role'],
-            roles: Array.isArray(item.roles) ? (item.roles.map(displayRole) as UserProfile['roles']) : [],
-            status: item.status === 'inactive' ? 'inactive' : 'active',
-            lastLogin: item.updated_at ? new Date(item.updated_at).toLocaleDateString('pt-BR') : 'N/A',
-            avatar: item.full_name
-                ? item.full_name.split(' ').map((n: string) => n[0]).join('').substring(0, 2).toUpperCase()
-                : 'U',
-            monthly_goal: item.monthly_goal || 0,
-            yearly_goal: item.yearly_goal || 0,
-            commission_rules: (item.commission_rules as unknown as UserProfile['commission_rules']) || {
-                hardware: { new: 0, base: 0 },
-                software: { new: 0, base: 0 },
-                services: { new: 0, base: 0 },
-            },
-            quarterly_goals: (item.quarterly_goals as unknown as UserProfile['quarterly_goals']) || {
-                q1: 0,
-                q2: 0,
-                q3: 0,
-                q4: 0,
-            },
-        }));
-
-        return { users, error: null };
-    }
-
     private static async writeProfile(userId: string, organizationId: string, fields: Record<string, unknown>) {
         try {
             const { data, error } = await createAdminClient().from('profiles')
@@ -70,18 +26,6 @@ export class UserService {
         } catch {
             return { success: false, error: 'Atualização do perfil não confirmada.' };
         }
-    }
-
-    static async updateUserRole(userId: string, organizationId: string, role: string) {
-        const dbRole = assignableRole(role);
-        if (!dbRole) return { success: false, error: 'Função de acesso inválida.' };
-        return this.writeProfile(userId, organizationId, { role: dbRole });
-    }
-
-    static async updateUserProfile(userId: string, organizationId: string, updates: Partial<Profile> & {name?: string}) {
-        const patch = adminProfilePatch(updates);
-        if (!patch) return { success: false, error: 'Campos de perfil inválidos.' };
-        return this.writeProfile(userId, organizationId, { ...patch, updated_at: new Date().toISOString() });
     }
 
     // The Server Action's TypeScript argument is NOT runtime validation.
@@ -102,18 +46,4 @@ export class UserService {
         return this.writeProfile(userId, organizationId, safeUpdates);
     }
 
-    static async archiveUser(userId: string, organizationId: string, actorId: string, newOwnerId?: string) {
-        try {
-            const { data, error } = await createAdminClient().rpc('crm_archive_user_atomic', {
-                p_org: organizationId, p_actor: actorId, p_target: userId,
-                p_new_owner: newOwnerId && newOwnerId !== 'none' ? newOwnerId : null,
-            });
-            if (error || data?.success !== true || data.id !== userId) {
-                return { success: false, error: commercialRpcError(error, 'Arquivamento do usuário não confirmado.') };
-            }
-            return { success: true };
-        } catch {
-            return { success: false, error: 'Não foi possível arquivar o usuário.' };
-        }
-    }
 }

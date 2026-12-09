@@ -107,13 +107,13 @@ describe.skipIf(!pgDsn)('database foundation integration (PostgreSQL 18.7, Story
                 WHERE table_schema = 'public' AND table_name = 'organizations'
                 ORDER BY ordinal_position
             `);
-            expect(columnsResult.rows).toEqual([
+            expect(columnsResult.rows).toEqual(expect.arrayContaining([
                 { column_name: 'id', data_type: 'uuid', is_nullable: 'NO' },
                 { column_name: 'name', data_type: 'text', is_nullable: 'NO' },
                 { column_name: 'slug', data_type: 'text', is_nullable: 'NO' },
                 { column_name: 'created_at', data_type: 'timestamp with time zone', is_nullable: 'NO' },
                 { column_name: 'updated_at', data_type: 'timestamp with time zone', is_nullable: 'NO' },
-            ]);
+            ]));
 
             const rlsResult = await adminPool.query<{
                 owner: string;

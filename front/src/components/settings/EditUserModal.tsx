@@ -1,139 +1,44 @@
-import React, { useState } from 'react';
-import { X, Save, AlertCircle } from 'lucide-react';
-import { type UserProfile } from '../../hooks/useUsers';
-import { RoleSelect } from './RoleSelect';
+'use client';
 
-const buildUserFormData = (target: UserProfile | null): Partial<UserProfile> =>
-    target
-        ? {
-              name: target.name,
-              phone: target.phone,
-              role: target.role,
-              roles: target.roles || (target.role ? [target.role] : []),
-              monthly_goal: target.monthly_goal,
-              commission_rate: target.commission_rate,
-          }
-        : {};
+import { useId, useState, type FormEvent } from 'react';
+import type { TeamMember, TeamMemberFields } from '@crm/back/contracts/team';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 
-interface EditUserModalProps {
-    isOpen: boolean;
+export function TeamMemberDialog({ member, onClose, onSave, onReturnFocus }: {
+    member: TeamMember | null;
     onClose: () => void;
-    user: UserProfile | null;
-    onSave: (userId: string, data: Partial<UserProfile>) => Promise<boolean>;
-}
-
-export const EditUserModal = ({ isOpen, onClose, user, onSave }: EditUserModalProps) => {
-    const [prevUser, setPrevUser] = useState<UserProfile | null>(user);
-    const [formData, setFormData] = useState<Partial<UserProfile>>(() => buildUserFormData(user));
-    const [loading, setLoading] = useState(false);
+    onReturnFocus?: () => void;
+    onSave: (fields: TeamMemberFields) => Promise<void>;
+}) {
+    const id = useId();
+    const [name, setName] = useState(member?.name ?? '');
+    const [email, setEmail] = useState(member?.email ?? '');
+    const [role, setRole] = useState<TeamMemberFields['role']>(member?.role ?? 'vendedor');
+    const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    if (prevUser !== user) {
-        setPrevUser(user);
-        setFormData(buildUserFormData(user));
+    async function save(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault(); setSaving(true); setError(null);
+        try { await onSave({ name, email, role }); onClose(); }
+        catch (reason) { setError(reason instanceof Error ? reason.message : 'Não foi possível salvar o usuário.'); }
+        finally { setSaving(false); }
     }
 
-    if (!isOpen || !user) return null;
-
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setLoading(true);
-        setError(null);
-
-        const success = await onSave(user.id, formData);
-
-        setLoading(false);
-        if (success) {
-            onClose();
-        } else {
-            setError('Falha ao atualizar usuário. Tente novamente.');
-        }
-    };
-
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-            <div className="relative bg-card border border-border rounded-[var(--radius-panel)] shadow-card-ui w-full max-w-md overflow-hidden transform transition-all animate-in fade-in zoom-in duration-200">
-                <div className="px-6 py-4 border-b border-border flex justify-between items-center">
-                    <h3 className="text-section-title font-bold text-foreground">Editar Usuário</h3>
-                    <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors">
-                        <X className="h-5 w-5" />
-                    </button>
-                </div>
-
-                <form onSubmit={handleSubmit} className="p-6 space-y-4">
-                    {error && (
-                        <div className="p-3 bg-destructive/10 border border-destructive/20 text-destructive-readable text-body-ui rounded-[var(--radius-control)] flex items-center gap-2">
-                            <AlertCircle className="h-4 w-4" />
-                            {error}
-                        </div>
-                    )}
-
-                    <div>
-                        <label className="block text-body-ui font-bold text-muted-foreground mb-1">Nome Completo</label>
-                        <input
-                            type="text"
-                            required
-                            className="w-full px-4 py-2 bg-background border border-border rounded-[var(--radius-panel)] text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all ds-type-control"
-                            value={formData.name || ''}
-                            onChange={e => setFormData({ ...formData, name: e.target.value })}
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-body-ui font-bold text-muted-foreground mb-1">Email</label>
-                        <input
-                            type="email"
-                            required
-                            className="w-full px-4 py-2 bg-background border border-border rounded-[var(--radius-panel)] text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all ds-type-control"
-                            value={formData.email || ''}
-                            onChange={e => setFormData({ ...formData, email: e.target.value })}
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-body-ui font-bold text-muted-foreground mb-1">Telefone (WhatsApp)</label>
-                        <input
-                            type="tel"
-                            placeholder="ex: 5511999999999"
-                            className="w-full px-4 py-2 bg-background border border-border rounded-[var(--radius-panel)] text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all ds-type-control"
-                            value={formData.phone || ''}
-                            onChange={e => setFormData({ ...formData, phone: e.target.value })}
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-body-ui font-bold text-muted-foreground mb-2">Funções de Acesso (Roles)</label>
-                        <RoleSelect
-                            value={formData.roles || []}
-                            onChange={(roles) => setFormData({ ...formData, roles: roles as UserProfile['roles'] })}
-                        />
-                    </div>
-
-                    {/* Advanced Commission Rules Removed as per request */}
-
-                    <div className="pt-4 flex justify-end gap-3 border-t border-border mt-4">
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            className="px-4 py-2 text-muted-foreground font-medium hover:bg-muted rounded-[var(--radius-control)] transition-colors"
-                        >
-                            Cancelar
-                        </button>
-                        <button
-                            type="submit"
-                            disabled={loading}
-                            className="px-6 py-2 bg-primary text-white font-bold rounded-[var(--radius-control)] hover:bg-primary transition-all shadow-card-ui shadow-blue-500/20 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            {loading ? 'Salvando...' : (
-                                <>
-                                    <Save className="h-4 w-4" />
-                                    Salvar Alterações
-                                </>
-                            )}
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    );
-};
+    return <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}><DialogContent showCloseButton={false} onCloseAutoFocus={(event) => { if (onReturnFocus) { event.preventDefault(); onReturnFocus(); } }}>
+        <DialogHeader><DialogTitle>{member ? 'Editar usuário' : 'Cadastrar usuário'}</DialogTitle>
+            <DialogDescription>O acesso é vinculado no primeiro login com a conta Microsoft cadastrada.</DialogDescription></DialogHeader>
+        <form onSubmit={save} className="space-y-4">
+            {error && <p role="alert" className="ds-type-body text-destructive-readable">{error}</p>}
+            <div className="space-y-1"><Label htmlFor={id + '-name'}>Nome completo</Label><Input id={id + '-name'} value={name} onChange={(event) => setName(event.target.value)} required maxLength={160} autoComplete="name" /></div>
+            <div className="space-y-1"><Label htmlFor={id + '-email'}>E-mail Microsoft</Label><Input id={id + '-email'} type="email" value={email} onChange={(event) => setEmail(event.target.value)} required maxLength={254} autoComplete="email" /></div>
+            <div className="space-y-1"><Label htmlFor={id + '-role'}>Papel</Label><NativeSelect id={id + '-role'} className="ds-type-control w-full rounded-[var(--radius-control)] border border-input bg-surface-raised p-2" value={role} onChange={(event) => setRole(event.target.value as TeamMemberFields['role'])}>
+                <option value="admin">Administrador</option><option value="vendedor">Vendedor</option><option value="operacoes">Operações</option>
+            </NativeSelect></div>
+            <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={saving} onClick={onClose}>Cancelar</Button><Button type="submit" disabled={saving}>{saving ? 'Salvando...' : member ? 'Salvar alterações' : 'Cadastrar usuário'}</Button></div>
+        </form>
+    </DialogContent></Dialog>;
+}

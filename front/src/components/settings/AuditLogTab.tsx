@@ -14,6 +14,8 @@ const actionLabels: Record<string, string> = {
     'profile.identity_linked': 'Acesso vinculado',
     'profile.created': 'Usuário cadastrado',
     'profile.updated': 'Perfil atualizado',
+    'profile.role_changed': 'Papel alterado',
+    'profile.archived': 'Usuário arquivado',
     'file.upload_authorized': 'Envio de arquivo autorizado',
     'file.confirmed': 'Arquivo confirmado',
     'file.deleted': 'Arquivo excluído',
