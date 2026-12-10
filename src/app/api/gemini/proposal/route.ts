@@ -13,8 +13,12 @@ async function handlePOST(request: Request) {
         if (denied) return denied;
         const body = await readAiInput(request, 1500);
         const dealId = body && typeof body === 'object' && Object.keys(body).length === 1 && 'dealId' in body ? body.dealId : null;
-        if (typeof dealId !== 'string' || !/^[0-9a-f-]{36}$/i.test(dealId)) return NextResponse.json({error:'Oportunidade inválida.'},{status:400});
+        if (typeof dealId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(dealId)) return NextResponse.json({error:'Oportunidade inválida.'},{status:400});
         const {data,error} = await createAdminClient().rpc('crm_proposal_ai_context',{p_org:organizationId,p_actor:userId,p_deal:dealId});
+        // Preserve the RPC's scoped denial and explicit context limit as client
+        // failures; infrastructure errors must remain visible as server failures.
+        if (error && error.code !== '42501' && !(error.code === 'P0001' && error.message === 'CRM_AI_CONTEXT_LIMIT'))
+            throw new Error('Contexto comercial indisponível.');
         if (error || data?.success !== true || data?.id !== dealId || !Array.isArray(data.products) || data.count !== data.products.length || !data.products.length ||
             data.products.some((p:any)=>typeof p.name!=='string'||!p.name.trim()||typeof p.quantity!=='number'||!Number.isFinite(p.quantity)||p.quantity<=0||typeof p.optional!=='boolean'))
             return NextResponse.json({error:'Contexto comercial indisponível ou incompleto.'},{status:422});
