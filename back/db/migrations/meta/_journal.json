@@ -134,6 +134,13 @@
       "when": 1796927386665,
       "tag": "0018_campaigns",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796927912195,
+      "tag": "0019_planning_scenarios",
+      "breakpoints": true
     }
   ]
 }

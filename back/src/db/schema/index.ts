@@ -29,3 +29,4 @@ export { products, costPriceLists, costPriceListItems, type CatalogProductRow } 
 
 export { contacts, type ContactRow } from './contacts';
 export { campaigns, type CampaignRow } from './campaigns';
+export { planningScenarios, type PlanningScenarioRow } from './planning-scenarios';

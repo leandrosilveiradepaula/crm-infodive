@@ -2,10 +2,10 @@
 
 import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { FolderOpen, Save, Target, Trash2, TrendingUp, X } from 'lucide-react';
-import type { Scenario } from '@/types/goal';
+import type { PlanningScenario } from '@crm/back/contracts/planning';
 
 interface PlanningScenariosModalProps {
-    scenarios: Scenario[];
+    scenarios: PlanningScenario[];
     scenarioName: string;
     scenarioNameLabel: string;
     compareScenarioId: string | null;
@@ -15,7 +15,7 @@ interface PlanningScenariosModalProps {
     onLoadScenario: (scenarioId: string) => void;
     onDeleteScenario: (scenarioId: string) => Promise<void>;
     onToggleCompare: (scenarioId: string) => void;
-    onApplyToGoals: (scenario: Scenario) => void;
+    onApplyToGoals: (scenario: PlanningScenario) => void;
 }
 
 export function PlanningScenariosModal({
@@ -128,21 +128,23 @@ export function PlanningScenariosModal({
                                     <div className="grid grid-cols-2 gap-2 text-metadata-ui text-muted-foreground bg-muted/30 p-2.5 rounded-[var(--radius-panel)] mb-4">
                                         <div>
                                             <span className="block text-metadata-ui ds-case-default font-bold text-muted-foreground/70">Equipe</span>
-                                            <span className="font-medium text-foreground">{scenario.headcount} staffs</span>
+                                            <span className="font-medium text-foreground">{scenario.total_headcount} staffs</span>
                                         </div>
                                         <div>
-                                            <span className="block text-metadata-ui ds-case-default font-bold text-muted-foreground/70">Margem alvo</span>
-                                            <span className="font-medium text-foreground">{scenario.desired_margin}%</span>
+                                            <span className="block text-metadata-ui ds-case-default font-bold text-muted-foreground/70">Meta mensal</span>
+                                            <span className="font-medium text-foreground">
+                                                {(scenario.monthly_revenue_goal_cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                                            </span>
                                         </div>
                                     </div>
 
                                     <div className="flex justify-between items-center mb-1">
                                         <span className="text-metadata-ui text-muted-foreground font-medium">
-                                            Modificado em {new Date(scenario.created_at).toLocaleDateString()}
+                                            Salvo em {new Date(scenario.created_at).toLocaleDateString('pt-BR')}
                                         </span>
                                     </div>
 
-                                    {scenario.revenue_goal ? (
+                                    {scenario.monthly_revenue_goal_cents > 0 ? (
                                         <button
                                             type="button"
                                             onClick={(e) => {
@@ -156,7 +158,7 @@ export function PlanningScenariosModal({
                                         </button>
                                     ) : (
                                         <div className="w-full mt-4 text-center text-metadata-ui text-muted-foreground italic bg-muted/30 py-2 rounded-[var(--radius-panel)] border border-dashed border-border px-2">
-                                            Carregue e salve para integrar
+                                            Sem meta de faturamento para aplicar
                                         </div>
                                     )}
                                 </div>

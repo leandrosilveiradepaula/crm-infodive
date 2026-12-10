@@ -2,7 +2,7 @@
 
 import { ProfitabilityChart } from '../ProfitabilityChart';
 import { SeasonalityChart } from '../SeasonalityChart';
-import type { PlanningComparisonData, QuarterlyPercentages } from '@/utils/planningCalculations';
+import type { QuarterlyPercentages } from './planning-form';
 
 interface PlanningChartsCardProps {
     activeChartTab: 'profitability' | 'seasonality';
@@ -11,7 +11,7 @@ interface PlanningChartsCardProps {
     totalVariablePercent: number;
     monthlyRevenueGoal: number;
     breakEvenPoint: number;
-    comparison?: PlanningComparisonData;
+    comparison?: { name: string; fixedCosts: number; variableCostPercent: number; targetRevenue: number };
     qPct: QuarterlyPercentages;
 }
 

@@ -20,17 +20,13 @@ vi.mock('../src/lib/server-authorization', () => ({
 
 import { calculateDealCommission, frozenCommissionValue } from '../src/contracts/commissionCalculator';
 import { validateDistributionWeights } from '../src/contracts/goal-mutation-validation';
-import {
-    applyScenarioToGoals,
-    updateDealCommissionStatus,
-} from '../src/services/GoalsCommissionsService';
+import { updateDealCommissionStatus } from '../src/services/GoalsCommissionsService';
 import type { Deal, DealProduct } from '../src/contracts/deal';
 import type { Profile } from '../src/contracts/profile';
 
 const ORG_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const ACTOR_ID = '11111111-1111-4111-8111-111111111111';
 const DEAL_ID = '33333333-3333-4333-8333-333333333333';
-const SCENARIO_ID = '44444444-4444-4444-8444-444444444444';
 
 interface RpcResponse {
     data: unknown;
@@ -390,76 +386,5 @@ describe('Story 1.3 characterization — Goal weight distribution (back TS)', ()
                 expect(validateDistributionWeights(weights, userIds)).toBe(expectedValid);
             },
         );
-    });
-
-    describe('GoalsCommissionsService.applyScenarioToGoals (RPC handoff)', () => {
-        beforeEach(() => {
-            vi.clearAllMocks();
-            mocked.requirePermission.mockResolvedValue({
-                userId: ACTOR_ID,
-                organizationId: ORG_ID,
-            });
-        });
-
-        afterEach(() => {
-            vi.restoreAllMocks();
-        });
-
-        it('forwards explicit seller weights to crm_apply_goals_atomic', async () => {
-            const customWeights = goalsDistributionFixture.distributionModalCases.customSplitThreeSellers.map(
-                ({ user_id, weight }) => ({ user_id, weight }),
-            );
-
-            const { rpcCalls } = setupRpcMock({
-                crm_apply_goals_atomic: [{ data: { success: true, updated: 3 }, error: null }],
-            });
-
-            const result = await applyScenarioToGoals(SCENARIO_ID, customWeights);
-
-            expect(result).toEqual({ success: true });
-            expect(rpcCalls).toEqual([
-                {
-                    fn: 'crm_apply_goals_atomic',
-                    params: {
-                        p_org: ORG_ID,
-                        p_actor: ACTOR_ID,
-                        p_scenario: SCENARIO_ID,
-                        p_weights: customWeights,
-                    },
-                },
-            ]);
-        });
-
-        it('forwards p_weights as null when customWeights is omitted (equal 1/N distribution in SQL)', async () => {
-            const { rpcCalls } = setupRpcMock({
-                crm_apply_goals_atomic: [{ data: { success: true, updated: 3 }, error: null }],
-            });
-
-            const result = await applyScenarioToGoals(SCENARIO_ID);
-
-            expect(result).toEqual({ success: true });
-            expect(rpcCalls[0].params.p_weights).toBeNull();
-        });
-
-        it('fails when RPC returns zero updated rows or unconfirmed success', async () => {
-            setupRpcMock({
-                crm_apply_goals_atomic: [
-                    { data: { success: true, updated: 0 }, error: null },
-                    { data: { success: false, updated: 3 }, error: null },
-                ],
-            });
-
-            const zeroUpdated = await applyScenarioToGoals(SCENARIO_ID);
-            expect(zeroUpdated).toEqual({
-                success: false,
-                error: 'Distribuição não confirmada. Recarregue e revise as metas.',
-            });
-
-            const unconfirmed = await applyScenarioToGoals(SCENARIO_ID);
-            expect(unconfirmed).toEqual({
-                success: false,
-                error: 'Distribuição não confirmada. Recarregue e revise as metas.',
-            });
-        });
     });
 });

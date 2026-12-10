@@ -30,7 +30,6 @@ const USER = '11111111-1111-4111-8111-111111111111';
 const OTHER_USER = '22222222-2222-4222-8222-222222222222';
 const ORG = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const DEAL_ID = '33333333-3333-4333-8333-333333333333';
-const SCENARIO_ID = '12121212-1212-4212-8212-121212121212';
 
 interface QueryError {
     code?: string;
@@ -236,39 +235,6 @@ describe('Extracted backend services coverage', () => {
 
             expect(await GoalsCommissionsService.updateUserGoals(USER, { monthly_goal: 20000 })).toEqual({ success: true });
             expect(mocked.requirePermission).toHaveBeenCalledWith('goals:manage');
-        });
-
-        it('enforces self-ownership on scenarios CRUD and applies scenarios atomically', async () => {
-            await expect(GoalsCommissionsService.getScenarios(OTHER_USER)).rejects.toThrow('Acesso negado ao cenário.');
-
-            const db = setupMockDb({
-                tables: {
-                    scenarios: [
-                        { data: [{ id: SCENARIO_ID, name: 'Base 2027' }], error: null },
-                        { data: { id: SCENARIO_ID }, error: null },
-                    ],
-                },
-                rpc: {
-                    crm_save_personal_scenario: [{ data: { id: SCENARIO_ID }, error: null }],
-                    crm_apply_goals_atomic: [{ data: { success: true, updated: 3 }, error: null }],
-                },
-            });
-
-            const scenarios = await GoalsCommissionsService.getScenarios(USER);
-            expect(scenarios).toHaveLength(1);
-
-            expect(await GoalsCommissionsService.saveScenario({ name: '   ' })).toEqual({
-                success: false,
-                error: 'Cenário inválido.',
-            });
-            expect(await GoalsCommissionsService.saveScenario({ name: 'Base 2027', revenue_goal: 1000000 })).toEqual({
-                success: true,
-            });
-            expect(db.rpcCalls[0].fn).toBe('crm_save_personal_scenario');
-
-            expect(await GoalsCommissionsService.deleteScenario(SCENARIO_ID)).toEqual({ success: true });
-            expect(await GoalsCommissionsService.applyScenarioToGoals(SCENARIO_ID)).toEqual({ success: true });
-            expect(db.rpcCalls[1].params.p_scenario).toBe(SCENARIO_ID);
         });
 
         it('calculates and commits commission status transitions and rejects stale snapshots', async () => {

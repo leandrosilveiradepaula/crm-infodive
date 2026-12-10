@@ -74,10 +74,6 @@ vi.mock('@crm/back/services/ThemeService', () => ({
 vi.mock('@crm/back/services/GoalsCommissionsService', () => ({
     getUsersWithGoals: mocks.goalsGetUsers,
     updateUserGoals: mocks.goalsUpdateUser,
-    getScenarios: mocks.goalsUnused,
-    saveScenario: mocks.goalsUnused,
-    deleteScenario: mocks.goalsUnused,
-    applyScenarioToGoals: mocks.goalsUnused,
     getCommissionDeals: mocks.goalsUnused,
     updateDealCommissionStatus: mocks.goalsUnused,
 }));

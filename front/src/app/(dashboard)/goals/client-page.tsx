@@ -7,21 +7,19 @@ import { CommissionsTab } from '@/components/goals/tabs/CommissionsTab';
 import { CampaignsTab } from '@/components/goals/tabs/CampaignsTab';
 import { PlanningTab } from '@/components/goals/tabs/PlanningTab';
 import { StatementTab } from '@/components/goals/tabs/StatementTab';
-import { UserGoalData, Scenario } from '@/types/goal';
+import { UserGoalData } from '@/types/goal';
 import { Deal } from '@/types/deal';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-/** Dados das abas que ainda leem o banco antigo; as abas de Metas e Campanhas buscam os próprios na API nova. */
+/** Dados das abas que ainda leem o banco antigo; as abas de Metas, Campanhas e Planejamento buscam os próprios na API nova. */
 export interface LegacyGoalsData {
     userData: UserGoalData[]; // All users relevant data
-    scenarios: Scenario[];
     statementDeals: Deal[];
 }
 
 interface GoalsClientPageProps {
     legacy: LegacyGoalsData | null;
-    currentUserId: string; // For planning module saving
 }
 
 type GoalsTabValue = 'goals' | 'commissions' | 'campaigns' | 'planning' | 'statement';
@@ -40,7 +38,7 @@ function LegacyTab({ legacy, children }: {
     return children(legacy);
 }
 
-export function GoalsClientPage({ legacy, currentUserId }: GoalsClientPageProps) {
+export function GoalsClientPage({ legacy }: GoalsClientPageProps) {
     const [activeTab, setActiveTab] = useState<GoalsTabValue>('goals');
 
     return (
@@ -82,9 +80,7 @@ export function GoalsClientPage({ legacy, currentUserId }: GoalsClientPageProps)
                         <CampaignsTab />
                     </TabsContent>
                     <TabsContent value="planning" className="mt-0 outline-none">
-                        <LegacyTab legacy={legacy}>
-                            {({ scenarios, userData }) => <PlanningTab scenarios={scenarios} currentUserId={currentUserId} users={userData} />}
-                        </LegacyTab>
+                        <PlanningTab />
                     </TabsContent>
                     <TabsContent value="statement" className="mt-0 outline-none">
                         <LegacyTab legacy={legacy}>
