@@ -44,8 +44,21 @@ export async function lockActivity(tx: ActorTransaction, id: string) {
     return row;
 }
 
-export async function insertActivity(tx: ActorTransaction, values: typeof activities.$inferInsert) {
-    const [row] = await tx.insert(activities).values(values).returning();
+type NewActivity = Pick<typeof activities.$inferInsert, 'owner_id' | 'lead_id' | 'deal_id'
+    | 'title' | 'description' | 'type' | 'priority' | 'status' | 'due_date' | 'due_time' | 'location' | 'source' | 'completed_at'>;
+
+export async function insertActivity(tx: ActorTransaction, values: NewActivity) {
+    // Drizzle includes every column with DEFAULT. Explicit columns keep the INSERT within the app grants.
+    const result = await tx.execute<{ id: string }>(sql`INSERT INTO ${activities}
+        (owner_id, lead_id, deal_id, title, description, type, priority, status, due_date, due_time, location, source, completed_at)
+        VALUES (
+            COALESCE(${values.owner_id ?? null}::uuid, NULLIF(current_setting('app.user_id', true), '')::uuid),
+            ${values.lead_id ?? null}, ${values.deal_id ?? null}, ${values.title}, ${values.description ?? ''}, ${values.type},
+            ${values.priority ?? 'medium'}, ${values.status ?? 'pending'}, ${values.due_date ?? null},
+            ${values.due_time ?? null}, ${values.location ?? ''}, ${values.source ?? 'manual'},
+            ${values.completed_at?.toISOString() ?? null}
+        ) RETURNING id`);
+    const [row] = await tx.select().from(activities).where(activityById(result.rows[0].id));
     return row;
 }
 
@@ -105,10 +118,18 @@ export function openReminderActivities(tx: ActorTransaction, dealId?: string) {
             inArray(activities.status, openStatuses), dealId ? eq(activities.deal_id, dealId) : undefined));
 }
 
-export async function insertReminders(tx: ActorTransaction, rows: (typeof activityReminders.$inferInsert)[]) {
-    return rows.length ? tx.insert(activityReminders).values(rows).onConflictDoNothing({
-        target: [activityReminders.organization_id, activityReminders.deal_id, activityReminders.owner_id, activityReminders.rule_day, activityReminders.rule],
-    }).returning() : [];
+type NewReminder = Pick<typeof activityReminders.$inferInsert, 'owner_id' | 'deal_id' | 'rule' | 'rule_day' | 'expires_at'>;
+
+export async function insertReminders(tx: ActorTransaction, rows: NewReminder[]) {
+    if (!rows.length) return [];
+    const values = rows.map((row) => sql`(${row.owner_id}, ${row.deal_id}, ${row.rule},
+        ${row.rule_day}, ${row.expires_at.toISOString()})`);
+    const result = await tx.execute<{ id: string }>(sql`INSERT INTO ${activityReminders}
+        (owner_id, deal_id, rule, rule_day, expires_at) VALUES ${sql.join(values, sql`, `)}
+        ON CONFLICT (organization_id, deal_id, owner_id, rule_day, rule) DO NOTHING RETURNING id`);
+    if (!result.rows.length) return [];
+    return tx.select().from(activityReminders).where(and(eq(activityReminders.organization_id, organization),
+        inArray(activityReminders.id, result.rows.map(({ id }) => id))));
 }
 
 function reminderById(id: string) {
