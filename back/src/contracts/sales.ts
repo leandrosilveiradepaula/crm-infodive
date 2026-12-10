@@ -1,4 +1,5 @@
 import type { Profile } from './profile';
+import type { SalesAlert } from './sales-alerts';
 
 export type OrderStatus =
     | 'pedido_gerado'
@@ -51,6 +52,7 @@ export interface SalesOrder {
     created_at: string;
     updated_at: string;
     created_by: string;
+    alerts?: SalesAlert[];
     items?: SalesOrderItem[];
     installments?: SalesOrderInstallment[];
     commissions?: Array<Record<string, unknown>>;

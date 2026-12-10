@@ -205,6 +205,11 @@ export function OrdersTab({
                                                         <User className="w-3 h-3" />
                                                         {order.deal?.customer?.name || 'Cliente final'}
                                                     </span>
+                                                    {order.alerts?.map((alert) => (
+                                                        <span key={alert.id} className="text-metadata-ui text-warning-readable mt-1 ml-5">
+                                                            {alert.message}
+                                                        </span>
+                                                    ))}
                                                 </div>
                                             </td>
                                             <td className="px-5 py-3">
