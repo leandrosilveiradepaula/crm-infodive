@@ -105,7 +105,7 @@ export function ProposalPdfDocument({
         ),
         hardware: (
             <PdfHardwarePage
-                brand={brand} 
+                brand={brand}
                 products={sortedProducts}
                 simplifiedProductNames={simplifiedProductNames}
                 pdfColors={pdfColors}

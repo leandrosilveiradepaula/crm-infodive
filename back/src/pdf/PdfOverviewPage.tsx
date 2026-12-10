@@ -14,7 +14,7 @@ interface PdfOverviewPageProps {
     pdfStyles: PdfStyles;
 }
 
-export function PdfOverviewPage({ brand, 
+export function PdfOverviewPage({ brand,
     dealTitle, 
     aiSummary, 
     objectives = [], 
