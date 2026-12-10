@@ -80,7 +80,7 @@ export function requireCompleteCommercialRows<T>(data: T[] | null, count: number
     return data;
 }
 
-type OrderFilter = {dealId?:string; orderId?:string; invoicePath?:string; activeOnly?:boolean};
+type OrderFilter = {dealId?:string; orderId?:string; activeOnly?:boolean};
 
 /** Inner join for owners; managers retain genuine unlinked orders.
  * Check linked tenant/owner and every nested row before returning records. */
@@ -94,7 +94,6 @@ export async function readScopedOrderRows(db: SupabaseClient, scope: CommercialR
     if (!scope.viewAll) query = query.eq('deal.owner_id',scope.userId);
     if (filter.dealId !== undefined) query = query.eq('deal_id',filter.dealId);
     if (filter.orderId !== undefined) query = query.eq('id',filter.orderId);
-    if (filter.invoicePath !== undefined) query = query.eq('invoice_url',filter.invoicePath);
     if (filter.activeOnly) query = query.neq('status','comissao_paga');
     const {data,count,error} = await query.order('created_at',{ascending:false}).order('id',{ascending:false}).limit(1000);
     const rows = requireCompleteCommercialRows(data as ScopedOrderRow[] | null,count,error);

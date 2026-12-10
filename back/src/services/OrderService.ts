@@ -35,6 +35,7 @@ export function createOrdersService(deps: { runWithActor?: typeof withActor; now
             id: row.id, deal_id: row.deal_id, distributor_id: row.distributor_id, status: row.status,
             next_statuses: nextOrderStatuses(row.status), billing_entity: row.billing_entity,
             total_cents: numericToCents(row.total), currency: 'BRL', is_manual: row.is_manual, revision: row.revision,
+            invoice_number: row.invoice_number ?? null,
             billed_at: row.billed_at ? new Date(row.billed_at).toISOString() : null,
             delivered_at: row.delivered_at ? new Date(row.delivered_at).toISOString() : null,
             created_at: createdAt, updated_at: updatedAt, deal, seller_name: row.seller_name,
@@ -66,6 +67,10 @@ export function createOrdersService(deps: { runWithActor?: typeof withActor; now
 
     return {
         list,
+        async get(actor: Actor, id: string): Promise<OrderRecord> {
+            if (!permissionScope(actor.role, 'orders:read')) throw new CrmApiError('CRM_FORBIDDEN');
+            return run(actor, tx => read(tx, id));
+        },
         async alerts(actor: Actor): Promise<SalesAlert[]> {
             return (await list(actor)).flatMap(order => order.alerts);
         },

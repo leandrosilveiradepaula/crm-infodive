@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
+import { toast } from 'sonner';
+import { getInvoiceDownloadUrl } from '@/api-clients/sales';
 import { type OrderRecord, type OrderStatus } from '@/hooks/useSalesOrders';
 import { formatCurrency } from '@/utils/format';
 import {
@@ -10,6 +12,7 @@ import {
     DollarSign,
     Eye,
     FileCheck,
+    FileDown,
     FileText,
     Search,
     ShoppingBag,
@@ -84,8 +87,7 @@ export function OrdersTab({
     );
     const [searchTerm, setSearchTerm] = useState('');
     const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
-    const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
-    const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+    const [uploadOrderId, setUploadOrderId] = useState<string | null>(null);
 
     const filteredOrders = orders.filter((order) => {
         const matchesStatus =
@@ -102,9 +104,12 @@ export function OrdersTab({
         return matchesStatus && matchesSearch;
     });
 
-    const openInvoiceUpload = (orderId: string) => {
-        setSelectedOrderId(orderId);
-        setIsUploadModalOpen(true);
+    const openInvoice = async (orderId: string) => {
+        try {
+            window.open(await getInvoiceDownloadUrl(orderId), '_blank', 'noopener');
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Não foi possível abrir a nota fiscal.');
+        }
     };
 
     return (
@@ -223,8 +228,8 @@ export function OrdersTab({
                                                         size="sm"
                                                         onClick={(e) => {
                                                             e.stopPropagation();
-                                                            if (nextStatus === 'nf_emitida') {
-                                                                openInvoiceUpload(order.id);
+                                                            if (nextStatus === 'nf_emitida' && !order.invoice_number) {
+                                                                setUploadOrderId(order.id);
                                                             } else {
                                                                 onStatusUpdate(order, nextStatus);
                                                             }
@@ -247,13 +252,18 @@ export function OrdersTab({
                                                             icon: Eye,
                                                             onAction: () => setExpandedOrderId((prev) => (prev === order.id ? null : order.id)),
                                                         },
+                                                        order.invoice_number !== null && {
+                                                            label: 'Ver nota fiscal',
+                                                            icon: FileDown,
+                                                            onAction: () => void openInvoice(order.id),
+                                                        },
+                                                        canEdit && order.invoice_number === null && {
+                                                            label: 'Upload de NF',
+                                                            icon: FileCheck,
+                                                            onAction: () => setUploadOrderId(order.id),
+                                                        },
                                                         ...(canEdit
                                                             ? [
-                                                                  {
-                                                                      label: 'Upload de NF',
-                                                                      icon: FileCheck,
-                                                                      onAction: () => openInvoiceUpload(order.id),
-                                                                  },
                                                                   ...order.next_statuses.map((statusOption, index) => ({
                                                                       label: STATUS_CONFIG[statusOption].label,
                                                                       icon: STATUS_CONFIG[statusOption].icon,
@@ -307,9 +317,8 @@ export function OrdersTab({
             </div>
 
             <InvoiceUploadModal
-                open={isUploadModalOpen}
-                orderId={selectedOrderId}
-                onOpenChange={setIsUploadModalOpen}
+                order={orders.find((order) => order.id === uploadOrderId) ?? null}
+                onOpenChange={(open) => { if (!open) setUploadOrderId(null); }}
                 onSuccess={onReload}
             />
         </div>

@@ -32,4 +32,4 @@ export { activities, activityReminders, type ActivityRow, type ActivityReminderR
 export { opportunityItems, type OpportunityItemRow } from './opportunity-items';
 export { campaigns, type CampaignRow } from './campaigns';
 export { planningScenarios, type PlanningScenarioRow } from './planning-scenarios';
-export { salesOrders, salesOrderItems, type SalesOrderRow } from './sales-orders';
+export { salesOrders, salesOrderItems, salesOrderInstallments, type SalesOrderRow } from './sales-orders';

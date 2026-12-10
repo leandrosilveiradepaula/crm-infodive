@@ -1,4 +1,3 @@
-import { createRequire } from 'node:module';
 import { createDomainRpcHandler, declareRpcOperation } from './rpc-handler';
 import { getSalesAlertsArgsSchema } from '../contracts/sales-alerts';
 import {
@@ -6,9 +5,14 @@ import {
     type ManualOrderInput, type OrderStatusChange,
 } from '../contracts/order';
 import { CrmApiError } from '../contracts/api-rpc';
+import {
+    attachInvoiceArgsSchema, invoiceDownloadArgsSchema, previewInvoiceArgsSchema, requestInvoiceUploadArgsSchema,
+    type AttachInvoiceInput, type InvoiceUploadInput,
+} from '../contracts/invoice';
 import type { Actor, ActorTransaction, withActor } from '../db/actor';
 import { canCreateManualOrder } from '../domain/order';
 import { requireRequestActor } from '../lib/request-actor';
+import { createInvoiceService } from '../services/InvoiceService';
 import { createOrdersService } from '../services/OrderService';
 import { SalesService } from '../services/SalesService';
 import { requireSessionContext } from '../lib/auth-server';
@@ -21,17 +25,8 @@ import {
 import { DocumentService } from '../services/DocumentService';
 import type { DocumentCategory } from '../contracts/document';
 import { createAdminClient } from '../lib/supabase/admin';
-import { InvoiceExtractionError, parseInvoicePdfText, parseInvoiceXml } from '../lib/invoice-extraction';
-import { commercialRpcError } from '../lib/commercial-rpc-errors';
-import { readCommercialScope, readScopedOrderRows } from '../lib/commercial-read-scope';
-import {
-    reserveStorageUpload,
-    confirmedStorageLinkRejection,
-    queueRejectedStorageUpload,
-} from '../lib/storage-upload-intent';
+import { readCommercialScope } from '../lib/commercial-read-scope';
 import { logOperationalError } from '../lib/operational-telemetry';
-
-const localRequire = createRequire(import.meta.url);
 
 export async function updateInstallmentStatusAction(installmentId: string, status: string) {
     try {
@@ -43,149 +38,6 @@ export async function updateInstallmentStatusAction(installmentId: string, statu
     } catch (error) {
         logOperationalError('sales.installments.update', error);
         return { success: false as const, error: 'Não foi possível processar a operação de vendas.' };
-    }
-}
-
-export async function processInvoiceAction(orderId: string, formData: FormData) {
-    try {
-        const { organizationId, userId } = await requirePermission('deals:edit');
-        const file = formData.get('file');
-        const confirmSave = formData.get('confirmSave') === 'true';
-        if (!(file instanceof File) || !file.size || file.size > 25 * 1024 * 1024) {
-            return { success: false as const, error: 'Arquivo ausente ou acima do limite permitido.' };
-        }
-        const fileExt = file.name.split('.').pop()?.toLowerCase();
-        if (fileExt !== 'xml' && fileExt !== 'pdf') {
-            return { success: false as const, error: 'Somente XML de NF-e ou DANFE PDF são aceitos.' };
-        }
-        const supabase = createAdminClient();
-        // Validate the order and tenant before parsing or writing any files.
-        const scope = await readCommercialScope(supabase, { userId, organizationId });
-        const orders = await readScopedOrderRows(supabase, scope, { orderId });
-        if (orders.length !== 1) {
-            return { success: false as const, error: 'Pedido não encontrado ou acesso negado.' };
-        }
-        const order = orders[0];
-        const arrayBuffer = await file.arrayBuffer();
-        const bytes = Buffer.from(arrayBuffer);
-        const extractedData =
-            fileExt === 'xml'
-                ? parseInvoiceXml(bytes.toString('utf8'))
-                : await (async () => {
-                      if (bytes.subarray(0, 5).toString('ascii') !== '%PDF-') {
-                          throw new InvoiceExtractionError('PDF inválido.');
-                      }
-                      try {
-                          const pdfParse = localRequire('pdf-parse') as (
-                              input: Buffer,
-                          ) => Promise<{ text: string }>;
-                          const data = await pdfParse(bytes);
-                          return parseInvoicePdfText(data.text);
-                      } catch (error) {
-                          if (error instanceof InvoiceExtractionError) throw error;
-                          throw new InvoiceExtractionError(
-                              'Não foi possível ler o PDF. Utilize o XML da NF-e.',
-                          );
-                      }
-                  })();
-        // Analysis is read-only; confirmation re-parses the supplied bytes.
-        if (!confirmSave) {
-            return { success: true as const, extractedData, fileUrl: null, warning: undefined };
-        }
-        if (order.invoice_url) {
-            return {
-                success: false as const,
-                error: 'O pedido já possui nota fiscal. Revise o registro antes de importar novamente.',
-            };
-        }
-        if (extractedData.boletos.length) {
-            const { data: existing, error } = await supabase
-                .from('sales_order_installments')
-                .select('id')
-                .eq('sales_order_id', orderId)
-                .eq('organization_id', organizationId)
-                .limit(1);
-            if (error || !Array.isArray(existing)) {
-                return { success: false as const, error: 'Não foi possível verificar as parcelas do pedido.' };
-            }
-            if (existing.length) {
-                return {
-                    success: false as const,
-                    error: 'Já existem parcelas no pedido. Revise-as antes de importar a nota.',
-                };
-            }
-        }
-        const fileName = `${organizationId}/invoices/${orderId}_${crypto.randomUUID()}.${fileExt}`;
-        const contentType = fileExt === 'xml' ? 'application/xml' : 'application/pdf';
-        const intent = await reserveStorageUpload(supabase, {
-            organizationId,
-            userId,
-            entityType: 'invoice',
-            entityId: orderId,
-            path: fileName,
-        });
-        const { error: uploadError } = await supabase.storage
-            .from('documents')
-            .upload(fileName, arrayBuffer, { contentType, upsert: false });
-        if (uploadError) {
-            return { success: false as const, error: 'Não foi possível armazenar a nota fiscal.' };
-        }
-
-        const installments = extractedData.boletos.map((i) => ({
-            dueDate: i.dueDate.split('/').reverse().join('-'),
-            amount: i.amount,
-        }));
-        const { data: linked, error: linkError } = await supabase.rpc('crm_link_invoice_atomic', {
-            p_org: organizationId,
-            p_actor: userId,
-            p_order: orderId,
-            p_expected_status: order.status,
-            p_path: fileName,
-            p_number: extractedData.number,
-            p_installments: installments,
-        });
-        if (linkError || linked?.success !== true) {
-            // Storage is not part of the relational transaction. On ambiguous
-            // transport failure retain the object, never delete a possibly linked invoice.
-            if (confirmedStorageLinkRejection(linkError)) {
-                await queueRejectedStorageUpload(supabase, organizationId, userId, intent);
-            }
-            return {
-                success: false as const,
-                error: commercialRpcError(
-                    linkError,
-                    'Gravação da nota não confirmada. Recarregue o pedido antes de tentar novamente.',
-                ),
-            };
-        }
-        let warning: string | undefined;
-        if (order.deal_id) {
-            try {
-                await DocumentService.uploadDocument(
-                    userId,
-                    organizationId,
-                    'deal',
-                    order.deal_id,
-                    {
-                        name: file.name,
-                        type: contentType,
-                        size: file.size,
-                        arrayBuffer,
-                    },
-                    { category: 'nf', description: `Nota Fiscal do pedido ${orderId}` },
-                );
-            } catch {
-                warning =
-                    'Nota vinculada ao pedido; cópia na pasta de documentos da oportunidade não confirmada.';
-            }
-        }
-        return { success: true as const, extractedData, fileUrl: fileName, warning };
-    } catch (error) {
-        if (error instanceof InvoiceExtractionError) {
-            return { success: false as const, error: error.message };
-        }
-        logOperationalError('sales.invoice.process', error);
-        return { success: false as const, error: 'Não foi possível processar a nota fiscal.' };
     }
 }
 
@@ -323,29 +175,15 @@ export async function deleteSalesDocument(documentId: string) {
     return await DocumentService.deleteDocument(userId, organizationId, documentId);
 }
 
-export async function getSignedUrlForRawPath(filePath: string) {
-    const { organizationId, userId } = await requireSessionContext();
-    // Prefix alone is not authorization; the linked order must be visible.
-    if (typeof filePath !== 'string' || filePath.length > 1000 || !filePath.startsWith(`${organizationId}/`)) {
-        throw new Error('Acesso negado: o arquivo não pertence à sua organização.');
-    }
-
-    const supabase = createAdminClient();
-    const scope = await readCommercialScope(supabase, { userId, organizationId });
-    const orders = await readScopedOrderRows(supabase, scope, { invoicePath: filePath });
-    if (orders.length !== 1) throw new Error('Nota fiscal não encontrada ou acesso negado.');
-    const { data, error } = await supabase.storage.from('documents').createSignedUrl(filePath, 300);
-
-    if (error || !data?.signedUrl) {
-        throw new Error('Erro ao gerar link seguro para o arquivo.');
-    }
-
-    return data.signedUrl;
-}
-
-export function createSalesApi(deps: { requestActor?: () => Promise<Actor>; service?: ReturnType<typeof createOrdersService>; runWithActor?: typeof withActor } = {}) {
+export function createSalesApi(deps: {
+    requestActor?: () => Promise<Actor>;
+    service?: ReturnType<typeof createOrdersService>;
+    invoices?: ReturnType<typeof createInvoiceService>;
+    runWithActor?: typeof withActor;
+} = {}) {
     const requestActor = deps.requestActor ?? requireRequestActor;
     const service = deps.service ?? createOrdersService();
+    const invoices = deps.invoices ?? createInvoiceService();
     return createDomainRpcHandler('sales', {
         getSalesOrders: declareRpcOperation({ kind: 'read', schema: listOrdersArgsSchema,
             handler: async (dealId?: string) => service.list(await requestActor(), dealId) }),
@@ -362,8 +200,15 @@ export function createSalesApi(deps: { requestActor?: () => Promise<Actor>; serv
             handler: async (id: string, change: OrderStatusChange) => service.updateStatus(await requestActor(), id, change) }),
         deleteSalesOrder: declareRpcOperation({ kind: 'write', schema: deleteDraftOrderArgsSchema,
             handler: async (id: string, revision: number) => service.deleteDraft(await requestActor(), id, revision) }),
+        requestInvoiceUpload: declareRpcOperation({ kind: 'write', schema: requestInvoiceUploadArgsSchema,
+            handler: async (orderId: string, file: InvoiceUploadInput) => invoices.requestUpload(await requestActor(), orderId, file) }),
+        previewInvoice: declareRpcOperation({ kind: 'write', schema: previewInvoiceArgsSchema,
+            handler: async (orderId: string, fileId: string) => invoices.preview(await requestActor(), orderId, fileId) }),
+        attachInvoice: declareRpcOperation({ kind: 'write', schema: attachInvoiceArgsSchema,
+            handler: async (orderId: string, input: AttachInvoiceInput) => invoices.attach(await requestActor(), orderId, input) }),
+        getInvoiceDownloadUrl: declareRpcOperation({ kind: 'read', schema: invoiceDownloadArgsSchema,
+            handler: async (orderId: string) => invoices.downloadUrl(await requestActor(), orderId) }),
         updateInstallmentStatusAction,
-        processInvoiceAction,
         convertDealToSalesOrdersAction,
         downloadDistributorOrderAction,
         getAllInstallmentsAction,
@@ -371,7 +216,6 @@ export function createSalesApi(deps: { requestActor?: () => Promise<Actor>; serv
         uploadSalesOrderDocument,
         getSalesDocumentSignedUrl,
         deleteSalesDocument,
-        getSignedUrlForRawPath,
     }, { withActor: deps.runWithActor });
 }
 
