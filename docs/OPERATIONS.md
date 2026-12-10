@@ -68,6 +68,8 @@ Para verificar: `supabase migration list --linked` ou `select version from supab
 
 ## 4. Como aplicar uma migration em produção
 
+**História 9.1 — regras de comissão no banco novo:** `0010_commission_rules` cria regras por Vendedor, categoria e classificação `new`/`base` (valor de domínio, sem vínculo com a tabela de Contas da 5.1), em pontos-base. A tabela usa FORCE RLS, apenas Admin da Organização lê/escreve pelo app, grants por coluna e o gatilho de ator existente. `/api/crm/commission-rules` usa a matriz `commission_rules:*`, revisão para conflito de edição e auditoria na mesma transação. O cálculo novo em `domain/commission.ts` usa centavos e intermediários inteiros, arredondando apenas os totais finais, meio para cima (empates negativos afastam de zero); o adaptador legado preserva os valores subcentavo congelados na 1.3 até o porte do front na 9.2. A migração dos JSONs `profiles.commission_rules` do Supabase legado pertence ao cutover humano do Épico 11; nenhum dado hospedado foi lido ou alterado nesta história.
+
 Só um humano faz isso, numa janela combinada:
 
 1. Backup: `supabase db dump`. Ele não inclui `auth` nem `storage`, e não há PITR no plano atual.
