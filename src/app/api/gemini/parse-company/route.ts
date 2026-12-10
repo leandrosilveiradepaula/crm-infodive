@@ -35,7 +35,7 @@ async function handlePOST(req: Request) {
             }
         }
 
-        if (text) {
+        if (text?.trim()) {
             promptParts.push(`Texto extraído/fornecido:\n"""\n${text}\n"""`);
         }
 
@@ -76,6 +76,10 @@ async function handlePOST(req: Request) {
         }
         `);
 
+        // Match the provider policy's UTF-8 text budget, including instructions.
+        if (promptParts.reduce((size, part) => size + (typeof part === 'string' ? Buffer.byteLength(part, 'utf8') : 0), 0) > 55000) {
+            return NextResponse.json({ error: 'Entrada acima do limite.' }, { status: 413 });
+        }
         const parsed = await generateExternalPartsJson('company-extraction',promptParts,4096) as any;
         try {
             if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid extraction');

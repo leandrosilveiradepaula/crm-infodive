@@ -45,6 +45,8 @@ describe.each(routes)('$name extraction input boundary', ({ feature, operation, 
         const text = await post(request({ [field]: ' Example ', image: null }));
         expect(text.status).toBe(200);
         expect((await text.json()).data.name).toBe('Example');
+        // Fetch response bodies are single-use; the second request needs its own response.
+        mocks.fetch.mockResolvedValueOnce(reply());
         const image = await post(request({ [field]: ' \n ', image: 'data:image/png;base64,YWJj' }));
         expect(image.status).toBe(200);
         expect((await image.json()).data.name).toBe('Example');
@@ -84,5 +86,46 @@ describe.each(routes)('$name extraction input boundary', ({ feature, operation, 
         mocks.session.mockRejectedValueOnce(new Error('private session detail'));
         expect((await post(request({ [field]: 'Example' }))).status).toBe(401);
         expect(mocks.fetch).not.toHaveBeenCalled();
+    });
+});
+
+describe.each(routes)('$name extraction UTF-8 budget', ({ feature, operation, post, field }) => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+        mocks.session.mockResolvedValue({ userId: 'actor', organizationId: 'org' });
+        vi.stubGlobal('fetch', mocks.fetch);
+        vi.stubEnv('CRM_ALLOW_EXTERNAL_AI_FEATURES', feature);
+        vi.stubEnv('CRM_GEMINI_MODEL', 'gemini-test');
+        vi.stubEnv('GEMINI_API_KEY', 'synthetic-key');
+        vi.spyOn(console, 'info').mockImplementation(() => {});
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+    });
+
+    it('rejects text exceeding the provider byte budget as a client error before provider access', async () => {
+        const response = await post(request({ [field]: '😀'.repeat(20000), image: null }));
+        expect(response.status).toBe(413);
+        expect(await response.json()).toEqual({ error: 'Entrada acima do limite.' });
+        const id = response.headers.get('X-CRM-Request-Id');
+        expect(id).toBeTruthy();
+        expect(console.info).toHaveBeenCalledWith(expect.stringContaining(`"operation":"${operation}"`));
+        expect(console.info).toHaveBeenCalledWith(expect.stringContaining(`"requestId":"${id}"`));
+        expect(mocks.fetch).not.toHaveBeenCalled();
+        expect(console.error).not.toHaveBeenCalled();
+    });
+
+    it('omits whitespace-only text when a valid image is provided', async () => {
+        mocks.fetch.mockResolvedValueOnce(reply());
+        const response = await post(request({ [field]: '\u3000'.repeat(20000), image: 'data:image/png;base64,YWJj' }));
+        expect(response.status).toBe(200);
+        expect((await response.json()).data.name).toBe('Example');
+        expect(mocks.fetch).toHaveBeenCalledTimes(1);
+        const parts = JSON.parse(mocks.fetch.mock.calls[0][1].body).contents[0].parts;
+        expect(parts).toContainEqual({ inlineData: { mimeType: 'image/png', data: 'YWJj' } });
+        expect(parts.some((part: { text?: string }) => part.text?.includes('\u3000'))).toBe(false);
     });
 });
