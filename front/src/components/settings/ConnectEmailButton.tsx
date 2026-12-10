@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Mail, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { connectMailbox } from '@/api-clients/mail';
 
 export function ConnectEmailButton() {
     const [loading, setLoading] = useState(false);
@@ -11,17 +12,8 @@ export function ConnectEmailButton() {
     const handleConnect = async () => {
         setLoading(true);
         try {
-            const response = await fetch('/api/emails/connect', {
-                credentials: 'same-origin',
-            });
-            const payload = (await response.json().catch(() => ({}))) as {
-                url?: string;
-                error?: string;
-            };
-            if (!response.ok || !payload.url) {
-                throw new Error(payload.error || 'Não foi possível iniciar a conexão Microsoft.');
-            }
-            window.location.assign(payload.url);
+            const { url } = await connectMailbox();
+            window.location.assign(url);
         } catch (error: unknown) {
             toast.error(
                 error instanceof Error && error.message

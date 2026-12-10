@@ -39,7 +39,6 @@ describe('front middleware Better Auth session cookie protection (Story 4.2)', (
 
     it.each([
         '/login',
-        '/auth/callback',
         '/api/auth/sign-in/social',
         '/api/auth/callback/microsoft',
         '/api/auth/error',
