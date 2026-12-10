@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { contactCreateInputSchema } from '../src/contracts/contact';
 import { normalizeContactFields } from '../src/domain/contact-validation';
 import { createContactsService } from '../src/services/ContactService';
+import { serializeContactRow } from '../src/repositories/contacts-repository';
+import type { ContactRow } from '../src/db/schema';
 import type { Actor } from '../src/db/actor';
 
 const account = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -25,5 +27,11 @@ describe('contact validation and authorization', () => {
         await expect(service.remove({ ...operations, role: 'vendedor' } as Actor, {})).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
         await expect(service.create({ ...operations, role: 'admin' } as Actor, { name: 'Sem Conta' })).rejects.toMatchObject({ code: 'CRM_VALIDATION' });
         expect(runWithActor).not.toHaveBeenCalled();
+    });
+    it('serializes the row of a raw INSERT, whose timestamps arrive from the driver as text', () => {
+        const row = { id: account, organization_id: account, account_id: account, name: 'Contato', email: '', mobile_phone: '',
+            landline_phone: '', role: '', linkedin: '', is_primary: false, revision: 0,
+            created_at: '2026-12-10 12:15:10.885+00', updated_at: new Date('2026-12-10T12:15:10.885Z') } as unknown as ContactRow;
+        expect(serializeContactRow(row)).toMatchObject({ created_at: '2026-12-10T12:15:10.885Z', updated_at: '2026-12-10T12:15:10.885Z' });
     });
 });

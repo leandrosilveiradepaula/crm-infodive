@@ -6,9 +6,10 @@ import { accounts, contacts, type ContactRow } from '../db/schema';
 import type { AccountLinkChecker } from './accounts-repository';
 import { appendAuditEvent } from './audit-events-repository';
 
+/** O INSERT cru devolve timestamps como texto; as consultas do Drizzle devolvem Date. */
 export function serializeContactRow(row: ContactRow): ContactRecord {
     return contactRecordSchema.parse({ ...row,
-        created_at: row.created_at.toISOString(), updated_at: row.updated_at.toISOString(),
+        created_at: new Date(row.created_at).toISOString(), updated_at: new Date(row.updated_at).toISOString(),
     });
 }
 

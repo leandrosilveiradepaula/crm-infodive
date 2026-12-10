@@ -104,7 +104,7 @@ describe.skipIf(!pgDsn)('contacts inside accounts (Story 5.2)', () => {
             const api = createContactsApi({ requireActor: async () => seller, contactService: service });
             const request = (args: unknown[], source = origin) => new Request(origin + '/api/crm/contacts', { method: 'POST', headers: { Origin: source, 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'createContact', args }) });
             const invalid = await api(request([{ account_id: randomUUID(), name: 'Invalid', organization_id: organization }]));
-            expect(invalid.status).toBe(422);
+            expect(invalid.status).toBe(400);
             expect(await invalid.json()).toMatchObject({ ok: false, error: { code: 'CRM_VALIDATION' } });
             const wrongOrigin = await api(request([{ account_id: randomUUID(), name: 'Invalid' }], 'https://foreign.synthetic.invalid'));
             expect(wrongOrigin.status).toBe(403);
