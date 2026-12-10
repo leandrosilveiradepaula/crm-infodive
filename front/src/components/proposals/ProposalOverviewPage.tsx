@@ -1,3 +1,4 @@
+import { useProposalBrand } from './ProposalBrandContext';
 import { proposalDocumentPrimitives, proposalDocumentBand } from '@/design-system/proposal-document-colors';
 import React from 'react';
 
@@ -16,6 +17,7 @@ export function ProposalOverviewPage({
     themeAccent,
     layout = 'portrait'
 }: ProposalOverviewPageProps & { aiSummary?: string; themePrimary?: string; themeAccent?: string; layout?: 'portrait' | 'landscape' }) {
+    const brand = useProposalBrand();
     const primaryColor = themePrimary || proposalDocumentPrimitives.defaultPrimary;
     const accentColor = themeAccent || proposalDocumentPrimitives.defaultAccent;
     
@@ -53,8 +55,8 @@ export function ProposalOverviewPage({
             <div style={{ marginBottom: isLandscape ? '25px' : '50px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: isLandscape ? '20px' : '40px' }}>
                     <img
-                        src="/assets/logo-infodive.png"
-                        alt="Infodive"
+                        src={brand.logoUrl}
+                        alt={brand.name}
                         style={{ height: '42px' }}
                     />
                 </div>
@@ -175,7 +177,7 @@ export function ProposalOverviewPage({
                 color: proposalDocumentPrimitives.gray400,
                 fontSize: '11px'
             }}>
-                Infodive IT Solutions - Confidencial
+                {brand.name} - Confidencial
             </div>
         </div>
     );

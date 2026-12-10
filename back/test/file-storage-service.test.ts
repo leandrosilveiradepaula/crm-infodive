@@ -158,12 +158,12 @@ describe('FileStorageService lifecycle and authorization (AD-11, Story 3.7)', ()
 
     it('serializes denied file operations in the CRM_FORBIDDEN envelope', async () => {
         const { service } = createInMemoryDeps();
-        const handler = createDomainRpcHandler('proposals', {
+        const handler = createDomainRpcHandler('sales', {
             denied: () => service.deleteFile(SELLER_A1, { file_id: ENTITY_ID }),
         });
         vi.stubEnv('SITE_URL', 'http://localhost');
         try {
-            const response = await handler(new Request('http://localhost/api/crm/proposals', {
+            const response = await handler(new Request('http://localhost/api/crm/sales', {
                 method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'http://localhost' },
                 body: JSON.stringify({ op: 'denied', args: [] }),
             }));

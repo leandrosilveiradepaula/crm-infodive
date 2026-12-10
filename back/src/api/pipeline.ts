@@ -9,20 +9,16 @@ import { createOpportunityArgsSchema, deleteOpportunityArgsSchema, listOpportuni
 import type { ClosingEvidenceUploadInput, CreateOpportunityInput, UpdateOpportunityInput } from '../contracts/opportunity';
 import { requireSessionContext } from '../lib/auth-server';
 import { requirePermission } from '../lib/server-authorization';
-import { createAdminClient } from '../lib/supabase/admin';
-import { logOperationalError } from '../lib/operational-telemetry';
 import { createOpportunitiesService, DealService } from '../services/DealService';
 import { createClosingEvidenceService } from '../services/ClosingEvidenceService';
-import { ProposalService } from '../services/ProposalService';
 import { AccountService } from '../services/AccountService';
 import { ContactService } from '../services/ContactService';
 import { createProductService } from '../services/ProductService';
 import { DocumentService } from '../services/DocumentService';
 import { HandoverService } from '../services/HandoverService';
 import type { DocumentCategory } from '../contracts/document';
-import type { Deal, DealProduct } from '../contracts/deal';
+import type { DealProduct } from '../contracts/deal';
 import type { Contact } from '../contracts/contact';
-import type { Proposal } from '../contracts/proposal';
 import type { Handover } from '../contracts/handover';
 
 export async function getAccountContacts(accountId?: string | null): Promise<Contact[]> {
@@ -71,28 +67,6 @@ export async function reorderDealProducts(items: { id: string; display_order: nu
 export async function bulkAddDealProducts(dealId: string, products: Partial<DealProduct>[]) {
     const { userId, organizationId } = await requirePermission('deals:edit');
     return await DealService.bulkAddDealProducts(userId, dealId, organizationId, products);
-}
-
-export async function fetchProposals(dealId: string) {
-    const { userId, organizationId } = await requireSessionContext();
-    return await ProposalService.fetchProposals(userId, dealId, organizationId);
-}
-
-export async function deleteProposal(id: string, dealId?: string) {
-    void dealId;
-    const { userId, organizationId } = await requireSessionContext();
-    await ProposalService.deleteProposal(userId, id, organizationId);
-    return true;
-}
-
-export async function createProposal(payload: Partial<Proposal> | Record<string, unknown>) {
-    const { userId, organizationId } = await requireSessionContext();
-    return await ProposalService.createProposal(userId, organizationId, payload as Partial<Proposal>);
-}
-
-export async function updateProposal(proposalId: string, updates: Partial<Proposal>) {
-    const { userId, organizationId } = await requireSessionContext();
-    return await ProposalService.updateProposal(userId, proposalId, organizationId, updates);
 }
 
 export async function getOrCreateRoom(dealId: string) {
@@ -160,60 +134,6 @@ export async function updateHandover(id: string, updates: Partial<Handover>) {
     return await HandoverService.updateHandover(userId, id, organizationId, updates);
 }
 
-// Proposal Editor
-
-export async function fetchDealForEditor(dealId: string) {
-    const { organizationId } = await requireSessionContext();
-
-    const supabase = createAdminClient();
-    const { data: deal, error } = await supabase
-        .from('deals')
-        .select('*, deal_products(*)')
-        .eq('id', dealId)
-        .eq('organization_id', organizationId)
-        .single();
-
-    if (error || !deal) {
-        throw new Error('Deal not found or access denied');
-    }
-
-    if (deal.owner_id) {
-        const { data: profile } = await supabase
-            .from('profiles')
-            .select('full_name')
-            .eq('id', deal.owner_id)
-            .single();
-        if (profile) {
-            deal.owner = profile.full_name;
-        }
-    }
-
-    return deal as unknown as Deal;
-}
-
-export async function fetchDistributorsForEditor() {
-    const { organizationId } = await requireSessionContext();
-
-    const supabase = createAdminClient();
-    const { data, error } = await supabase
-        .from('accounts')
-        .select(`
-            id, name, cnpj, payment_terms, logo_url, 
-            account_branches(id, name, cnpj), 
-            account_contacts(id, name, email, mobile_phone, landline_phone, role)
-        `)
-        .eq('organization_id', organizationId)
-        .eq('relationship_type', 'Distribuidor')
-        .order('name');
-
-    if (error) {
-        logOperationalError('actions.proposal_editor.fetch_distributors', error);
-        return [];
-    }
-
-    return data || [];
-}
-
 export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; service?: ReturnType<typeof createOpportunitiesService>; evidence?: ReturnType<typeof createClosingEvidenceService>; runWithActor?: typeof withActor } = {}) {
     const requestActor = deps.requestActor ?? requireRequestActor;
     const service = deps.service ?? createOpportunitiesService();
@@ -262,10 +182,6 @@ export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; s
     updateDealProduct,
     reorderDealProducts,
     bulkAddDealProducts,
-    fetchProposals,
-    deleteProposal,
-    createProposal,
-    updateProposal,
     getOrCreateRoom,
     getDealDocuments,
     uploadDealDocument,
@@ -274,8 +190,6 @@ export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; s
     getHandover,
     createHandover,
     updateHandover,
-    fetchDealForEditor,
-    fetchDistributorsForEditor,
     }, { withActor: deps.runWithActor });
 }
 export const handlePipelineApi = createPipelineApi();
