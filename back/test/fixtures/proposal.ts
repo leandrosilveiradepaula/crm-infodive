@@ -36,3 +36,43 @@ export function proposalDetail(): ProposalDetail {
         },
     };
 }
+
+/** Every FR-16 section filled with a distinct marker, billed by the Organization and by a Distributor. */
+export function fullProposalDetail(): ProposalDetail {
+    const detail = proposalDetail();
+    const base = detail.document.items[0]!;
+    const distributorId = '55555555-5555-4555-8555-555555555555';
+    detail.document = {
+        ...detail.document,
+        deal_title: 'QAPROJETO', customer_name: 'QACLIENTE',
+        brand: { ...detail.document.brand, name: 'QAMARCA' },
+        distributors: [{ id: distributorId, name: 'QADISTRIBUIDOR', cnpj: '11.111.111/0001-11', payment_terms: 'QAPRAZO30; QAPRAZO60', account_branches: [] }],
+        items: [
+            {
+                ...base, name: 'QASERVIDOR', sku: 'QASKU-1',
+                description: JSON.stringify([{ id: '1', description: 'QAESPECIFICACAO', quantity: 1, unit_price: 0, is_visible_on_proposal: true }]),
+            },
+            {
+                ...base, id: '66666666-6666-4666-8666-666666666666', name: 'QALICENCA', category: 'Software',
+                pricing_model: 'monthly', quantity: 1, unit_price_cents: 40_000, distributor_id: distributorId,
+            },
+            { ...base, id: '77777777-7777-4777-8777-777777777777', name: 'QAOPCIONAL', is_optional: true, quantity: 1, unit_price_cents: 9_900 },
+        ],
+        content: {
+            ...detail.document.content,
+            activeSections: ['cover', 'confidentiality', 'overview', 'hardware', 'software', 'investment', 'differentials', 'custom_notes'],
+            editableTexts: {
+                ...detail.document.content.editableTexts,
+                proposalTitle: 'QATITULO', confidentialityText: 'QACONFIDENCIAL',
+                differentials: [{ title: 'QADIFERENCIAL', description: 'QADIFERENCIALDESC', icon: '' }],
+                customNotesTitle: 'QANOTASTITULO', customNotesContent: 'QANOTAS',
+            },
+            config: { ...detail.document.content.config, includeAISummary: true },
+            aiSummary: 'QARESUMO',
+            objectives: [{ number: '01', title: 'QAOBJETIVO', description: 'QAOBJETIVODESC' }],
+            softwareHighlights: [{ title: 'QADESTAQUE', value: 'QADESTAQUEDESC' }],
+            benefitTiles: [{ value: '1', label: 'QABENEFICIO' }],
+        },
+    };
+    return detail;
+}

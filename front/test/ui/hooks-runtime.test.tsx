@@ -1,8 +1,7 @@
 import { permissionsForRole } from '../../../back/src/domain/permission-matrix';
 import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { Packer } from 'docx';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Activity } from '@crm/back/contracts/activity';
 import type { ReportingDeal } from '@crm/back/contracts/analytics';
 import type { AuthContextType, Profile, Role } from '@crm/back/contracts/auth';
@@ -12,17 +11,13 @@ import { AuthContext } from '@/components/providers/AuthProvider';
 import { useActivities } from '@/hooks/useActivities';
 import { useDeals } from '@/hooks/useDeals';
 import { usePermissions } from '@/hooks/usePermissions';
-import { useProposalDocx } from '@/hooks/useProposalDocx';
 import { useProposalEditorState } from '@/hooks/useProposalEditorState';
 import { useReports } from '@/hooks/useReports';
 import { useSalesOrders } from '@/hooks/useSalesOrders';
-import type { DocxProposalInput } from '@/utils/proposalDocxBuilder';
 
 const mocks = vi.hoisted(() => ({
     toastSuccess: vi.fn(),
     toastError: vi.fn(),
-    toastLoading: vi.fn(() => 'toast-id-1'),
-    saveAs: vi.fn(),
 
     // pipeline
     getPipelineData: vi.fn(),
@@ -53,12 +48,7 @@ vi.mock('sonner', () => ({
     toast: {
         success: mocks.toastSuccess,
         error: mocks.toastError,
-        loading: mocks.toastLoading,
     },
-}));
-
-vi.mock('file-saver', () => ({
-    saveAs: mocks.saveAs,
 }));
 
 vi.mock('@/api-clients/pipeline', () => ({
@@ -677,73 +667,5 @@ describe('useReports', () => {
 
         expect(result.current.error).toBe('Não foi possível consultar os indicadores.');
         expect(result.current.stats).toBeNull();
-    });
-});
-
-describe('useProposalDocx', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-    });
-
-    afterEach(() => {
-        vi.restoreAllMocks();
-        vi.unstubAllGlobals();
-    });
-
-    it('rejects proposals missing content and generates + saves DOCX for valid proposals', async () => {
-        const fetchMock = vi.fn().mockResolvedValue({
-            ok: false,
-            status: 404,
-            arrayBuffer: async () => new ArrayBuffer(0),
-        });
-        vi.stubGlobal('fetch', fetchMock);
-
-        const fakeBlob = new Blob(['docx-bytes'], {
-            type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        });
-        const toBlobSpy = vi.spyOn(Packer, 'toBlob').mockResolvedValue(fakeBlob);
-
-        const { result } = renderHook(() => useProposalDocx());
-
-        await act(async () => {
-            await result.current.handleDownloadDocx({ title: 'Sem conteúdo' });
-        });
-        expect(mocks.toastError).toHaveBeenCalledWith(
-            'Conteúdo da proposta não disponível para geração de DOCX.',
-        );
-        expect(mocks.saveAs).not.toHaveBeenCalled();
-
-        const validProposal: DocxProposalInput = {
-            id: 'prop-1',
-            title: 'Proposta Infra',
-            company_name: 'Acme Tech',
-            products_json: [makeDealProduct()],
-            content: {
-                activeSections: ['cover', 'investment'],
-                editableTexts: { proposalTitle: 'Infraestrutura 2026' },
-                config: { includeCover: true, includeInvestment: true },
-            },
-        };
-
-        await act(async () => {
-            await result.current.handleDownloadDocx(validProposal);
-        });
-
-        expect(toBlobSpy).toHaveBeenCalledTimes(1);
-        expect(mocks.saveAs).toHaveBeenCalledWith(fakeBlob, 'Proposta-Infodive-Acme-Tech.docx');
-        expect(mocks.toastSuccess).toHaveBeenCalledWith(
-            'Documento Word de Alta Fidelidade gerado!',
-            { id: 'toast-id-1' },
-        );
-        expect(result.current.generatingDocx).toBe(false);
-
-        toBlobSpy.mockRejectedValueOnce(new Error('Packer failure'));
-        await act(async () => {
-            await result.current.handleDownloadDocx(validProposal);
-        });
-        expect(mocks.toastError).toHaveBeenCalledWith('Falha ao gerar o Word Premium.', {
-            id: 'toast-id-1',
-        });
-        expect(result.current.generatingDocx).toBe(false);
     });
 });

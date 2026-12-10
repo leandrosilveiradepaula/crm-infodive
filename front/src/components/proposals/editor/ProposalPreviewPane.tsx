@@ -10,7 +10,6 @@ import type {
     SectionId,
     SectionDef,
     EditableTexts,
-    EditorConfig,
     BillingOverride,
     ObjectiveItem,
 } from '@/hooks/useProposalEditorState';
@@ -175,97 +174,4 @@ function PagePreview({
         default:
             return null;
     }
-}
-
-interface ProposalEditorPptHiddenRenderProps {
-    coverRef: React.RefObject<HTMLDivElement | null>;
-    confidentialityRef: React.RefObject<HTMLDivElement | null>;
-    overviewRef: React.RefObject<HTMLDivElement | null>;
-    hardwareRef: React.RefObject<HTMLDivElement | null>;
-    softwareRef: React.RefObject<HTMLDivElement | null>;
-    investmentRef: React.RefObject<HTMLDivElement | null>;
-    differentialsRef: React.RefObject<HTMLDivElement | null>;
-    customNotesRef: React.RefObject<HTMLDivElement | null>;
-    previewDeal: Deal;
-    config: EditorConfig;
-    editableTexts: EditableTexts;
-    aiSummary: string;
-    objectives: ObjectiveItem[];
-    simplifiedProductNames: Record<string, string>;
-    distributors: EditorDistributor[];
-    themePrimary?: string;
-    themeAccent?: string;
-}
-
-export function ProposalEditorPptHiddenRender({
-    coverRef,
-    confidentialityRef,
-    overviewRef,
-    hardwareRef,
-    softwareRef,
-    investmentRef,
-    differentialsRef,
-    customNotesRef,
-    previewDeal,
-    config,
-    editableTexts,
-    aiSummary,
-    objectives,
-    simplifiedProductNames,
-    distributors,
-    themePrimary,
-    themeAccent,
-}: ProposalEditorPptHiddenRenderProps) {
-    return (
-        <div style={{ position: 'absolute', top: '-9999px', left: '-9999px' }}>
-            <div ref={coverRef}>
-                <ProposalCoverPage
-                    dealTitle={previewDeal.title}
-                    companyName={previewDeal.company}
-                    date={new Date().toLocaleDateString('pt-BR')}
-                    clientLogo={config.clientLogo}
-                    themePrimary={themePrimary}
-                    themeAccent={themeAccent}
-                    layout="landscape"
-                    hideValues={true}
-                    sellerName={previewDeal.owner}
-                />
-            </div>
-            <div ref={confidentialityRef}>
-                <ProposalConfidentialityPage themePrimary={themePrimary} themeAccent={themeAccent} layout="landscape" />
-            </div>
-            <div ref={overviewRef}>
-                <ProposalOverviewPage dealTitle={previewDeal.title} aiSummary={aiSummary} objectives={objectives} themePrimary={themePrimary} themeAccent={themeAccent} layout="landscape" />
-            </div>
-            <div ref={hardwareRef}>
-                <ProposalHardwarePage deal={previewDeal} simplifiedProductNames={simplifiedProductNames} themePrimary={themePrimary} themeAccent={themeAccent} layout="landscape" />
-            </div>
-            <div ref={softwareRef}>
-                <ProposalSoftwarePage deal={previewDeal} simplifiedProductNames={simplifiedProductNames} themePrimary={themePrimary} themeAccent={themeAccent} layout="landscape" />
-            </div>
-            <div ref={investmentRef}>
-                <ProposalInvestmentPage
-                    deal={previewDeal}
-                    distributors={distributors}
-                    config={{ showBillingInfo: config.showBillingInfo, isPriceStudy: config.isPriceStudy }}
-                    simplifiedProductNames={simplifiedProductNames}
-                    themePrimary={themePrimary}
-                    themeAccent={themeAccent}
-                    layout="landscape"
-                />
-            </div>
-            <div ref={differentialsRef}>
-                <ProposalDifferentialsPage themePrimary={themePrimary} themeAccent={themeAccent} layout="landscape" />
-            </div>
-            <div ref={customNotesRef}>
-                <ProposalCustomNotesPage
-                    title={editableTexts.customNotesTitle}
-                    content={editableTexts.customNotesContent}
-                    themePrimary={themePrimary}
-                    themeAccent={themeAccent}
-                    layout="landscape"
-                />
-            </div>
-        </div>
-    );
 }

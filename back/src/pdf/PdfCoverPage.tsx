@@ -1,6 +1,7 @@
 import type { PdfBrand } from './pdfBrand';
 import { proposalDocumentPrimitives } from '../contracts/proposal-document-colors';
 import React from 'react';
+import { DEFAULT_PROPOSAL_TITLE } from '../exports/proposal-rules';
 import { Page, View, Text, Image } from '@react-pdf/renderer';
 import { PdfColors, type PdfStyles } from './pdfStyles';
 import { getDatacenterBase64 } from './pdfAssetsLoader';
@@ -62,7 +63,7 @@ export function PdfCoverPage({ brand,
                             marginBottom: 24, lineHeight: 1.2,
                         }}
                     >
-                        {proposalTitle || 'Proposta de Solução de Infraestrutura e Licenciamento'}
+                        {proposalTitle || DEFAULT_PROPOSAL_TITLE}
                     </Text>
 
                     {/* Subtitle */}
