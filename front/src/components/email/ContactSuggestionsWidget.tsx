@@ -62,7 +62,7 @@ export function ContactSuggestionsWidget({ showEmptyState = false }: { showEmpty
                 : accounts.length === 0
                     ? <p role="status" className="text-metadata-ui text-muted-foreground">Cadastre uma Conta antes de aprovar.</p>
                     : <div className="flex flex-wrap items-center gap-2">
-                        <NativeSelect aria-label={`Conta do contato ${name}`} value={accountId} onChange={event => setAccountId(event.target.value)}>
+                        <NativeSelect className="ds-type-control w-full h-[var(--ds-control-height-default)] rounded-[var(--radius-control)] border border-input bg-surface-raised px-[var(--ds-control-padding-field)]" aria-label={`Conta do contato ${name}`} value={accountId} onChange={event => setAccountId(event.target.value)}>
                             <option value="">Escolha a Conta</option>
                             {accounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
                         </NativeSelect>
