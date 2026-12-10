@@ -1,23 +1,34 @@
 'use server';
 
 import { requireSessionContext } from '../../../lib/auth-server';
-import { ContractService } from '../../../services/ContractService';
+import { ContractService, ContractServiceError } from '../../../services/ContractService';
 import { revalidatePath } from 'next/cache';
 import type { Contract } from '../../../types/contract';
 
 export async function getContractWorkspace() {
-    const {userId,organizationId}=await requireSessionContext();
-    return ContractService.getWorkspace(userId,organizationId);
+    try {
+        const {userId,organizationId}=await requireSessionContext();
+        return await ContractService.getWorkspace(userId,organizationId);
+    } catch(error) {
+        throw new Error(safeMessage(error, 'Não foi possível carregar os contratos.'));
+    }
 }
 export async function getContracts(): Promise<Contract[]> {
     return (await getContractWorkspace()).contracts;
 }
 export async function getContract(id:string) {
-    const {userId,organizationId}=await requireSessionContext();
-    return ContractService.getContract(userId,organizationId,id);
+    try {
+        const {userId,organizationId}=await requireSessionContext();
+        return await ContractService.getContract(userId,organizationId,id);
+    } catch(error) {
+        throw new Error(safeMessage(error, 'Não foi possível abrir o contrato.'));
+    }
+}
+function safeMessage(error:unknown, fallback:string) {
+    return error instanceof ContractServiceError ? error.message : fallback;
 }
 function failure(error:unknown) {
-    return {success:false as const,error:error instanceof Error ? error.message : 'Não foi possível processar o contrato.'};
+    return {success:false as const,error:safeMessage(error, 'Não foi possível processar o contrato.')};
 }
 export async function createContract(contract:Partial<Contract>) {
     try {
