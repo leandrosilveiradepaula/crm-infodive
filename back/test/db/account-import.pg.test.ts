@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createCustomersApi } from '../../src/api/customers';
 import { createActorDatabase, type Actor } from '../../src/db/actor';
@@ -32,7 +32,7 @@ describe.skipIf(!pgDsn)('account import from spreadsheet (Story 5.3)', () => {
         const emails = { admin: `admin-${organizationId}@example.invalid`, vendedor: `seller-${organizationId}@example.invalid` };
         const ops = database.rolePool('crm_ops');
         try {
-            await ops.query("INSERT INTO public.organizations (id, name, slug) VALUES ($1, 'Synthetic import', $1)", [organizationId]);
+            await ops.query("INSERT INTO public.organizations (id, name, slug) VALUES ($1, 'Synthetic import', $2)", [organizationId, randomUUID()]);
             await ops.query(`INSERT INTO public.profiles (organization_id, name, email, role) VALUES
                 ($1, 'Synthetic admin', $2, 'admin'), ($1, 'Synthetic seller', $3, 'vendedor')`,
             [organizationId, emails.admin, emails.vendedor]);
@@ -42,7 +42,7 @@ describe.skipIf(!pgDsn)('account import from spreadsheet (Story 5.3)', () => {
     }
 
     async function auditActions(actor: Actor, entityId: string) {
-        const events = await db.withActor(actor, tx => tx.select().from(auditEvents).where(and(eq(auditEvents.entity_id, entityId))));
+        const events = await db.withActor(actor, tx => tx.select().from(auditEvents).where(eq(auditEvents.entity_id, entityId)));
         return events.map(event => event.action).sort();
     }
 
