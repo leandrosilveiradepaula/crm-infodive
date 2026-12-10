@@ -6,34 +6,13 @@ import { frozenCommissionValue } from '../src/contracts/commissionCalculator';
 
 const mock = vi.hoisted(() => ({ createAdminClient: vi.fn() }));
 vi.mock('../src/lib/supabase/admin', () => ({ createAdminClient: mock.createAdminClient }));
-import { LeadService } from '../src/services/LeadService';
-import type { Lead } from '../src/contracts/lead';
 import { SalesService } from '../src/services/SalesService';
 import { DashboardService } from '../src/services/DashboardService';
 
 const ORG = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const USER = '11111111-1111-4111-8111-111111111111';
-const conversion = {cnpj:'12345678000199'};
 beforeEach(() => vi.resetAllMocks());
 describe('commercial transaction RPC boundaries', () => {
-    it('sends one conversion RPC with only normalized address details, never caller-controlled value or identity', async () => {
-        const rpc = vi.fn().mockResolvedValue({data:{success:true,account_id:'account',contact_id:'contact',deal_id:'deal',replayed:false},error:null});
-        const from = vi.fn();
-        mock.createAdminClient.mockReturnValue({rpc,from});
-        await expect(LeadService.convertLeadToDeal(USER,ORG,'lead',{...conversion,value:99999,organization_id:'other'} as unknown as Partial<Lead>)).resolves.toMatchObject({success:true});
-        expect(rpc).toHaveBeenCalledTimes(1);
-        expect(rpc).toHaveBeenCalledWith('crm_convert_lead_atomic',expect.objectContaining({p_org:ORG,p_actor:USER,p_lead:'lead',p_details:expect.objectContaining({cnpj:'12.345.678/0001-99'})}));
-        expect(rpc.mock.calls[0][1].p_details).not.toHaveProperty('value');
-        expect(rpc.mock.calls[0][1].p_details).not.toHaveProperty('organization_id');
-        expect(from).not.toHaveBeenCalled();
-    });
-    it.each([{data:null,error:{message:'CRM_LEAD_ACCOUNT_EXISTS'}},{data:{success:true},error:null},{data:null,error:{message:'database unavailable'}}])('rejects a failed or incomplete conversion receipt (%#)',async response=>{
-        const rpc=vi.fn().mockResolvedValue(response);
-        const from=vi.fn();
-        mock.createAdminClient.mockReturnValue({rpc,from});
-        await expect(LeadService.convertLeadToDeal(USER,ORG,'lead',conversion)).rejects.toThrow();
-        expect(from).not.toHaveBeenCalled();
-    });
     it('uses a single closure RPC including the selected evidence, accepts a durable replay',async()=>{
         const rpc=vi.fn().mockResolvedValue({data:{success:true,orders:[{id:'order'}],won_at:'2026-11-29T12:00:00Z',replayed:true},error:null});
         const from=vi.fn();

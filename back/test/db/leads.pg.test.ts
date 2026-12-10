@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLeadsApi } from '../../src/api/leads';
 import { createActorDatabase, type Actor, type ActorIdentity } from '../../src/db/actor';
 import { createLeadsService } from '../../src/services/LeadService';
@@ -47,9 +47,9 @@ describe.skipIf(!pgDsn)('leads strict contract, own-scope RLS, audit and portfol
         )).rows;
     }
 
-    const request = (op: string, args: unknown[]) => new Request('http://localhost/api/crm/leads', {
+    const request = (op: string, args: unknown[], key?: string) => new Request('http://localhost/api/crm/leads', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Origin: 'http://localhost' },
+        headers: { 'Content-Type': 'application/json', Origin: 'http://localhost', ...(key ? { 'Idempotency-Key': key } : {}) },
         body: JSON.stringify({ op, args }),
     });
 
@@ -143,6 +143,92 @@ describe.skipIf(!pgDsn)('leads strict contract, own-scope RLS, audit and portfol
         await expect(leadsService.list(operations)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
         const rawOpsRows = await app.withActor(operations, (tx) => tx.execute(sql`SELECT id FROM public.leads`));
         expect(rawOpsRows.rows).toHaveLength(0);
+    });
+
+    describe('lead conversion', () => {
+        function convert(actor: Actor, id: string, details: object, key = randomUUID()) {
+            const api = createLeadsApi({ requestActor: async () => actor, service: leadsService, runWithActor: app.withActor });
+            return api(request('convertLead', [id, details], key));
+        }
+
+        function createLead() {
+            return leadsService.create(sellerA, {
+                company: 'Empresa Sintética',
+                contact_name: 'Contato Sintético',
+                email: randomUUID() + '@example.invalid',
+            });
+        }
+
+        beforeEach(() => {
+            vi.stubEnv('SITE_URL', 'http://localhost');
+            vi.stubEnv('CRM_REQUEST_HASH_SECRET', 'synthetic-test-value'.repeat(3));
+        });
+        afterEach(() => vi.unstubAllEnvs());
+
+        it('authorizes owner or Admin and replays concurrent requests and new keys without duplicating', async () => {
+            const lead = await createLead();
+            const details = { cnpj: '04252011000110' };
+
+            expect((await convert(sellerB, lead.id, details)).status).toBe(404);
+            expect((await convert(foreignAdmin, lead.id, details)).status).toBe(404);
+            expect((await convert(operations, lead.id, details)).status).toBe(403);
+            expect((await convert(sellerA, lead.id, { ...details, owner_id: sellerB.userId })).status).toBe(400);
+
+            const key = randomUUID();
+            const responses = await Promise.all([
+                convert(admin, lead.id, details, key),
+                convert(admin, lead.id, details, key),
+                convert(sellerA, lead.id, details),
+            ]);
+            const receipts = await Promise.all(responses.map(response => response.json()));
+            expect(responses.map(response => response.status)).toEqual([200, 200, 200]);
+            expect(receipts[0]).toMatchObject({ ok: true, data: {
+                account_id: expect.any(String), contact_id: expect.any(String), deal_id: expect.any(String),
+            } });
+            expect(receipts[1]).toEqual(receipts[0]);
+            expect(receipts[2]).toEqual(receipts[0]);
+            expect((await convert(admin, lead.id, { ...details, city: 'Outra cidade' }, key)).status).toBe(409);
+
+            const receipt = receipts[0].data;
+            expect((await ops.query(
+                'SELECT account_id, owner_id, stage FROM public.deals WHERE id = $1', [receipt.deal_id],
+            )).rows).toEqual([{ account_id: receipt.account_id, owner_id: sellerA.userId, stage: 'qualification' }]);
+            expect((await ops.query(
+                'SELECT id, is_primary FROM public.contacts WHERE account_id = $1', [receipt.account_id],
+            )).rows).toEqual([{ id: receipt.contact_id, is_primary: true }]);
+            expect((await leadsService.list(sellerA)).find(row => row.id === lead.id)?.status).toBe('Convertido');
+            expect(await auditEventsFor(lead.id, 'lead.converted')).toHaveLength(1);
+
+            const duplicate = await createLead();
+            const conflict = await convert(sellerA, duplicate.id, { cnpj: '04.252.011/0001-10' });
+            expect(conflict.status).toBe(409);
+            expect(await conflict.json()).toMatchObject({ ok: false, error: { code: 'CRM_CONFLICT' } });
+            expect((await leadsService.list(sellerA)).find(row => row.id === duplicate.id)?.status).toBe('Novo');
+            expect(await auditEventsFor(duplicate.id, 'lead.converted')).toHaveLength(0);
+        });
+
+        it('rolls back account, contact, opportunity and lead update when the last audit fails', async () => {
+            const lead = await createLead();
+            const details = { cnpj: '11444777000161' };
+            const key = randomUUID();
+            const counts = async () => (await ops.query(
+                'SELECT (SELECT count(*) FROM public.accounts WHERE organization_id = $1) AS accounts, '
+                + '(SELECT count(*) FROM public.contacts WHERE organization_id = $1) AS contacts, '
+                + '(SELECT count(*) FROM public.deals WHERE organization_id = $1) AS deals', [org],
+            )).rows[0];
+            const before = await counts();
+
+            await fixtures.query("ALTER TABLE public.audit_events ADD CONSTRAINT synthetic_conversion_fail CHECK (action <> 'lead.converted') NOT VALID");
+            try {
+                expect((await convert(sellerA, lead.id, details, key)).status).toBe(500);
+                expect(await counts()).toEqual(before);
+                expect((await leadsService.list(sellerA)).find(row => row.id === lead.id)?.status).toBe('Novo');
+                expect(await auditEventsFor(lead.id, 'lead.converted')).toHaveLength(0);
+            } finally {
+                await fixtures.query('ALTER TABLE public.audit_events DROP CONSTRAINT synthetic_conversion_fail');
+            }
+            expect((await convert(sellerA, lead.id, details, key)).status).toBe(200);
+        });
     });
 
     it('updates leads with transactional audit and rolls back both when audit insert fails', async () => {

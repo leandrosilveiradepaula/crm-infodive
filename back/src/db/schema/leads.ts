@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { check, index, pgPolicy, pgRole, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
-import type { LeadStatus } from '../../contracts/lead';
+import { check, index, jsonb, pgPolicy, pgRole, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import type { LeadConversionReceipt, LeadStatus } from '../../contracts/lead';
 import { organizations } from './organizations';
 import { profiles } from './profiles';
 
@@ -49,6 +49,7 @@ export const leads = pgTable(
         neighborhood: text('neighborhood'),
         city: text('city'),
         state: text('state'),
+        conversion_receipt: jsonb('conversion_receipt').$type<LeadConversionReceipt>(),
         created_at: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
         updated_at: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
     },
@@ -71,6 +72,7 @@ export const leads = pgTable(
             check('leads_contact_name_not_blank', sql`length(btrim(${table.contact_name})) BETWEEN 1 AND 160`),
             check('leads_email_not_blank', sql`length(btrim(${table.email})) BETWEEN 3 AND 254 AND ${table.email} = btrim(${table.email})`),
             check('leads_status_check', sql`${table.status} IN ('Novo', 'Qualificado', 'Convertido', 'Perdido')`),
+            check('leads_conversion_status_check', sql`${table.conversion_receipt} IS NULL OR ${table.status} = 'Convertido'`),
             check('leads_state_check', sql`${table.state} IS NULL OR ${table.state} ~ '^[A-Z]{2}$'`),
             pgPolicy('leads_role_scoped_read', {
                 for: 'select',
