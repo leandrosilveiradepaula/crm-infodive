@@ -1,3 +1,4 @@
+import type { OpportunityItemMutation, OpportunityItemsSnapshot } from '@crm/back/contracts/opportunity-item';
 import type { CreateOpportunityInput, LoseOpportunityInput, OpportunityRecord, OpportunitySnapshot, OpportunityStageDefinition, UpdateOpportunityInput } from '@crm/back/contracts/opportunity';
 import { callDomainApi } from './rpc-client';
 
@@ -10,3 +11,8 @@ export const updateOpportunity = (id: string, input: UpdateOpportunityInput) => 
 export const deleteOpportunity = (id: string, revision: number) => callDomainApi<{ id: string }>(endpoint, 'deleteOpportunity', [id, revision]);
 export const loseOpportunity = (id: string, input: LoseOpportunityInput, idempotencyKey: string) =>
     callDomainApi<OpportunityRecord>(endpoint, 'loseOpportunity', [id, input], { idempotencyKey });
+
+export const listOpportunityItems = (id: string) =>
+    callDomainApi<OpportunityItemsSnapshot>(endpoint, 'listOpportunityItems', [id]);
+export const mutateOpportunityItems = (id: string, change: OpportunityItemMutation) =>
+    callDomainApi<OpportunityItemsSnapshot>(endpoint, 'mutateOpportunityItems', [id, change]);

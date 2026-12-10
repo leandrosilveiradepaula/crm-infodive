@@ -1,12 +1,12 @@
 import { and, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
 import type { ActorTransaction } from '../db/actor';
-import { accounts, opportunities, profiles, type OpportunityRow } from '../db/schema';
+import { accounts, opportunities, opportunityItems, profiles, type OpportunityRow } from '../db/schema';
 import type { OpportunityLossReason } from '../contracts/opportunity';
 import { OPEN_OPPORTUNITY_STAGES } from '../domain/opportunity';
 import { appendAuditEvent } from './audit-events-repository';
 
 const org = sql`NULLIF(current_setting('app.organization_id', true), '')::uuid`;
-export interface OpportunityWithOwner extends OpportunityRow { owner_name: string | null }
+export interface OpportunityWithOwner extends OpportunityRow { owner_name: string | null; has_items: boolean }
 export type OpportunityValues = Pick<OpportunityRow, 'title' | 'company' | 'account_id' | 'description' | 'stage' | 'currency' | 'expected_close_date'> & { value_cents: number };
 function centsToNumeric(cents: number): string {
     return `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
@@ -16,12 +16,25 @@ export function numericToCents(value: string): number {
     return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
 }
 export async function listOpportunities(tx: ActorTransaction, scope: { ownerId?: string; wonOnly?: boolean }) {
-    return tx.select({ ...getTableColumns(opportunities), owner_name: profiles.name }).from(opportunities)
+    return tx.select({ ...getTableColumns(opportunities), owner_name: profiles.name,
+        has_items: sql<boolean>`EXISTS (SELECT 1 FROM ${opportunityItems}
+            WHERE ${opportunityItems.deal_id} = ${opportunities.id} AND ${opportunityItems.organization_id} = ${org})`,
+    }).from(opportunities)
         .leftJoin(profiles, eq(opportunities.owner_id, profiles.id))
         .where(and(eq(opportunities.organization_id, org),
             scope.ownerId ? eq(opportunities.owner_id, scope.ownerId) : undefined,
             scope.wonOnly ? eq(opportunities.stage, 'won') : undefined))
         .orderBy(desc(opportunities.created_at), desc(opportunities.id));
+}
+export async function findOpportunity(tx: ActorTransaction, id: string) {
+    const [row] = await tx.select().from(opportunities)
+        .where(and(eq(opportunities.organization_id, org), eq(opportunities.id, id)));
+    return row;
+}
+export async function opportunityHasItems(tx: ActorTransaction, id: string): Promise<boolean> {
+    const [row] = await tx.select({ id: opportunityItems.id }).from(opportunityItems)
+        .where(and(eq(opportunityItems.organization_id, org), eq(opportunityItems.deal_id, id))).limit(1);
+    return Boolean(row);
 }
 export async function lockOpportunity(tx: ActorTransaction, id: string) {
     const [row] = await tx.select().from(opportunities)

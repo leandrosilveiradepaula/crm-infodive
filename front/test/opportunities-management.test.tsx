@@ -6,7 +6,7 @@ import { PipelineClientPage } from '@/app/(dashboard)/pipeline/client-page';
 import { CommandBar } from '@/components/layout/CommandBar';
 import { PipelineSettings } from '@/components/settings/PipelineSettings';
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), stages: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), lose: vi.fn(), accounts: vi.fn(),
+const mocks = vi.hoisted(() => ({ get: vi.fn(), stages: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), lose: vi.fn(), accounts: vi.fn(), items: vi.fn(), mutateItems: vi.fn(),
     permissions: new Set<string>(['deals:read', 'deals:create', 'deals:edit']),
     drop: null as null | ((result: unknown) => void) }));
 vi.mock('@hello-pangea/dnd', async (importOriginal) => {
@@ -17,7 +17,8 @@ vi.mock('@hello-pangea/dnd', async (importOriginal) => {
     } };
 });
 vi.mock('@/api-clients/opportunities', () => ({ getOpportunities: mocks.get, getOpportunityStages: mocks.stages,
-    createOpportunity: mocks.create, updateOpportunity: mocks.update, deleteOpportunity: mocks.remove, loseOpportunity: mocks.lose }));
+    createOpportunity: mocks.create, updateOpportunity: mocks.update, deleteOpportunity: mocks.remove, loseOpportunity: mocks.lose,
+    listOpportunityItems: mocks.items, mutateOpportunityItems: mocks.mutateItems }));
 vi.mock('@/api-clients/customers', () => ({ getAccounts: mocks.accounts }));
 vi.mock('@/api-clients/dashboard', () => ({ searchGlobal: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -33,7 +34,7 @@ const deal: OpportunityRecord = {
     id: '11111111-1111-4111-8111-111111111111', organization_id: '22222222-2222-4222-8222-222222222222',
     owner_id: '33333333-3333-4333-8333-333333333333', owner_name: 'Vendedor Sintético', account_id: null,
     title: 'Projeto Sintético', company: 'Empresa Sintética', description: '', stage: 'qualification', probability: 30,
-    value_cents: 123456, currency: 'BRL', expected_close_date: '2026-12-20', won_at: null, lost_at: null, loss_reason: null, loss_notes: '',
+    has_items: false, value_cents: 123456, currency: 'BRL', expected_close_date: '2026-12-20', won_at: null, lost_at: null, loss_reason: null, loss_notes: '',
     stage_changed_at: '2026-11-01T12:00:00Z', days_in_stage: 39, is_stagnant: true, revision: 1,
     created_at: '2026-11-01T12:00:00Z', updated_at: '2026-11-01T12:00:00Z',
 };
@@ -64,6 +65,44 @@ describe('opportunities on the new database (Story 6.1)', () => {
         await user.click(screen.getByRole('button', { name: 'Filtrar por Q3' }));
         await waitFor(() => expect(mocks.get).toHaveBeenLastCalledWith({ search: '', quarters: [`${year}-Q1`, `${year}-Q3`] }));
     });
+    it('adds an Item from the funil, displays the server price and locks the manual estimate', async () => {
+        const user = userEvent.setup();
+        mocks.permissions.add('items:read');
+        mocks.items.mockResolvedValue({ items: [], revision: 1, value_cents: deal.value_cents, currency: 'BRL' });
+        mocks.mutateItems.mockImplementation(async (_dealId, change) => ({
+            items: [{ ...change.item, id: '55555555-5555-4555-8555-555555555555', unit_price_cents: 87564 }],
+            revision: 2, value_cents: 87564, currency: 'BRL',
+        }));
+        mocks.update.mockResolvedValue({ ...deal, has_items: true, revision: 3 });
+        render(<PipelineClientPage />);
+        await user.click(await screen.findByRole('button', { name: 'Ações da oportunidade Projeto Sintético' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Itens' }));
+        const itemsDialog = within(await screen.findByRole('dialog', { name: 'Itens da oportunidade' }));
+        await user.click(await itemsDialog.findByRole('button', { name: 'Adicionar Item' }));
+        await user.type(itemsDialog.getByLabelText('Nome do Item'), 'Servidor Sintético');
+        await user.type(itemsDialog.getByLabelText('Custo unitário (BRL)'), '600');
+        await user.type(itemsDialog.getByLabelText('Margem (%)'), '20');
+        mocks.get.mockResolvedValue(snapshot([{ ...deal, has_items: true, revision: 2, value_cents: 87564 }]));
+        await user.click(itemsDialog.getByRole('button', { name: 'Salvar Item' }));
+
+        expect(await itemsDialog.findByRole('row', { name: /Servidor Sintético/ })).toHaveTextContent('875,64');
+        expect(mocks.mutateItems).toHaveBeenCalledExactlyOnceWith(deal.id, { action: 'add', revision: 1, item: {
+            name: 'Servidor Sintético', quantity: 1, pricing_model: 'one_time', parent_id: null, distributor_id: null,
+            is_optional: false, is_bid: false, is_usd: false, present_in_usd: false,
+            cost_cents: 60000, usd_cost_cents: null, exchange_rate: null, margin_bps: 2000, explicit_price_cents: null,
+        } });
+        await user.click(itemsDialog.getByRole('button', { name: 'Fechar' }));
+        await user.click(screen.getByRole('button', { name: 'Ações da oportunidade Projeto Sintético' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Editar' }));
+        const editDialog = within(await screen.findByRole('dialog', { name: 'Editar Oportunidade' }));
+        expect(editDialog.getByLabelText('Valor dos Itens')).toHaveAttribute('readonly');
+        expect(editDialog.getByLabelText('Moeda')).toBeDisabled();
+        await user.click(editDialog.getByRole('button', { name: 'Salvar oportunidade' }));
+        await waitFor(() => expect(mocks.update).toHaveBeenCalledOnce());
+        expect(mocks.update.mock.calls[0][1]).not.toHaveProperty('estimated_value');
+        expect(mocks.update.mock.calls[0][1]).not.toHaveProperty('currency');
+    });
+
     it('moves a dropped card between open stages using the revision, and ignores a drop on a closing stage', async () => {
         mocks.update.mockResolvedValue({ ...deal, stage: 'proposal', revision: 2 });
         render(<PipelineClientPage />); await screen.findByText(deal.title);

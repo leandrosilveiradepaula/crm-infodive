@@ -42,7 +42,12 @@ export function DealFormModal({ open, onOpenChange, deal, stages, onSaved }: Pro
     const submit = async (event: React.FormEvent) => {
         event.preventDefault(); setBusy(true); setError('');
         try {
-            const saved = deal ? await updateOpportunity(deal.id, { ...form, revision: deal.revision }) : await createOpportunity(form);
+            const { estimated_value, currency, ...fields } = form;
+            const saved = deal
+                ? await updateOpportunity(deal.id, {
+                    ...fields, revision: deal.revision, ...(deal.has_items ? {} : { estimated_value, currency }),
+                })
+                : await createOpportunity(form);
             onSaved(saved); onOpenChange(false);
         } catch (reason) {
             setError(reason instanceof Error ? reason.message : 'Não foi possível salvar a oportunidade.');
@@ -60,8 +65,8 @@ export function DealFormModal({ open, onOpenChange, deal, stages, onSaved }: Pro
                         <option value="">Sem Conta vinculada</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
                     </ThemeSelect></div>
                     {!form.account_id && <div><ThemeLabel htmlFor={id + '-company'}>Empresa</ThemeLabel><ThemeInput id={id + '-company'} required maxLength={200} value={form.company ?? ''} onChange={(e) => setForm({ ...form, company: e.target.value })} /></div>}
-                    <div><ThemeLabel htmlFor={id + '-value'}>Valor estimado</ThemeLabel><ThemeInput id={id + '-value'} inputMode="decimal" required pattern="[0-9]+([.,][0-9]{1,2})?" value={form.estimated_value} onChange={(e) => setForm({ ...form, estimated_value: e.target.value })} /></div>
-                    <div><ThemeLabel htmlFor={id + '-currency'}>Moeda</ThemeLabel><ThemeSelect id={id + '-currency'} value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value as 'BRL' | 'USD' })}><option value="BRL">BRL</option><option value="USD">USD</option></ThemeSelect></div>
+                    <div><ThemeLabel htmlFor={id + '-value'}>{deal?.has_items ? 'Valor dos Itens' : 'Valor estimado'}</ThemeLabel><ThemeInput id={id + '-value'} readOnly={deal?.has_items} inputMode="decimal" required pattern="[0-9]+([.,][0-9]{1,2})?" value={form.estimated_value} onChange={(e) => setForm({ ...form, estimated_value: e.target.value })} /></div>
+                    <div><ThemeLabel htmlFor={id + '-currency'}>Moeda</ThemeLabel><ThemeSelect id={id + '-currency'} disabled={deal?.has_items} value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value as 'BRL' | 'USD' })}><option value="BRL">BRL</option><option value="USD">USD</option></ThemeSelect></div>
                     <div><ThemeLabel htmlFor={id + '-stage'}>Etapa</ThemeLabel><ThemeSelect id={id + '-stage'} value={form.stage} onChange={(e) => setForm({ ...form, stage: e.target.value as OpenOpportunityStage })}>
                         {stages.filter((stage) => stage.id !== 'won' && stage.id !== 'lost').map((stage) => <option key={stage.id} value={stage.id}>{stage.label}</option>)}
                     </ThemeSelect></div>
