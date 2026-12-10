@@ -4,7 +4,7 @@ export const operationalNames = [
     'health.readiness', 'mail.sync.read', 'mail.sync.contacts', 'mail.send',
     'mail.disconnect', 'mail.message', 'mail.page', 'assistant.summary',
     'assistant.ask', 'sales.alerts.read', 'sales.alerts.refresh', 'sales.reconcile',
-    'proposal.draft.save', 'proposal.pdf.generate', 'contract.pdf.read',
+    'proposal.draft.save', 'proposal.pdf.generate', 'proposal.sign', 'contract.pdf.read',
     'ai.deal-analysis', 'ai.lead-enrichment', 'ai.product-extraction', 'ai.model-list',
     'ai.company-extraction', 'ai.signature-extraction', 'ai.proposal-content', 'ai.hardware-specs',
     'ai.customer-import', 'activities.recommendations',
