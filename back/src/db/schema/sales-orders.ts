@@ -1,0 +1,95 @@
+import { sql } from 'drizzle-orm';
+import { boolean, check, index, integer, numeric, pgPolicy, pgRole, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import type { OpportunityItemInput } from '../../contracts/opportunity-item';
+import type { OrderBillingEntity, OrderStatus } from '../../contracts/sales';
+import { accounts } from './accounts';
+import { products } from './catalog';
+import { opportunities } from './opportunities';
+import { opportunityItems } from './opportunity-items';
+import { organizations } from './organizations';
+import { profiles } from './profiles';
+
+const app = pgRole('crm_app').existing();
+const org = sql`NULLIF(current_setting('app.organization_id', true), '')::uuid`;
+const user = sql`NULLIF(current_setting('app.user_id', true), '')::uuid`;
+const actorHasRole = (roles: string) => sql`EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = ${user}
+    AND actor.organization_id = ${org} AND actor.status = 'active' AND actor.role IN (${sql.raw(roles)}))`;
+
+export const salesOrders = pgTable('sales_orders', {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organization_id: uuid('organization_id').notNull().default(org).references(() => organizations.id, { onDelete: 'restrict' }),
+    /** Null only for the exceptional Order created outside a closing (Story 8.1). */
+    deal_id: uuid('deal_id').references(() => opportunities.id, { onDelete: 'restrict' }),
+    distributor_id: uuid('distributor_id').references(() => accounts.id, { onDelete: 'restrict' }),
+    status: text('status').$type<OrderStatus>().notNull().default('pedido_gerado'),
+    billing_entity: text('billing_entity').$type<OrderBillingEntity>().notNull(),
+    /** Always BRL, like the Item prices it adds up. */
+    total: numeric('total', { precision: 14, scale: 2 }).notNull(),
+    created_by: uuid('created_by').notNull().default(user).references(() => profiles.id, { onDelete: 'restrict' }),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => {
+    const tenant = sql`${table.organization_id} = ${org}`;
+    const ownDeal = sql`EXISTS (SELECT 1 FROM public.deals deal WHERE deal.id = ${table.deal_id}
+        AND deal.organization_id = ${org} AND deal.owner_id = ${user})`;
+    const wonDeal = sql`EXISTS (SELECT 1 FROM public.deals deal WHERE deal.id = ${table.deal_id}
+        AND deal.organization_id = ${org} AND deal.stage = 'won'
+        AND (${actorHasRole("'admin'")} OR (${actorHasRole("'vendedor'")} AND deal.owner_id = ${user})))`;
+    const distributorInOrganization = sql`(${table.distributor_id} IS NULL OR EXISTS (
+        SELECT 1 FROM public.accounts account WHERE account.id = ${table.distributor_id} AND account.organization_id = ${org}))`;
+    return [
+        uniqueIndex('sales_orders_deal_distributor_unique').on(table.deal_id, table.distributor_id)
+            .where(sql`${table.deal_id} IS NOT NULL AND ${table.distributor_id} IS NOT NULL`),
+        uniqueIndex('sales_orders_deal_without_distributor_unique').on(table.deal_id)
+            .where(sql`${table.deal_id} IS NOT NULL AND ${table.distributor_id} IS NULL`),
+        index('sales_orders_org_status_idx').on(table.organization_id, table.status),
+        index('sales_orders_distributor_idx').on(table.distributor_id),
+        check('sales_orders_status_check', sql`${table.status} IN ('pedido_gerado', 'nf_emitida', 'entregue', 'cliente_pagou', 'distribuidor_pagou', 'comissao_paga')`),
+        check('sales_orders_billing_entity_check', sql`${table.billing_entity} IN ('infodive', 'distributor')`),
+        check('sales_orders_total_check', sql`${table.total} >= 0`),
+        pgPolicy('sales_orders_read', { for: 'select', to: app,
+            using: sql`${tenant} AND (${actorHasRole("'admin', 'operacoes'")} OR (${actorHasRole("'vendedor'")} AND ${ownDeal}))` }),
+        pgPolicy('sales_orders_closing_insert', { for: 'insert', to: app,
+            withCheck: sql`${tenant} AND ${table.created_by} = ${user} AND ${table.status} = 'pedido_gerado' AND ${wonDeal} AND ${distributorInOrganization}` }),
+    ];
+});
+
+export const salesOrderItems = pgTable('sales_order_items', {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organization_id: uuid('organization_id').notNull().default(org).references(() => organizations.id, { onDelete: 'restrict' }),
+    sales_order_id: uuid('sales_order_id').notNull().references(() => salesOrders.id, { onDelete: 'restrict' }),
+    opportunity_item_id: uuid('opportunity_item_id').references(() => opportunityItems.id, { onDelete: 'restrict' }),
+    product_id: uuid('product_id').references(() => products.id, { onDelete: 'restrict' }),
+    sku: text('sku'),
+    name: text('name').notNull(),
+    quantity: integer('quantity').notNull(),
+    pricing_model: text('pricing_model').$type<OpportunityItemInput['pricing_model']>().notNull(),
+    is_optional: boolean('is_optional').notNull(),
+    unit_price: numeric('unit_price', { precision: 14, scale: 2 }).notNull(),
+    unit_cost: numeric('unit_cost', { precision: 14, scale: 2 }).notNull(),
+    margin_bps: integer('margin_bps'),
+    position: integer('position').notNull(),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => {
+    const tenant = sql`${table.organization_id} = ${org}`;
+    // The Order policy already limits which Orders this actor sees.
+    const visibleOrder = sql`EXISTS (SELECT 1 FROM public.sales_orders parent WHERE parent.id = ${table.sales_order_id}
+        AND parent.organization_id = ${org})`;
+    const closingOrder = sql`EXISTS (SELECT 1 FROM public.sales_orders parent
+        JOIN public.deals deal ON deal.id = parent.deal_id AND deal.organization_id = ${org}
+        WHERE parent.id = ${table.sales_order_id} AND parent.organization_id = ${org} AND parent.created_by = ${user}
+        AND deal.stage = 'won' AND (${actorHasRole("'admin'")} OR (${actorHasRole("'vendedor'")} AND deal.owner_id = ${user})))`;
+    return [
+        index('sales_order_items_order_idx').on(table.sales_order_id),
+        index('sales_order_items_product_idx').on(table.product_id),
+        index('sales_order_items_opportunity_item_idx').on(table.opportunity_item_id),
+        check('sales_order_items_name_check', sql`length(btrim(${table.name})) BETWEEN 1 AND 200`),
+        check('sales_order_items_quantity_check', sql`${table.quantity} BETWEEN 1 AND 100000`),
+        check('sales_order_items_recurrence_check', sql`${table.pricing_model} IN ('one_time', 'monthly', 'annual')`),
+        check('sales_order_items_amount_check', sql`${table.unit_price} >= 0 AND ${table.unit_cost} >= 0`),
+        pgPolicy('sales_order_items_read', { for: 'select', to: app, using: sql`${tenant} AND ${visibleOrder}` }),
+        pgPolicy('sales_order_items_closing_insert', { for: 'insert', to: app, withCheck: sql`${tenant} AND ${closingOrder}` }),
+    ];
+});
+
+export type SalesOrderRow = typeof salesOrders.$inferSelect;

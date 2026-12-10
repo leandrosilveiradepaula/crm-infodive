@@ -16,7 +16,10 @@ import { quoteItemImportSchema, type QuoteItemImportReport } from '../contracts/
 import { prepareQuoteItem } from '../domain/quote-item-import';
 import { findCatalogProductsBySku } from '../repositories/catalog-repository';
 import * as itemRepository from '../repositories/opportunity-items-repository';
-import { createOpportunitySchema, loseOpportunitySchema, opportunityPeriodSchema, updateOpportunitySchema, type OpportunityRecord, type OpportunitySnapshot, type OpportunityStage } from '../contracts/opportunity';
+import { buildClosingOrders, missingClosingRequirements } from '../domain/opportunity-closing';
+import { insertClosingOrder } from '../repositories/sales-orders-repository';
+import { findStoredFileById } from '../repositories/stored-files-repository';
+import { createOpportunitySchema, loseOpportunitySchema, opportunityPeriodSchema, updateOpportunitySchema, winOpportunitySchema, type WonOpportunity, type OpportunityRecord, type OpportunitySnapshot, type OpportunityStage } from '../contracts/opportunity';
 import { ActorUnavailableError, withActor, type Actor, type ActorTransaction } from '../db/actor';
 import { canTransitionOpportunity, decimalInputToCents, isOpenOpportunity, matchesOpportunityPeriod, OPPORTUNITY_STAGES, opportunityProbability, opportunityStagnation, totalOpportunities } from '../domain/opportunity';
 import { permissionScope } from '../domain/permission-matrix';
@@ -223,6 +226,32 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
             const row = await opportunityRepository.markOpportunityLost(tx, previous, parsed.data, now());
             if (!row) throw new CrmApiError('CRM_CONFLICT');
             return project({ ...row, has_items: await opportunityRepository.opportunityHasItems(tx, id), owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) });
+        },
+        /** Runs inside the idempotent transaction opened by the controller (AD-19). */
+        async win(actor: Actor, tx: ActorTransaction, id: string, input: unknown): Promise<WonOpportunity> {
+            if (!permissionScope(actor.role, 'deals:close')) throw new CrmApiError('CRM_FORBIDDEN');
+            const parsed = winOpportunitySchema.safeParse(input);
+            if (!parsed.success) throw new CrmApiError('CRM_VALIDATION', 'Informe o Tipo de faturamento.');
+            const { revision, billing_type: billingType, evidence_file_id: evidenceFileId } = parsed.data;
+            const previous = await opportunityRepository.lockOpportunity(tx, id);
+            if (!previous) throw new CrmApiError('CRM_NOT_FOUND');
+            requireActorPermission(actor, 'deals:close', { organizationId: previous.organization_id, ownerId: previous.owner_id });
+            if (!canTransitionOpportunity(previous.stage, 'won')) throw new CrmApiError('CRM_CONFLICT', 'Apenas Oportunidade aberta pode ser ganha.');
+            if (previous.revision !== revision) throw new CrmApiError('CRM_CONFLICT');
+
+            const items = await itemRepository.listItems(tx, id);
+            const evidence = evidenceFileId ? await findStoredFileById(tx, evidenceFileId) : null;
+            const missing = missingClosingRequirements(id, evidence, items.length);
+            if (missing.length) throw new CrmApiError('CRM_VALIDATION', 'Para ganhar a Oportunidade falta: ' + missing.join('; ') + '.');
+            const closingOrders = buildClosingOrders(items, billingType);
+
+            // The Opportunity turns won first: the database only accepts closing Orders of a won one.
+            const row = await opportunityRepository.markOpportunityWon(tx, previous, { billingType, evidenceFileId: evidence!.id }, now());
+            if (!row) throw new CrmApiError('CRM_CONFLICT');
+            const orders: WonOpportunity['orders'] = [];
+            for (const order of closingOrders) orders.push(await insertClosingOrder(tx, id, order));
+            const opportunity = project({ ...row, has_items: true, owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) });
+            return { opportunity, orders };
         },
         async delete(actor: Actor, id: string, revision: number) {
             requireActorPermission(actor, 'deals:delete', { organizationId: actor.organizationId, hasLinks: false });
