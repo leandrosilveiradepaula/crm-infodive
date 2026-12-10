@@ -1,325 +1,223 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { UserGoalData } from '@/types/goal';
-import { Deal } from '@/types/deal';
-import { updateUserGoals } from '@/api-clients/goals';
-import { GoalInput } from '../GoalInput';
-import { EnhancedProgressBar } from '../EnhancedProgressBar';
-import { Target, TrendingUp, Award, Calculator, CalendarDays } from 'lucide-react';
-import { StatsGrid } from '@/components/layout/StatsGrid';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
-import { AccessibleChart } from '@/components/charts/AccessibleChart';
+import type { GoalSeller, SellerGoal, SellerGoalCreate } from '@crm/back/contracts/seller-goals';
+import {
+    createSellerGoal,
+    deleteSellerGoal,
+    listGoalSellers,
+    listSellerGoals,
+    updateSellerGoal,
+} from '@/api-clients/seller-goals';
+import { usePermissions } from '@/hooks/usePermissions';
+import { FilterBar, FilterControls, FilterSelect } from '@/components/layout/FilterBar';
+import { Button } from '@/components/ui/button';
+import { LoadingSpinner } from '@/components/ui/loading-spinner';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
+import { ThemeCurrencyInput } from '@/components/ui/theme/ThemeComponents';
 
-interface GoalsTabProps {
-    users: UserGoalData[];
-    deals?: Deal[] | null;
+type Currency = SellerGoal['currency'];
+type Period = Pick<SellerGoalCreate, 'period' | 'period_number'>;
+
+const MONTHS = [
+    'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+    'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
+];
+const PERIODS: (Period & { label: string })[] = [
+    { label: 'Ano completo', period: 'year', period_number: 1 },
+    ...[1, 2, 3, 4].map((number) => ({ label: `${number}º trimestre`, period: 'quarter' as const, period_number: number })),
+    ...MONTHS.map((label, index) => ({ label, period: 'month' as const, period_number: index + 1 })),
+];
+const periodKey = ({ period, period_number }: Period) => `${period}:${period_number}`;
+
+const formatCents = (cents: number, currency: Currency) =>
+    new Intl.NumberFormat('pt-BR', { style: 'currency', currency }).format(cents / 100);
+
+const errorMessage = (error: unknown) =>
+    error instanceof Error && error.message ? error.message : 'Não foi possível concluir. Tente novamente.';
+
+export function GoalsTab() {
+    const { can } = usePermissions();
+    if (!can('goals:read')) {
+        return <p role="alert" className="ds-type-body text-destructive-readable">Sem permissão para visualizar Metas.</p>;
+    }
+    return <GoalsWorkspace />;
 }
 
-export function GoalsTab({ users: initialUsers, deals = [] }: GoalsTabProps) {
-    const router = useRouter();
-    const [users, setUsers] = useState(initialUsers);
-    const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
-    const [selectedPeriod, setSelectedPeriod] = useState<'all' | 'q1' | 'q2' | 'q3' | 'q4'>('all');
+function GoalsWorkspace() {
+    const { can } = usePermissions();
+    const canManage = can('goals:create');
+    const canDelete = can('goals:delete');
 
-    // Sync when props change from server action revalidation
-    useEffect(() => {
-        setUsers(initialUsers);
-    }, [initialUsers]);
+    const [year, setYear] = useState(() => new Date().getFullYear());
+    const [currency, setCurrency] = useState<Currency>('BRL');
+    const [selectedPeriod, setSelectedPeriod] = useState(periodKey(PERIODS[0]));
+    const [data, setData] = useState<{ key: string; goals: SellerGoal[]; sellers: GoalSeller[] } | null>(null);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [savingSellerId, setSavingSellerId] = useState<string | null>(null);
+    const [resets, setResets] = useState<Record<string, number>>({});
+    const latestRequest = useRef(0);
+    const dataKey = `${year}:${currency}`;
+    const period = PERIODS.find((option) => periodKey(option) === selectedPeriod) ?? PERIODS[0];
 
-    // --- CALCULATIONS ---
-    const stats = useMemo(() => {
-        const safeDeals = deals || [];
-
-        // Helper to check if a deal falls into the selected period
-        const isDealInPeriod = (dealDate: Date) => {
-            const month = dealDate.getMonth(); // 0-11
-            if (selectedPeriod === 'all') return true;
-            if (selectedPeriod === 'q1') return month >= 0 && month <= 2;
-            if (selectedPeriod === 'q2') return month >= 3 && month <= 5;
-            if (selectedPeriod === 'q3') return month >= 6 && month <= 8;
-            if (selectedPeriod === 'q4') return month >= 9 && month <= 11;
-            return false;
-        };
-
-        const userPerformance = users.map(user => {
-            // Filter deals by User, Year and Period
-            const userDeals = safeDeals.filter(d => {
-                if (!d.won_at) return false;
-                const date = new Date(d.won_at);
-                const isOwner = d.owner === user.user_id || d.owner_id === user.user_id;
-                const isYear = date.getFullYear() === selectedYear;
-                return isOwner && isYear && isDealInPeriod(date);
-            });
-
-            // Calculate Target Goal based on selection
-            let targetGoal = user.yearly_goal || 0;
-            if (selectedPeriod !== 'all') {
-                targetGoal = user.quarterly_goals?.[selectedPeriod] || 0;
-            }
-
-            const totalSold = userDeals.reduce((sum, d) => sum + Number(d.value || 0), 0);
-            const progress = targetGoal > 0 ? (totalSold / targetGoal) * 100 : 0;
-
-            return {
-                ...user,
-                totalSold,
-                progress,
-                targetGoal,
-                dealCount: userDeals.length
-            };
-        });
-
-        const totalGoal = userPerformance.reduce((sum, u) => sum + u.targetGoal, 0);
-        const totalSoldAll = userPerformance.reduce((sum, u) => sum + u.totalSold, 0);
-        const avgProgress = totalGoal > 0 ? (totalSoldAll / totalGoal) * 100 : 0;
-        const topPerformer = [...userPerformance].sort((a, b) => b.totalSold - a.totalSold)[0];
-
-        return {
-            userPerformance,
-            totalGoal,
-            totalSoldAll,
-            avgProgress,
-            topPerformer
-        };
-    }, [users, deals, selectedYear, selectedPeriod]);
-
-    // Data for Bar Chart
-    const chartData = stats.userPerformance.map(u => ({
-        name: (u.name || 'User').split(' ')[0],
-        Meta: u.targetGoal,
-        Realizado: u.totalSold
-    }));
-
-    const handleUpdate = async (userId: string, data: Partial<UserGoalData>) => {
-        const payload = data.quarterly_goals
-            ? { ...data, quarterly_goals: Object.assign({ q1: 0, q2: 0, q3: 0, q4: 0 }, data.quarterly_goals) }
-            : data;
+    const load = useCallback(async () => {
+        const request = ++latestRequest.current;
+        setLoadError(null);
         try {
-            const result = await updateUserGoals(userId, payload);
-            if (!result.success) throw new Error(result.error);
-            setUsers(prev => prev.map(u => u.user_id === userId ? { ...u, ...payload } : u));
-            router.refresh();
-        } catch {
-            toast.error('Meta não gravada. Atualize a página antes de tentar novamente.');
+            const [goals, sellers] = await Promise.all([
+                listSellerGoals({ year, currency }),
+                canManage ? listGoalSellers() : Promise.resolve([]),
+            ]);
+            if (request === latestRequest.current) setData({ key: `${year}:${currency}`, goals, sellers });
+        } catch (error) {
+            if (request !== latestRequest.current) return;
+            setData(null);
+            setLoadError(errorMessage(error));
+        }
+    }, [year, currency, canManage]);
+
+    useEffect(() => {
+        void load();
+    }, [load]);
+
+    const replaceGoals = (update: (goals: SellerGoal[]) => SellerGoal[]) =>
+        setData((current) => current && { ...current, goals: update(current.goals) });
+
+    const save = async (sellerId: string, goal: SellerGoal | undefined, cents: number) => {
+        setSavingSellerId(sellerId);
+        try {
+            const saved = goal
+                ? await updateSellerGoal(goal.id, { target_cents: cents, revision: goal.revision })
+                : await createSellerGoal({
+                    seller_id: sellerId, year, period: period.period, period_number: period.period_number,
+                    currency, target_cents: cents,
+                });
+            replaceGoals((goals) => [...goals.filter((item) => item.id !== saved.id), saved]);
+            toast.success('Meta salva.');
+        } catch (error) {
+            toast.error(errorMessage(error));
+            // Descarta o valor digitado: a tela volta a mostrar o que está gravado no servidor.
+            setResets((current) => ({ ...current, [sellerId]: (current[sellerId] ?? 0) + 1 }));
+            await load();
+        } finally {
+            setSavingSellerId(null);
         }
     };
 
-    const formatCurrency = (value: number) => {
-        return new Intl.NumberFormat('pt-BR', {
-            style: 'currency',
-            currency: 'BRL',
-            notation: 'compact',
-            maximumFractionDigits: 1,
-        }).format(value);
-    };
-
-    const getPeriodLabel = () => {
-        switch (selectedPeriod) {
-            case 'q1': return '1º Trimestre';
-            case 'q2': return '2º Trimestre';
-            case 'q3': return '3º Trimestre';
-            case 'q4': return '4º Trimestre';
-            default: return 'Ano Completo';
+    const remove = async (goal: SellerGoal) => {
+        if (!confirm(`Excluir a meta de ${goal.seller_name} neste período?`)) return;
+        try {
+            await deleteSellerGoal(goal.id, goal.revision);
+            replaceGoals((goals) => goals.filter((item) => item.id !== goal.id));
+            toast.success('Meta excluída.');
+        } catch (error) {
+            toast.error(errorMessage(error));
+            await load();
         }
     };
+
+    const periodGoals = (data?.goals ?? []).filter((goal) => goal.year === year && goal.currency === currency
+        && periodKey(goal) === selectedPeriod);
+    const goalBySeller = new Map(periodGoals.map((goal) => [goal.seller_id, goal]));
+    // O Admin vê todo Vendedor ativo, além de metas antigas de quem já saiu da lista.
+    const sellers: GoalSeller[] = canManage
+        ? [
+            ...(data?.sellers ?? []),
+            ...periodGoals
+                .filter((goal) => !data?.sellers.some((seller) => seller.id === goal.seller_id))
+                .map((goal) => ({ id: goal.seller_id, name: goal.seller_name })),
+        ]
+        : periodGoals.map((goal) => ({ id: goal.seller_id, name: goal.seller_name }));
 
     return (
-        <div className="space-y-6">
-            {/* Header / Standardized Navigation Filter */}
-            <div className="flex justify-between items-center flex-wrap gap-4">
-                <div>
-                    <h2 className="ds-type-section-title text-foreground ds-case-default tracking-normal">Visão Geral de Metas</h2>
-                    <p className="ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal mt-1">Acompanhe o desempenho do time ({getPeriodLabel()})</p>
-                </div>
-                
-                {/* Advanced Multi-Year Pill Selector */}
-                <div className="flex flex-col sm:flex-row gap-2 bg-surface-subtle p-1 rounded-[var(--radius-panel)] border border-border w-full sm:w-auto h-auto sm:h-[38px] items-center">
-                    {/* View Year Selector */}
-                    <div className="flex items-center gap-1 px-3 border-r border-border shrink-0 h-full">
-                        <CalendarDays className="h-4 w-4 text-primary opacity-50" />
-                        <select
-                            value={selectedYear}
-                            onChange={(e) => setSelectedYear(Number(e.target.value))}
-                            aria-label="Selecionar ano"
-                            className="bg-transparent text-foreground outline-none cursor-pointer py-1 pl-1 pr-4 min-h-[36px] ds-type-control ds-select-external-indicator"
-                        >
-                            {[selectedYear - 1, selectedYear, selectedYear + 1].map(year => (
-                                <option key={year} value={year}>{year}</option>
-                            ))}
-                        </select>
-                        <svg className="h-3 w-3 text-muted-foreground -ml-4 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M19 9l-7 7-7-7"></path></svg>
-                    </div>
-
-                    <div className="flex flex-wrap gap-1 items-center px-1">
-                        <button
-                            aria-pressed={selectedPeriod === 'all'}
-                            onClick={() => setSelectedPeriod('all')}
-                            className={`px-4 py-1 rounded-[var(--radius-panel)] ds-type-metadata-emphasis ds-case-default tracking-normal transition-all whitespace-nowrap h-full ${selectedPeriod === 'all' ? 'bg-primary text-primary-foreground shadow-card-ui' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'}`}
-                        >
-                            Tempo Todo
-                        </button>
-                        {(
-                            [
-                                { id: 'q1', label: 'Q1' },
-                                { id: 'q2', label: 'Q2' },
-                                { id: 'q3', label: 'Q3' },
-                                { id: 'q4', label: 'Q4' },
-                            ] as const
-                        ).map((tab) => {
-                            const isSelected = selectedPeriod === tab.id;
-                            return (
-                                <button
-                                    key={tab.id}
-                                    aria-label={`Filtrar por ${tab.label}`}
-                                    aria-pressed={isSelected}
-                                    onClick={() => setSelectedPeriod(tab.id)}
-                                    className={`relative px-4 py-1 rounded-[var(--radius-panel)] ds-type-metadata-emphasis ds-case-default tracking-normal transition-all whitespace-nowrap h-full ${isSelected
-                                        ? 'bg-primary text-primary-foreground shadow-card-ui'
-                                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                                        }`}
-                                >
-                                    {tab.label}
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
+        <div className="space-y-4">
+            <div>
+                <h2 className="ds-type-section-title text-foreground">Visão Geral de Metas</h2>
+                <p className="ds-type-metadata text-muted-foreground mt-1">
+                    {canManage ? 'Defina a meta de cada Vendedor por período.' : 'Suas metas por período.'}
+                </p>
             </div>
 
-            {/* Stats Dashboard */}
-            <StatsGrid items={[
-                {
-                    label: `Meta (${getPeriodLabel()})`,
-                    value: formatCurrency(stats.totalGoal),
-                    description: `${users.length} vendedores`,
-                    icon: Target,
-                    tone: 'primary'
-                },
-                {
-                    label: "Realizado Total",
-                    value: formatCurrency(stats.totalSoldAll),
-                    description: `${stats.avgProgress.toFixed(1)}% da meta`,
-                    icon: TrendingUp,
-                    tone: 'success'
-                },
-                {
-                    label: "Top Performer",
-                    value: (stats.topPerformer?.name || 'N/A').split(' ')[0],
-                    description: `${formatCurrency(stats.topPerformer?.totalSold || 0)} vendido`,
-                    icon: Award,
-                    tone: 'info'
-                },
-                {
-                    label: "Faturamento vs Meta",
-                    value: `${stats.avgProgress.toFixed(1)}%`,
-                    description: "Progresso global do time",
-                    icon: Calculator,
-                    tone: 'warning'
-                }
-            ]} />
+            <FilterBar>
+                <FilterControls>
+                    <FilterSelect aria-label="Ano" value={year} onChange={(event) => setYear(Number(event.target.value))}>
+                        {[year - 1, year, year + 1].map((option) => <option key={option} value={option}>{option}</option>)}
+                    </FilterSelect>
+                    <FilterSelect aria-label="Período" value={selectedPeriod} onChange={(event) => setSelectedPeriod(event.target.value)}>
+                        {PERIODS.map((option) => <option key={periodKey(option)} value={periodKey(option)}>{option.label}</option>)}
+                    </FilterSelect>
+                    <FilterSelect aria-label="Moeda" value={currency} onChange={(event) => setCurrency(event.target.value as Currency)}>
+                        <option value="BRL">Real (BRL)</option>
+                        <option value="USD">Dólar (USD)</option>
+                    </FilterSelect>
+                </FilterControls>
+            </FilterBar>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                {/* Enhanced Table */}
-                <div className="lg:col-span-2 overflow-hidden rounded-[var(--radius-panel)] border border-border bg-card shadow-control-ui h-fit">
-                    <div className="overflow-x-auto">
-                        <table className="w-full">
-                            <thead className="bg-surface-raised border-b border-border">
-                                <tr>
-                                    <th className="text-left py-3 px-4 ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal">Usuário</th>
-                                    <th className="text-center py-3 px-3 ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal min-w-[140px]">
-                                        {selectedPeriod === 'all' ? 'Meta Anual' : `Meta ${selectedPeriod.toUpperCase()}`}
-                                    </th>
-                                    <th className="text-center py-3 px-3 ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal text-success-readable min-w-[140px]">
-                                        Realizado
-                                    </th>
-                                    <th className="text-right py-3 px-4 ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal min-w-[160px]">Progresso</th>
-                                    {selectedPeriod === 'all' && (
-                                        <>
-                                            <th className="text-center py-3 px-2 ds-type-metadata-emphasis text-muted-foreground">Q1</th>
-                                            <th className="text-center py-3 px-2 ds-type-metadata-emphasis text-muted-foreground">Q2</th>
-                                            <th className="text-center py-3 px-2 ds-type-metadata-emphasis text-muted-foreground">Q3</th>
-                                            <th className="text-center py-3 px-2 ds-type-metadata-emphasis text-muted-foreground">Q4</th>
-                                        </>
-                                    )}
-                                </tr>
-                            </thead>
+            <p className="rounded-[var(--radius-panel)] border border-border bg-surface-subtle p-3 ds-type-metadata text-muted-foreground">
+                Realizado e progresso estão indisponíveis: eles voltam quando Oportunidades e Pedidos forem portados.
+            </p>
+
+            {loadError ? (
+                <div className="flex flex-col items-start gap-2">
+                    <p role="alert" className="ds-type-body text-destructive-readable">{loadError}</p>
+                    <Button type="button" variant="outline" onClick={() => void load()}>Tentar novamente</Button>
+                </div>
+            ) : data?.key !== dataKey ? (
+                <LoadingSpinner />
+            ) : sellers.length === 0 ? (
+                <p className="ds-type-body text-muted-foreground">
+                    {canManage ? 'Nenhum Vendedor ativo para receber metas.' : 'Nenhuma meta definida para este período.'}
+                </p>
+            ) : (
+                <div className="overflow-x-auto rounded-[var(--radius-panel)] border border-border bg-card">
+                    <table className="w-full">
+                        <thead className="border-b border-border bg-surface-raised">
+                            <tr className="ds-type-metadata-emphasis text-muted-foreground">
+                                <th scope="col" className="px-4 py-3 text-left">Vendedor</th>
+                                <th scope="col" className="px-3 py-3 text-right">Meta</th>
+                                <th scope="col" className="px-3 py-3 text-center">Realizado</th>
+                                <th scope="col" className="px-3 py-3 text-center">Progresso</th>
+                                {canDelete && <th scope="col" className="px-3 py-3"><span className="sr-only">Ações</span></th>}
+                            </tr>
+                        </thead>
                         <tbody className="divide-y divide-border">
-                            {stats.userPerformance.map((user) => {
-                                const quarterlyTotal = (user.quarterly_goals?.q1 || 0) + (user.quarterly_goals?.q2 || 0) + (user.quarterly_goals?.q3 || 0) + (user.quarterly_goals?.q4 || 0);
-                                const hasError = Math.abs((user.yearly_goal || 0) - quarterlyTotal) > 0.01;
-
+                            {sellers.map((seller) => {
+                                const goal = goalBySeller.get(seller.id);
                                 return (
-                                    <tr key={user.user_id} className="group hover:bg-muted/30 transition-all duration-200">
-                                        <td className="py-2.5 px-4">
-                                            <div className="flex items-center gap-3">
-                                                <div className="h-10 w-10 rounded-[var(--radius-panel)] bg-primary text-primary-foreground flex items-center justify-center ds-type-metadata-emphasis shadow-card-ui">
-                                                    {user.avatar || user.name?.charAt(0) || 'U'}
-                                                </div>
-                                                <div>
-                                                    <p className="text-foreground ds-type-record">{user.name || 'Usuário'}</p>
-                                                    <p className="ds-type-metadata-emphasis text-muted-foreground ds-case-default">{user.dealCount} Vendas</p>
-                                                </div>
+                                    <tr key={seller.id}>
+                                        <th scope="row" className="px-4 py-2.5 text-left ds-type-record text-foreground">{seller.name}</th>
+                                        <td className="px-3 py-2.5">
+                                            <div className="flex justify-end">
+                                                {canManage ? (
+                                                    <GoalAmountInput
+                                                        key={`${seller.id}:${dataKey}:${selectedPeriod}:${goal?.id}:${goal?.revision}:${resets[seller.id] ?? 0}`}
+                                                        label={`Meta de ${seller.name}`}
+                                                        currency={currency}
+                                                        cents={goal?.target_cents}
+                                                        disabled={savingSellerId === seller.id}
+                                                        onSave={(cents) => void save(seller.id, goal, cents)}
+                                                    />
+                                                ) : (
+                                                    <span className="ds-type-record text-foreground tabular-nums">
+                                                        {goal && formatCents(goal.target_cents, goal.currency)}
+                                                    </span>
+                                                )}
                                             </div>
                                         </td>
-
-                                        {/* Dynamic Target Input */}
-                                        <td className="py-2.5 px-3 text-center">
-                                    {selectedPeriod === 'all' ? (
-                                        <div className="flex flex-col items-center gap-1">
-                                            <GoalInput
-                                                label={`Meta anual de ${user.name || 'Usuário'}`}
-                                                value={user.yearly_goal ?? 0}
-                                                onSave={(val) => handleUpdate(user.user_id, { yearly_goal: val })}
-                                                hasError={hasError}
-                                            />
-                                            {hasError && (
-                                                <span className="ds-type-metadata-emphasis text-destructive-readable whitespace-nowrap">
-                                                    {((user.yearly_goal || 0) - quarterlyTotal) > 0 
-                                                        ? `Faltam ${formatCurrency((user.yearly_goal || 0) - quarterlyTotal)}`
-                                                        : `Sobram ${formatCurrency(Math.abs((user.yearly_goal || 0) - quarterlyTotal))}`
-                                                    }
-                                                </span>
-                                            )}
-                                        </div>
-                                            ) : (
-                                                <GoalInput
-                                                    label={`Meta ${selectedPeriod.toUpperCase()} de ${user.name || 'Usuário'}`}
-                                                value={user.quarterly_goals?.[selectedPeriod] ?? 0}
-                                                    onSave={(val) => handleUpdate(user.user_id, {
-                                                        quarterly_goals: { ...user.quarterly_goals, [selectedPeriod]: val }
-                                                    })}
+                                        <td className="px-3 py-2.5 text-center ds-type-metadata text-muted-foreground">Indisponível</td>
+                                        <td className="px-3 py-2.5 text-center ds-type-metadata text-muted-foreground">Indisponível</td>
+                                        {canDelete && (
+                                            <td className="px-3 py-2.5 text-right">
+                                                <RowActionsMenu
+                                                    label={`Ações da meta de ${seller.name}`}
+                                                    actions={[goal && {
+                                                        label: 'Excluir meta', icon: Trash2, destructive: true,
+                                                        onAction: () => void remove(goal),
+                                                    }]}
                                                 />
-                                            )}
-                                        </td>
-
-                                        <td className="py-2.5 px-3 text-center">
-                                            <span className="text-success-readable ds-type-emphasis">
-                                                {formatCurrency(user.totalSold)}
-                                            </span>
-                                        </td>
-                                        <td className="py-2.5 px-4">
-                                            <EnhancedProgressBar value={user.progress} size="md" />
-                                        </td>
-
-                                        {/* Quarterly breakdown (only in All view) */}
-                                        {selectedPeriod === 'all' && (
-                                            <>
-                                                <td className="px-2 text-center">
-                                                    <GoalInput label={`Meta Q1 de ${user.name || 'Usuário'}`} className="w-16 ds-type-metadata" value={user.quarterly_goals?.q1 ?? 0} onSave={(val) => handleUpdate(user.user_id, { quarterly_goals: { ...user.quarterly_goals, q1: val } })} />
-                                                </td>
-                                                <td className="px-2 text-center">
-                                                    <GoalInput label={`Meta Q2 de ${user.name || 'Usuário'}`} className="w-16 ds-type-metadata" value={user.quarterly_goals?.q2 ?? 0} onSave={(val) => handleUpdate(user.user_id, { quarterly_goals: { ...user.quarterly_goals, q2: val } })} />
-                                                </td>
-                                                <td className="px-2 text-center">
-                                                    <GoalInput label={`Meta Q3 de ${user.name || 'Usuário'}`} className="w-16 ds-type-metadata" value={user.quarterly_goals?.q3 ?? 0} onSave={(val) => handleUpdate(user.user_id, { quarterly_goals: { ...user.quarterly_goals, q3: val } })} />
-                                                </td>
-                                                <td className="px-2 text-center">
-                                                    <GoalInput label={`Meta Q4 de ${user.name || 'Usuário'}`} className="w-16 ds-type-metadata" value={user.quarterly_goals?.q4 ?? 0} onSave={(val) => handleUpdate(user.user_id, { quarterly_goals: { ...user.quarterly_goals, q4: val } })} />
-                                                </td>
-                                            </>
+                                            </td>
                                         )}
                                     </tr>
                                 );
@@ -327,36 +225,36 @@ export function GoalsTab({ users: initialUsers, deals = [] }: GoalsTabProps) {
                         </tbody>
                     </table>
                 </div>
-            </div>
-
-                {/* Main Comparison Chart */}
-                <div className="lg:col-span-1 bg-card border border-border rounded-[var(--radius-panel)] p-4 shadow-control-ui flex flex-col">
-                    <h3 className="ds-type-emphasis text-muted-foreground ds-case-default tracking-normal mb-4">Performance {getPeriodLabel()}</h3>
-                    <div className="flex-1 min-h-[300px]">
-                        <AccessibleChart label="Desempenho por vendedor" entries={chartData.map((point) => `${point.name}: meta ${formatCurrency(point.Meta)}, realizado ${formatCurrency(point.Realizado)}`)}>
-                        <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={chartData} layout="vertical" margin={{ top: 5, right: 30, left: 40, bottom: 5 }}>
-                                <XAxis type="number" hide />
-                                <YAxis dataKey="name" type="category" tick={false} width={60} />
-                                <Tooltip
-                                    cursor={{ fill: 'var(--muted-foreground)', opacity: 0.1 }}
-                                    contentStyle={{ borderRadius: '12px', border: '1px solid var(--border)', backgroundColor: 'var(--popover)', color: 'var(--foreground)' }}
-                                    formatter={(value: number | string | ReadonlyArray<number | string> | undefined) =>
-                                        formatCurrency(Number(Array.isArray(value) ? value[0] : value) || 0)
-                                    }
-                                />
-                                <Bar dataKey="Meta" fill="var(--muted)" radius={[0, 4, 4, 0]} barSize={10} name="Meta" />
-                                <Bar dataKey="Realizado" radius={[0, 4, 4, 0]} barSize={10} name="Realizado">
-                                    {chartData.map((entry, index) => (
-                                        <Cell key={`cell-${index}`} fill={entry.Realizado >= entry.Meta ? 'var(--success)' : 'var(--primary)'} />
-                                    ))}
-                                </Bar>
-                            </BarChart>
-                        </ResponsiveContainer>
-                        </AccessibleChart>
-                    </div>
-                </div>
-            </div>
+            )}
         </div>
+    );
+}
+
+function GoalAmountInput({ label, currency, cents, disabled, onSave }: {
+    label: string;
+    currency: Currency;
+    cents: number | undefined;
+    disabled: boolean;
+    onSave: (cents: number) => void;
+}) {
+    const [amount, setAmount] = useState(cents === undefined ? undefined : cents / 100);
+    return (
+        <ThemeCurrencyInput
+            aria-label={label}
+            currency={currency === 'USD' ? 'US$' : 'R$'}
+            placeholder="Sem meta"
+            className="w-44 pl-12 tabular-nums"
+            disabled={disabled}
+            value={amount}
+            onChange={(event) => setAmount(Number(event.target.value))}
+            onBlur={() => {
+                if (amount === undefined) return;
+                const next = Math.round(amount * 100);
+                if (next !== (cents ?? 0)) onSave(next);
+            }}
+            onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur();
+            }}
+        />
     );
 }
