@@ -4,7 +4,6 @@ import { isPublicRoute } from '../src/contracts/public-routes';
 describe('public route policy', () => {
   it('allows Microsoft login and intentional public routes', () => {
     expect(isPublicRoute('/login')).toBe(true);
-    expect(isPublicRoute('/auth/callback')).toBe(true);
     expect(isPublicRoute('/api/auth/sign-in/social')).toBe(true);
     expect(isPublicRoute('/api/auth/callback/microsoft')).toBe(true);
     expect(isPublicRoute('/api/auth/error')).toBe(true);
@@ -18,6 +17,7 @@ describe('public route policy', () => {
     expect(isPublicRoute('/dashboard')).toBe(false);
     expect(isPublicRoute('/api/auth/me')).toBe(false);
     expect(isPublicRoute('/api/auth/login')).toBe(false);
+    expect(isPublicRoute('/auth/callback')).toBe(false);
     expect(isPublicRoute('/api/auth/signup')).toBe(false);
     expect(isPublicRoute('/api/customers/import')).toBe(false);
   });

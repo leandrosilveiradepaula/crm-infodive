@@ -1,12 +1,11 @@
 import { observeApi } from '@crm/back/lib/operational-telemetry';
 import { runWithNextContext } from '@/lib/next-request-adapter';
 import { NextRequest } from 'next/server';
-import { requireMailbox,graphRequest,mailboxResponse,mailboxFailure,MailError,requireSameOriginMailRequest,type MailConnection } from '@crm/back/lib/mail-graph';
+import { requireMailbox,graphRequest,mailboxResponse,mailboxFailure,MailError,requireSameOriginMailRequest } from '@crm/back/lib/mail-graph';
 async function handlePOST(request:NextRequest){
-    let mail:MailConnection|undefined;
     try{
         requireSameOriginMailRequest(request);
-        mail=await requireMailbox(request);
+        const mail=await requireMailbox();
         if(Number(request.headers.get('content-length'))>500000)throw new MailError(413,'Mensagem muito grande.');
         const raw=await request.text();
         if(raw.length>500000)throw new MailError(413,'Mensagem muito grande.');
@@ -20,8 +19,8 @@ async function handlePOST(request:NextRequest){
             saveToSentItems:true
         })});
         if(response.status!==202)throw new MailError(502,'A Microsoft não confirmou a aceitação do envio. Confira a pasta Enviados antes de tentar novamente.');
-        return mailboxResponse(mail,{success:true,accepted:true,deliveryConfirmed:false},202);
-    }catch(error){return mailboxFailure(mail,error,'Não foi possível confirmar o envio. Confira a pasta Enviados antes de tentar novamente.');}
+        return mailboxResponse({success:true,accepted:true,deliveryConfirmed:false},202);
+    }catch(error){return mailboxFailure(error,'Não foi possível confirmar o envio. Confira a pasta Enviados antes de tentar novamente.');}
 }
 
 export async function POST(request:NextRequest) {

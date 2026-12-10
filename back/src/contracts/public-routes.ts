@@ -1,6 +1,5 @@
 export const PUBLIC_PATHS = new Set([
     '/login',
-    '/auth/callback',
     '/api/auth/sign-in/social',
     '/api/auth/callback/microsoft',
     '/api/auth/error',
