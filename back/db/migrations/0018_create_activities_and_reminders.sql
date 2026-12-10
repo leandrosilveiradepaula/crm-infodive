@@ -163,7 +163,3 @@ REVOKE ALL ON FUNCTION public.require_activity_link_access() FROM PUBLIC;
 --> statement-breakpoint
 CREATE TRIGGER activities_link_access BEFORE INSERT OR UPDATE ON public.activities
     FOR EACH ROW EXECUTE FUNCTION public.require_activity_link_access();
---> statement-breakpoint
-DROP FUNCTION IF EXISTS public.crm_activity_recommendations(uuid, uuid, uuid, boolean);
---> statement-breakpoint
-DROP FUNCTION IF EXISTS public.crm_resolve_activity_recommendation(uuid, uuid, uuid, text);

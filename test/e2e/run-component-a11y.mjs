@@ -50,13 +50,13 @@ try {
             try {
                 await page.goto(base + '/?theme=' + theme, { waitUntil: 'networkidle' });
                 try {
-                    await page.waitForFunction(() => (document.body.textContent || '').includes('Nenhuma sugestão ativa') &&
+                    await page.waitForFunction(() => (document.body.textContent || '').includes('Nenhum lembrete ativo') &&
                         (document.body.textContent || '').includes('Reativar oportunidade fictícia') &&
                         (document.body.textContent || '').includes('Visão Geral de Metas') &&
                         (document.body.textContent || '').includes('Follow-up QA fictício'), null, { timeout: 15000 });
                 } catch {
                     const flags = await page.evaluate(() => ({
-                        suggestions: (document.body.textContent || '').includes('Nenhuma sugestão ativa'),
+                        suggestions: (document.body.textContent || '').includes('Nenhum lembrete ativo'),
                         active: (document.body.textContent || '').includes('Reativar oportunidade fictícia'),
                         goals: (document.body.textContent || '').includes('Visão Geral de Metas'),
                         automations: (document.body.textContent || '').includes('Follow-up QA fictício'),

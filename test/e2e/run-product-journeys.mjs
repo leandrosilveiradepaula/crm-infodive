@@ -89,6 +89,12 @@ async function go(page, path) {
     check(response && response.ok(), 'PAGE_HTTP');
     check(new URL(page.url()).origin === base && !new URL(page.url()).pathname.startsWith('/login'), 'UNEXPECTED_LOGIN');
 }
+async function crmRpc(page, domain, op, args, code) {
+    const response = await page.request.post(base + '/api/crm/' + domain, { headers: { origin: base }, data: { op, args } });
+    const receipt = await response.json();
+    check(response.ok() && receipt.ok === true, code);
+    return receipt.data;
+}
 async function login(page, account) {
     await page.goto(base + '/login', { waitUntil:'networkidle' });
     await page.locator('input[name="email"]').fill(account.email);
@@ -189,7 +195,7 @@ async function newPage() {
     });
     return page;
 }
-let page, external, other, org, otherOrg, seedDeal, foreignDeal, company, contact, createdDeal, activity, draft, room, emptyRoom, inactiveRoom, sentProposal, originalDraft, order;
+let page, external, other, org, otherOrg, seedDeal, foreignDeal, company, contact, createdDeal, draft, room, emptyRoom, inactiveRoom, sentProposal, originalDraft, order;
 try {
     await scenario('synthetic-fixture-boundaries', async () => {
         const admin = await one(db.from('profiles').select('id,organization_id').eq('email',adminAccount.email),'ADMIN');
@@ -798,16 +804,20 @@ try {
         return {supplierSelectionMatrix:{expected:expectedStates,passed:matrixPasses}};
     });
     await scenario('create-activity-linked-to-opportunity',async()=>{
-        check(company&&createdDeal,'DEPENDENCY');
+        check(page,'DEPENDENCY');
+        const linked = await crmRpc(page, 'pipeline', 'createOpportunity', [{
+            title: 'Vínculo Jornada ' + suffix, company: 'Empresa sintética', estimated_value: '100',
+        }], 'ACTIVITY_LINK_TARGET');
         await go(page,'/activities');
         await page.getByRole('button',{name:'Nova Atividade',exact:true}).click();
-        await page.getByPlaceholder('Ex: Reunião de Alinhamento, Follow-up...').fill(activityName);
-        const clientSelect=page.locator('select').filter({has:page.locator('option[value="'+company.id+'"]')});
-        const dealSelect=page.locator('select').filter({has:page.locator('option[value="'+createdDeal.id+'"]')});
-        await clientSelect.selectOption(company.id); await dealSelect.selectOption(createdDeal.id);
-        await page.getByRole('button',{name:'Criar Atividade',exact:true}).click();
-        activity=await persisted(()=>db.from('activities').select('id,title,account_id,deal_id').eq('organization_id',org).ilike('title',activityName),'ACTIVITY');
-        check(activity.account_id===company.id&&activity.deal_id===createdDeal.id,'ACTIVITY_LINKS');
+        const modal = page.getByRole('dialog', {name:'Nova atividade',exact:true});
+        await modal.getByLabel('Título',{exact:true}).fill(activityName);
+        await modal.getByLabel('Vínculo',{exact:true}).selectOption('deal:' + linked.id);
+        await modal.getByRole('button',{name:'Criar atividade',exact:true}).click();
+        await modal.waitFor({state:'hidden'});
+        const rows = await crmRpc(page, 'activities', 'getActivities', [linked.id], 'ACTIVITY_READBACK');
+        const activity = rows.find(row => row.title === activityName);
+        check(activity && activity.dealId === linked.id && !activity.leadId, 'ACTIVITY_LINKS');
         await go(page,'/activities'); await page.getByText(activity.title,{exact:true}).first().waitFor({state:'visible'});
         await capture(page,'journey-activity');
     });
@@ -1081,33 +1091,34 @@ try {
         await capture(page,'reporting-snapshot-real');
     });
     await scenario('commercial-recommendation-local-real-acceptance',async()=>{
-        check(page&&org&&seedDeal,'DEPENDENCY');
-        const actor=await one(db.from('profiles').select('id').eq('organization_id',org).eq('email',adminAccount.email),'RECOMMENDATION_ACTOR');
-        const target=read(await db.from('deals').insert({organization_id:org,owner_id:actor.id,title:'Recomendação Jornada '+suffix,company:'Empresa sintética',stage:'qualification',value:100,probability:20,days_in_stage:20}).select('id').single(),'RECOMMENDATION_DEAL');
-        const rpc=await db.rpc('crm_activity_recommendations',{p_org:org,p_actor:actor.id,p_deal:target.id,p_refresh:true});
-        const generated=read(rpc,'RECOMMENDATION_GENERATED');
+        check(page,'DEPENDENCY');
+        const target = await crmRpc(page, 'pipeline', 'createOpportunity', [{
+            title: 'Lembrete Jornada ' + suffix, company: 'Empresa sintética', estimated_value: '100', expected_close_date: '2020-01-01',
+        }], 'RECOMMENDATION_DEAL');
+        const generated = await crmRpc(page, 'activities', 'refreshSuggestions', [target.id], 'RECOMMENDATION_GENERATED');
         check(generated.source==='commercial_rules_v1'&&generated.created===1&&generated.suggestions.length===1,'RECOMMENDATION_REAL_RULE');
         const id=generated.suggestions[0].id;
         await go(page,'/activities');
-        await page.getByText('Recomendações comerciais',{exact:true}).waitFor({state:'visible'});
+        await page.getByRole('heading',{name:'Lembretes',exact:true}).waitFor({state:'visible'});
         // Resolve the exact row from its containing suggestion, never an arbitrary button.
         const row=page.locator('[data-recommendation-id="'+id+'"]');
         await row.waitFor({state:'visible'});
-        const collapse=page.getByRole('button',{name:'Recolher recomendações comerciais',exact:true});
+        const collapse=page.getByRole('button',{name:'Recolher lembretes',exact:true});
         check(await collapse.getAttribute('aria-expanded')==='true','RECOMMENDATION_EXPANDED_INITIAL');
         await collapse.focus();
         await page.keyboard.press('Enter');
         await row.waitFor({state:'hidden'});
-        const expand=page.getByRole('button',{name:'Expandir recomendações comerciais',exact:true});
+        const expand=page.getByRole('button',{name:'Expandir lembretes',exact:true});
         check(await expand.getAttribute('aria-expanded')==='false','RECOMMENDATION_COLLAPSED');
         check(await expand.evaluate(el=>el===document.activeElement),'RECOMMENDATION_FOCUS_PRESERVED');
         await page.keyboard.press('Space');
         await row.waitFor({state:'visible'});
         check(await collapse.getAttribute('aria-expanded')==='true','RECOMMENDATION_EXPANDED_KEYBOARD');
         await row.getByRole('button',{name:'Aceitar e criar atividade'}).click();
-        const stored=await persisted(()=>db.from('ai_activity_suggestions').select('status,accepted_activity_id').eq('organization_id',org).eq('id',id).eq('status','accepted'),'RECOMMENDATION_ACCEPT');
-        const activity=await one(db.from('activities').select('id,deal_id,assignedTo,source').eq('organization_id',org).eq('id',stored.accepted_activity_id),'RECOMMENDATION_TASK');
-        check(activity.deal_id===target.id&&activity.assignedTo===actor.id&&activity.source==='ai_suggestion','RECOMMENDATION_TASK_REAL');
+        await row.waitFor({state:'hidden'});
+        const activities = await crmRpc(page, 'activities', 'getActivities', [target.id], 'RECOMMENDATION_TASK');
+        check(activities.length === 1 && activities[0].dealId === target.id
+            && activities[0].assignedTo === target.owner_id && activities[0].source === 'reminder', 'RECOMMENDATION_TASK_REAL');
         await capture(page,'recommendation-local-persisted');
     });
     for(const device of devices) for(const wanted of ['light','dark']) {
