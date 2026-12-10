@@ -13,7 +13,7 @@ async function handlePOST(req: Request) {
             return NextResponse.json({ error: 'Dados inválidos.' }, { status: 400 });
         }
 
-        if (!text && !image) {
+        if (!text?.trim() && !image) {
             return NextResponse.json({ error: 'Text or image is required' }, { status: 400 });
         }
 

@@ -14,7 +14,7 @@ async function handlePOST(req: Request) {
     try {
         const { signature, image } = await readAiInput(req,4200000);
 
-        if ((!signature&&!image)||(signature!=null&&(typeof signature!=='string'||signature.length>50000))||(image!=null&&(typeof image!=='string'||!/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(image)))) {
+        if ((signature!=null&&(typeof signature!=='string'||signature.length>50000))||(image!=null&&(typeof image!=='string'||!/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(image)))||(!signature?.trim()&&!image)) {
             return NextResponse.json({ error: 'Signature text or image is required' }, { status: 400 });
         }
 
