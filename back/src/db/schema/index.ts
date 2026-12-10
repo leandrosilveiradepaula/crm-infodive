@@ -1,5 +1,6 @@
 export { organizations, type NewOrganization, type Organization } from './organizations';
 export { profiles, type Profile } from './profiles';
+export { commissionRules, type CommissionRuleRow } from './commission-rules';
 export { auditEvents } from './audit-events';
 export { idempotencyKeys } from './idempotency-keys';
 export { rateLimitCounters } from './rate-limit-counters';
