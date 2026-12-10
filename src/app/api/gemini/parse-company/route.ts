@@ -80,7 +80,8 @@ async function handlePOST(req: Request) {
         try {
             if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid extraction');
             const fields = ['name','cnpj','ie','zip','street','number','complement','neighborhood','city','state','email','phone','website'];
-            const data = Object.fromEntries(fields.map(key => [key, typeof parsed[key] === 'string' ? parsed[key].slice(0,1000) : '']));
+            if (fields.some(key => parsed[key] != null && (typeof parsed[key] !== 'string' || parsed[key].length > 1000))) throw new Error('Invalid extraction');
+            const data = Object.fromEntries(fields.map(key => [key, parsed[key] ?? '']));
             return NextResponse.json({ data });
         } catch {
             console.error('[GeminiParseCompanyRoute] company response parse failed');
