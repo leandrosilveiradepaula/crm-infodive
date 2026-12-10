@@ -1,7 +1,8 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, foreignKey, index, integer, numeric, pgPolicy, pgRole, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, foreignKey, index, integer, numeric, pgPolicy, pgRole, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import type { OpportunityItemInput } from '../../contracts/opportunity-item';
 import { accounts } from './accounts';
+import { products } from './catalog';
 import { opportunities } from './opportunities';
 
 const app = pgRole('crm_app').existing();
@@ -14,6 +15,10 @@ export const opportunityItems = pgTable('opportunity_items', {
     deal_id: uuid('deal_id').notNull().references(() => opportunities.id, { onDelete: 'restrict' }),
     parent_id: uuid('parent_id'),
     distributor_id: uuid('distributor_id').references(() => accounts.id, { onDelete: 'restrict' }),
+    product_id: uuid('product_id').references(() => products.id, { onDelete: 'restrict' }),
+    sku: text('sku'),
+    /** Keeps the spreadsheet order of Items created in the same transaction. */
+    position: bigint('position', { mode: 'number' }).generatedAlwaysAsIdentity(),
     name: text('name').notNull(),
     quantity: integer('quantity').notNull(),
     pricing_model: text('pricing_model').$type<OpportunityItemInput['pricing_model']>().notNull(),
@@ -42,12 +47,17 @@ export const opportunityItems = pgTable('opportunity_items', {
     const distributorInOrganization = sql`(${table.distributor_id} IS NULL OR EXISTS (
         SELECT 1 FROM public.accounts account WHERE account.id = ${table.distributor_id}
         AND account.organization_id = ${org} AND account.relationship_type = 'Distribuidor'))`;
+    const productInOrganization = sql`(${table.product_id} IS NULL OR EXISTS (
+        SELECT 1 FROM public.products product WHERE product.id = ${table.product_id}
+        AND product.organization_id = ${org}))`;
     return [
         unique('opportunity_items_org_deal_id_unique').on(table.organization_id, table.deal_id, table.id),
         foreignKey({ name: 'opportunity_items_parent_fk',
             columns: [table.organization_id, table.deal_id, table.parent_id],
             foreignColumns: [table.organization_id, table.deal_id, table.id] }).onDelete('restrict'),
         index('opportunity_items_parent_idx').on(table.organization_id, table.deal_id, table.parent_id),
+        index('opportunity_items_product_idx').on(table.product_id),
+        check('opportunity_items_sku_check', sql`length(btrim(${table.sku})) BETWEEN 1 AND 300`),
         index('opportunity_items_distributor_idx').on(table.distributor_id),
         check('opportunity_items_name_check', sql`length(btrim(${table.name})) BETWEEN 1 AND 200`),
         check('opportunity_items_quantity_check', sql`${table.quantity} BETWEEN 1 AND 100000`),
@@ -59,7 +69,7 @@ export const opportunityItems = pgTable('opportunity_items', {
         check('opportunity_items_currency_check', sql`${table.cost_currency} IN ('BRL', 'USD')`),
         check('opportunity_items_usd_presentation_check', sql`NOT ${table.present_in_usd} OR (${table.cost_currency} = 'USD' AND ${table.exchange_rate} IS NOT NULL)`),
         pgPolicy('opportunity_items_read', { for: 'select', to: app, using: sql`${tenant} AND ${visibleDeal}` }),
-        pgPolicy('opportunity_items_insert', { for: 'insert', to: app, withCheck: sql`${editableDeal} AND ${distributorInOrganization}` }),
+        pgPolicy('opportunity_items_insert', { for: 'insert', to: app, withCheck: sql`${editableDeal} AND ${distributorInOrganization} AND ${productInOrganization}` }),
         pgPolicy('opportunity_items_update', { for: 'update', to: app, using: editableDeal,
             withCheck: sql`${editableDeal} AND ${distributorInOrganization}` }),
         pgPolicy('opportunity_items_remove', { for: 'delete', to: app, using: editableDeal }),

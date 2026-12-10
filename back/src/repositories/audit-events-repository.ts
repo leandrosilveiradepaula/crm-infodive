@@ -6,15 +6,23 @@ import { auditEvents } from '../db/schema';
 
 /** Never opens a transaction, returns a client, or accepts actor/tenant IDs. */
 export async function appendAuditEvent(tx: ActorTransaction, input: AuditEventInput): Promise<void> {
-    const parsed = auditEventInputSchema.safeParse(input);
-    if (!parsed.success) throw new CrmApiError('CRM_VALIDATION');
-    const event = parsed.data;
-    // Explicit columns preserve grants: even DEFAULT in a disallowed INSERT
-    // column would require that column's privilege with the Drizzle builder.
-    await tx.execute(sql`INSERT INTO ${auditEvents} (action, entity, entity_id, "before", "after")
-        VALUES (${event.action}, ${event.entity}, ${event.entity_id}::uuid,
+    await appendAuditEvents(tx, [input]);
+}
+
+/** Bulk insert keeps audit events in the caller's transaction. */
+export async function appendAuditEvents(tx: ActorTransaction, inputs: readonly AuditEventInput[]): Promise<void> {
+    if (!inputs.length) return;
+    const values = inputs.map(input => {
+        const parsed = auditEventInputSchema.safeParse(input);
+        if (!parsed.success) throw new CrmApiError('CRM_VALIDATION');
+        const event = parsed.data;
+        return sql`(${event.action}, ${event.entity}, ${event.entity_id}::uuid,
             ${event.before === null ? null : JSON.stringify(event.before)}::jsonb,
-            ${event.after === null ? null : JSON.stringify(event.after)}::jsonb)`);
+            ${event.after === null ? null : JSON.stringify(event.after)}::jsonb)`;
+    });
+    // Explicit columns preserve the application's column grants.
+    await tx.execute(sql`INSERT INTO ${auditEvents} (action, entity, entity_id, "before", "after")
+        VALUES ${sql.join(values, sql`, `)}`);
 }
 
 export async function listAuditEvents(tx: ActorTransaction) {

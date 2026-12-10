@@ -21,7 +21,7 @@ export function catalogError(error: unknown): never {
     const cause = error && typeof error === 'object' && 'cause' in error ? error.cause : error;
     const code = cause && typeof cause === 'object' && 'code' in cause ? cause.code : undefined;
     if (code === '23505') throw new CrmApiError('CRM_CONFLICT', 'Este SKU já está cadastrado.');
-    if (code === '23503') throw new CrmApiError('CRM_CONFLICT', 'O produto possui vínculos e não pode ser excluído.');
+    if (code === '23503' || code === '23001') throw new CrmApiError('CRM_CONFLICT', 'O produto possui vínculos e não pode ser excluído.');
     throw error;
 }
 export function createProductService(deps: { runWithActor?: typeof withActor } = {}) {
