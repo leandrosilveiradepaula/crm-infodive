@@ -148,7 +148,7 @@ try {
                         if (!element) return { resolved: false };
                         const region = element.closest('section[aria-label]')?.getAttribute('aria-label') || 'other';
                         const safeRegions = new Set([
-                            'Sugestões vazias', 'Sugestões presentes', 'Líderes de desempenho',
+                            'Lembretes vazios', 'Lembretes presentes', 'Líderes de desempenho',
                             'Campos em ambos os temas', 'Contrato tipográfico dos controles', 'Indicadores de desempenho sintéticos', 'Navegação de vendas responsiva',
                             'Resumo compartilhado dos módulos', 'Cards reais de leads e contatos fictícios',
                             'Estados vazios dos módulos', 'Abas de metas e comissões mobile',
