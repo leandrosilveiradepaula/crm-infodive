@@ -1,4 +1,4 @@
-import { observeApi } from '@/lib/operational-telemetry';
+import { observeApi } from '../../../../lib/operational-telemetry';
 import { externalAiDenied, readAiInput, AiPayloadError, generateExternalPartsJson } from '../../../../lib/external-ai-policy';
 import { requireSessionContext } from '@/lib/auth-server';
 import { NextResponse } from 'next/server';
@@ -62,8 +62,11 @@ REGRAS IMPORTANTES:
             if (BLACKLIST_PATTERNS.some(pattern => pattern.test(name))) {
                 return false;
             }
-            // Remove if price/quantity/name are all effectively empty/zero
-            if (!item.name && !item.sku && (!item.quantity || item.quantity === 0)) {
+            // Discard only genuinely empty rows, not incomplete rows carrying prices.
+            const row = item as ExtractedProduct & { unit_price?: unknown; total?: unknown };
+            if ((item.name == null || item.name === '') && (item.sku == null || item.sku === '') &&
+                (item.quantity == null || item.quantity === 0) && (row.unit_price == null || row.unit_price === 0) &&
+                (row.total == null || row.total === 0)) {
                 return false;
             }
             return true;
@@ -71,6 +74,7 @@ REGRAS IMPORTANTES:
 
         if(!Array.isArray(parsedData)||parsedData.length>500||parsedData.some((p:any)=>
             typeof p.name!=='string'||!p.name.trim()||p.name.length>2000||
+            (p.sku!=null&&(typeof p.sku!=='string'||p.sku.length>2000))||
             typeof p.quantity!=='number'||!Number.isFinite(p.quantity)||p.quantity<=0||
             typeof p.unit_price!=='number'||!Number.isFinite(p.unit_price)||p.unit_price<0||
             typeof p.total!=='number'||!Number.isFinite(p.total)||p.total<0))
