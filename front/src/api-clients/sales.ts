@@ -1,8 +1,13 @@
 import { callDomainApi, callDomainFormApi } from './rpc-client';
 import type { SalesOrder, SalesOrderInstallment, SalesOrderItem } from '@crm/back/contracts/sales';
 import type { EntityDocument } from '@crm/back/contracts/document';
+import type { SalesAlert } from '@crm/back/contracts/sales-alerts';
 
 const ENDPOINT = '/api/crm/sales';
+
+export async function getSalesAlerts(): Promise<SalesAlert[]> {
+    return callDomainApi<SalesAlert[]>(ENDPOINT, 'getSalesAlerts');
+}
 
 export interface ExtractedInvoiceData {
     number: string;
