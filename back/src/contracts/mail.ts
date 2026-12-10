@@ -37,3 +37,28 @@ export function isMailConnectionErrorReason(value: unknown): value is MailConnec
 }
 
 export const mailNoArgsSchema = z.tuple([]);
+
+export const listMailMessagesArgsSchema = z.tuple([z.strictObject({
+    folder: z.enum(['inbox', 'sent', 'drafts', 'spam', 'trash']),
+    /** Opaque value returned by the previous page. */
+    cursor: z.string().min(1).max(16_000).optional(),
+})]);
+/** Graph ids are opaque base64; they never carry dots or query characters. */
+export const getMailMessageArgsSchema = z.tuple([z.string().regex(/^[A-Za-z0-9_+=/-]{1,2048}$/)]);
+export const sendMailInputSchema = z.strictObject({
+    to: z.string().trim().max(320).regex(/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/),
+    subject: z.string().max(998).refine((value) => value.trim().length > 0),
+    body: z.string().max(100_000).refine((value) => value.trim().length > 0),
+});
+export const sendMailArgsSchema = z.tuple([sendMailInputSchema]);
+
+export type ListMailMessagesInput = z.input<typeof listMailMessagesArgsSchema>[0];
+export type SendMailInput = z.output<typeof sendMailInputSchema>;
+export interface MailPage {
+    emails: MailSummary[];
+    hasMore: boolean;
+    nextCursor: string | null;
+    account: MailProfile;
+}
+export interface SendMailResult { accepted: true; deliveryConfirmed: false; }
+export interface ContactSuggestionsRefreshResult { created: number; skipped: number; processed: number; }
