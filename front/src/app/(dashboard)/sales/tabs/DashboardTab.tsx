@@ -15,6 +15,7 @@ import {
 } from 'recharts';
 import { AccessibleChart } from '@/components/charts/AccessibleChart';
 import { toast } from 'sonner';
+import { getSalesAlerts } from '@/api-clients/sales';
 import { StatsGrid, type StatItem } from '@/components/layout/StatsGrid';
 import { WorkspaceFrame, WorkspaceGrid, WorkspacePanel, WorkspacePanelHeader } from '@/components/layout/WorkspaceComposition';
 import { SalesRiskAlertsPanel } from '@/components/sales/SalesRiskAlertsPanel';
@@ -37,11 +38,7 @@ export function DashboardTab({ orders, onNavigateToOrders }: DashboardTabProps) 
     React.useEffect(() => {
         const fetchAlerts = async () => {
             try {
-                const res = await fetch('/api/sales/alerts');
-                const data = await res.json();
-                if (data.success) {
-                    setAlerts(data.alerts);
-                }
+                setAlerts(await getSalesAlerts());
             } catch {
                 toast.error('Não foi possível carregar os alertas.');
             } finally {

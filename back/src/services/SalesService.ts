@@ -2,9 +2,11 @@ import { createAdminClient } from '../lib/supabase/admin';
 import type { SalesOrder, SalesOrderItem } from '../contracts/sales';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
 import { readCommercialScope, readScopedOrderRows } from '../lib/commercial-read-scope';
+import { calculateSalesAlerts } from '../domain/sales-alerts';
+import type { SalesAlert } from '../contracts/sales-alerts';
 
 export class SalesService {
-    static async getSalesOrders(userId: string, organizationId: string, dealId?: string): Promise<SalesOrder[]> {
+    static async getSalesOrders(userId: string, organizationId: string, dealId?: string, now = new Date()): Promise<SalesOrder[]> {
         const db = createAdminClient();
         const scope = await readCommercialScope(db,{userId,organizationId});
         const rows = await readScopedOrderRows(db,scope,{dealId});
@@ -26,8 +28,18 @@ export class SalesService {
         }
         return rows.map(order=>{
             const profile=profiles.get(order.deal?.owner_id || (scope.viewAll ? order.created_by : ''));
-            return {...order,user:{name:profile?.full_name || 'Vendedor',commission_rules:profile?.commission_rules ?? null}};
+            const alerts = order.status === 'comissao_paga' ? [] : calculateSalesAlerts([order], now);
+            return {...order,alerts,user:{name:profile?.full_name || 'Vendedor',commission_rules:profile?.commission_rules ?? null}};
         }) as SalesOrder[];
+    }
+
+    static async getSalesAlerts(userId: string, organizationId: string, now = new Date()): Promise<SalesAlert[]> {
+        const db = createAdminClient();
+        // readCommercialScope consults the current active profile and FR-3 matrix;
+        // readScopedOrderRows restricts vendedor to the linked opportunity owner.
+        const scope = await readCommercialScope(db, { userId, organizationId });
+        const orders = await readScopedOrderRows(db, scope, { activeOnly: true });
+        return calculateSalesAlerts(orders, now);
     }
 
     static async createSalesOrder(organizationId: string, order: Partial<SalesOrder>, items: Partial<SalesOrderItem>[], userId: string, requestId: string = crypto.randomUUID()) {
