@@ -1,5 +1,5 @@
 {
-  "id": "1bc31f76-aef1-4320-a4b4-5b5360d4843b",
+  "id": "281eba7a-8074-41be-a507-d11cc670c3b0",
   "prevId": "4a2d3fa7-2e74-4804-a837-4c6debdb67b3",
   "version": "7",
   "dialect": "postgresql",
@@ -3568,18 +3568,6 @@
           "notNull": true,
           "default": "''"
         },
-        "billing_type": {
-          "name": "billing_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "closing_evidence_file_id": {
-          "name": "closing_evidence_file_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "stage_changed_at": {
           "name": "stage_changed_at",
           "type": "timestamp with time zone",
@@ -3746,19 +3734,6 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
-        },
-        "deals_closing_evidence_file_id_stored_files_id_fk": {
-          "name": "deals_closing_evidence_file_id_stored_files_id_fk",
-          "tableFrom": "deals",
-          "tableTo": "stored_files",
-          "columnsFrom": [
-            "closing_evidence_file_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3790,7 +3765,7 @@
             "crm_app"
           ],
           "using": "\"deals\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin') OR (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'vendedor') AND \"deals\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid))",
-          "withCheck": "\"deals\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin') OR (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'vendedor') AND \"deals\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid)) AND EXISTS (SELECT 1 FROM public.profiles owner WHERE owner.id = \"deals\".\"owner_id\" AND owner.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)\n        AND (\"deals\".\"account_id\" IS NULL OR EXISTS (SELECT 1 FROM public.accounts account WHERE account.id = \"deals\".\"account_id\" AND account.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)) AND (\"deals\".\"stage\" <> 'won' OR \"deals\".\"closing_evidence_file_id\" IS NOT NULL)"
+          "withCheck": "\"deals\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin') OR (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'vendedor') AND \"deals\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid)) AND EXISTS (SELECT 1 FROM public.profiles owner WHERE owner.id = \"deals\".\"owner_id\" AND owner.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)\n        AND (\"deals\".\"account_id\" IS NULL OR EXISTS (SELECT 1 FROM public.accounts account WHERE account.id = \"deals\".\"account_id\" AND account.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid))"
         },
         "deals_admin_delete": {
           "name": "deals_admin_delete",
@@ -3842,14 +3817,6 @@
         "deals_loss_notes_check": {
           "name": "deals_loss_notes_check",
           "value": "length(\"deals\".\"loss_notes\") <= 2000"
-        },
-        "deals_billing_type_check": {
-          "name": "deals_billing_type_check",
-          "value": "\"deals\".\"billing_type\" IN ('direct', 'indirect')"
-        },
-        "deals_closing_check": {
-          "name": "deals_closing_check",
-          "value": "(\"deals\".\"billing_type\" IS NULL) = (\"deals\".\"closing_evidence_file_id\" IS NULL)\n            AND (\"deals\".\"closing_evidence_file_id\" IS NULL OR \"deals\".\"stage\" = 'won')"
         }
       },
       "isRLSEnabled": false
@@ -4422,6 +4389,152 @@
       },
       "isRLSEnabled": false
     },
+    "public.planning_scenarios": {
+      "name": "planning_scenarios",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "NULLIF(current_setting('app.organization_id', true), '')::uuid"
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "NULLIF(current_setting('app.user_id', true), '')::uuid"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "premises": {
+          "name": "premises",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "planning_scenarios_org_owner_idx": {
+          "name": "planning_scenarios_org_owner_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "planning_scenarios_organization_id_organizations_id_fk": {
+          "name": "planning_scenarios_organization_id_organizations_id_fk",
+          "tableFrom": "planning_scenarios",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "planning_scenarios_owner_id_profiles_id_fk": {
+          "name": "planning_scenarios_owner_id_profiles_id_fk",
+          "tableFrom": "planning_scenarios",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "owner_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "planning_scenarios_owner_read": {
+          "name": "planning_scenarios_owner_read",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"planning_scenarios\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"planning_scenarios\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles AS actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin')"
+        },
+        "planning_scenarios_owner_insert": {
+          "name": "planning_scenarios_owner_insert",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "crm_app"
+          ],
+          "withCheck": "\"planning_scenarios\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"planning_scenarios\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles AS actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin')"
+        },
+        "planning_scenarios_owner_delete": {
+          "name": "planning_scenarios_owner_delete",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"planning_scenarios\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"planning_scenarios\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles AS actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin')"
+        }
+      },
+      "checkConstraints": {
+        "planning_scenarios_name_check": {
+          "name": "planning_scenarios_name_check",
+          "value": "length(btrim(\"planning_scenarios\".\"name\")) BETWEEN 1 AND 200"
+        },
+        "planning_scenarios_premises_check": {
+          "name": "planning_scenarios_premises_check",
+          "value": "jsonb_typeof(\"planning_scenarios\".\"premises\") = 'object'"
+        }
+      },
+      "isRLSEnabled": true
+    },
     "public.products": {
       "name": "products",
       "schema": "",
@@ -4971,486 +5084,6 @@
         "rate_limit_counters_count_check": {
           "name": "rate_limit_counters_count_check",
           "value": "\"rate_limit_counters\".\"request_count\" > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.sales_order_items": {
-      "name": "sales_order_items",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "NULLIF(current_setting('app.organization_id', true), '')::uuid"
-        },
-        "sales_order_id": {
-          "name": "sales_order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "opportunity_item_id": {
-          "name": "opportunity_item_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "product_id": {
-          "name": "product_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sku": {
-          "name": "sku",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "quantity": {
-          "name": "quantity",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "pricing_model": {
-          "name": "pricing_model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "is_optional": {
-          "name": "is_optional",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "unit_price": {
-          "name": "unit_price",
-          "type": "numeric(14, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "unit_cost": {
-          "name": "unit_cost",
-          "type": "numeric(14, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "margin_bps": {
-          "name": "margin_bps",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "sales_order_items_order_idx": {
-          "name": "sales_order_items_order_idx",
-          "columns": [
-            {
-              "expression": "sales_order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "sales_order_items_product_idx": {
-          "name": "sales_order_items_product_idx",
-          "columns": [
-            {
-              "expression": "product_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "sales_order_items_opportunity_item_idx": {
-          "name": "sales_order_items_opportunity_item_idx",
-          "columns": [
-            {
-              "expression": "opportunity_item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "sales_order_items_organization_id_organizations_id_fk": {
-          "name": "sales_order_items_organization_id_organizations_id_fk",
-          "tableFrom": "sales_order_items",
-          "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "sales_order_items_sales_order_id_sales_orders_id_fk": {
-          "name": "sales_order_items_sales_order_id_sales_orders_id_fk",
-          "tableFrom": "sales_order_items",
-          "tableTo": "sales_orders",
-          "columnsFrom": [
-            "sales_order_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "sales_order_items_opportunity_item_id_opportunity_items_id_fk": {
-          "name": "sales_order_items_opportunity_item_id_opportunity_items_id_fk",
-          "tableFrom": "sales_order_items",
-          "tableTo": "opportunity_items",
-          "columnsFrom": [
-            "opportunity_item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "sales_order_items_product_id_products_id_fk": {
-          "name": "sales_order_items_product_id_products_id_fk",
-          "tableFrom": "sales_order_items",
-          "tableTo": "products",
-          "columnsFrom": [
-            "product_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "sales_order_items_read": {
-          "name": "sales_order_items_read",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "crm_app"
-          ],
-          "using": "\"sales_order_items\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.sales_orders parent WHERE parent.id = \"sales_order_items\".\"sales_order_id\"\n        AND parent.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)"
-        },
-        "sales_order_items_closing_insert": {
-          "name": "sales_order_items_closing_insert",
-          "as": "PERMISSIVE",
-          "for": "INSERT",
-          "to": [
-            "crm_app"
-          ],
-          "withCheck": "\"sales_order_items\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.sales_orders parent\n        JOIN public.deals deal ON deal.id = parent.deal_id AND deal.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n        WHERE parent.id = \"sales_order_items\".\"sales_order_id\" AND parent.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND parent.created_by = NULLIF(current_setting('app.user_id', true), '')::uuid\n        AND deal.stage = 'won' AND (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('admin')) OR (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('vendedor')) AND deal.owner_id = NULLIF(current_setting('app.user_id', true), '')::uuid)))"
-        }
-      },
-      "checkConstraints": {
-        "sales_order_items_name_check": {
-          "name": "sales_order_items_name_check",
-          "value": "length(btrim(\"sales_order_items\".\"name\")) BETWEEN 1 AND 200"
-        },
-        "sales_order_items_quantity_check": {
-          "name": "sales_order_items_quantity_check",
-          "value": "\"sales_order_items\".\"quantity\" BETWEEN 1 AND 100000"
-        },
-        "sales_order_items_recurrence_check": {
-          "name": "sales_order_items_recurrence_check",
-          "value": "\"sales_order_items\".\"pricing_model\" IN ('one_time', 'monthly', 'annual')"
-        },
-        "sales_order_items_amount_check": {
-          "name": "sales_order_items_amount_check",
-          "value": "\"sales_order_items\".\"unit_price\" >= 0 AND \"sales_order_items\".\"unit_cost\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.sales_orders": {
-      "name": "sales_orders",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "NULLIF(current_setting('app.organization_id', true), '')::uuid"
-        },
-        "deal_id": {
-          "name": "deal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "distributor_id": {
-          "name": "distributor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pedido_gerado'"
-        },
-        "billing_entity": {
-          "name": "billing_entity",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "total": {
-          "name": "total",
-          "type": "numeric(14, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "NULLIF(current_setting('app.user_id', true), '')::uuid"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "sales_orders_deal_distributor_unique": {
-          "name": "sales_orders_deal_distributor_unique",
-          "columns": [
-            {
-              "expression": "deal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "distributor_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"sales_orders\".\"deal_id\" IS NOT NULL AND \"sales_orders\".\"distributor_id\" IS NOT NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "sales_orders_deal_without_distributor_unique": {
-          "name": "sales_orders_deal_without_distributor_unique",
-          "columns": [
-            {
-              "expression": "deal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"sales_orders\".\"deal_id\" IS NOT NULL AND \"sales_orders\".\"distributor_id\" IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "sales_orders_org_status_idx": {
-          "name": "sales_orders_org_status_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "sales_orders_distributor_idx": {
-          "name": "sales_orders_distributor_idx",
-          "columns": [
-            {
-              "expression": "distributor_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "sales_orders_organization_id_organizations_id_fk": {
-          "name": "sales_orders_organization_id_organizations_id_fk",
-          "tableFrom": "sales_orders",
-          "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "sales_orders_deal_id_deals_id_fk": {
-          "name": "sales_orders_deal_id_deals_id_fk",
-          "tableFrom": "sales_orders",
-          "tableTo": "deals",
-          "columnsFrom": [
-            "deal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "sales_orders_distributor_id_accounts_id_fk": {
-          "name": "sales_orders_distributor_id_accounts_id_fk",
-          "tableFrom": "sales_orders",
-          "tableTo": "accounts",
-          "columnsFrom": [
-            "distributor_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "sales_orders_created_by_profiles_id_fk": {
-          "name": "sales_orders_created_by_profiles_id_fk",
-          "tableFrom": "sales_orders",
-          "tableTo": "profiles",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "sales_orders_read": {
-          "name": "sales_orders_read",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "crm_app"
-          ],
-          "using": "\"sales_orders\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('admin', 'operacoes')) OR (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('vendedor')) AND EXISTS (SELECT 1 FROM public.deals deal WHERE deal.id = \"sales_orders\".\"deal_id\"\n        AND deal.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND deal.owner_id = NULLIF(current_setting('app.user_id', true), '')::uuid)))"
-        },
-        "sales_orders_closing_insert": {
-          "name": "sales_orders_closing_insert",
-          "as": "PERMISSIVE",
-          "for": "INSERT",
-          "to": [
-            "crm_app"
-          ],
-          "withCheck": "\"sales_orders\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"sales_orders\".\"created_by\" = NULLIF(current_setting('app.user_id', true), '')::uuid AND \"sales_orders\".\"status\" = 'pedido_gerado' AND EXISTS (SELECT 1 FROM public.deals deal WHERE deal.id = \"sales_orders\".\"deal_id\"\n        AND deal.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND deal.stage = 'won'\n        AND (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('admin')) OR (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('vendedor')) AND deal.owner_id = NULLIF(current_setting('app.user_id', true), '')::uuid))) AND (\"sales_orders\".\"distributor_id\" IS NULL OR EXISTS (\n        SELECT 1 FROM public.accounts account WHERE account.id = \"sales_orders\".\"distributor_id\" AND account.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid))"
-        }
-      },
-      "checkConstraints": {
-        "sales_orders_status_check": {
-          "name": "sales_orders_status_check",
-          "value": "\"sales_orders\".\"status\" IN ('pedido_gerado', 'nf_emitida', 'entregue', 'cliente_pagou', 'distribuidor_pagou', 'comissao_paga')"
-        },
-        "sales_orders_billing_entity_check": {
-          "name": "sales_orders_billing_entity_check",
-          "value": "\"sales_orders\".\"billing_entity\" IN ('infodive', 'distributor')"
-        },
-        "sales_orders_total_check": {
-          "name": "sales_orders_total_check",
-          "value": "\"sales_orders\".\"total\" >= 0"
         }
       },
       "isRLSEnabled": false

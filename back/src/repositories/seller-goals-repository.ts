@@ -55,6 +55,14 @@ export async function createSellerGoal(tx: ActorTransaction, input: SellerGoalCr
     return after;
 }
 
+/** Locks the year's goals of one currency until the transaction ends. */
+export async function lockYearGoals(tx: ActorTransaction, year: number, currency: SellerGoalCreate['currency']) {
+    const rows = await tx.select().from(sellerGoals).where(and(eq(sellerGoals.organization_id, organizationId),
+        eq(sellerGoals.year, year), eq(sellerGoals.currency, currency))).orderBy(sellerGoals.id).for('update');
+    return rows.map((row) => ({ id: row.id, seller_id: row.seller_id, period: row.period,
+        period_number: row.period_number, revision: row.revision, target_cents: numericToCents(row.target) }));
+}
+
 async function lockGoal(tx: ActorTransaction, id: string, revision: number) {
     const [row] = await tx.select().from(sellerGoals).where(whereGoal(id)).for('update');
     if (!row) throw new CrmApiError('CRM_NOT_FOUND', 'Meta não encontrada.');

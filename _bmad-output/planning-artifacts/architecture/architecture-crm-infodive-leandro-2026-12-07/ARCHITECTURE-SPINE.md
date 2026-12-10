@@ -66,7 +66,7 @@ flowchart TD
   - Valor da oportunidade, preço por margem, Comissão, Comissão prevista, alertas de Pedido e métricas do Painel são funções puras em `back/src/domain/`.
   - O cliente nunca envia valor monetário calculado. Ele envia Itens e parâmetros, e o service calcula.
   - Funções SQL só garantem atomicidade, constraints e o registro de quem agiu. Elas gravam o valor recebido do service e não contêm regra de negócio.
-  - Grandezas com dono no domain (lista fechada): valor da oportunidade, total da Proposta, total do Pedido, Parcelas, preço por margem, Comissão, Comissão prevista, métricas do Painel, progresso de Campanha. Grandeza nova entra nesta lista antes de existir.
+  - Grandezas com dono no domain (lista fechada): valor da oportunidade, total da Proposta, total do Pedido, Parcelas, preço por margem, Comissão, Comissão prevista, métricas do Painel, progresso de Campanha, projeções do Cenário de planejamento e Metas distribuídas por ele. Grandeza nova entra nesta lista antes de existir.
   - Repository não calcula agregado monetário em SQL (`SUM` de dinheiro): ele lê as linhas e o domain soma.
   - Escrita de valor calculado lê o registro com `SELECT ... FOR UPDATE` dentro da transação do caso de uso (AD-17) e confere a coluna `revision`. Revisão diferente da enviada pelo cliente responde `CRM_CONFLICT` (409).
   - Mudança em regra de dinheiro exige teste de caracterização (NFR-19) passando.

@@ -3,7 +3,7 @@
 import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { ChevronDown, ChevronUp, Plus, Trash2, Users } from 'lucide-react';
 import { ThemeCurrencyInput } from '@/components/ui/theme/ThemeComponents';
-import type { PlanningStaffItem } from '@/utils/planningCalculations';
+import type { PlanningStaffItem } from './planning-form';
 
 interface PlanningStaffAccordionProps {
     isExpanded: boolean;
