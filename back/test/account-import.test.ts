@@ -1,242 +1,144 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const mocks = vi.hoisted(() => ({
-    rpc: vi.fn(),
-    requireSessionContext: vi.fn(),
-}));
-
-vi.mock('../src/lib/supabase/admin', () => ({
-    createAdminClient: () => ({
-        rpc: mocks.rpc,
-    }),
-}));
-
-vi.mock('../src/lib/auth-server', () => ({
-    requireSessionContext: mocks.requireSessionContext,
-}));
-
+import { describe, expect, it, vi } from 'vitest';
+import { createCustomersApi } from '../src/api/customers';
 import {
     MAX_ACCOUNT_IMPORT_ROWS,
     applyCustomerMapping,
     detectCustomerColumns,
     findCustomerHeaderRow,
-    validateAccountImportRow,
 } from '../src/contracts/customer-import';
-import { AccountService } from '../src/services/AccountService';
-import { bulkCreateAccounts } from '../src/api/customers';
+import type { Actor } from '../src/db/actor';
+import { mergeImportedAccount, prepareAccountImportRow } from '../src/domain/account-import';
+import { createAccountsService } from '../src/services/AccountService';
 
-const SESSION_USER_ID = '11111111-1111-4111-8111-111111111111';
-const SESSION_ORG_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-const FOREIGN_ORG_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-const ACCOUNT_ID_1 = '22222222-2222-4222-8222-222222222222';
-const ACCOUNT_ID_2 = '33333333-3333-4333-8333-333333333333';
-const REVISION_1 = '44444444-4444-4444-8444-444444444444';
-const REVISION_2 = '55555555-5555-4555-8555-555555555555';
+const ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const VALID_CNPJ = '11.222.333/0001-81';
+
+function actorWithRole(role: Actor['role']) {
+    return { userId: ID, organizationId: ID, role } as Actor;
+}
+
+function prepared(row: Parameters<typeof prepareAccountImportRow>[0]) {
+    const result = prepareAccountImportRow(row);
+    if (!result.ok) throw new Error(result.reason);
+    return result.value;
+}
 
 describe('customer-import contract (manual column mapping)', () => {
     it('detects common Portuguese and English headers and maps rows with contacts', () => {
         const rawRows = [
             ['Relatório de Contas'],
             ['Razão Social', 'CNPJ', 'Cidade', 'UF', 'Nome do Contato', 'E-mail', 'Celular'],
-            ['Empresa Alpha LTDA', '12.345.678/0001-99', 'Curitiba', 'pr', 'Ana Souza', 'ana@alpha.test', '41999990000'],
+            ['Empresa Alpha LTDA', VALID_CNPJ, 'Curitiba', 'pr', 'Ana Souza', 'ana@alpha.test', '41999990000'],
             ['', '', '', '', '', '', ''],
         ];
 
         const { headerRow, index } = findCustomerHeaderRow(rawRows);
         expect(index).toBe(1);
-        expect(headerRow).toEqual([
-            'Razão Social',
-            'CNPJ',
-            'Cidade',
-            'UF',
-            'Nome do Contato',
-            'E-mail',
-            'Celular',
-        ]);
 
         const detected = detectCustomerColumns(headerRow);
-        expect(detected.name).toBe('Razão Social');
-        expect(detected.cnpj).toBe('CNPJ');
-        expect(detected.city).toBe('Cidade');
-        expect(detected.state).toBe('UF');
-        expect(detected.contact_name).toBe('Nome do Contato');
-        expect(detected.contact_email).toBe('E-mail');
-        expect(detected.contact_mobile).toBe('Celular');
+        expect(detected).toMatchObject({
+            name: 'Razão Social', cnpj: 'CNPJ', city: 'Cidade', state: 'UF',
+            contact_name: 'Nome do Contato', contact_email: 'E-mail', contact_mobile: 'Celular',
+        });
 
-        const mapped = applyCustomerMapping(rawRows.slice(index + 1), detected, headerRow);
-        expect(mapped).toEqual([
+        expect(applyCustomerMapping(rawRows.slice(index + 1), detected, headerRow)).toEqual([
             {
                 name: 'Empresa Alpha LTDA',
-                cnpj: '12.345.678/0001-99',
-                relationship_type: 'Cliente',
+                cnpj: VALID_CNPJ,
                 city: 'Curitiba',
                 state: 'PR',
-                contacts: [
-                    {
-                        name: 'Ana Souza',
-                        email: 'ana@alpha.test',
-                        mobile_phone: '41999990000',
-                        is_primary: true,
-                    },
-                ],
+                contacts: [{ name: 'Ana Souza', email: 'ana@alpha.test', mobile_phone: '41999990000' }],
             },
         ]);
     });
 
-    it('supports manual override of column mapping for arbitrary column names', () => {
-        const headers = ['Coluna X', 'Coluna Y', 'Coluna Z'];
-        const rows = [['Beta Sistemas SA', '98.765.432/0001-11', 'SP']];
-
+    it('sends only the mapped and filled columns, so an update does not overwrite the rest', () => {
         const mapped = applyCustomerMapping(
-            rows,
+            [['Beta Sistemas SA', VALID_CNPJ, '']],
             { name: 'Coluna X', cnpj: 'Coluna Y', state: 'Coluna Z' },
-            headers,
+            ['Coluna X', 'Coluna Y', 'Coluna Z'],
         );
-        expect(mapped).toEqual([
-            {
-                name: 'Beta Sistemas SA',
-                cnpj: '98.765.432/0001-11',
-                relationship_type: 'Cliente',
-                state: 'SP',
-            },
-        ]);
-    });
-
-    it('validates individual rows and returns specific reasons for invalid data', () => {
-        expect(validateAccountImportRow({ name: '' })).toEqual({
-            valid: false,
-            reason: 'Razão social / nome é obrigatório.',
-        });
-        expect(validateAccountImportRow({ name: 'Alpha', cnpj: '12345' })).toEqual({
-            valid: false,
-            reason: 'CNPJ/CPF inválido (informe 11 ou 14 dígitos).',
-        });
-        expect(validateAccountImportRow({ name: 'Alpha', state: 'PARANA' })).toEqual({
-            valid: false,
-            reason: 'UF inválida (informe a sigla com 2 letras).',
-        });
-        expect(
-            validateAccountImportRow({
-                name: 'Alpha',
-                contacts: [{ name: 'Ana', email: 'invalido' }],
-            }),
-        ).toEqual({
-            valid: false,
-            reason: 'E-mail de contato inválido.',
-        });
-        expect(
-            validateAccountImportRow({ name: 'Alpha', cnpj: '12.345.678/0001-99', state: 'PR' }).valid,
-        ).toBe(true);
+        expect(mapped).toEqual([{ name: 'Beta Sistemas SA', cnpj: VALID_CNPJ }]);
     });
 });
 
-describe('AccountService.bulkCreateAccounts & customers API (FR-6)', () => {
-    beforeEach(() => {
-        vi.resetAllMocks();
-        mocks.requireSessionContext.mockResolvedValue({
-            userId: SESSION_USER_ID,
-            organizationId: SESSION_ORG_ID,
+describe('account import row rules', () => {
+    it.each([
+        [{ name: '  ', cnpj: VALID_CNPJ }, 'Razão social / nome é obrigatório.'],
+        [{ name: 'Alpha' }, 'CNPJ é obrigatório na importação.'],
+        [{ name: 'Alpha', cnpj: '12345' }, 'CNPJ inválido. Informe um CNPJ com 14 dígitos válidos.'],
+        [{ name: 'Alpha', cnpj: '11.222.333/0001-00' }, 'CNPJ inválido. Confira os dígitos verificadores.'],
+        [{ name: 'Alpha', cnpj: VALID_CNPJ, state: 'XX' }, 'UF inválida.'],
+        [{ name: 'Alpha', cnpj: VALID_CNPJ, relationship_type: 'Amigo' },
+            'Relacionamento inválido. Use Cliente, Parceiro, Fornecedor, Distribuidor, Fabricante ou Outro.'],
+        [{ name: 'Alpha', cnpj: VALID_CNPJ, contacts: [{ name: 'Ana', email: 'invalido' }] }, 'E-mail de contato inválido.'],
+        [{ name: 'Alpha', cnpj: VALID_CNPJ, city: 'x'.repeat(300) }, 'Cidade: valor inválido ou longo demais.'],
+    ])('rejects %o with the reason', (row, reason) => {
+        const result = prepareAccountImportRow(row);
+        expect(result).toMatchObject({ ok: false });
+        expect(result.ok ? '' : result.reason).toContain(reason.replace(/\.$/, ''));
+    });
+
+    it('rejects a CPF, because Accounts only accept CNPJ', () => {
+        expect(prepareAccountImportRow({ name: 'Pessoa Sintética', cnpj: '123.456.789-09' })).toEqual({
+            ok: false,
+            reason: 'CPF não é aceito na importação. Informe um CNPJ com 14 dígitos.',
         });
     });
 
-    it('rejects batches exceeding 1,000 rows without calling the database', async () => {
-        const oversized = Array.from({ length: MAX_ACCOUNT_IMPORT_ROWS + 1 }, (_, i) => ({
-            name: `Empresa Sintética ${i + 1}`,
+    it('normalizes the row with the same rules as the manual form', () => {
+        const row = prepared({
+            name: ' Alpha ', cnpj: '11222333000181', zip: '01310100', state: 'sp', relationship_type: 'fabricante',
+            contacts: [{ name: 'Ana', email: 'ANA@ALPHA.TEST', mobile_phone: '11987654321' }],
+        });
+        expect(row.account).toMatchObject({
+            name: 'Alpha', cnpj: VALID_CNPJ, zip: '01310-100', state: 'SP', relationship_type: 'Fabricante', status: 'Ativo',
+        });
+        expect(row.contact).toMatchObject({ name: 'Ana', email: 'ana@alpha.test', mobile_phone: '(11) 98765-4321' });
+    });
+
+    it('merges only the filled columns over an existing Account', () => {
+        const existing = {
+            ...prepared({ name: 'Nome antigo', cnpj: VALID_CNPJ, city: 'Curitiba', segment: 'Varejo', relationship_type: 'Parceiro' }).account,
+            description: 'Observação mantida', tags: ['vip'],
+        };
+        const merged = mergeImportedAccount(existing, prepared({ name: 'Nome novo', cnpj: VALID_CNPJ, state: 'PR' }));
+        expect(merged).toMatchObject({
+            name: 'Nome novo', state: 'PR', city: 'Curitiba', segment: 'Varejo', relationship_type: 'Parceiro',
+            description: 'Observação mantida', tags: ['vip'],
+        });
+        expect(merged.branches).toBeUndefined();
+    });
+});
+
+describe('account import authorization and limits (server side)', () => {
+    it.each(['vendedor', 'operacoes'] as const)('refuses %s before opening a transaction', async (role) => {
+        const runWithActor = vi.fn();
+        const service = createAccountsService({ runWithActor });
+        await expect(service.importAccounts(actorWithRole(role), { rows: [{ name: 'Alpha', cnpj: VALID_CNPJ }] }))
+            .rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        expect(runWithActor).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        [{ rows: Array.from({ length: MAX_ACCOUNT_IMPORT_ROWS + 1 }, () => ({ name: 'Alpha' })) }, 'no máximo 1000'],
+        [{ rows: [] }, 'Lote de empresas inválido'],
+        [{ rows: [{ name: 'Alpha', organization_id: ID }] }, ''],
+    ])('refuses an invalid batch without touching the database', async (input, message) => {
+        const runWithActor = vi.fn();
+        const service = createAccountsService({ runWithActor });
+        await expect(service.importAccounts(actorWithRole('admin'), input)).rejects.toMatchObject({
+            code: 'CRM_VALIDATION', message: expect.stringContaining(message),
+        });
+        expect(runWithActor).not.toHaveBeenCalled();
+    });
+
+    it('no longer exposes the legacy bulk operation', async () => {
+        const api = createCustomersApi({ requireActor: async () => actorWithRole('admin') });
+        const response = await api(new Request('https://accounts.synthetic.invalid/api/crm/customers', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ op: 'bulkCreateAccounts', args: [[{ name: 'Alpha' }]] }),
         }));
-
-        await expect(
-            AccountService.bulkCreateAccounts(SESSION_USER_ID, SESSION_ORG_ID, oversized),
-        ).rejects.toThrow('A importação permite no máximo 1000 contas por arquivo.');
-        expect(mocks.rpc).not.toHaveBeenCalled();
-    });
-
-    it('rejects empty batches without calling the database', async () => {
-        await expect(
-            AccountService.bulkCreateAccounts(SESSION_USER_ID, SESSION_ORG_ID, []),
-        ).rejects.toThrow('Lote de empresas inválido.');
-        expect(mocks.rpc).not.toHaveBeenCalled();
-    });
-
-    it('reports invalid rows with line number and reason while persisting valid rows', async () => {
-        mocks.rpc
-            .mockResolvedValueOnce({
-                data: {
-                    success: true,
-                    id: ACCOUNT_ID_1,
-                    created: true,
-                    account: {
-                        id: ACCOUNT_ID_1,
-                        organization_id: SESSION_ORG_ID,
-                        aggregate_revision: REVISION_1,
-                        name: 'Alpha Sistemas',
-                    },
-                },
-                error: null,
-            })
-            .mockResolvedValueOnce({
-                data: {
-                    success: true,
-                    id: ACCOUNT_ID_2,
-                    created: false,
-                    account: {
-                        id: ACCOUNT_ID_2,
-                        organization_id: SESSION_ORG_ID,
-                        aggregate_revision: REVISION_2,
-                        name: 'Gamma Redes',
-                    },
-                },
-                error: null,
-            });
-
-        const result = await AccountService.bulkCreateAccounts(SESSION_USER_ID, SESSION_ORG_ID, [
-            { name: 'Alpha Sistemas', cnpj: '12.345.678/0001-99' },
-            { name: '', cnpj: '12.345.678/0001-99' },
-            { name: 'Beta Inválida', cnpj: '123' },
-            { name: 'Gamma Redes', cnpj: '98.765.432/0001-11' },
-        ]);
-
-        expect(result).toEqual({
-            created: 1,
-            updated: 1,
-            failed: 2,
-            errors: [
-                'Linha 2: Razão social / nome é obrigatório.',
-                'Linha 3: CNPJ/CPF inválido (informe 11 ou 14 dígitos).',
-            ],
-        });
-        expect(mocks.rpc).toHaveBeenCalledTimes(2);
-    });
-
-    it('ignores organization_id sent in the payload and always scopes persistence to the session organization', async () => {
-        mocks.rpc.mockResolvedValueOnce({
-            data: {
-                success: true,
-                id: ACCOUNT_ID_1,
-                created: true,
-                account: {
-                    id: ACCOUNT_ID_1,
-                    organization_id: SESSION_ORG_ID,
-                    aggregate_revision: REVISION_1,
-                    name: 'Conta Segura',
-                },
-            },
-            error: null,
-        });
-
-        const result = await bulkCreateAccounts([
-            {
-                name: 'Conta Segura',
-                cnpj: '12.345.678/0001-99',
-                organization_id: FOREIGN_ORG_ID,
-            },
-        ]);
-
-        expect(result).toEqual({ created: 1, updated: 0, failed: 0, errors: [] });
-        expect(mocks.rpc).toHaveBeenCalledTimes(1);
-        const [rpcName, rpcArgs] = mocks.rpc.mock.calls[0] as [string, Record<string, unknown>];
-        expect(rpcName).toBe('crm_save_account_revisioned');
-        expect(rpcArgs.p_org).toBe(SESSION_ORG_ID);
-        expect(rpcArgs.p_actor).toBe(SESSION_USER_ID);
-        expect(rpcArgs.p_account).not.toHaveProperty('organization_id');
+        expect(response.status).toBe(404);
     });
 });

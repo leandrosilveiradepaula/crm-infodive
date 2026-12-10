@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
     toastError: vi.fn(),
     toastWarning: vi.fn(),
     routerRefresh: vi.fn(),
-    bulkCreateAccounts: vi.fn(),
+    importAccounts: vi.fn(),
 }));
 
 vi.mock('sonner', () => ({
@@ -28,7 +28,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('@/api-clients/customers', () => ({
-    bulkCreateAccounts: mocks.bulkCreateAccounts,
+    importAccounts: mocks.importAccounts,
 }));
 
 async function createSyntheticXlsxFile(rows: unknown[][], filename: string): Promise<File> {
@@ -175,8 +175,8 @@ describe('Manual spreadsheet imports (customers and deal products, without AI)',
     });
 
     describe('ImportCustomersModal (manual column mapping, zero AI)', () => {
-        it('parses a synthetic XLSX file via exceljs, allows manual column mapping, previews, and submits to bulkCreateAccounts without any fetch/AI call', async () => {
-            mocks.bulkCreateAccounts.mockResolvedValue({
+        it('parses a synthetic XLSX file via exceljs, allows manual column mapping, previews, and submits to importAccounts without any fetch/AI call', async () => {
+            mocks.importAccounts.mockResolvedValue({
                 created: 1,
                 updated: 0,
                 failed: 0,
@@ -202,7 +202,7 @@ describe('Manual spreadsheet imports (customers and deal products, without AI)',
             fireEvent.change(screen.getByLabelText('Coluna para Razão Social / Nome'), {
                 target: { value: 'Col A' },
             });
-            fireEvent.change(screen.getByLabelText('Coluna para CNPJ / CPF'), {
+            fireEvent.change(screen.getByLabelText('Coluna para CNPJ'), {
                 target: { value: 'Col B' },
             });
             fireEvent.change(screen.getByLabelText('Coluna para Cidade'), {
@@ -220,13 +220,12 @@ describe('Manual spreadsheet imports (customers and deal products, without AI)',
             fireEvent.click(screen.getByRole('button', { name: 'Confirmar e Importar' }));
 
             await waitFor(() => {
-                expect(mocks.bulkCreateAccounts).toHaveBeenCalledTimes(1);
+                expect(mocks.importAccounts).toHaveBeenCalledTimes(1);
             });
-            expect(mocks.bulkCreateAccounts).toHaveBeenCalledWith([
+            expect(mocks.importAccounts).toHaveBeenCalledWith([
                 {
                     name: 'Empresa Sintética LTDA',
                     cnpj: '12.345.678/0001-99',
-                    relationship_type: 'Cliente',
                     city: 'Curitiba',
                     state: 'PR',
                 },
@@ -235,8 +234,8 @@ describe('Manual spreadsheet imports (customers and deal products, without AI)',
             expect(onClose).toHaveBeenCalledTimes(1);
         });
 
-        it('displays per-row error report when bulkCreateAccounts returns partial errors while valid rows succeed', async () => {
-            mocks.bulkCreateAccounts.mockResolvedValue({
+        it('displays per-row error report when importAccounts returns partial errors while valid rows succeed', async () => {
+            mocks.importAccounts.mockResolvedValue({
                 created: 1,
                 updated: 0,
                 failed: 1,
@@ -271,7 +270,24 @@ describe('Manual spreadsheet imports (customers and deal products, without AI)',
             expect(fetchMock).not.toHaveBeenCalled();
         });
 
-        it('rejects files with more than 1,000 rows without calling bulkCreateAccounts or fetch', async () => {
+        it('only lets the preview open after the name and CNPJ columns are mapped', async () => {
+            render(<ImportCustomersModal isOpen onClose={vi.fn()} />);
+            const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+            const xlsxFile = await createSyntheticXlsxFile(
+                [['Col A', 'Col B'], ['Empresa Sintética LTDA', '11.222.333/0001-81']],
+                'sem-cabecalho-conhecido.xlsx',
+            );
+            fireEvent.change(input, { target: { files: [xlsxFile] } });
+            fireEvent.click(screen.getByRole('button', { name: 'Ler Planilha' }));
+            await screen.findByText('Mapeamento Manual de Colunas');
+
+            fireEvent.change(screen.getByLabelText('Coluna para Razão Social / Nome'), { target: { value: 'Col A' } });
+            expect(screen.getByRole('button', { name: 'Ver Prévia' })).toBeDisabled();
+            fireEvent.change(screen.getByLabelText('Coluna para CNPJ'), { target: { value: 'Col B' } });
+            expect(screen.getByRole('button', { name: 'Ver Prévia' })).toBeEnabled();
+        });
+
+        it('rejects files with more than 1,000 rows without calling importAccounts or fetch', async () => {
             render(<ImportCustomersModal isOpen onClose={vi.fn()} />);
             const input = document.querySelector('input[type="file"]') as HTMLInputElement;
             const lines = ['Nome,CNPJ'];
@@ -288,7 +304,7 @@ describe('Manual spreadsheet imports (customers and deal products, without AI)',
                     'A importação permite no máximo 1000 contas por arquivo.',
                 );
             });
-            expect(mocks.bulkCreateAccounts).not.toHaveBeenCalled();
+            expect(mocks.importAccounts).not.toHaveBeenCalled();
             expect(fetchMock).not.toHaveBeenCalled();
         });
 
@@ -305,7 +321,7 @@ describe('Manual spreadsheet imports (customers and deal products, without AI)',
             await waitFor(() => {
                 expect(mocks.toastError).toHaveBeenCalledWith(LEGACY_XLS_UNSUPPORTED_ERROR);
             });
-            expect(mocks.bulkCreateAccounts).not.toHaveBeenCalled();
+            expect(mocks.importAccounts).not.toHaveBeenCalled();
             expect(fetchMock).not.toHaveBeenCalled();
         });
     });

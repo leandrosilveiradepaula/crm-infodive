@@ -14,9 +14,8 @@ import {
     type AccountRecord,
 } from '../contracts/account';
 import { CrmApiError } from '../contracts/api-rpc';
-import { MAX_ACCOUNT_IMPORT_ROWS, validateAccountImportRow } from '../contracts/customer-import';
+import { accountImportInputSchema, type AccountImportReport } from '../contracts/customer-import';
 import type { PresignedDownloadGrant, PresignedUploadGrant } from '../contracts/stored-file';
-import { normalizeCasing, normalizeTaxId, normalizeZip } from '../contracts/string-utils';
 import { withActor, type Actor, type ActorTransaction } from '../db/actor';
 import {
     hasNonBillingAccountMutation,
@@ -24,8 +23,8 @@ import {
     normalizeBillingFields,
     type NormalizedBillingData,
 } from '../domain/account-validation';
+import { mergeImportedAccount, prepareAccountImportRow, type ImportedContact, type PreparedImportRow } from '../domain/account-import';
 import { canAccessPermission } from '../domain/permission-matrix';
-import { commercialRpcError } from '../lib/commercial-rpc-errors';
 import { logOperationalError } from '../lib/operational-telemetry';
 import {
     attachAccountDocument,
@@ -37,43 +36,16 @@ import {
     listAccountDocuments,
     listAccounts,
     lockAccountAggregate,
+    lockAccountByCnpj,
     softDeleteAccountDocument,
     updateAccountBilling,
     updateAccountFull,
     type AccountLinkChecker,
 } from '../repositories/accounts-repository';
+import { insertContact, listContacts } from '../repositories/contacts-repository';
 import { createS3StorageBucketRepository, type StorageBucketPort } from '../repositories/storage-bucket-repository';
 import { createDatabaseStoredFilesStore } from '../repositories/stored-files-repository';
 import { createFileStorageService } from './FileStorageService';
-
-const PERSISTED_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const accountFields = ["name","cnpj","ie","segment","status","zip","street","number","complement","neighborhood","city","state","tags","relationship_type","logo_url","payment_terms"] as const;
-const contactFields = ["name","email","mobile_phone","landline_phone","role","is_primary"] as const;
-const branchFields = ["name","zip","street","number","complement","neighborhood","city","state","cnpj","ie","payment_terms"] as const;
-function pickFields(input: Record<string, unknown>, fields: readonly string[]) {
-    return Object.fromEntries(fields.filter(key => input[key] !== undefined).map(key => [key, input[key]]));
-}
-function accountPayload(input: Partial<Account>) {
-    const result = pickFields(input as Record<string, unknown>, accountFields);
-    if (input.name !== undefined) result.name = normalizeCasing(input.name, 'name');
-    if (input.cnpj !== undefined) result.cnpj = normalizeTaxId(input.cnpj) || null;
-    if (input.segment !== undefined) result.segment = normalizeCasing(input.segment, 'name');
-    if (input.zip !== undefined) result.zip = normalizeZip(input.zip);
-    for (const key of ['street','neighborhood','city','state'] as const) {
-        if (input[key] !== undefined) result[key] = normalizeCasing(input[key], 'address');
-    }
-    return result;
-}
-function children(input: unknown, fields: readonly string[], mode: 'create'|'update'|'import') {
-    if (input === undefined) return null;
-    if (!Array.isArray(input)) throw new Error('Dados dos contatos ou filiais inválidos.');
-    return input.map(child => {
-        if (!child || typeof child !== 'object' || Array.isArray(child)) throw new Error('Dados dos contatos ou filiais inválidos.');
-        const result = pickFields(child, fields);
-        if (mode === 'update' && typeof child.id === 'string' && PERSISTED_UUID.test(child.id)) result.id = child.id;
-        return result;
-    });
-}
 
 /**
  * Métodos legados no Supabase mantidos para domínios ainda não portados para o banco novo.
@@ -152,85 +124,23 @@ export class AccountService {
 
         return data || [];
     }
+}
 
-    /** Legado Supabase: mantido apenas como base da importação até a Story 5.3 portar bulkCreateAccounts. */
-    private static async saveAccount(userId: string, organizationId: string, mode: 'create'|'update'|'import', id: string|null, input: Partial<Account>) {
-        try {
-            const revision = mode === 'update' ? input.aggregate_revision : null;
-            if (mode === 'update' && (typeof revision !== 'string' || !PERSISTED_UUID.test(revision))) {
-                return { success: false as const, error: 'Versão da empresa indisponível. Feche e reabra o cadastro antes de salvar.' };
-            }
-            const { data, error } = await createAdminClient().rpc('crm_save_account_revisioned', {
-                p_org: organizationId, p_actor: userId, p_mode: mode, p_id: id, p_expected_revision: revision,
-                p_account: accountPayload(input),
-                p_contacts: children(input.contacts, contactFields, mode),
-                p_branches: mode === 'import' ? null : children(input.branches, branchFields, mode),
-            });
-            const accountRow = data?.account && typeof data.account === 'object' && !Array.isArray(data.account)
-                ? (data.account as Record<string, unknown>)
-                : null;
-            if (error || data?.success !== true || typeof data.id !== 'string' || !data.id || (id && data.id !== id) ||
-                accountRow?.organization_id !== organizationId ||
-                accountRow?.id !== data.id || typeof accountRow?.aggregate_revision !== 'string' ||
-                !PERSISTED_UUID.test(accountRow.aggregate_revision) || (mode === 'update' && accountRow.aggregate_revision === revision)) {
-                return { success: false as const, error: commercialRpcError(error, 'Gravação da empresa não confirmada.') };
-            }
-            return { success: true as const, data: accountRow as unknown as Account, created: data.created === true };
-        } catch (err) {
-            logOperationalError('service.account.save', err);
-            return { success: false as const, error: 'Não foi possível salvar a empresa.' };
-        }
-    }
+/** E-mail que a Conta já tem é ignorado; o Contato importado só vira principal se não houver outro. */
+async function addImportedContact(tx: ActorTransaction, accountId: string, contact: ImportedContact): Promise<void> {
+    const current = await listContacts(tx, accountId);
+    if (contact.email && current.some((item) => item.email.toLowerCase() === contact.email)) return;
+    await insertContact(tx, { ...contact, account_id: accountId, is_primary: !current.some((item) => item.is_primary) });
+}
 
-    /** Legado Supabase: será retirado na Story 5.3 junto com a remoção de saveAccount legado. */
-    static async createAccount(userId: string, organizationId: string, account: Partial<Account>) {
-        return this.saveAccount(userId, organizationId, 'create', null, account);
-    }
-
-    /** Legado Supabase: será retirado na Story 5.3 junto com a remoção de saveAccount legado. */
-    static async updateAccount(userId: string, organizationId: string, id: string, updates: Partial<Account>) {
-        return this.saveAccount(userId, organizationId, 'update', id, updates);
-    }
-
-    /** Legado Supabase: será retirado na Story 5.3 quando o caminho legado de contas for encerrado. */
-    static async deleteAccount(userId: string, organization_id: string, id: string) {
-        const { data, error } = await createAdminClient().rpc('crm_delete_empty_record', {
-            p_org: organization_id, p_actor: userId, p_kind: 'account', p_id: id,
-        });
-        if (error || data?.success !== true || data.id !== id) return { success: false, error: commercialRpcError(error, 'Exclusão não confirmada.') };
-        return { success: true };
-    }
-
-    /** Legado Supabase: será portado e substituído na Story 5.3 (importação de Contas por planilha no banco novo). */
-    static async bulkCreateAccounts(userId: string, organizationId: string, accounts: unknown[]) {
-        const results = { created: 0, updated: 0, failed: 0, errors: [] as string[] };
-        if (!Array.isArray(accounts) || accounts.length === 0) {
-            throw new Error('Lote de empresas inválido.');
-        }
-        if (accounts.length > MAX_ACCOUNT_IMPORT_ROWS) {
-            throw new Error(`A importação permite no máximo ${MAX_ACCOUNT_IMPORT_ROWS} contas por arquivo.`);
-        }
-        for (let index = 0; index < accounts.length; index++) {
-            const rowNumber = index + 1;
-            const validation = validateAccountImportRow(accounts[index]);
-            if (!validation.valid) {
-                results.failed++;
-                results.errors.push(`Linha ${rowNumber}: ${validation.reason}`);
-                continue;
-            }
-            const account = validation.account as Partial<Account>;
-            const result = await this.saveAccount(userId, organizationId, 'import', null, account);
-            if (!result.success) {
-                results.failed++;
-                results.errors.push(`Linha ${rowNumber}: ${result.error}`);
-            } else if (result.created) {
-                results.created++;
-            } else {
-                results.updated++;
-            }
-        }
-        return results;
-    }
+async function importAccountRow(tx: ActorTransaction, row: PreparedImportRow): Promise<'created' | 'updated'> {
+    const existing = await lockAccountByCnpj(tx, row.cnpj);
+    const saved = existing
+        ? await updateAccountFull(tx, existing.id, existing.revision, mergeImportedAccount(
+            existing as Parameters<typeof mergeImportedAccount>[0], row))
+        : await insertAccount(tx, row.account);
+    if (row.contact) await addImportedContact(tx, saved.id, row.contact);
+    return existing ? 'updated' : 'created';
 }
 
 /** Serviço de Contas, Filiais e Documentos no banco novo com RLS, revision e auditoria transacional (Story 5.1). */
@@ -299,6 +209,41 @@ export function createAccountsService(deps: {
             throw new CrmApiError('CRM_VALIDATION', normalized.reason);
         }
         return runWithActor(actor, (tx) => insertAccount(tx, normalized.value));
+    }
+
+    /**
+     * Uma transação para o arquivo e um savepoint por linha: a linha recusada é desfeita e listada
+     * com o motivo; uma falha inesperada desfaz o arquivo inteiro.
+     */
+    async function importAccounts(actor: Actor, rawInput: unknown): Promise<AccountImportReport> {
+        if (!canAccessPermission(actor, 'clients:import', { organizationId: actor.organizationId })) {
+            throw new CrmApiError('CRM_FORBIDDEN');
+        }
+        const parsed = accountImportInputSchema.safeParse(rawInput);
+        if (!parsed.success) {
+            throw new CrmApiError('CRM_VALIDATION', parsed.error.issues[0]?.message);
+        }
+        return runWithActor(actor, async (tx) => {
+            const report: AccountImportReport = { created: 0, updated: 0, failed: 0, errors: [] };
+            const reject = (index: number, reason: string) => {
+                report.failed += 1;
+                report.errors.push(`Linha ${index + 1}: ${reason}`);
+            };
+            for (const [index, raw] of parsed.data.rows.entries()) {
+                const row = prepareAccountImportRow(raw);
+                if (!row.ok) {
+                    reject(index, row.reason);
+                    continue;
+                }
+                try {
+                    report[await tx.transaction((savepoint) => importAccountRow(savepoint, row.value))] += 1;
+                } catch (error) {
+                    if (!(error instanceof CrmApiError)) throw error;
+                    reject(index, error.message);
+                }
+            }
+            return report;
+        });
     }
 
     async function update(actor: Actor, rawInput: unknown): Promise<AccountRecord> {
@@ -524,6 +469,7 @@ export function createAccountsService(deps: {
         list,
         get,
         create,
+        importAccounts,
         update,
         updateBilling,
         remove,

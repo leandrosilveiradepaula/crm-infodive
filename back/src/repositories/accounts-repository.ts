@@ -274,6 +274,12 @@ export async function insertAccount(
     }
 }
 
+/** A RLS limita a busca à Organização da transação. */
+export async function lockAccountByCnpj(tx: ActorTransaction, cnpj: string): Promise<AccountRow | null> {
+    const [account] = await tx.select().from(accounts).where(eq(accounts.cnpj, cnpj)).for('update');
+    return account ?? null;
+}
+
 export async function lockAccountAggregate(
     tx: ActorTransaction,
     accountId: string,

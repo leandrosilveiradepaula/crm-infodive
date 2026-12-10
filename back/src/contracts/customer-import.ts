@@ -1,8 +1,10 @@
+import { z } from 'zod';
+
 export const MAX_ACCOUNT_IMPORT_ROWS = 1000;
 
 export const CUSTOMER_IMPORT_FIELDS = [
     { key: 'name', label: 'Razão Social / Nome', required: true },
-    { key: 'cnpj', label: 'CNPJ / CPF', required: false },
+    { key: 'cnpj', label: 'CNPJ', required: true },
     { key: 'ie', label: 'Inscrição Estadual', required: false },
     { key: 'segment', label: 'Segmento', required: false },
     { key: 'relationship_type', label: 'Relacionamento', required: false },
@@ -22,28 +24,46 @@ export const CUSTOMER_IMPORT_FIELDS = [
 export type CustomerImportFieldKey = (typeof CUSTOMER_IMPORT_FIELDS)[number]['key'];
 export type CustomerColumnMapping = Partial<Record<CustomerImportFieldKey, string>>;
 
-export interface ImportedCustomerContactPayload {
-    name: string;
-    email?: string;
-    mobile_phone?: string;
-    role?: string;
-    is_primary: boolean;
-}
+// Limite de caracteres de uma célula do Excel; as regras de cada campo são conferidas linha a linha,
+// para uma linha inválida não recusar o arquivo inteiro.
+const cell = z.string().max(32767);
 
-export interface ImportedCustomerRowPayload {
-    name: string;
-    cnpj?: string;
-    ie?: string;
-    segment?: string;
-    relationship_type?: string;
-    zip?: string;
-    street?: string;
-    number?: string;
-    complement?: string;
-    neighborhood?: string;
-    city?: string;
-    state?: string;
-    contacts?: ImportedCustomerContactPayload[];
+export const accountImportRowSchema = z.strictObject({
+    name: cell,
+    cnpj: cell.optional(),
+    ie: cell.optional(),
+    segment: cell.optional(),
+    relationship_type: cell.optional(),
+    zip: cell.optional(),
+    street: cell.optional(),
+    number: cell.optional(),
+    complement: cell.optional(),
+    neighborhood: cell.optional(),
+    city: cell.optional(),
+    state: cell.optional(),
+    contacts: z.array(z.strictObject({
+        name: cell,
+        email: cell.optional(),
+        mobile_phone: cell.optional(),
+        role: cell.optional(),
+    })).max(1).optional(),
+});
+
+export const accountImportInputSchema = z.strictObject({
+    rows: z.array(accountImportRowSchema)
+        .min(1, 'Lote de empresas inválido.')
+        .max(MAX_ACCOUNT_IMPORT_ROWS, `A importação permite no máximo ${MAX_ACCOUNT_IMPORT_ROWS} contas por arquivo.`),
+});
+export const accountImportArgsSchema = z.tuple([accountImportInputSchema]);
+
+export type AccountImportRow = z.infer<typeof accountImportRowSchema>;
+export type AccountImportInput = z.infer<typeof accountImportInputSchema>;
+
+export interface AccountImportReport {
+    created: number;
+    updated: number;
+    failed: number;
+    errors: string[];
 }
 
 const normalizeHeader = (header: string): string =>
@@ -143,7 +163,7 @@ export function applyCustomerMapping(
     rows: readonly unknown[][],
     mapping: CustomerColumnMapping,
     headers: readonly string[],
-): ImportedCustomerRowPayload[] {
+): AccountImportRow[] {
     const headerIndexMap: Record<string, number> = {};
     headers.forEach((header, idx) => {
         if (headerIndexMap[header] === undefined) {
@@ -151,7 +171,7 @@ export function applyCustomerMapping(
         }
     });
 
-    const mapped: ImportedCustomerRowPayload[] = [];
+    const mapped: AccountImportRow[] = [];
 
     for (const row of rows) {
         if (!Array.isArray(row)) continue;
@@ -176,12 +196,12 @@ export function applyCustomerMapping(
         const contactMobile = readMappedCell(row, headerIndexMap, mapping.contact_mobile);
         const contactRole = readMappedCell(row, headerIndexMap, mapping.contact_role);
 
-        const item: ImportedCustomerRowPayload = {
+        const item: AccountImportRow = {
             name,
             ...(cnpj ? { cnpj } : {}),
             ...(ie ? { ie } : {}),
             ...(segment ? { segment } : {}),
-            relationship_type: relationshipType || 'Cliente',
+            ...(relationshipType ? { relationship_type: relationshipType } : {}),
             ...(zip ? { zip } : {}),
             ...(street ? { street } : {}),
             ...(number ? { number } : {}),
@@ -198,7 +218,6 @@ export function applyCustomerMapping(
                     ...(contactEmail ? { email: contactEmail } : {}),
                     ...(contactMobile ? { mobile_phone: contactMobile } : {}),
                     ...(contactRole ? { role: contactRole } : {}),
-                    is_primary: true,
                 },
             ];
         }
@@ -207,51 +226,4 @@ export function applyCustomerMapping(
     }
 
     return mapped;
-}
-
-const BASIC_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-export function validateAccountImportRow(
-    item: unknown,
-): { valid: true; account: Record<string, unknown> } | { valid: false; reason: string } {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) {
-        return { valid: false, reason: 'Registro de conta inválido.' };
-    }
-
-    const record = item as Record<string, unknown>;
-    const name = typeof record.name === 'string' ? record.name.trim() : '';
-    if (!name) {
-        return { valid: false, reason: 'Razão social / nome é obrigatório.' };
-    }
-
-    if (record.cnpj !== undefined && record.cnpj !== null && String(record.cnpj).trim() !== '') {
-        const digits = String(record.cnpj).replace(/\D/g, '');
-        if (digits.length !== 11 && digits.length !== 14) {
-            return { valid: false, reason: 'CNPJ/CPF inválido (informe 11 ou 14 dígitos).' };
-        }
-    }
-
-    if (record.state !== undefined && record.state !== null && String(record.state).trim() !== '') {
-        const uf = String(record.state).trim();
-        if (!/^[A-Za-z]{2}$/.test(uf)) {
-            return { valid: false, reason: 'UF inválida (informe a sigla com 2 letras).' };
-        }
-    }
-
-    if (record.contacts !== undefined) {
-        if (!Array.isArray(record.contacts)) {
-            return { valid: false, reason: 'Lista de contatos inválida.' };
-        }
-        for (const contact of record.contacts) {
-            if (!contact || typeof contact !== 'object' || Array.isArray(contact)) {
-                return { valid: false, reason: 'Dados de contato inválidos.' };
-            }
-            const email = (contact as Record<string, unknown>).email;
-            if (typeof email === 'string' && email.trim() !== '' && !BASIC_EMAIL_RE.test(email.trim())) {
-                return { valid: false, reason: 'E-mail de contato inválido.' };
-            }
-        }
-    }
-
-    return { valid: true, account: record };
 }
