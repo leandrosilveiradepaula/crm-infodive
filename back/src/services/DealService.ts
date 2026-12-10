@@ -208,6 +208,7 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
                 return { imported: accepted.length, rejected, snapshot: await saveItemTotal(tx, deal) };
             });
         },
+        /** Runs inside the idempotent transaction opened by the controller (AD-19). */
         async lose(actor: Actor, tx: ActorTransaction, id: string, input: unknown): Promise<OpportunityRecord> {
             if (!permissionScope(actor.role, 'deals:close')) throw new CrmApiError('CRM_FORBIDDEN');
             const parsed = loseOpportunitySchema.safeParse(input);

@@ -1,3 +1,4 @@
+import type { QuoteItemImport, QuoteItemImportReport } from '@crm/back/contracts/quote-item-import';
 import type { OpportunityItemMutation, OpportunityItemsSnapshot } from '@crm/back/contracts/opportunity-item';
 import type { CreateOpportunityInput, LoseOpportunityInput, OpportunityRecord, OpportunitySnapshot, OpportunityStageDefinition, UpdateOpportunityInput } from '@crm/back/contracts/opportunity';
 import { callDomainApi } from './rpc-client';
@@ -16,3 +17,5 @@ export const listOpportunityItems = (id: string) =>
     callDomainApi<OpportunityItemsSnapshot>(endpoint, 'listOpportunityItems', [id]);
 export const mutateOpportunityItems = (id: string, change: OpportunityItemMutation) =>
     callDomainApi<OpportunityItemsSnapshot>(endpoint, 'mutateOpportunityItems', [id, change]);
+export const importOpportunityItems = (id: string, input: QuoteItemImport) =>
+    callDomainApi<QuoteItemImportReport>(endpoint, 'importOpportunityItems', [id, input]);
