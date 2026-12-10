@@ -78,9 +78,17 @@ REGRAS IMPORTANTES:
             (p.sku!=null&&(typeof p.sku!=='string'||p.sku.length>2000))||
             typeof p.quantity!=='number'||!Number.isFinite(p.quantity)||p.quantity<=0||
             typeof p.unit_price!=='number'||!Number.isFinite(p.unit_price)||p.unit_price<0||
-            typeof p.total!=='number'||!Number.isFinite(p.total)||p.total<0))
+            typeof p.total!=='number'||!Number.isFinite(p.total)||p.total<0||
+            (p.category!=null&&(typeof p.category!=='string'||p.category.length>2000))||
+            (p.subcategory!=null&&(typeof p.subcategory!=='string'||p.subcategory.length>2000))))
             throw Error('Itens extraídos incompletos ou inválidos.');
-        return NextResponse.json({ products: parsedData,source:'external_draft',requiresReview:true });
+        // Do not relay unrequested provider fields to the browser. Preserve the
+        // optional fields (including null) when the provider actually supplied them.
+        const fields = new Set(['sku','name','quantity','unit_price','total','category','subcategory']);
+        const products = parsedData.map(item => Object.fromEntries(
+            Object.entries(item).filter(([key]) => fields.has(key))
+        ));
+        return NextResponse.json({ products,source:'external_draft',requiresReview:true });
 
     } catch (error) {
         if(error instanceof AiPayloadError)return NextResponse.json({error:error.message},{status:error.status});
