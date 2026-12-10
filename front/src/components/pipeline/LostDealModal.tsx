@@ -1,26 +1,24 @@
 
 import React, { useState } from 'react';
 import { X, AlertCircle } from 'lucide-react';
+import { OPPORTUNITY_LOSS_NOTES_LIMIT, OPPORTUNITY_LOSS_REASONS, type OpportunityLossReason } from '@crm/back/contracts/opportunity';
 import type { Deal } from '@/types/deal';
 
 interface LostDealModalProps {
-    deal: Deal;
+    deal: Pick<Deal, 'title'>;
     isOpen: boolean;
+    busy?: boolean;
+    error?: string;
     onClose: () => void;
-    onConfirm: (reason: string, notes: string) => void;
+    onConfirm: (reason: OpportunityLossReason, notes: string) => void;
 }
 
-const LOSS_REASONS = [
-    { id: 'price', label: 'Preço / Orçamento', icon: '💰' },
-    { id: 'competitor', label: 'Concorrência', icon: '⚔️' },
-    { id: 'feature', label: 'Feature / Requisito Técnico', icon: '⚙️' },
-    { id: 'timing', label: 'Timing / Projeto Adiado', icon: '⏳' },
-    { id: 'ghosted', label: 'Sem Resposta (Ghosting)', icon: '👻' },
-    { id: 'other', label: 'Outro Motivo', icon: '📝' }
-];
+const REASON_ICONS: Record<OpportunityLossReason, string> = {
+    price: '💰', competitor: '⚔️', feature: '⚙️', timing: '⏳', ghosted: '👻', other: '📝',
+};
 
-export const LostDealModal: React.FC<LostDealModalProps> = ({ deal, isOpen, onClose, onConfirm }) => {
-    const [selectedReason, setSelectedReason] = useState<string>('');
+export const LostDealModal: React.FC<LostDealModalProps> = ({ deal, isOpen, busy = false, error, onClose, onConfirm }) => {
+    const [selectedReason, setSelectedReason] = useState<OpportunityLossReason | ''>('');
     const [notes, setNotes] = useState('');
 
     if (!isOpen) return null;
@@ -29,7 +27,7 @@ export const LostDealModal: React.FC<LostDealModalProps> = ({ deal, isOpen, onCl
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
             <div className="absolute inset-0 ds-overlay-backdrop backdrop-blur-sm transition-opacity" onClick={onClose} />
 
-            <div role="dialog" aria-modal="true" aria-label="Registrar perda da oportunidade" className="relative bg-card rounded-[var(--radius-panel)] shadow-overlay-ui w-full max-w-md overflow-hidden transform transition-all animate-scale-in border border-border">
+            <div role="dialog" aria-modal="true" aria-label="Registrar perda da oportunidade" onKeyDown={(e) => { if (e.key === 'Escape' && !busy) onClose(); }} className="relative bg-card rounded-[var(--radius-panel)] shadow-overlay-ui w-full max-w-md overflow-hidden transform transition-all animate-scale-in border border-border">
                 <div className="px-6 py-5 border-b border-border flex justify-between items-center bg-destructive-subtle">
                     <div className="flex items-center gap-2">
                         <div className="bg-destructive-subtle p-2 rounded-[var(--radius-panel)]">
@@ -37,7 +35,7 @@ export const LostDealModal: React.FC<LostDealModalProps> = ({ deal, isOpen, onCl
                         </div>
                         <h3 className="text-foreground ds-type-section-title tracking-normal">Marcar como Perdido</h3>
                     </div>
-                    <button aria-label="Fechar registro da perda" onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors">
+                    <button type="button" autoFocus aria-label="Fechar registro da perda" disabled={busy} onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors">
                         <X className="h-5 w-5" />
                     </button>
                 </div>
@@ -51,8 +49,9 @@ export const LostDealModal: React.FC<LostDealModalProps> = ({ deal, isOpen, onCl
                     <div className="space-y-4">
                         <label className="ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal block mb-2 ml-1">Motivo Principal</label>
                         <div className="grid grid-cols-2 gap-2">
-                            {LOSS_REASONS.map(reason => (
+                            {OPPORTUNITY_LOSS_REASONS.map(reason => (
                                 <button
+                                    type="button"
                                     key={reason.id}
                                     aria-pressed={selectedReason === reason.id} onClick={() => setSelectedReason(reason.id)}
                                     className={`
@@ -63,7 +62,7 @@ export const LostDealModal: React.FC<LostDealModalProps> = ({ deal, isOpen, onCl
                                         }
                                     `}
                                 >
-                                    <span>{reason.icon}</span>
+                                    <span aria-hidden="true">{REASON_ICONS[reason.id]}</span>
                                     <span>{reason.label}</span>
                                 </button>
                             ))}
@@ -74,6 +73,7 @@ export const LostDealModal: React.FC<LostDealModalProps> = ({ deal, isOpen, onCl
                         <label className="ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal block ml-1">Observações Adicionais</label>
                         <textarea
                             aria-label="Observações adicionais da perda"
+                            maxLength={OPPORTUNITY_LOSS_NOTES_LIMIT}
                             className="w-full p-4 bg-muted/30 border border-border rounded-[var(--radius-panel)] focus:border-destructive outline-none text-foreground placeholder:text-muted-foreground min-h-[100px] transition-all ds-type-control"
                             placeholder="Descreva detalhes sobre a perda..."
                             value={notes}
@@ -81,16 +81,21 @@ export const LostDealModal: React.FC<LostDealModalProps> = ({ deal, isOpen, onCl
                         />
                     </div>
 
+                    {error && <p role="alert" className="mt-4 ds-type-body text-destructive-readable">{error}</p>}
+
                     <div className="mt-6 flex gap-3">
                         <button
+                            type="button"
+                            disabled={busy}
                             onClick={onClose}
                             className="flex-1 py-3.5 bg-muted/30 border border-border text-muted-foreground rounded-[var(--radius-panel)] hover:bg-muted/50 transition-all ds-case-default ds-type-metadata-emphasis tracking-normal"
                         >
                             Cancelar
                         </button>
                         <button
-                            onClick={() => onConfirm(selectedReason, notes)}
-                            disabled={!selectedReason}
+                            type="button"
+                            onClick={() => { if (selectedReason) onConfirm(selectedReason, notes); }}
+                            disabled={!selectedReason || busy}
                             className={`
                                 flex-1 py-3.5 rounded-[var(--radius-panel)] shadow-overlay-ui transition-all flex items-center justify-center gap-2 ds-case-default ds-type-metadata-emphasis tracking-normal
                                 ${selectedReason
@@ -99,7 +104,7 @@ export const LostDealModal: React.FC<LostDealModalProps> = ({ deal, isOpen, onCl
                                 }
                             `}
                         >
-                            Confirmar Perda
+                            {busy ? 'Salvando...' : 'Confirmar Perda'}
                         </button>
                     </div>
                 </div>
