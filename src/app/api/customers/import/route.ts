@@ -3,6 +3,40 @@ import { externalAiDenied, readAiInput, AiPayloadError, generateExternalJson } f
 import { NextResponse } from 'next/server';
 import { requireSessionContext } from '@/lib/auth-server';
 
+const accountFields = ['name','cnpj','ie','segment','zip','street','number','complement','neighborhood','city','state','relationship_type'] as const;
+const contactFields = ['name','email','mobile_phone','role'] as const;
+
+// The preview and subsequent import consume this provider output directly.
+// Keep only the fields requested in the prompt, and reject malformed values
+// instead of returning a successful response that cannot be reviewed/imported.
+function importRow(value: unknown) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Importação inválida.');
+    const row = value as Record<string, unknown>;
+    if (typeof row.name !== 'string' || !row.name.trim() || typeof row.cnpj !== 'string' || !row.cnpj.trim()) throw Error('Importação inválida.');
+    const result: Record<string, unknown> = {};
+    for (const key of accountFields) {
+        if (row[key] !== undefined && row[key] !== null && typeof row[key] !== 'string') throw Error('Importação inválida.');
+        if (row[key] !== undefined) result[key] = row[key];
+    }
+    if (row.contacts != null) {
+        if (!Array.isArray(row.contacts)) throw Error('Importação inválida.');
+        result.contacts = row.contacts.map((value: unknown) => {
+            if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Importação inválida.');
+            const contact = value as Record<string, unknown>;
+            if (typeof contact.name !== 'string' || !contact.name.trim()) throw Error('Importação inválida.');
+            const picked: Record<string, unknown> = {};
+            for (const key of contactFields) {
+                if (contact[key] !== undefined && contact[key] !== null && typeof contact[key] !== 'string') throw Error('Importação inválida.');
+                if (contact[key] !== undefined) picked[key] = contact[key];
+            }
+            if (contact.is_primary !== undefined && contact.is_primary !== null && typeof contact.is_primary !== 'boolean') throw Error('Importação inválida.');
+            if (contact.is_primary !== undefined) picked.is_primary = contact.is_primary;
+            return picked;
+        });
+    }
+    return result;
+}
+
 async function handlePOST(req: Request) {
     try { await requireSessionContext(); } catch { return NextResponse.json({error:'Unauthorized'},{status:401}); }
     try {
@@ -87,8 +121,9 @@ async function handlePOST(req: Request) {
 
         const data=await generateExternalJson('customer-import',prompt,8192) as any;
         try {
-            if(!data||!Array.isArray(data.mappedData)||data.mappedData.length>500||data.mappedData.some((row:any)=>!row||typeof row.name!=='string'||!row.name.trim()||typeof row.cnpj!=='string'||!row.cnpj.trim())||!Number.isSafeInteger(data.stats?.totalDetected)||data.stats.totalDetected<data.mappedData.length||typeof data.stats?.confidenceScore!=='number'||!Number.isFinite(data.stats.confidenceScore)||data.stats.confidenceScore<0||data.stats.confidenceScore>1)throw Error('Importação inválida.');
-            return NextResponse.json(data);
+            if(!data||!Array.isArray(data.mappedData)||data.mappedData.length>500||!Number.isSafeInteger(data.stats?.totalDetected)||data.stats.totalDetected<data.mappedData.length||typeof data.stats?.confidenceScore!=='number'||!Number.isFinite(data.stats.confidenceScore)||data.stats.confidenceScore<0||data.stats.confidenceScore>1)throw Error('Importação inválida.');
+            const mappedData = data.mappedData.map(importRow);
+            return NextResponse.json({ mappedData, stats: { totalDetected: data.stats.totalDetected, confidenceScore: data.stats.confidenceScore } });
         } catch {
             console.error('[CustomersImportRoute] customer import response parse failed');
             return NextResponse.json({ error: 'Falha ao processar os dados com IA' }, { status: 500 });
