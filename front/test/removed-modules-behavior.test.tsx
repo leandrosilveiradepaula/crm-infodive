@@ -23,7 +23,7 @@ vi.mock('@/hooks/useAuth', () => ({
             avatar_url: '',
             organization_id: 'org-1',
         },
-        permissions: ['dashboard:read', 'deals:read', 'leads:read', 'clients:read', 'contacts:read', 'activities:read', 'orders:read', 'products:read', 'costs:read', 'mail:read', 'automations:manage', 'goals:read', 'settings:manage_organization'],
+        permissions: ['dashboard:read', 'deals:read', 'leads:read', 'clients:read', 'contacts:read', 'activities:read', 'orders:read', 'products:read', 'costs:read', 'mail:read', 'goals:read', 'settings:manage_organization'],
         signOut: mocks.signOut,
     }),
 }));
@@ -87,9 +87,9 @@ describe('Story 2.2 — Service Desk, omnichannel, and gamification removed (beh
         expect(screen.queryByText(/Gamifica/i)).toBeNull();
         expect(screen.queryByText(/Omnichannel/i)).toBeNull();
 
-        // Outlook email client (/inbox, FR-33) and Automations remain in Operação
+        // The Outlook email client (/inbox, FR-33) remains; the automations screen left with Story 6.7
         expect(screen.getByRole('link', { name: 'Inbox' })).toHaveAttribute('href', '/inbox');
-        expect(screen.getByRole('link', { name: 'Automações' })).toHaveAttribute('href', '/automations');
+        expect(screen.queryByRole('link', { name: 'Automações' })).toBeNull();
     });
 
     it('renders OverviewTab without omnichannel communications CTA and directs follow-up to history', () => {

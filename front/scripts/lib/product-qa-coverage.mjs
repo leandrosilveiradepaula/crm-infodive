@@ -24,7 +24,6 @@ const baseJourneys=[
     'anonymous-root-protection',
     'anonymous-token-denial-and-view-receipt',
     'public-signature-concurrency-and-projection',
-    'automation-configure-activate-real-event-task-history',
     'mailbox-disconnect-preserves-crm-session-and-blocks-unbound-cursors',
     'reporting-snapshot-real-scope-and-commercial-values',
     'commercial-recommendation-local-real-acceptance',

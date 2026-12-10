@@ -53,7 +53,7 @@ vi.mock('@/hooks/useAuth', () => ({
             avatar_url: '',
             organization_id: 'org-1',
         },
-        permissions: ['dashboard:read', 'deals:read', 'leads:read', 'clients:read', 'contacts:read', 'activities:read', 'orders:read', 'products:read', 'costs:read', 'mail:read', 'automations:manage', 'goals:read', 'settings:manage_organization', 'settings:manage_users', 'audit:view'],
+        permissions: ['dashboard:read', 'deals:read', 'leads:read', 'clients:read', 'contacts:read', 'activities:read', 'orders:read', 'products:read', 'costs:read', 'mail:read', 'goals:read', 'settings:manage_organization', 'settings:manage_users', 'audit:view'],
         signOut: mocks.signOut,
     }),
 }));
@@ -104,7 +104,6 @@ vi.mock('sonner', () => ({
 import { Sidebar } from '@/components/layout/Sidebar';
 import { Header } from '@/components/layout/Header';
 import { SettingsClientPage } from '@/app/(dashboard)/settings/client-page';
-import { NewAutomationModal } from '@/components/automations/NewAutomationModal';
 import * as priceListBackApi from '@crm/back/api/price-lists';
 import PriceListsPage from '@/app/(dashboard)/price-lists/page';
 import { GET as getHealthRoute } from '@/app/api/health/route';
@@ -118,13 +117,12 @@ const LIVE_MENU_ROUTES = new Set([
     '/sales',
     '/products',
     '/inbox',
-    '/automations',
     '/reports',
     '/goals',
     '/settings', '/audit',
 ]);
 
-const REMOVED_ROUTES = ['/design-preview', '/debug', '/goals-commissions', '/sales-orders', '/proposals', '/contacts'];
+const REMOVED_ROUTES = ['/automations', '/design-preview', '/debug', '/goals-commissions', '/sales-orders', '/proposals', '/contacts'];
 
 function makeOrgSettings() {
     return organizationSchema.parse({
@@ -192,44 +190,6 @@ describe('Story 2.4 — Facades, legacy redirects, and dead code removed', () =>
         expect(screen.getAllByRole('button', { name: /Salvar Organização/i })).toHaveLength(1);
         await user.click(screen.getByRole('tab', { name: /Perfil/i }));
         expect(await screen.findByText('OrganizationThemeSettingsMock')).toBeInTheDocument();
-    });
-
-    it('offers only executable triggers and actions in NewAutomationModal', async () => {
-        const user = userEvent.setup();
-        render(<NewAutomationModal onClose={vi.fn()} onSave={vi.fn().mockResolvedValue(undefined)} />);
-
-        await user.type(screen.getByLabelText('Nome da automação'), 'Follow-up comercial');
-        await user.click(screen.getByRole('button', { name: /Próximo/i }));
-
-        expect(screen.getByRole('button', { name: /Oportunidade Criada/i })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /Oportunidade Movida/i })).toBeInTheDocument();
-
-        for (const removedTrigger of [
-            /Atividade criada/i,
-            /Proposta enviada/i,
-            /Campo atualizado/i,
-            /Oportunidade estagnada/i,
-            /Proposta não visualizada/i,
-            /Oportunidade sem valor/i,
-            /Oportunidade sem produtos/i,
-            /Revisão diária/i,
-        ]) {
-            expect(screen.queryByText(removedTrigger)).toBeNull();
-        }
-
-        await user.click(screen.getByRole('button', { name: /Próximo/i }));
-
-        expect(screen.getByRole('button', { name: /Criar Tarefa/i })).toBeInTheDocument();
-        for (const removedAction of [
-            /Enviar e-mail/i,
-            /Enviar notificação/i,
-            /Atualizar campo/i,
-            /Criar atividade/i,
-            /Mover oportunidade/i,
-            /Atribuir responsável/i,
-        ]) {
-            expect(screen.queryByRole('button', { name: removedAction })).toBeNull();
-        }
     });
 
     it('redirects the old cost-list area to the unified catalog', () => {

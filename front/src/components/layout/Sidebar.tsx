@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
-import { BarChart3, Building2, Calendar, CircleDollarSign, FileSpreadsheet, Target, Inbox, Kanban, LayoutDashboard, LogOut, Package, PieChart, Settings, Users, X, Zap } from 'lucide-react';
+import { BarChart3, Building2, Calendar, CircleDollarSign, FileSpreadsheet, Target, Inbox, Kanban, LayoutDashboard, LogOut, Package, PieChart, Settings, Users, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import type { Permission } from '@/types/auth';
@@ -35,7 +35,6 @@ const navigationAreas: NavArea[] = [
     ] },
     { label: 'Operação', href: '/inbox', icon: Inbox, items: [
         { permission: 'mail:read', href: '/inbox', label: 'Inbox', icon: Inbox },
-        { permission: 'automations:manage', href: '/automations', label: 'Automações', icon: Zap },
     ] },
     { label: 'Análises', href: '/reports', icon: PieChart, items: [
         { permission: 'dashboard:read', href: '/reports', label: 'Relatórios', icon: PieChart },

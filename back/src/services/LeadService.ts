@@ -16,6 +16,7 @@ import { requireActorPermission } from '../lib/server-authorization';
 import { insertOpportunity } from '../repositories/opportunities-repository';
 import { createAccountsService } from './AccountService';
 import { createContactsService } from './ContactService';
+import { createOpportunityFollowUp } from './opportunity-follow-up';
 import * as repository from '../repositories/leads-repository';
 
 function projectLead(row: repository.LeadWithOwner): Lead {
@@ -147,6 +148,7 @@ export function createLeadsService(deps: { runWithActor?: typeof withActor } = {
                 currency: 'BRL',
                 expected_close_date: closeDate.toISOString().slice(0, 10),
             }, lead.owner_id);
+            await createOpportunityFollowUp(tx, deal, 'created', new Date());
             const receipt = { account_id: account.id, contact_id: contact.id, deal_id: deal.id };
             await repository.updateLeadRow(tx, lead, { ...details, status: 'Convertido', conversion_receipt: receipt });
             return receipt;

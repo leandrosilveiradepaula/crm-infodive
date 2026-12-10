@@ -38,7 +38,7 @@ export interface Activity {
     nextSteps?: string;
 
     // Origem
-    source?: 'manual' | 'reminder';
+    source?: 'manual' | 'reminder' | 'automation';
 }
 
 export interface ActivityFilter {
