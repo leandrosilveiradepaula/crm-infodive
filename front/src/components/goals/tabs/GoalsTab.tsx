@@ -1,18 +1,20 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Target, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import type { GoalSeller, SellerGoal, SellerGoalCreate } from '@crm/back/contracts/seller-goals';
+import type { GoalSeller, SellerGoal, SellerGoalCreate, SellerGoalsSummary } from '@crm/back/contracts/seller-goals';
 import {
     createSellerGoal,
     deleteSellerGoal,
+    getSellerGoalsSummary,
     listGoalSellers,
     listSellerGoals,
     updateSellerGoal,
 } from '@/api-clients/seller-goals';
 import { usePermissions } from '@/hooks/usePermissions';
 import { FilterBar, FilterControls, FilterSelect } from '@/components/layout/FilterBar';
+import { StatsGrid } from '@/components/layout/StatsGrid';
 import { Button } from '@/components/ui/button';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { RowActionsMenu } from '@/components/ui/row-actions-menu';
@@ -54,82 +56,84 @@ function GoalsWorkspace() {
     const [year, setYear] = useState(() => new Date().getFullYear());
     const [currency, setCurrency] = useState<Currency>('BRL');
     const [selectedPeriod, setSelectedPeriod] = useState(periodKey(PERIODS[0]));
-    const [data, setData] = useState<{ key: string; goals: SellerGoal[]; sellers: GoalSeller[] } | null>(null);
-    const [loadError, setLoadError] = useState<string | null>(null);
+    const [data, setData] = useState<{
+        key: string; goals: SellerGoal[]; summary: SellerGoalsSummary; sellers: GoalSeller[];
+    } | null>(null);
+    const [loadError, setLoadError] = useState<{ key: string; message: string } | null>(null);
     const [savingSellerId, setSavingSellerId] = useState<string | null>(null);
     const [resets, setResets] = useState<Record<string, number>>({});
     const latestRequest = useRef(0);
     const dataKey = `${year}:${currency}`;
     const period = PERIODS.find((option) => periodKey(option) === selectedPeriod) ?? PERIODS[0];
 
-    const load = useCallback(async () => {
+    const load = useCallback(() => {
         const request = ++latestRequest.current;
-        setLoadError(null);
-        try {
-            const [goals, sellers] = await Promise.all([
-                listSellerGoals({ year, currency }),
-                canManage ? listGoalSellers() : Promise.resolve([]),
-            ]);
-            if (request === latestRequest.current) setData({ key: `${year}:${currency}`, goals, sellers });
-        } catch (error) {
+        const key = `${year}:${currency}`;
+        return Promise.all([
+            listSellerGoals({ year, currency }),
+            getSellerGoalsSummary({ year, currency }),
+            canManage ? listGoalSellers() : Promise.resolve([]),
+        ]).then(([goals, summary, sellers]) => {
+            if (request !== latestRequest.current) return;
+            setLoadError(null);
+            setData({ key, goals, summary, sellers });
+        }, (error: unknown) => {
             if (request !== latestRequest.current) return;
             setData(null);
-            setLoadError(errorMessage(error));
-        }
+            setLoadError({ key, message: errorMessage(error) });
+        });
     }, [year, currency, canManage]);
 
     useEffect(() => {
         void load();
     }, [load]);
 
-    const replaceGoals = (update: (goals: SellerGoal[]) => SellerGoal[]) =>
-        setData((current) => current && { ...current, goals: update(current.goals) });
-
     const save = async (sellerId: string, goal: SellerGoal | undefined, cents: number) => {
         setSavingSellerId(sellerId);
         try {
-            const saved = goal
-                ? await updateSellerGoal(goal.id, { target_cents: cents, revision: goal.revision })
-                : await createSellerGoal({
+            if (goal) {
+                await updateSellerGoal(goal.id, { target_cents: cents, revision: goal.revision });
+            } else {
+                await createSellerGoal({
                     seller_id: sellerId, year, period: period.period, period_number: period.period_number,
                     currency, target_cents: cents,
                 });
-            replaceGoals((goals) => [...goals.filter((item) => item.id !== saved.id), saved]);
+            }
             toast.success('Meta salva.');
         } catch (error) {
             toast.error(errorMessage(error));
             // Descarta o valor digitado: a tela volta a mostrar o que está gravado no servidor.
             setResets((current) => ({ ...current, [sellerId]: (current[sellerId] ?? 0) + 1 }));
-            await load();
-        } finally {
-            setSavingSellerId(null);
         }
+        // Total e aviso dos trimestres são calculados no servidor.
+        await load();
+        setSavingSellerId(null);
     };
 
     const remove = async (goal: SellerGoal) => {
         if (!confirm(`Excluir a meta de ${goal.seller_name} neste período?`)) return;
         try {
             await deleteSellerGoal(goal.id, goal.revision);
-            replaceGoals((goals) => goals.filter((item) => item.id !== goal.id));
             toast.success('Meta excluída.');
         } catch (error) {
             toast.error(errorMessage(error));
-            await load();
         }
+        await load();
     };
 
     const periodGoals = (data?.goals ?? []).filter((goal) => goal.year === year && goal.currency === currency
         && periodKey(goal) === selectedPeriod);
     const goalBySeller = new Map(periodGoals.map((goal) => [goal.seller_id, goal]));
-    // O Admin vê todo Vendedor ativo, além de metas antigas de quem já saiu da lista.
-    const sellers: GoalSeller[] = canManage
-        ? [
-            ...(data?.sellers ?? []),
-            ...periodGoals
-                .filter((goal) => !data?.sellers.some((seller) => seller.id === goal.seller_id))
-                .map((goal) => ({ id: goal.seller_id, name: goal.seller_name })),
-        ]
-        : periodGoals.map((goal) => ({ id: goal.seller_id, name: goal.seller_name }));
+    const total = data?.summary.totals.find((item) => periodKey(item) === selectedPeriod);
+    const mismatchBySeller = new Map(period.period === 'year'
+        ? data?.summary.annual_mismatches.map((item) => [item.seller_id, item.difference_cents])
+        : []);
+    // O Admin vê todo Vendedor ativo. Quem tem meta no período ou aviso aparece mesmo fora dessa lista.
+    const sellerNames = new Map((canManage ? data?.sellers ?? [] : []).map((seller) => [seller.id, seller.name]));
+    for (const goal of [...periodGoals, ...(data?.goals ?? []).filter((item) => mismatchBySeller.has(item.seller_id))]) {
+        if (!sellerNames.has(goal.seller_id)) sellerNames.set(goal.seller_id, goal.seller_name);
+    }
+    const sellers: GoalSeller[] = [...sellerNames].map(([id, name]) => ({ id, name }));
 
     return (
         <div className="space-y-4">
@@ -156,13 +160,27 @@ function GoalsWorkspace() {
             </FilterBar>
 
             <p className="rounded-[var(--radius-panel)] border border-border bg-surface-subtle p-3 ds-type-metadata text-muted-foreground">
-                Realizado e progresso estão indisponíveis: eles voltam quando Oportunidades e Pedidos forem portados.
+                Realizado, progresso, ranking e o gráfico Meta x Realizado estão indisponíveis: eles voltam quando
+                Oportunidades e Pedidos forem portados.
             </p>
 
-            {loadError ? (
+            {data?.key === dataKey && total && (
+                <StatsGrid label="Resumo das metas" items={[{
+                    label: `Meta total (${period.label})`,
+                    value: formatCents(total.target_cents, currency),
+                    description: total.seller_count === 1 ? '1 Vendedor com meta' : `${total.seller_count} Vendedores com meta`,
+                    icon: Target,
+                    tone: 'primary',
+                }]} />
+            )}
+
+            {loadError?.key === dataKey ? (
                 <div className="flex flex-col items-start gap-2">
-                    <p role="alert" className="ds-type-body text-destructive-readable">{loadError}</p>
-                    <Button type="button" variant="outline" onClick={() => void load()}>Tentar novamente</Button>
+                    <p role="alert" className="ds-type-body text-destructive-readable">{loadError.message}</p>
+                    <Button type="button" variant="outline" onClick={() => {
+                        setLoadError(null);
+                        void load();
+                    }}>Tentar novamente</Button>
                 </div>
             ) : data?.key !== dataKey ? (
                 <LoadingSpinner />
@@ -185,6 +203,7 @@ function GoalsWorkspace() {
                         <tbody className="divide-y divide-border">
                             {sellers.map((seller) => {
                                 const goal = goalBySeller.get(seller.id);
+                                const difference = mismatchBySeller.get(seller.id);
                                 return (
                                     <tr key={seller.id}>
                                         <th scope="row" className="px-4 py-2.5 text-left ds-type-record text-foreground">{seller.name}</th>
@@ -201,10 +220,15 @@ function GoalsWorkspace() {
                                                     />
                                                 ) : (
                                                     <span className="ds-type-record text-foreground tabular-nums">
-                                                        {goal && formatCents(goal.target_cents, goal.currency)}
+                                                        {goal ? formatCents(goal.target_cents, goal.currency) : 'Sem meta'}
                                                     </span>
                                                 )}
                                             </div>
+                                            {difference !== undefined && (
+                                                <p className="mt-1 text-right ds-type-metadata-emphasis text-destructive-readable">
+                                                    {difference > 0 ? 'Faltam' : 'Sobram'} {formatCents(Math.abs(difference), currency)} nos trimestres
+                                                </p>
+                                            )}
                                         </td>
                                         <td className="px-3 py-2.5 text-center ds-type-metadata text-muted-foreground">Indisponível</td>
                                         <td className="px-3 py-2.5 text-center ds-type-metadata text-muted-foreground">Indisponível</td>

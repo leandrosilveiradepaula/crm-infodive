@@ -9,6 +9,12 @@ export async function listSellerGoals({ year, currency }: { year: number; curren
         year, period: 'year', period_number: 1, currency, target_cents: 40_000_000, revision: 0,
     }));
 }
+export async function getSellerGoalsSummary() {
+    return {
+        totals: [{ period: 'year', period_number: 1, target_cents: 240_000_000, seller_count: sellers.length }],
+        annual_mismatches: [{ seller_id: sellers[0].id, difference_cents: 5_000_000 }],
+    };
+}
 export const createSellerGoal = forbidden;
 export const updateSellerGoal = forbidden;
 export const deleteSellerGoal = forbidden;

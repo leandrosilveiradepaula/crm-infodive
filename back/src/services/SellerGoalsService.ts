@@ -1,8 +1,10 @@
 import { CrmApiError } from '../contracts/api-rpc';
 import type { Permission } from '../contracts/auth';
-import { createSellerGoalArgsSchema, deleteSellerGoalArgsSchema, listGoalSellersArgsSchema,
-    listSellerGoalsArgsSchema, updateSellerGoalArgsSchema } from '../contracts/seller-goals';
+import { createSellerGoalArgsSchema, deleteSellerGoalArgsSchema, getSellerGoalsSummaryArgsSchema,
+    listGoalSellersArgsSchema, listSellerGoalsArgsSchema, updateSellerGoalArgsSchema,
+    type SellerGoalsSummary } from '../contracts/seller-goals';
 import { withActor, type Actor } from '../db/actor';
+import { findAnnualQuarterMismatches, totalGoalsByPeriod } from '../domain/seller-goals';
 import { hasDatabaseErrorCode } from '../lib/database-error';
 import { requireActorPermission } from '../lib/server-authorization';
 import * as repository from '../repositories/seller-goals-repository';
@@ -19,6 +21,13 @@ export function createSellerGoalsService(deps: { runWithActor?: typeof withActor
             if (!parsed.success) throw new CrmApiError('CRM_VALIDATION');
             authorize(actor, 'goals:read', parsed.data[0].seller_id ?? actor.userId);
             return runWithActor(actor, (tx) => repository.listSellerGoals(tx, actor, parsed.data[0]));
+        },
+        async summary(actor: Actor, ...args: unknown[]): Promise<SellerGoalsSummary> {
+            authorize(actor, 'goals:read');
+            const parsed = getSellerGoalsSummaryArgsSchema.safeParse(args);
+            if (!parsed.success) throw new CrmApiError('CRM_VALIDATION');
+            const goals = await runWithActor(actor, (tx) => repository.listSellerGoals(tx, actor, parsed.data[0]));
+            return { totals: totalGoalsByPeriod(goals), annual_mismatches: findAnnualQuarterMismatches(goals) };
         },
         async sellers(actor: Actor, ...args: unknown[]) {
             authorize(actor, 'goals:create');

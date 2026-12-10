@@ -144,6 +144,25 @@ describe.skipIf(!pgDsn)('seller goals, RLS and transactional audit (Story 9.5)',
             .rejects.toMatchObject({ cause: { code: '42501' } });
     });
 
+    it('summarizes totals and annual x quarterly differences within what each role can read', async () => {
+        const annual = goalFor(sellerA, { target_cents: 1_000 });
+        await service.create(admin, annual);
+        await service.create(admin, { ...annual, period: 'quarter', target_cents: 400 });
+        await service.create(admin, { ...annual, seller_id: sellerB.userId, target_cents: 500 });
+        const filters = { year: annual.year, currency: 'BRL' as const };
+
+        const team = await service.summary(admin, filters);
+        expect(team.totals).toContainEqual({ period: 'year', period_number: 1, target_cents: 1_500, seller_count: 2 });
+        expect(team.annual_mismatches).toEqual(expect.arrayContaining([
+            { seller_id: sellerA.userId, difference_cents: 600 },
+            { seller_id: sellerB.userId, difference_cents: 500 },
+        ]));
+
+        const own = await service.summary(sellerA, filters);
+        expect(own.totals).toContainEqual({ period: 'year', period_number: 1, target_cents: 1_000, seller_count: 1 });
+        expect(own.annual_mismatches).toEqual([{ seller_id: sellerA.userId, difference_cents: 600 }]);
+    });
+
     it('writes several goals in one transaction or none, as applying a scenario will need (Story 9.7)', async () => {
         const first = goalFor(sellerA);
         await expect(app.withActor(admin, async (tx) => {

@@ -29,7 +29,7 @@ describe('seller goals contract and permission matrix (Story 9.5)', () => {
     afterEach(() => { vi.unstubAllEnvs(); });
 
     it.each([
-        ['operacoes', [['listGoals', [{}]], ['listSellers', []], ...writes]],
+        ['operacoes', [['listGoals', [{}]], ['getGoalsSummary', [{ year: 2027, currency: 'BRL' }]], ['listSellers', []], ...writes]],
         ['vendedor', [['listSellers', []], ['listGoals', [{ seller_id: OTHER }]], ...writes]],
     ] as const)('denies %s before opening a transaction', async (role, operations) => {
         const api = apiFor(role);

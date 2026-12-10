@@ -29,7 +29,16 @@ export const sellerGoalFiltersSchema = z.strictObject({
     seller_id: z.uuid().optional(), year: yearSchema.optional(), currency: goalCurrencySchema.optional(),
 });
 export const goalSellerSchema = z.strictObject({ id: z.uuid(), name: z.string() });
+export const sellerGoalsSummaryFiltersSchema = z.strictObject({ year: yearSchema, currency: goalCurrencySchema });
+export const sellerGoalsSummarySchema = z.strictObject({
+    totals: z.array(z.strictObject({
+        period: goalPeriodSchema, period_number: z.number().int(), target_cents: z.number().int(), seller_count: z.number().int(),
+    })),
+    /** Meta anual menos a soma dos trimestres: positivo falta nos trimestres, negativo sobra. */
+    annual_mismatches: z.array(z.strictObject({ seller_id: z.uuid(), difference_cents: z.number().int() })),
+});
 export const listSellerGoalsArgsSchema = z.tuple([sellerGoalFiltersSchema]);
+export const getSellerGoalsSummaryArgsSchema = z.tuple([sellerGoalsSummaryFiltersSchema]);
 export const listGoalSellersArgsSchema = z.tuple([]);
 export const createSellerGoalArgsSchema = z.tuple([sellerGoalCreateSchema]);
 export const updateSellerGoalArgsSchema = z.tuple([z.uuid(), sellerGoalUpdateSchema]);
@@ -40,3 +49,5 @@ export type SellerGoalCreate = z.infer<typeof sellerGoalCreateSchema>;
 export type SellerGoalUpdate = z.infer<typeof sellerGoalUpdateSchema>;
 export type SellerGoalFilters = z.infer<typeof sellerGoalFiltersSchema>;
 export type GoalSeller = z.infer<typeof goalSellerSchema>;
+export type SellerGoalsSummaryFilters = z.infer<typeof sellerGoalsSummaryFiltersSchema>;
+export type SellerGoalsSummary = z.infer<typeof sellerGoalsSummarySchema>;

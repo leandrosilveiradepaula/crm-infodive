@@ -9,6 +9,7 @@ import { RpcClientError } from '@/api-clients/rpc-client';
 const mocks = vi.hoisted(() => ({
     permissions: [] as Permission[],
     listSellerGoals: vi.fn(),
+    getSellerGoalsSummary: vi.fn(),
     listGoalSellers: vi.fn(),
     createSellerGoal: vi.fn(),
     updateSellerGoal: vi.fn(),
@@ -22,6 +23,7 @@ vi.mock('@/hooks/usePermissions', () => ({
 }));
 vi.mock('@/api-clients/seller-goals', () => ({
     listSellerGoals: mocks.listSellerGoals,
+    getSellerGoalsSummary: mocks.getSellerGoalsSummary,
     listGoalSellers: mocks.listGoalSellers,
     createSellerGoal: mocks.createSellerGoal,
     updateSellerGoal: mocks.updateSellerGoal,
@@ -51,6 +53,7 @@ describe('GoalsTab on the new API (Story 9.5)', () => {
         vi.clearAllMocks();
         mocks.permissions = [];
         mocks.listSellerGoals.mockResolvedValue([]);
+        mocks.getSellerGoalsSummary.mockResolvedValue({ totals: [], annual_mismatches: [] });
         mocks.listGoalSellers.mockResolvedValue([ANA, BIA]);
     });
     afterEach(() => {
@@ -89,12 +92,15 @@ describe('GoalsTab on the new API (Story 9.5)', () => {
 
         expect(screen.getByRole('alert')).toHaveTextContent('Sem permissão para visualizar Metas.');
         expect(mocks.listSellerGoals).not.toHaveBeenCalled();
+        expect(mocks.getSellerGoalsSummary).not.toHaveBeenCalled();
         expect(mocks.listGoalSellers).not.toHaveBeenCalled();
     });
 
     it('lets Admin define a goal in cents for a Seller who has none', async () => {
         mocks.permissions = ADMIN;
-        mocks.createSellerGoal.mockResolvedValue(goal({ seller_id: BIA.id, seller_name: BIA.name, target_cents: 150_050, revision: 0 }));
+        const saved = goal({ seller_id: BIA.id, seller_name: BIA.name, target_cents: 150_050, revision: 0 });
+        mocks.createSellerGoal.mockResolvedValue(saved);
+        mocks.listSellerGoals.mockResolvedValueOnce([]).mockResolvedValue([saved]);
         const user = userEvent.setup();
 
         render(<GoalsTab />);
@@ -107,7 +113,7 @@ describe('GoalsTab on the new API (Story 9.5)', () => {
             seller_id: BIA.id, year: YEAR, period: 'year', period_number: 1, currency: 'BRL', target_cents: 150_050,
         }));
         expect(mocks.toastSuccess).toHaveBeenCalledWith('Meta salva.');
-        expect(screen.getByRole('textbox', { name: 'Meta de Bia Sintética' })).toHaveValue('1.500,50');
+        await waitFor(() => expect(screen.getByRole('textbox', { name: 'Meta de Bia Sintética' })).toHaveValue('1.500,50'));
     });
 
     it('updates an existing goal with the revision it was read with', async () => {
@@ -163,7 +169,7 @@ describe('GoalsTab on the new API (Story 9.5)', () => {
 
     it('lets Admin delete a goal after confirming', async () => {
         mocks.permissions = ADMIN;
-        mocks.listSellerGoals.mockResolvedValue([goal()]);
+        mocks.listSellerGoals.mockResolvedValueOnce([goal()]).mockResolvedValue([]);
         mocks.deleteSellerGoal.mockResolvedValue({ id: goal().id });
         vi.stubGlobal('confirm', vi.fn(() => true));
         const user = userEvent.setup();
@@ -174,6 +180,54 @@ describe('GoalsTab on the new API (Story 9.5)', () => {
 
         await waitFor(() => expect(mocks.deleteSellerGoal).toHaveBeenCalledWith(goal().id, 2));
         await waitFor(() => expect(screen.getByRole('textbox', { name: 'Meta de Ana Sintética' })).toHaveValue(''));
+    });
+
+    it('shows the total of the goals of the selected period', async () => {
+        mocks.permissions = ADMIN;
+        mocks.listSellerGoals.mockResolvedValue([goal()]);
+        mocks.getSellerGoalsSummary.mockResolvedValue({
+            totals: [{ period: 'year', period_number: 1, target_cents: 20_000_000, seller_count: 2 }],
+            annual_mismatches: [],
+        });
+
+        render(<GoalsTab />);
+
+        const summary = await screen.findByRole('region', { name: 'Resumo das metas' });
+        expect(summary).toHaveTextContent('Meta total (Ano completo)');
+        expect(summary).toHaveTextContent('R$ 200.000,00');
+        expect(summary).toHaveTextContent('2 Vendedores com meta');
+        expect(mocks.getSellerGoalsSummary).toHaveBeenCalledWith({ year: YEAR, currency: 'BRL' });
+    });
+
+    it('warns in the annual view when the quarters do not add up to the annual goal', async () => {
+        mocks.permissions = ADMIN;
+        mocks.listSellerGoals.mockResolvedValue([goal()]);
+        mocks.getSellerGoalsSummary.mockResolvedValue({
+            totals: [],
+            annual_mismatches: [{ seller_id: ANA.id, difference_cents: 2_000_000 }, { seller_id: BIA.id, difference_cents: -500 }],
+        });
+        const user = userEvent.setup();
+
+        render(<GoalsTab />);
+
+        expect(await screen.findByRole('row', { name: /Ana Sintética/ })).toHaveTextContent('Faltam R$ 20.000,00 nos trimestres');
+        expect(rowOf('Bia Sintética')).toHaveTextContent('Sobram R$ 5,00 nos trimestres');
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Período' }), 'quarter:1');
+        expect(screen.queryByText(/nos trimestres/)).not.toBeInTheDocument();
+    });
+
+    it('shows a Seller the warning even when only quarterly goals were defined', async () => {
+        mocks.permissions = ['goals:read'];
+        mocks.listSellerGoals.mockResolvedValue([goal({ period: 'quarter', period_number: 1, target_cents: 700 })]);
+        mocks.getSellerGoalsSummary.mockResolvedValue({
+            totals: [], annual_mismatches: [{ seller_id: ANA.id, difference_cents: -700 }],
+        });
+
+        render(<GoalsTab />);
+
+        const row = await screen.findByRole('row', { name: /Ana Sintética/ });
+        expect(row).toHaveTextContent('Sem meta');
+        expect(row).toHaveTextContent('Sobram R$ 7,00 nos trimestres');
     });
 
     it('shows a real error with retry instead of an empty list when loading fails', async () => {

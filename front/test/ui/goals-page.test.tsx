@@ -21,6 +21,7 @@ vi.mock('@crm/back/api/goals', () => ({
 vi.mock('@/hooks/usePermissions', () => ({ usePermissions: () => ({ can: () => true }) }));
 vi.mock('@/api-clients/seller-goals', () => ({
     listSellerGoals: async () => [],
+    getSellerGoalsSummary: async () => ({ totals: [], annual_mismatches: [] }),
     listGoalSellers: async () => [],
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
