@@ -1,5 +1,7 @@
 import { createRequire } from 'node:module';
-import { createDomainRpcHandler } from './rpc-handler';
+import { createDomainRpcHandler, declareRpcOperation } from './rpc-handler';
+import { getSalesAlerts } from './sales-alerts';
+import { getSalesAlertsArgsSchema, getSalesOrdersArgsSchema } from '../contracts/sales-alerts';
 import { SalesService } from '../services/SalesService';
 import { requireSessionContext } from '../lib/auth-server';
 import { requirePermission } from '../lib/server-authorization';
@@ -25,14 +27,9 @@ import { logOperationalError } from '../lib/operational-telemetry';
 const localRequire = createRequire(import.meta.url);
 
 export async function getSalesOrders(dealId?: string) {
-    try {
-        const { organizationId, userId } = await requireSessionContext();
-        const data = await SalesService.getSalesOrders(userId, organizationId, dealId);
-        return { success: true as const, data };
-    } catch (error) {
-        logOperationalError('sales.orders.fetch', error);
-        return { success: false as const, error: 'Não foi possível processar a operação de vendas.' };
-    }
+    const { organizationId, userId } = await requireSessionContext();
+    const data = await SalesService.getSalesOrders(userId, organizationId, dealId);
+    return { success: true as const, data };
 }
 
 export async function createSalesOrder(
@@ -418,7 +415,8 @@ export async function getSignedUrlForRawPath(filePath: string) {
 }
 
 export const handleSalesApi = createDomainRpcHandler('sales', {
-    getSalesOrders,
+    getSalesOrders: declareRpcOperation({ schema: getSalesOrdersArgsSchema, kind: 'read', handler: getSalesOrders }),
+    getSalesAlerts: declareRpcOperation({ schema: getSalesAlertsArgsSchema, kind: 'read', handler: getSalesAlerts }),
     createSalesOrder,
     updateSalesOrder,
     deleteSalesOrder,
