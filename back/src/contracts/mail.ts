@@ -61,4 +61,3 @@ export interface MailPage {
     account: MailProfile;
 }
 export interface SendMailResult { accepted: true; deliveryConfirmed: false; }
-export interface ContactSuggestionsRefreshResult { created: number; skipped: number; processed: number; }
