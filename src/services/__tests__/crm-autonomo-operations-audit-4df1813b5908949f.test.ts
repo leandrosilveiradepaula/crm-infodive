@@ -5,6 +5,7 @@ import { POST as proposal } from '../../app/api/gemini/proposal/route';
 const mocks = vi.hoisted(() => ({ session: vi.fn(), rpc: vi.fn(), fetch: vi.fn() }));
 vi.mock('@/lib/auth-server', () => ({ requireSessionContext: mocks.session }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ rpc: mocks.rpc }) }));
+vi.mock('@/lib/operational-telemetry', () => import('../../lib/operational-telemetry'));
 
 const dealId = '11111111-1111-4111-8111-111111111111';
 const orgId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -111,5 +112,60 @@ describe('commercial AI context failures', () => {
         expect((await route.post(request())).status).toBe(503);
         expect(mocks.rpc).not.toHaveBeenCalled();
         expect(mocks.fetch).not.toHaveBeenCalled();
+    });
+});
+
+describe('analysis commit outcomes', () => {
+    const diagnosis = { status: 'healthy', healthScore: 80, trend: 'stable', riskFactors: [], insights: [], recommendations: [], nextSteps: [] };
+    const snapshot = { id: dealId, snapshot: { value: 1 }, token: 'snapshot-token' };
+
+    beforeEach(() => {
+        vi.resetAllMocks();
+        mocks.session.mockResolvedValue({ userId: dealId, organizationId: orgId });
+        mocks.rpc.mockResolvedValueOnce({ data: snapshot, error: null });
+        mocks.fetch.mockResolvedValueOnce(providerReply(diagnosis));
+        vi.stubGlobal('fetch', mocks.fetch);
+        vi.stubEnv('CRM_ALLOW_EXTERNAL_DEAL_ANALYSIS', 'true');
+        vi.stubEnv('GEMINI_API_KEY', 'synthetic-key');
+        vi.stubEnv('CRM_GEMINI_MODEL', 'gemini-test');
+        vi.spyOn(console, 'info').mockImplementation(() => {});
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+    afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+    it.each([
+        { data: null, error: { code: '08006', message: 'private-commit-failure' } },
+        { data: null, error: null },
+        { data: { success: true, id: orgId }, error: null },
+    ])('reports an unconfirmed commit as a server failure without claiming it was not saved', async result => {
+        mocks.rpc.mockResolvedValueOnce(result);
+        const response = await analyze(request());
+        const text = await response.text();
+        const id = response.headers.get('X-CRM-Request-Id');
+        const logs = JSON.stringify(vi.mocked(console.error).mock.calls);
+        expect(response.status).toBe(500);
+        expect(text).not.toContain('não foi gravada');
+        expect(text + logs).not.toContain('private-commit-failure');
+        expect(text + logs).not.toContain('synthetic-key');
+        expect(id).toBeTruthy();
+        expect(logs).toContain(`\\"requestId\\":\\"${id}\\"`);
+        expect(logs).toContain('\\"operation\\":\\"ai.deal-analysis\\"');
+        expect(logs).toContain('\\"status\\":500');
+        expect(mocks.rpc).toHaveBeenCalledTimes(2);
+        expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        { code: 'P0001', message: 'CRM_ANALYSIS_STALE' },
+        { code: 'P0001', message: 'CRM_DEAL_DENIED' },
+        { code: '42501', message: 'CRM_DEAL_DENIED' },
+    ])('keeps a confirmed stale or denied commit as a conflict', async error => {
+        mocks.rpc.mockResolvedValueOnce({ data: null, error });
+        const response = await analyze(request());
+        expect(response.status).toBe(409);
+        expect(await response.text()).toContain('não foi gravada');
+        expect(console.error).not.toHaveBeenCalled();
+        expect(mocks.rpc).toHaveBeenCalledTimes(2);
+        expect(mocks.fetch).toHaveBeenCalledTimes(1);
     });
 });

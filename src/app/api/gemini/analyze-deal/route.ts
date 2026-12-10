@@ -52,8 +52,14 @@ async function handlePOST(request: Request) {
         const { data: receipt, error } = await admin.rpc('crm_commit_deal_analysis', {
             ...scoped, p_token: source.token, p_result: diagnosis,
         });
-        if (error || receipt?.success !== true || receipt.id !== dealId) {
+        // Only a confirmed stale snapshot or scoped denial is a conflict.
+        // An infrastructure error or malformed receipt has an unknown outcome;
+        // do not claim the write failed or hide the outage as a client error.
+        if ((error?.code === 'P0001' && (error.message === 'CRM_ANALYSIS_STALE' || error.message === 'CRM_DEAL_DENIED')) || error?.code === '42501') {
             return NextResponse.json({ error: 'A análise não foi gravada. Recarregue a oportunidade e tente novamente.' }, { status: 409 });
+        }
+        if (error || receipt?.success !== true || receipt.id !== dealId) {
+            throw new Error('Resultado da gravação indisponível.');
         }
         return NextResponse.json(diagnosis);
     } catch (error) {
