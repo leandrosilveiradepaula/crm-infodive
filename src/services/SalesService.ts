@@ -3,6 +3,10 @@ import type { SalesOrder, SalesOrderItem } from '@/hooks/useSalesOrders';
 import { commercialRpcError } from '@/lib/commercial-rpc-errors';
 import { readCommercialScope, readScopedOrderRows } from '../lib/commercial-read-scope';
 
+function isReceiptId(value: unknown): value is string {
+    return typeof value === 'string' && value.trim().length > 0;
+}
+
 export class SalesService {
     static async getSalesOrders(userId: string, organizationId: string, dealId?: string): Promise<SalesOrder[]> {
         const db = createAdminClient();
@@ -30,7 +34,7 @@ export class SalesService {
         const { data, error } = await createAdminClient().rpc('crm_create_order_atomic', {
             p_org: organizationId, p_actor: userId, p_request: requestId, p_order: order, p_items: items,
         });
-        if (error || !data?.id) throw new Error(commercialRpcError(error, 'Pedido não confirmado. Reutilize a mesma solicitação ao repetir.'));
+        if (error || !isReceiptId(data?.id)) throw new Error(commercialRpcError(error, 'Pedido não confirmado. Reutilize a mesma solicitação ao repetir.'));
         return data as SalesOrder;
     }
 
@@ -60,7 +64,10 @@ export class SalesService {
         const { data, error } = await createAdminClient().rpc('crm_close_deal_atomic', {
             p_org: organizationId, p_actor: userId, p_deal: dealId, p_evidence: evidenceId,
         });
-        if (error || data?.success !== true || !Array.isArray(data.orders) || !data.orders.length || !data.won_at) {
+        if (error || data?.success !== true || !Array.isArray(data.orders) || !data.orders.length ||
+            data.orders.some((order: unknown) => !order || typeof order !== 'object' || !isReceiptId((order as { id?: unknown }).id)) ||
+            new Set(data.orders.map((order: { id: string }) => order.id)).size !== data.orders.length ||
+            typeof data.won_at !== 'string' || !data.won_at.trim() || typeof data.replayed !== 'boolean') {
             throw new Error(commercialRpcError(error, 'Fechamento não confirmado. Recarregue a oportunidade antes de repetir.'));
         }
         return data as { success: true; orders: SalesOrder[]; won_at: string; replayed: boolean };

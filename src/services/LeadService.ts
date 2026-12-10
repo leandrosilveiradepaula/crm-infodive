@@ -98,7 +98,9 @@ export class LeadService {
         const { data, error } = await supabase.rpc('crm_convert_lead_atomic', {
             p_org: organizationId, p_actor: userId, p_lead: leadId, p_details: details,
         });
-        if (error || data?.success !== true || !data.account_id || !data.contact_id || !data.deal_id) {
+        if (error || data?.success !== true ||
+            ![data.account_id, data.contact_id, data.deal_id].every(id => typeof id === 'string' && id.trim().length > 0) ||
+            typeof data.replayed !== 'boolean') {
             throw new Error(commercialRpcError(error, 'Conversão não confirmada. Recarregue e tente novamente.'));
         }
         return data as {success: true; account_id: string; contact_id: string; deal_id: string; replayed: boolean};
