@@ -1,6 +1,7 @@
 import { addDays, addWeeks, format, isAfter, isSameWeek, startOfDay, startOfWeek } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import type { SalesOrder } from '@/hooks/useSalesOrders';
+export type { SalesAlert as SalesRiskAlert } from '@crm/back/contracts/sales-alerts';
 
 export const STATUS_COLORS: Record<string, string> = {
     pedido_gerado: 'var(--primary)',
@@ -19,17 +20,6 @@ export const STATUS_LABELS: Record<string, string> = {
     distribuidor_pagou: 'Distr. Pagou',
     comissao_paga: 'Comissão Paga',
 };
-
-export interface SalesRiskAlert {
-    id: string;
-    orderId: string;
-    customer: string;
-    title: string;
-    type: 'faturamento_atrasado' | 'entrega_pendente' | 'pagamento_atrasado' | 'inatividade';
-    severity: 'low' | 'medium' | 'high';
-    message: string;
-    days: number;
-}
 
 export interface StatusDataPoint {
     name: string;
