@@ -157,9 +157,16 @@
       "breakpoints": true
     },
     {
+      "idx": 22,
+      "version": "7",
+      "when": 1796929007119,
+      "tag": "0022_activity_follow_up",
+      "breakpoints": true
+    },
+    {
       "idx": 23,
       "version": "7",
-      "when": 1796929010803,
+      "when": 1796929434171,
       "tag": "0023_quote_item_catalog_link",
       "breakpoints": true
     }

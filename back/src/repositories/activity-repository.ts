@@ -62,6 +62,29 @@ export async function insertActivity(tx: ActorTransaction, values: NewActivity) 
     return row;
 }
 
+/** Raw SQL names only the columns granted to the app. Returns nothing when the key already exists. */
+export async function insertFollowUpActivity(tx: ActorTransaction, values: {
+    owner_id: string; deal_id: string; title: string; type: string; priority: string; source: string; due_date: string; dedup_key: string;
+}) {
+    const result = await tx.execute<{ id: string }>(sql`INSERT INTO ${activities}
+        (owner_id, deal_id, title, type, priority, source, due_date, dedup_key)
+        VALUES (${values.owner_id}, ${values.deal_id}, ${values.title}, ${values.type}, ${values.priority},
+            ${values.source}, ${values.due_date}, ${values.dedup_key})
+        ON CONFLICT (organization_id, dedup_key) DO NOTHING RETURNING id`);
+    return result.rows[0] ? lockActivity(tx, result.rows[0].id) : undefined;
+}
+
+export function deleteUntouchedFollowUps(tx: ActorTransaction, dealId: string) {
+    return tx.delete(activities).where(and(eq(activities.organization_id, organization), eq(activities.deal_id, dealId),
+        eq(activities.source, "automation"), eq(activities.status, "pending"))).returning();
+}
+
+export function dealActivityTitles(tx: ActorTransaction, dealId: string) {
+    return tx.select({ title: activities.title }).from(activities)
+        .where(and(eq(activities.organization_id, organization), eq(activities.deal_id, dealId)))
+        .orderBy(activities.created_at, activities.id);
+}
+
 export async function updateActivity(tx: ActorTransaction, id: string, values: Partial<typeof activities.$inferInsert>) {
     const [row] = await tx.update(activities).set(values).where(activityById(id)).returning();
     return row;
