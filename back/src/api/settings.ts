@@ -58,7 +58,6 @@ export function createSettingsApi(deps: {
     getOrganizationLogo: declareRpcOperation({ schema: organizationReadArgsSchema, kind: 'read',
         handler: async () => service.getOrganizationLogo(await requireActor()) }),
     getPipelineStages,
-    savePipelineStages,
     });
 }
 

@@ -1,9 +1,13 @@
-import { createDomainRpcHandler } from './rpc-handler';
+import { createDomainRpcHandler, declareRpcOperation } from './rpc-handler';
+import { requireRequestActor } from '../lib/request-actor';
+import type { Actor } from '../db/actor';
+import { createOpportunityArgsSchema, deleteOpportunityArgsSchema, listOpportunitiesArgsSchema, opportunityStagesArgsSchema, updateOpportunityArgsSchema } from '../contracts/opportunity';
+import type { CreateOpportunityInput, UpdateOpportunityInput } from '../contracts/opportunity';
 import { requireSessionContext } from '../lib/auth-server';
 import { requirePermission } from '../lib/server-authorization';
 import { createAdminClient } from '../lib/supabase/admin';
 import { logOperationalError } from '../lib/operational-telemetry';
-import { DealService, type PipelineData } from '../services/DealService';
+import { createOpportunitiesService, DealService, type PipelineData } from '../services/DealService';
 import { ProposalService } from '../services/ProposalService';
 import { AccountService } from '../services/AccountService';
 import { ContactService } from '../services/ContactService';
@@ -253,15 +257,21 @@ export async function fetchDistributorsForEditor() {
     return data || [];
 }
 
-export const handlePipelineApi = createDomainRpcHandler('pipeline', {
-    getPipelineData,
+export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; service?: ReturnType<typeof createOpportunitiesService> } = {}) {
+    const requestActor = deps.requestActor ?? requireRequestActor;
+    const service = deps.service ?? createOpportunitiesService();
+    return createDomainRpcHandler('pipeline', {
+    getOpportunities: declareRpcOperation({ kind: 'read', schema: listOpportunitiesArgsSchema,
+        handler: async (input) => service.list(await requestActor(), input) }),
+    getOpportunityStages: declareRpcOperation({ kind: 'read', schema: opportunityStagesArgsSchema,
+        handler: async () => service.stages(await requestActor()) }),
+    createOpportunity: declareRpcOperation({ kind: 'write', schema: createOpportunityArgsSchema,
+        handler: async (input: CreateOpportunityInput) => service.create(await requestActor(), input) }),
+    updateOpportunity: declareRpcOperation({ kind: 'write', schema: updateOpportunityArgsSchema,
+        handler: async (id: string, input: UpdateOpportunityInput) => service.update(await requestActor(), id, input) }),
+    deleteOpportunity: declareRpcOperation({ kind: 'write', schema: deleteOpportunityArgsSchema,
+        handler: async (id: string, revision: number) => service.delete(await requestActor(), id, revision) }),
     getAccountContacts,
-    updateDealStage,
-    createDeal,
-    getDealDetails,
-    updateDeal,
-    deleteDealEntry,
-    duplicateDealEntry,
     fetchProducts,
     getAccounts,
     addDealProduct,
@@ -284,4 +294,6 @@ export const handlePipelineApi = createDomainRpcHandler('pipeline', {
     updateHandover,
     fetchDealForEditor,
     fetchDistributorsForEditor,
-});
+    });
+}
+export const handlePipelineApi = createPipelineApi();

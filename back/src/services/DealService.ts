@@ -9,6 +9,107 @@ import { Activity } from '../contracts/activity';
 import { normalizeDealProductCurrencyFields } from '../contracts/dealProductCurrencyPayload';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
 import { logOperationalError } from '../lib/operational-telemetry';
+import { z } from 'zod';
+import { CrmApiError } from '../contracts/api-rpc';
+import { createOpportunitySchema, opportunityPeriodSchema, updateOpportunitySchema, type OpportunityRecord, type OpportunitySnapshot } from '../contracts/opportunity';
+import { ActorUnavailableError, withActor, type Actor } from '../db/actor';
+import { decimalInputToCents, isOpenOpportunity, matchesOpportunityPeriod, OPPORTUNITY_STAGES, opportunityProbability, opportunityStagnation } from '../domain/opportunity';
+import { permissionScope } from '../domain/permission-matrix';
+import { requireActorPermission } from '../lib/server-authorization';
+import { hasDatabaseErrorCode } from '../lib/database-error';
+import * as opportunityRepository from '../repositories/opportunities-repository';
+
+export function createOpportunitiesService(deps: { runWithActor?: typeof withActor; now?: () => Date } = {}) {
+    const now = deps.now ?? (() => new Date());
+    async function run<T>(actor: Actor, work: Parameters<typeof withActor<T>>[1]) {
+        try { return await (deps.runWithActor ?? withActor)(actor, work); }
+        catch (error) {
+            if (error instanceof ActorUnavailableError) throw new CrmApiError('CRM_UNAUTHENTICATED');
+            if (hasDatabaseErrorCode(error, '23503')) throw new CrmApiError('CRM_CONFLICT', 'Existem vínculos que impedem esta operação.');
+            throw error;
+        }
+    }
+    function project(row: opportunityRepository.OpportunityWithOwner): OpportunityRecord {
+        const iso = (value: Date | null) => value ? new Date(value).toISOString() : null;
+        return { id: row.id, organization_id: row.organization_id, owner_id: row.owner_id, owner_name: row.owner_name ?? '',
+            account_id: row.account_id, title: row.title, company: row.company, description: row.description,
+            stage: row.stage, probability: opportunityProbability(row.stage), value_cents: opportunityRepository.numericToCents(row.value),
+            currency: row.currency, expected_close_date: row.expected_close_date, won_at: iso(row.won_at), lost_at: iso(row.lost_at),
+            stage_changed_at: new Date(row.stage_changed_at).toISOString(), ...opportunityStagnation(row.stage, new Date(row.stage_changed_at), now()),
+            revision: row.revision, created_at: new Date(row.created_at).toISOString(), updated_at: new Date(row.updated_at).toISOString() };
+    }
+    return {
+        stages(actor: Actor) {
+            if (!permissionScope(actor.role, 'deals:read')) throw new CrmApiError('CRM_FORBIDDEN');
+            return OPPORTUNITY_STAGES;
+        },
+        async list(actor: Actor, input: unknown = {}): Promise<OpportunitySnapshot> {
+            const scope = permissionScope(actor.role, 'deals:read');
+            if (!scope) throw new CrmApiError('CRM_FORBIDDEN');
+            const parsed = opportunityPeriodSchema.safeParse(input);
+            if (!parsed.success) throw new CrmApiError('CRM_VALIDATION');
+            const search = parsed.data.search.toLocaleLowerCase('pt-BR');
+            return run(actor, async (tx) => ({ stages: OPPORTUNITY_STAGES,
+                deals: (await opportunityRepository.listOpportunities(tx, { ownerId: scope === 'own' ? actor.userId : undefined, wonOnly: scope === 'won' }))
+                    .map(project).filter((row) => matchesOpportunityPeriod(row, parsed.data.quarters)
+                        && `${row.title} ${row.company}`.toLocaleLowerCase('pt-BR').includes(search)),
+            }));
+        },
+        async create(actor: Actor, input: unknown): Promise<OpportunityRecord> {
+            requireActorPermission(actor, 'deals:create', { organizationId: actor.organizationId, ownerId: actor.userId });
+            const parsed = createOpportunitySchema.safeParse(input);
+            if (!parsed.success) throw new CrmApiError('CRM_VALIDATION');
+            return run(actor, async (tx) => {
+                const account = parsed.data.account_id ? await opportunityRepository.opportunityAccount(tx, parsed.data.account_id) : null;
+                if (parsed.data.account_id && !account) throw new CrmApiError('CRM_NOT_FOUND', 'Conta não encontrada.');
+                const company = account?.name ?? parsed.data.company?.trim();
+                if (!company) throw new CrmApiError('CRM_VALIDATION', 'Informe a empresa da oportunidade.');
+                const row = await opportunityRepository.insertOpportunity(tx, { ...parsed.data,
+                    title: normalizeCasing(parsed.data.title, 'title'), company: normalizeCasing(company, 'name'),
+                    account_id: account?.id ?? null, expected_close_date: parsed.data.expected_close_date ?? null,
+                    value_cents: decimalInputToCents(parsed.data.estimated_value) });
+                return project({ ...row, owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) });
+            });
+        },
+        async update(actor: Actor, id: unknown, input: unknown): Promise<OpportunityRecord> {
+            if (!permissionScope(actor.role, 'deals:edit')) throw new CrmApiError('CRM_FORBIDDEN');
+            const parsed = updateOpportunitySchema.safeParse(input);
+            if (!z.uuid().safeParse(id).success || !parsed.success) throw new CrmApiError('CRM_VALIDATION');
+            return run(actor, async (tx) => {
+                const previous = await opportunityRepository.lockOpportunity(tx, id as string);
+                if (!previous) throw new CrmApiError('CRM_NOT_FOUND');
+                requireActorPermission(actor, 'deals:edit', { organizationId: previous.organization_id, ownerId: previous.owner_id });
+                if (!isOpenOpportunity(previous.stage)) throw new CrmApiError('CRM_CONFLICT', 'Oportunidade encerrada não pode voltar ao funil.');
+                if (previous.revision !== parsed.data.revision) throw new CrmApiError('CRM_CONFLICT');
+                const { revision: _revision, estimated_value, ...fields } = parsed.data;
+                void _revision;
+                const accountId = fields.account_id === undefined ? previous.account_id : fields.account_id;
+                const account = accountId ? await opportunityRepository.opportunityAccount(tx, accountId) : null;
+                if (accountId && !account) throw new CrmApiError('CRM_NOT_FOUND', 'Conta não encontrada.');
+                const company = account?.name ?? fields.company ?? previous.company;
+                if (!company.trim()) throw new CrmApiError('CRM_VALIDATION');
+                const row = await opportunityRepository.updateOpportunityRow(tx, previous, { ...fields,
+                    ...(fields.title ? { title: normalizeCasing(fields.title, 'title') } : {}),
+                    company: normalizeCasing(company, 'name'), account_id: accountId,
+                    ...(estimated_value !== undefined ? { value_cents: decimalInputToCents(estimated_value) } : {}),
+                }, now());
+                if (!row) throw new CrmApiError('CRM_CONFLICT');
+                return project({ ...row, owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) });
+            });
+        },
+        async delete(actor: Actor, id: string, revision: number) {
+            requireActorPermission(actor, 'deals:delete', { organizationId: actor.organizationId, hasLinks: false });
+            if (!z.uuid().safeParse(id).success || !z.number().int().positive().safeParse(revision).success) throw new CrmApiError('CRM_VALIDATION');
+            return run(actor, async (tx) => {
+                const row = await opportunityRepository.lockOpportunity(tx, id);
+                if (!row) throw new CrmApiError('CRM_NOT_FOUND');
+                if (!isOpenOpportunity(row.stage) || row.revision !== revision) throw new CrmApiError('CRM_CONFLICT');
+                if (!await opportunityRepository.deleteOpportunityRow(tx, row)) throw new CrmApiError('CRM_CONFLICT');
+                return { id };
+            });
+        },
+    };
+}
 
 export interface PipelineData {
     deals: Deal[];

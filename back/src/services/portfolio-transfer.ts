@@ -1,6 +1,7 @@
 import { CrmApiError } from '../contracts/api-rpc';
 import type { ActorTransaction } from '../db/actor';
 import { transferOpenLeads } from '../repositories/leads-repository';
+import { transferOpenOpportunities } from '../repositories/opportunities-repository';
 
 export interface PortfolioOwners {
     readonly fromProfileId: string;
@@ -11,10 +12,11 @@ export interface PortfolioTransferRegistration {
     readonly transferOpenRecords: (tx: ActorTransaction, owners: PortfolioOwners) => Promise<number>;
 }
 
-// Story 5.4 registers open Leads (Novo, Qualificado); Story 6.1 registers open Opportunities.
+// Only open Leads and Opportunities transfer with the portfolio.
 // Won opportunities and commission beneficiaries never transfer.
 const registrations: readonly PortfolioTransferRegistration[] = [
     { domain: 'leads', transferOpenRecords: transferOpenLeads },
+    { domain: 'opportunities', transferOpenRecords: transferOpenOpportunities },
 ];
 
 export const REGISTERED_PORTFOLIO_DOMAINS: readonly PortfolioTransferRegistration['domain'][] =

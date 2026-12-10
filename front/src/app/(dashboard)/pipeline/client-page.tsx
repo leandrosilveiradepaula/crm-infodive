@@ -1,357 +1,103 @@
 'use client';
 
-import { RowActionsMenu } from '@/components/ui/row-actions-menu';
-import { useState, useMemo, useEffect, useSyncExternalStore } from 'react';
-import { DragDropContext, Droppable, DropResult } from '@hello-pangea/dnd';
-import { Plus, TrendingUp, Loader2, CalendarDays, DollarSign, Sparkles } from 'lucide-react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { DealCard } from '@/components/pipeline/DealCard';
-import { updateDealStage } from '@/api-clients/pipeline';
-import { toast } from 'sonner';
-import { ViewDealModal } from '@/components/pipeline/ViewDealModal';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { OpportunityRecord, OpportunitySnapshot, OpenOpportunityStage } from '@crm/back/contracts/opportunity';
+import { getOpportunities, updateOpportunity, deleteOpportunity } from '@/api-clients/opportunities';
+import { usePermissions } from '@/hooks/usePermissions';
 import { DealFormModal } from '@/components/pipeline/DealFormModal';
-import { useDeals } from '@/hooks/useDeals';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { StatsGrid } from '@/components/layout/StatsGrid';
 import { WorkspaceFrame } from '@/components/layout/WorkspaceComposition';
-import { FilterBar, FilterSearch } from '@/components/layout/FilterBar';
-import { DirectoryResults } from '@/components/layout/DirectoryResults';
-import { Button } from '@/components/ui/button';
+import { FilterBar, FilterSearch, FilterSelect } from '@/components/layout/FilterBar';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { ViewToggle, type ViewMode } from '@/components/ui/ViewToggle';
-import { Deal } from '@/types/deal';
-import { Profile } from '@/types/profile';
-import { Account } from '@/types/account';
-import { DEFAULT_PIPELINE_ORDER, PIPELINE_STAGE_LABELS, type PipelineOrderSnapshot } from '@/lib/pipeline-order';
-import {
-    computePipelineMetrics,
-    filterPipelineDeals,
-    formatPipelineCompactCurrency,
-    groupDealsByStage,
-    type PipelineStageConfig,
-} from './pipelineHelpers';
+import { Button } from '@/components/ui/button';
+import { Pencil, Trash2 } from 'lucide-react';
 
-interface PipelineClientPageProps {
-    initialDeals: Deal[];
-    pipelineOrder: PipelineOrderSnapshot | null;
-    userProfile: Profile | null;
-    distributors: Account[];
-    allAccounts: Account[];
+export function PipelineClientPage() {
+    const { can } = usePermissions();
+    return can('deals:read') ? <PipelineWorkspace /> : <p role="alert" className="ds-type-body text-destructive-readable">Sem permissão para visualizar oportunidades.</p>;
 }
-
-const DEFAULT_STAGES: PipelineStageConfig[] = [
-    { id: 'qualification', title: PIPELINE_STAGE_LABELS.qualification, accent: 'bg-stage-qualification', surface: 'bg-surface-subtle border-stage-qualification/20', probability: 30 },
-    { id: 'proposal', title: PIPELINE_STAGE_LABELS.proposal, accent: 'bg-stage-proposal', surface: 'bg-surface-subtle border-stage-proposal/20', probability: 50 },
-    { id: 'negotiation', title: PIPELINE_STAGE_LABELS.negotiation, accent: 'bg-stage-negotiation', surface: 'bg-surface-subtle border-stage-negotiation/20', probability: 75 },
-    { id: 'won', title: PIPELINE_STAGE_LABELS.won, accent: 'bg-stage-won', surface: 'bg-surface-subtle border-stage-won/20', probability: 100 },
-    { id: 'lost', title: PIPELINE_STAGE_LABELS.lost, accent: 'bg-stage-lost', surface: 'bg-surface-subtle border-stage-lost/20', probability: 0 },
-];
-
-const QUARTER_TABS = [
-    { id: 'Q1', label: 'Q1' },
-    { id: 'Q2', label: 'Q2' },
-    { id: 'Q3', label: 'Q3' },
-    { id: 'Q4', label: 'Q4' },
-] as const;
-
-const emptySubscribe = () => () => {};
-
-export const PipelineClientPage = ({ initialDeals, userProfile, distributors, allAccounts, pipelineOrder }: PipelineClientPageProps) => {
-    const stages = useMemo(
-        () => (pipelineOrder?.order ?? DEFAULT_PIPELINE_ORDER).map((id) => DEFAULT_STAGES.find((stage) => stage.id === id)!),
-        [pipelineOrder],
-    );
-    const [deals, setDeals] = useState<Deal[]>(initialDeals);
-    const isBrowser = useSyncExternalStore(emptySubscribe, () => true, () => false);
-    const [searchTerm, setSearchTerm] = useState('');
-    const [selectedQuarters, setSelectedQuarters] = useState<string[]>([]);
-    const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
-    const [showNewDealModal, setShowNewDealModal] = useState(false);
-    const [viewMode, setViewMode] = useState<ViewMode>('cards');
-    const [selectedDeal, setSelectedDeal] = useState<Deal | null>(null);
-    const [dismissedUrlDealId, setDismissedUrlDealId] = useState<string | null>(null);
-
-    const router = useRouter();
-    const { duplicateDeal } = useDeals();
-    const searchParams = useSearchParams();
-
-    // Sync deals state when server props change (e.g. after router.refresh())
-    useEffect(() => {
-        setDeals(initialDeals);
-    }, [initialDeals]);
-
-    const dealIdFromUrl = searchParams.get('dealId');
-    const viewingDeal = useMemo(() => {
-        if (selectedDeal) {
-            return deals.find((d) => d.id === selectedDeal.id) ?? selectedDeal;
-        }
-        if (dealIdFromUrl && dealIdFromUrl !== dismissedUrlDealId && initialDeals.length > 0) {
-            return deals.find((d) => d.id === dealIdFromUrl) ?? initialDeals.find((d) => d.id === dealIdFromUrl) ?? null;
-        }
-        return null;
-    }, [selectedDeal, deals, dealIdFromUrl, dismissedUrlDealId, initialDeals]);
-
-    const filteredDeals = useMemo(
-        () => filterPipelineDeals(deals, searchTerm, selectedQuarters),
-        [deals, searchTerm, selectedQuarters],
-    );
-
-    const columns = useMemo(
-        () => groupDealsByStage(filteredDeals, stages),
-        [filteredDeals, stages],
-    );
-
-    const metrics = useMemo(
-        () => computePipelineMetrics(filteredDeals, userProfile),
-        [filteredDeals, userProfile],
-    );
-
-    const onDragEnd = async (result: DropResult) => {
-        const { destination, source, draggableId } = result;
-        if (!destination) return;
-        if (destination.droppableId === source.droppableId && destination.index === source.index) return;
-
-        const dealId = draggableId;
-        const newStage = destination.droppableId;
-        const targetStageConfig = DEFAULT_STAGES.find((s) => s.id === newStage);
-        const newProbability = targetStageConfig ? targetStageConfig.probability : undefined;
-
-        setDeals((prev) =>
-            prev.map((d) => (d.id === dealId ? { ...d, stage: newStage, probability: newProbability ?? d.probability } : d)),
-        );
-
+function PipelineWorkspace() {
+    const { can } = usePermissions();
+    const [snapshot, setSnapshot] = useState<OpportunitySnapshot>({ deals: [], stages: [] });
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [search, setSearch] = useState('');
+    const [quarter, setQuarter] = useState('');
+    const [view, setView] = useState<ViewMode>('cards');
+    const [formOpen, setFormOpen] = useState(false);
+    const [editing, setEditing] = useState<OpportunityRecord | null>(null);
+    const [mutating, setMutating] = useState<string | null>(null);
+    const version = useRef(0);
+    const load = useCallback(async () => {
+        const requestVersion = ++version.current;
+        setLoading(true); setError('');
         try {
-            await updateDealStage(dealId, newStage, newProbability);
-            toast.success('Oportunidade atualizada!');
-        } catch {
-            toast.error('Erro ao atualizar oportunidade.');
-            setDeals(initialDeals);
-        }
+            const result = await getOpportunities({ search, quarters: quarter ? [quarter] : [] });
+            if (requestVersion === version.current) setSnapshot(result);
+        } catch (reason) {
+            if (requestVersion === version.current) setError(reason instanceof Error ? reason.message : 'Não foi possível carregar o funil.');
+        } finally { if (requestVersion === version.current) setLoading(false); }
+    }, [search, quarter]);
+    const invalidateRequests = useCallback(() => { ++version.current; }, []);
+    useEffect(() => { void load(); return invalidateRequests; }, [load, invalidateRequests]);
+    const open = (deal: OpportunityRecord) => deal.stage !== 'won' && deal.stage !== 'lost';
+    const move = async (deal: OpportunityRecord, stage: OpenOpportunityStage) => {
+        setMutating(deal.id); setError('');
+        try { await updateOpportunity(deal.id, { stage, revision: deal.revision }); await load(); }
+        catch (reason) { setError(reason instanceof Error ? reason.message : 'Não foi possível mover a oportunidade.'); }
+        finally { setMutating(null); }
     };
-
-    const handleDuplicate = async (dealId: string) => {
-        toast.loading('Duplicando oportunidade...', { id: 'duplicating' });
-        try {
-            const newDeal = await duplicateDeal(dealId);
-            if (newDeal) {
-                toast.success('Oportunidade duplicada com sucesso!', { id: 'duplicating' });
-                router.refresh();
-            } else {
-                toast.error('Ocorreu um erro ao duplicar a oportunidade', { id: 'duplicating' });
-            }
-        } catch {
-            toast.error('Ocorreu um erro ao duplicar a oportunidade', { id: 'duplicating' });
-        }
+    const remove = async (deal: OpportunityRecord) => {
+        if (!window.confirm('Excluir esta oportunidade sem vínculos?')) return;
+        setMutating(deal.id); setError('');
+        try { await deleteOpportunity(deal.id, deal.revision); await load(); }
+        catch (reason) { setError(reason instanceof Error ? reason.message : 'Não foi possível excluir a oportunidade.'); }
+        finally { setMutating(null); }
     };
-
-    if (!isBrowser) {
-        return <div className="p-10 flex justify-center"><Loader2 className="animate-spin text-primary" /></div>;
-    }
-
-    const stats = [
-        { label: 'Total Pipeline', value: formatPipelineCompactCurrency(metrics.totalValue), description: 'Valor bruto total', icon: TrendingUp, tone: 'primary' },
-        { label: 'Ponderado', value: formatPipelineCompactCurrency(metrics.weightedValue), description: 'Valor real estimado', icon: Sparkles, tone: 'success' },
-        { label: 'Comissão Garantida', value: formatPipelineCompactCurrency(metrics.guaranteed), description: 'Negócios ganhos', icon: DollarSign, tone: 'warning' },
-        { label: 'Comissão Projetada', value: formatPipelineCompactCurrency(metrics.projected), description: 'Baseada em probabilidade', icon: TrendingUp, tone: 'info' },
-    ] as const;
-
-    return (
-        <WorkspaceFrame className="min-h-full flex flex-col relative">
-            <PageHeader
-                title="Funil de Vendas"
-                description="Gestão de Pipeline estratégico e acompanhamento de metas."
-            >
-                <Button type="button" onClick={() => setShowNewDealModal(true)}>
-                    <Plus aria-hidden="true" /> Nova Oportunidade
-                </Button>
-            </PageHeader>
-            {!pipelineOrder && (
-                <p role="status" className="ds-type-body rounded-[var(--radius-panel)] border border-border bg-card p-[var(--ds-card-padding-inline)] text-foreground">
-                    Não foi possível consultar a ordem personalizada. O quadro exibe a ordem padrão, sem alterar as oportunidades.
-                </p>
-            )}
-
-            <div data-qa-region="pipeline-summary">
-                <StatsGrid items={stats} density="compact" label="Resumo do pipeline" />
-            </div>
-
-            <FilterBar>
-                <FilterSearch
-                    placeholder="Buscar por oportunidade ou empresa..."
-                    aria-label="Buscar oportunidades"
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                />
-
-                {/* Advanced Multi-Year Pill Selector */}
-                <div className="flex flex-col sm:flex-row gap-2 bg-surface-subtle p-1 rounded-[var(--radius-panel)] border border-border w-full sm:w-auto h-auto sm:h-[var(--ds-control-height-default)] items-center">
-                    <div className="flex items-center gap-1 px-3 border-r border-border shrink-0 h-full">
-                        <CalendarDays className="h-4 w-4 text-primary opacity-50" />
-                        <select
-                            value={selectedYear}
-                            onChange={(e) => setSelectedYear(Number(e.target.value))}
-                            aria-label="Selecionar ano"
-                            className="min-h-9 cursor-pointer bg-transparent py-1 pl-1 pr-4 text-foreground outline-none ds-type-control ds-select-external-indicator"
-                        >
-                            {[selectedYear - 1, selectedYear, selectedYear + 1].map((year) => (
-                                <option key={year} value={year}>{year}</option>
-                            ))}
-                        </select>
-                        <svg className="h-3 w-3 text-muted-foreground -ml-4 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M19 9l-7 7-7-7"></path></svg>
-                    </div>
-
-                    <div className="flex flex-wrap gap-1 items-center px-1">
-                        <button
-                            type="button"
-                            aria-pressed={selectedQuarters.length === 0}
-                            onClick={() => setSelectedQuarters([])}
-                            className={`focus-ring min-h-9 whitespace-nowrap rounded-[var(--radius-control)] px-3 py-1 ds-type-label transition-colors ${selectedQuarters.length === 0 ? 'bg-primary text-primary-foreground shadow-control-ui' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
-                        >
-                            Tempo Todo
-                        </button>
-                        {QUARTER_TABS.map((tab) => {
-                            const val = `${selectedYear}-${tab.id}`;
-                            const isSelected = selectedQuarters.includes(val);
-                            return (
-                                <button
-                                    key={tab.id}
-                                    type="button"
-                                    aria-pressed={isSelected}
-                                    aria-label={`Filtrar por ${tab.label}`}
-                                    onClick={() => {
-                                        setSelectedQuarters((prev) =>
-                                            prev.includes(val) ? prev.filter((q) => q !== val) : [...prev, val].sort(),
-                                        );
-                                    }}
-                                    className={`focus-ring relative min-h-9 whitespace-nowrap rounded-[var(--radius-control)] px-3 py-1 ds-type-label transition-colors ${isSelected ? 'bg-primary text-primary-foreground shadow-control-ui' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
-                                >
-                                    {tab.label}
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
-                <ViewToggle view={viewMode} onViewChange={setViewMode} gridLabel="Visualização em quadro" />
-            </FilterBar>
-
-            <DirectoryResults
-                shown={filteredDeals.length}
-                total={deals.length}
-                hasFilters={searchTerm !== '' || selectedQuarters.length > 0}
-                onReset={() => { setSearchTerm(''); setSelectedQuarters([]); }}
-                resetLabel="Limpar filtros de oportunidades"
-            />
-
-            {viewMode === 'list' ? (
-                <section aria-label="Lista de oportunidades" tabIndex={0} data-qa-region="pipeline-table" className="min-w-0 max-w-full overflow-x-auto focus-ring rounded-[var(--radius-panel)] border border-border bg-card shadow-[var(--shadow-card)]">
-                    <table aria-label="Oportunidades" className="min-w-[var(--ds-directory-table-min-width)] w-full text-left ds-type-table">
-                        <thead className="border-b border-border bg-muted/40 ds-type-label text-muted-foreground">
-                            <tr>
-                                <th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]">Oportunidade</th>
-                                <th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]">Empresa</th>
-                                <th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]">Etapa</th>
-                                <th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]">Probabilidade</th>
-                                <th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-right">Valor</th>
-                                <th scope="col" className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-right">Ações</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border">
-                            {filteredDeals.map((deal) => {
-                                const stage = DEFAULT_STAGES.find((item) => item.id === deal.stage);
-                                return (
-                                    <tr key={deal.id} className="ds-type-body hover:bg-muted/40">
-                                        <td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] font-medium text-foreground">
-                                            <button type="button" aria-label={`Abrir oportunidade ${deal.title}`} onClick={() => setSelectedDeal(deal)} className="focus-ring rounded-[var(--radius-control)] text-left font-medium underline underline-offset-4">{deal.title}</button>
-                                        </td>
-                                        <td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-muted-foreground">{deal.company || '—'}</td>
-                                        <td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]">
-                                            <span className="inline-flex items-center gap-2 text-muted-foreground">
-                                                <span className={`size-2 rounded-full ${stage?.accent || 'bg-muted-foreground'}`} />
-                                                {stage?.title || 'Qualificação'}
-                                            </span>
-                                        </td>
-                                        <td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-muted-foreground">{deal.probability || 0}%</td>
-                                        <td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-right font-medium text-foreground">{formatPipelineCompactCurrency(Number(deal.value || 0))}</td>
-                                        <td className="px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)] text-right">
-                                            <RowActionsMenu
-                                                label={`Ações da oportunidade ${deal.title}`}
-                                                actions={[{ label: 'Abrir detalhes', ariaLabel: `Abrir oportunidade ${deal.title}`, onAction: () => setSelectedDeal(deal) }]}
-                                            />
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                            {filteredDeals.length === 0 && (
-                                <tr><td colSpan={6} className="px-4 py-12 text-center ds-type-body text-muted-foreground">Nenhuma oportunidade corresponde aos filtros atuais.</td></tr>
-                            )}
-                        </tbody>
-                    </table>
-                </section>
-            ) : (
-                <DragDropContext onDragEnd={onDragEnd}>
-                    <div role="region" aria-label="Quadro de oportunidades" tabIndex={0} className="min-w-0 flex-1 overflow-visible pb-4 focus-ring xl:overflow-x-auto">
-                        <div className="flex min-h-[var(--ds-kanban-board-min-height)] flex-col gap-[var(--ds-stat-gap)] xl:flex-row">
-                            {stages.map((stage) => {
-                                const stageDeals = columns[stage.id] || [];
-                                const totalStageValue = stageDeals.reduce((sum, d) => sum + Number(d.value || 0), 0);
-                                return (
-                                    <section key={stage.id} data-qa-stage={stage.id} aria-label={`${stage.title}: ${stageDeals.length} oportunidades`} className="flex w-full shrink-0 flex-col xl:w-auto xl:grow xl:shrink xl:basis-[var(--ds-kanban-column-width)] xl:min-w-[var(--ds-kanban-column-min-width)]">
-                                        <header className="mb-2 flex min-w-0 flex-wrap items-start justify-between gap-2 rounded-[var(--radius-control)] border-b border-border bg-surface-subtle p-2">
-                                            <div className="min-w-0">
-                                                <div className="flex items-center gap-2">
-                                                    <span aria-hidden="true" data-qa-stage-dot="" className={`size-2 rounded-full ${stage.accent}`} />
-                                                    <h3 className="ds-type-emphasis text-foreground">{stage.title}</h3>
-                                                </div>
-                                                <p className="mt-1 ds-type-label text-muted-foreground [overflow-wrap:anywhere]">{stageDeals.length} oportunidades</p>
-                                            </div>
-                                            <span className="ds-type-emphasis text-foreground">{formatPipelineCompactCurrency(totalStageValue)}</span>
-                                        </header>
-
-                                        <Droppable droppableId={stage.id}>
-                                            {(provided, snapshot) => (
-                                                <div
-                                                    ref={provided.innerRef}
-                                                    {...provided.droppableProps}
-                                                    className={`min-h-[var(--ds-kanban-column-min-height)] flex-1 space-y-2 rounded-[var(--radius-panel)] border p-1.5 transition-colors ${stage.surface} ${snapshot.isDraggingOver ? 'ring-2 ring-primary/30' : ''}`}
-                                                >
-                                                    {stageDeals.map((deal, index) => (
-                                                        <DealCard
-                                                            key={deal.id}
-                                                            deal={deal}
-                                                            index={index}
-                                                            onClick={() => setSelectedDeal(deal)}
-                                                            onDuplicate={handleDuplicate}
-                                                        />
-                                                    ))}
-                                                    {provided.placeholder}
-                                                </div>
-                                            )}
-                                        </Droppable>
-                                    </section>
-                                );
-                            })}
-                        </div>
-                    </div>
-                </DragDropContext>
-            )}
-
-            <DealFormModal open={showNewDealModal} onOpenChange={setShowNewDealModal} />
-
-            {viewingDeal && (
-                <ViewDealModal
-                    isOpen={!!viewingDeal}
-                    onClose={() => {
-                        setSelectedDeal(null);
-                        if (dealIdFromUrl) setDismissedUrlDealId(dealIdFromUrl);
-                        if (searchParams.has('dealId')) {
-                            router.replace('/pipeline', { scroll: false });
-                        }
-                    }}
-                    deal={viewingDeal}
-                    distributors={distributors}
-                    allAccounts={allAccounts}
-                    initialTab={searchParams.get('tab') || 'overview'}
-                />
-            )}
-        </WorkspaceFrame>
-    );
-};
+    const actions = (deal: OpportunityRecord) => <RowActionsMenu label={'Ações da oportunidade ' + deal.title} actions={[
+        can('deals:edit') && open(deal) && { label: 'Editar', icon: Pencil, onAction: () => { setEditing(deal); setFormOpen(true); } },
+        can('deals:delete') && open(deal) && { label: 'Excluir', destructive: true, icon: Trash2, onAction: () => void remove(deal) },
+    ]} disabled={mutating === deal.id} />;
+    const stageControl = (deal: OpportunityRecord) => can('deals:edit') && open(deal) ? <FilterSelect aria-label={'Etapa de ' + deal.title} disabled={mutating === deal.id} value={deal.stage} onChange={(e) => void move(deal, e.target.value as OpenOpportunityStage)}>
+        {snapshot.stages.filter((stage) => stage.id !== 'won' && stage.id !== 'lost').map((stage) => <option key={stage.id} value={stage.id}>{stage.label}</option>)}
+    </FilterSelect> : <span>{snapshot.stages.find((stage) => stage.id === deal.stage)?.label}</span>;
+    const amount = (deal: OpportunityRecord) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: deal.currency }).format(deal.value_cents / 100);
+    const year = new Date().getFullYear();
+    return <WorkspaceFrame>
+        <PageHeader title="Funil de Vendas" description="Acompanhe as oportunidades e suas etapas.">
+            {can('deals:create') && <Button onClick={() => { setEditing(null); setFormOpen(true); }}>Nova Oportunidade</Button>}
+        </PageHeader>
+        <FilterBar>
+            <FilterSearch aria-label="Buscar oportunidades" placeholder="Oportunidade ou empresa" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <FilterSelect aria-label="Período das oportunidades" value={quarter} onChange={(e) => setQuarter(e.target.value)}>
+                <option value="">Todos os períodos</option>
+                {[year - 1, year, year + 1].flatMap((y) => [1, 2, 3, 4].map((q) => <option key={y + '-Q' + q} value={y + '-Q' + q}>{y} — {q}º trimestre</option>))}
+            </FilterSelect>
+            <ViewToggle view={view} onViewChange={setView} />
+        </FilterBar>
+        {error && <div role="alert" className="ds-type-body text-destructive-readable">{error}<Button variant="outline" onClick={() => void load()}>Tentar novamente</Button></div>}
+        {loading ? <p role="status" className="ds-type-body text-muted-foreground">Carregando oportunidades...</p> : view === 'list' ? (
+            <div className="overflow-x-auto"><table aria-label="Oportunidades" className="w-full ds-type-table">
+                <thead><tr><th>Título</th><th>Empresa</th><th>Etapa</th><th>Probabilidade</th><th>Valor</th><th>Dono</th><th>Estagnação</th><th>Ações</th></tr></thead>
+                <tbody>{snapshot.deals.map((deal) => <tr key={deal.id}>
+                    <td>{deal.title}</td><td>{deal.company}</td><td>{stageControl(deal)}</td><td>{deal.probability}%</td><td>{amount(deal)}</td><td>{deal.owner_name}</td>
+                    <td>{deal.is_stagnant ? 'Estagnada' : '—'}</td><td>{actions(deal)}</td>
+                </tr>)}</tbody>
+            </table></div>
+        ) : (
+            <div className="grid gap-4 xl:grid-cols-5">{snapshot.stages.map((stage) => <section key={stage.id} aria-label={stage.label} className="rounded-[var(--radius-panel)] border border-border bg-card p-3 space-y-3">
+                <h2 className="ds-type-emphasis text-foreground">{stage.label} · {stage.probability}%</h2>
+                {snapshot.deals.filter((deal) => deal.stage === stage.id).map((deal) => <article key={deal.id} className="rounded-[var(--radius-panel)] border border-border p-3 space-y-2">
+                    <h3 className="ds-type-emphasis text-foreground">{deal.title}</h3><p className="ds-type-body">{deal.company}</p><p className="ds-type-body">{amount(deal)}</p>
+                    <p className="ds-type-metadata text-muted-foreground">{deal.owner_name}</p>
+                    {deal.is_stagnant && <p className="ds-type-body text-warning-readable">Estagnada · {deal.days_in_stage} dias na etapa</p>}
+                    {stageControl(deal)}{actions(deal)}
+                </article>)}
+            </section>)}</div>
+        )}
+        {!loading && snapshot.deals.length === 0 && !error && <p className="ds-type-body text-muted-foreground">Nenhuma oportunidade neste período.</p>}
+        <p className="ds-type-metadata text-muted-foreground">Fechamento, propostas e demais ações serão disponibilizados em uma próxima atualização.</p>
+        <DealFormModal open={formOpen} onOpenChange={setFormOpen} deal={editing} stages={snapshot.stages} onSaved={() => void load()} />
+    </WorkspaceFrame>;
+}
