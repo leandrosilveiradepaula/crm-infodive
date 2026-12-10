@@ -1,7 +1,6 @@
-import { CrmApiError } from '../contracts/api-rpc';
 import { CLOSING_EVIDENCE_CATEGORIES, type BillingType } from '../contracts/opportunity';
-import { MAX_OPPORTUNITY_CENTS } from '../contracts/opportunity-item';
-import type { OrderBillingEntity } from '../contracts/sales';
+import type { OrderBillingEntity } from '../contracts/order';
+import { totalOrderItems } from './order';
 
 interface ClosingItem {
     distributor_id: string | null;
@@ -27,16 +26,12 @@ export function buildClosingOrders<TItem extends ClosingItem>(items: readonly TI
         if (group) group.push(item);
         else groups.set(item.distributor_id, [item]);
     }
-    return Array.from(groups, ([distributorId, group]) => {
-        const total = group.reduce((sum, item) => sum + BigInt(item.quantity) * BigInt(item.unit_price_cents), BigInt(0));
-        if (total > BigInt(MAX_OPPORTUNITY_CENTS)) throw new CrmApiError('CRM_VALIDATION', 'O total do Pedido excede o limite.');
-        return {
-            distributor_id: distributorId,
-            billing_entity: billingType === 'direct' ? 'infodive' : 'distributor',
-            total_cents: Number(total),
-            items: group,
-        };
-    });
+    return Array.from(groups, ([distributorId, group]) => ({
+        distributor_id: distributorId,
+        billing_entity: billingType === 'direct' ? 'infodive' : 'distributor',
+        total_cents: totalOrderItems(group),
+        items: group,
+    }));
 }
 
 interface EvidenceCandidate {

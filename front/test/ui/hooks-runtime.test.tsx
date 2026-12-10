@@ -7,7 +7,7 @@ import type { Activity } from '@crm/back/contracts/activity';
 import type { ReportingDeal } from '@crm/back/contracts/analytics';
 import type { AuthContextType, Profile, Role } from '@crm/back/contracts/auth';
 import type { Deal, DealProduct } from '@crm/back/contracts/deal';
-import type { SalesOrder, SalesOrderItem } from '@crm/back/contracts/sales';
+import type { OrderRecord } from '@crm/back/contracts/order';
 import { AuthContext } from '@/components/providers/AuthProvider';
 import { useActivities } from '@/hooks/useActivities';
 import { useDeals } from '@/hooks/useDeals';
@@ -40,8 +40,7 @@ const mocks = vi.hoisted(() => ({
 
     // sales
     getSalesOrders: vi.fn(),
-    createSalesOrder: vi.fn(),
-    updateSalesOrder: vi.fn(),
+    updateSalesOrderStatus: vi.fn(),
     updateInstallmentStatusAction: vi.fn(),
 
     // settings / users
@@ -80,8 +79,7 @@ vi.mock('@/api-clients/activities', () => ({
 
 vi.mock('@/api-clients/sales', () => ({
     getSalesOrders: mocks.getSalesOrders,
-    createSalesOrder: mocks.createSalesOrder,
-    updateSalesOrder: mocks.updateSalesOrder,
+    updateSalesOrderStatus: mocks.updateSalesOrderStatus,
     updateInstallmentStatusAction: mocks.updateInstallmentStatusAction,
 }));
 
@@ -138,15 +136,13 @@ function makeActivity(overrides: Partial<Activity> = {}): Activity {
     };
 }
 
-function makeSalesOrder(overrides: Partial<SalesOrder> = {}): SalesOrder {
+function makeSalesOrder(overrides: Partial<OrderRecord> = {}): OrderRecord {
     return {
-        id: 'so-1',
-        deal_id: 'deal-1',
-        status: 'pedido_gerado',
-        total_value: 40000,
-        created_at: '2026-05-01T10:00:00Z',
-        updated_at: '2026-05-01T10:00:00Z',
-        created_by: 'user-1',
+        id: 'so-1', deal_id: 'deal-1', distributor_id: null, status: 'pedido_gerado',
+        next_statuses: ['nf_emitida'], billing_entity: 'infodive', total_cents: 4_000_000, currency: 'BRL',
+        is_manual: false, revision: 1, billed_at: null, delivered_at: null,
+        created_at: '2026-05-01T10:00:00Z', updated_at: '2026-05-01T10:00:00Z',
+        deal: null, seller_name: null, items: [], installments: [], alerts: [],
         ...overrides,
     };
 }
@@ -553,22 +549,16 @@ describe('useSalesOrders', () => {
         vi.clearAllMocks();
     });
 
-    it('fetches, creates, updates orders, updates installment statuses, and handles API errors', async () => {
+    it('fetches and advances orders, updates installments, and shows the reason of each failure', async () => {
         const order = makeSalesOrder();
-        const updatedOrder = makeSalesOrder({ status: 'nf_emitida' });
-        const itemInput: Partial<SalesOrderItem>[] = [
-            { product_name: 'ThinkSystem SR650', quantity: 2, unit_price: 20000, cost: 16000, margin: 20 },
-        ];
+        const updatedOrder = makeSalesOrder({ status: 'nf_emitida', revision: 2 });
 
         mocks.getSalesOrders
-            .mockResolvedValueOnce({ success: true, data: [order] })
-            .mockResolvedValueOnce({ success: false, error: 'Erro de consulta' });
-        mocks.createSalesOrder
-            .mockResolvedValueOnce({ success: true, data: order })
-            .mockResolvedValueOnce({ success: false, error: 'Pedido duplicado' });
-        mocks.updateSalesOrder
-            .mockResolvedValueOnce({ success: true, data: updatedOrder })
-            .mockResolvedValueOnce({ success: false, error: 'Status inválido' });
+            .mockResolvedValueOnce([order])
+            .mockRejectedValueOnce(new Error('Sem permissão para esta operação.'));
+        mocks.updateSalesOrderStatus
+            .mockResolvedValueOnce(updatedOrder)
+            .mockRejectedValueOnce(new Error('O Pedido já está em "NF emitida".'));
         mocks.updateInstallmentStatusAction
             .mockResolvedValueOnce({ success: true })
             .mockResolvedValueOnce({ success: false, error: 'Parcela liquidada' });
@@ -576,48 +566,33 @@ describe('useSalesOrders', () => {
         const { result } = renderHook(() => useSalesOrders());
 
         await act(async () => {
-            const list = await result.current.fetchSalesOrders('deal-1');
-            expect(list).toEqual([order]);
+            expect(await result.current.fetchSalesOrders('deal-1')).toEqual([order]);
         });
         expect(mocks.getSalesOrders).toHaveBeenCalledWith('deal-1');
         expect(result.current.readError).toBeNull();
 
         await act(async () => {
-            const failedList = await result.current.fetchSalesOrders('deal-1');
-            expect(failedList).toBeNull();
+            expect(await result.current.fetchSalesOrders('deal-1')).toBeNull();
         });
-        expect(result.current.readError).toBe('Não foi possível confirmar a lista de vendas.');
+        expect(result.current.readError).toBe('Sem permissão para esta operação.');
 
         await act(async () => {
-            const created = await result.current.createSalesOrder({ deal_id: 'deal-1' }, itemInput);
-            expect(created).toEqual(order);
+            expect(await result.current.updateOrderStatus(order, 'nf_emitida')).toEqual(updatedOrder);
         });
-        await act(async () => {
-            const failedCreate = await result.current.createSalesOrder({ deal_id: 'deal-1' }, itemInput);
-            expect(failedCreate).toBeNull();
-        });
-        expect(result.current.error).toBe('Pedido duplicado');
-        expect(mocks.toastError).toHaveBeenCalledWith('Pedido duplicado');
+        expect(mocks.updateSalesOrderStatus).toHaveBeenCalledWith('so-1', { revision: 1, status: 'nf_emitida' });
 
         await act(async () => {
-            const updated = await result.current.updateSalesOrder('so-1', { status: 'nf_emitida' });
-            expect(updated).toEqual(updatedOrder);
+            expect(await result.current.updateOrderStatus(order, 'nf_emitida')).toBeNull();
         });
-        await act(async () => {
-            const failedUpdate = await result.current.updateSalesOrder('so-1', { status: 'entregue' });
-            expect(failedUpdate).toBeNull();
-        });
-        expect(mocks.toastError).toHaveBeenCalledWith('Status inválido');
+        expect(mocks.toastError).toHaveBeenCalledWith('O Pedido já está em "NF emitida".');
 
         await act(async () => {
-            const instOk = await result.current.updateInstallment('inst-1', 'paid');
-            expect(instOk).toBe(true);
+            expect(await result.current.updateInstallment('inst-1', 'paid')).toBe(true);
         });
         expect(mocks.updateInstallmentStatusAction).toHaveBeenCalledWith('inst-1', 'paid');
 
         await act(async () => {
-            const instFail = await result.current.updateInstallment('inst-1', 'cancelled');
-            expect(instFail).toBe(false);
+            expect(await result.current.updateInstallment('inst-1', 'cancelled')).toBe(false);
         });
         expect(mocks.toastError).toHaveBeenCalledWith('Parcela liquidada');
     });

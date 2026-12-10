@@ -1,240 +1,94 @@
 'use client';
 
-import { RowActionsMenu } from '@/components/ui/row-actions-menu';
-import React, { useState, useMemo } from 'react';
-import { type CommissionStatus, type SalesOrder } from '@/hooks/useSalesOrders';
-import { formatCurrency } from '@/utils/format';
-import {
-    DollarSign,
-    Calendar,
-    CheckCircle2,
-    Clock,
-    TrendingUp,
-    Search,
-    Undo2
-} from 'lucide-react';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
-import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
+import { useState } from 'react';
+import { DollarSign, Search } from 'lucide-react';
 import { FilterBar } from '@/components/layout/FilterBar';
+import { Badge } from '@/components/ui/badge';
+import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ThemeInput } from '@/components/ui/theme/ThemeComponents';
-
-interface CommissionItem {
-    id: string;
-    amount: number;
-    due_date: string;
-    status: CommissionStatus;
-    orderId: string;
-    customerName: string;
-    dealTitle?: string;
-    userName: string;
-    seller_commission: number;
-    seller_rate: number;
-}
-
-type OrderWithCommissionDeal = SalesOrder & {
-    deal?: SalesOrder['deal'] & {
-        commission_deduction?: number;
-    };
-};
+import type { OrderRecord } from '@/hooks/useSalesOrders';
+import { formatCurrency } from '@/utils/format';
 
 interface CommissionsTabProps {
-    orders: OrderWithCommissionDeal[];
-    onUpdateStatus: (id: string, status: CommissionStatus) => Promise<boolean>;
+    orders: OrderRecord[];
 }
 
-export function CommissionsTab({ orders, onUpdateStatus }: CommissionsTabProps) {
-    const [filter, setFilter] = useState<'all' | 'pending' | 'paid'>('all');
+export function CommissionsTab({ orders }: CommissionsTabProps) {
     const [searchTerm, setSearchTerm] = useState('');
-
-    const allCommissions = useMemo<CommissionItem[]>(() => {
-        return orders.map(order => {
-            const deductionRate = order.deal?.commission_deduction || 18; // Default to 18 se não encontrar
-            // Margem da Empresa
-            const companyMargin = order.total_value * (deductionRate / 100);
-
-            // Comissão do Vendedor
-            const rules = order.user?.commission_rules;
-            let sellerRate = 0;
-            if (rules) {
-                sellerRate = Number(rules?.hardware?.base || rules?.software?.base || rules?.services?.base || 0);
-            }
-            const sellerCommission = companyMargin * (sellerRate / 100);
-
-            return {
-                id: order.id,
-                amount: companyMargin, // A "amount" principal vira a Margem da Empresa para os KPIs
-                seller_commission: sellerCommission,
-                seller_rate: sellerRate,
-                due_date: order.updated_at || order.created_at,
-                // Assume pago se marcado ou se o pedido concluiu
-                status: order.commission_status === 'paid' || order.status === 'comissao_paga' ? 'paid' : 'pending',
-                orderId: order.id,
-                customerName: order.deal?.customer?.name || 'Cliente Desconhecido',
-                dealTitle: order.deal?.title || 'Pedido Vazio',
-                userName: order.user?.name || 'Vendedor'
-            };
-        });
-    }, [orders]);
-
-    const filtered = useMemo(() => {
-        return allCommissions.filter(c => {
-            const matchesFilter = filter === 'all' || c.status === filter;
-            const matchesSearch = !searchTerm ||
-                c.customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                c.dealTitle?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                c.userName.toLowerCase().includes(searchTerm.toLowerCase());
-
-            return matchesFilter && matchesSearch;
-        }).sort((a, b) => new Date(a.due_date).getTime() - new Date(b.due_date).getTime());
-    }, [allCommissions, filter, searchTerm]);
-
-    const totalInvoiced = allCommissions.reduce((acc, curr) => acc + curr.amount, 0);
-    const totalPaid = allCommissions.filter(c => c.status === 'paid').reduce((acc, curr) => acc + curr.amount, 0);
-    const totalPending = allCommissions.filter(c => c.status !== 'paid').reduce((acc, curr) => acc + curr.amount, 0);
+    const term = searchTerm.toLowerCase();
+    const filtered = orders.filter(order =>
+        [order.seller_name, order.deal?.title, order.deal?.customer.name]
+            .some(value => (value ?? '').toLowerCase().includes(term)));
 
     return (
         <div className="space-y-6">
-            {/* KPI Section */}
-            <div className="grid gap-4 md:grid-cols-3">
-                <div className="rounded-[var(--radius-panel)] border border-border bg-card/50 p-5 group hover:border-primary/30 transition-all">
-                    <div className="flex items-center gap-2 mb-3">
-                        <div className="p-2 rounded-[var(--radius-panel)] bg-primary/10 group-hover:scale-110 transition-transform"><TrendingUp className="w-4 h-4 text-primary" /></div>
-                        <span className="text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground">Margem (Empresa)</span>
-                    </div>
-                    <div className="text-page-title font-semibold text-foreground">{formatCurrency(totalInvoiced)}</div>
-                </div>
-                <div className="rounded-[var(--radius-panel)] border border-border bg-card/50 p-5 group hover:border-warning/30 transition-all">
-                    <div className="flex items-center gap-2 mb-3">
-                        <div className="p-2 rounded-[var(--radius-panel)] bg-warning/10 group-hover:scale-110 transition-transform"><Clock className="w-4 h-4 text-warning-readable" /></div>
-                        <span className="text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground">Aguardando (Distribuidor)</span>
-                    </div>
-                    <div className="text-page-title font-semibold text-foreground">{formatCurrency(totalPending)}</div>
-                </div>
-                <div className="rounded-[var(--radius-panel)] border border-border bg-card/50 p-5 group hover:border-success/30 transition-all">
-                    <div className="flex items-center gap-2 mb-3">
-                        <div className="p-2 rounded-[var(--radius-panel)] bg-success/10 group-hover:scale-110 transition-transform"><CheckCircle2 className="w-4 h-4 text-success-readable" /></div>
-                        <span className="text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground">Recebido (Empresa)</span>
-                    </div>
-                    <div className="text-page-title font-semibold text-success-readable">{formatCurrency(totalPaid)}</div>
-                </div>
-            </div>
+            <p role="status" className="rounded-[var(--radius-panel)] border border-border bg-warning-subtle p-4 text-body-ui text-warning-readable">
+                O cálculo e o pagamento de comissão estão sendo refeitos e voltam nas histórias 9.2 e 9.3.
+                Por enquanto, a lista mostra a situação e o total de cada Pedido.
+            </p>
 
-            {/* Filter Bar */}
             <FilterBar>
                 <div className="relative flex-1 max-w-md group">
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
                     <ThemeInput
+                        aria-label="Buscar comissões"
                         placeholder="Buscar por vendedor ou negócio..."
                         className="pl-11 bg-background/50 border-border focus:bg-background transition-all"
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                     />
                 </div>
-
-                <div className="flex bg-muted/50 p-1 rounded-[var(--radius-panel)] border border-border overflow-hidden">
-                    {(['all', 'pending', 'paid'] as const).map((f) => (
-                        <button
-                            key={f}
-                            onClick={() => setFilter(f)}
-                            className={`px-4 py-1.5 rounded-[var(--radius-control)] text-metadata-ui font-semibold ds-case-default tracking-normal transition-all ${filter === f
-                                ? 'bg-background text-primary shadow-control-ui border border-border'
-                                : 'text-muted-foreground hover:text-foreground hover:bg-white/5'
-                                }`}
-                        >
-                            {f === 'all' ? 'Tudo' : f === 'pending' ? 'Pendentes' : 'Pagos'}
-                        </button>
-                    ))}
-                </div>
             </FilterBar>
 
-            {/* Table */}
             <div className="border border-border rounded-[var(--radius-panel)] bg-card/30 overflow-hidden shadow-control-ui">
                 <Table>
                     <TableHeader className="bg-muted/50">
                         <TableRow className="border-border hover:bg-transparent text-metadata-ui font-semibold ds-case-default tracking-normal">
-                            <TableHead className="py-5">Status</TableHead>
+                            <TableHead className="py-5">Comissão</TableHead>
                             <TableHead className="py-5">Vendedor</TableHead>
                             <TableHead className="py-5">Cliente / Negócio</TableHead>
-                            <TableHead className="py-5 text-right">Margem (Empresa)</TableHead>
-                            <TableHead className="py-5 text-right">Comissão (Vendedor)</TableHead>
-                            <TableHead className="py-5">Previsão</TableHead>
-                            <TableHead className="py-5 text-right">Ações</TableHead>
+                            <TableHead className="py-5 text-right">Total do Pedido</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {filtered.length === 0 ? (
                             <TableRow>
-                                <TableCell colSpan={7} className="py-20">
+                                <TableCell colSpan={4} className="py-20">
                                     <PremiumEmptyState
                                         icon={DollarSign}
-                                        title="Nenhuma comissão encontrada"
-                                        description={searchTerm || filter !== 'all'
-                                            ? "Não encontramos comissões com os filtros aplicados."
-                                            : "Ainda não há comissões geradas para este período."
-                                        }
+                                        title="Nenhum pedido encontrado"
+                                        description={searchTerm
+                                            ? 'Não encontramos pedidos com a busca aplicada.'
+                                            : 'Ainda não há pedidos registrados.'}
                                         variant="compact"
                                     />
                                 </TableCell>
                             </TableRow>
                         ) : (
-                            filtered.map((c) => (
-                                <TableRow key={c.id} className="border-border/50 hover:bg-primary/[0.02] transition-colors group">
+                            filtered.map(order => (
+                                <TableRow key={order.id} className="border-border/50">
                                     <TableCell className="py-5">
                                         <Badge
                                             variant="outline"
-                                            className={`text-metadata-ui font-semibold px-3 py-1 rounded-full ds-case-default tracking-normal ${
-                                                c.status === 'paid' ? 'bg-success/5 text-success-readable border-success/20' :
-                                                'bg-warning/5 text-warning-readable border-warning/20'
-                                            }`}
+                                            className={`text-metadata-ui font-semibold ds-case-default ${order.status === 'comissao_paga'
+                                                ? 'bg-success-subtle text-success-readable border-success/20'
+                                                : 'bg-warning-subtle text-warning-readable border-warning/20'}`}
                                         >
-                                            {c.status === 'paid' ? 'Liquidado' : 'Pendente'}
+                                            {order.status === 'comissao_paga' ? 'Paga' : 'Pendente'}
                                         </Badge>
                                     </TableCell>
-                                    <TableCell className="py-5">
-                                        <div className="flex items-center gap-2">
-                                            <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center text-metadata-ui font-semibold text-primary border border-primary/20">
-                                                {c.userName.substring(0, 2).toUpperCase()}
-                                            </div>
-                                            <span className="text-body-ui font-semibold text-foreground tracking-normal">{c.userName}</span>
-                                        </div>
+                                    <TableCell className="py-5 text-body-ui font-semibold text-foreground">
+                                        {order.seller_name ?? 'Sem vendedor'}
                                     </TableCell>
                                     <TableCell className="py-5">
                                         <div className="flex flex-col">
-                                            <span className="text-metadata-ui font-semibold text-foreground tracking-normal group-hover:text-primary transition-colors">{c.customerName}</span>
-                                            <span className="text-metadata-ui text-muted-foreground font-semibold ds-case-default mt-0.5">{c.dealTitle}</span>
+                                            <span className="text-metadata-ui font-semibold text-foreground">{order.deal?.customer.name ?? 'Cliente não informado'}</span>
+                                            <span className="text-metadata-ui text-muted-foreground mt-0.5">{order.deal?.title ?? 'Pedido avulso'}</span>
                                         </div>
                                     </TableCell>
-                                    <TableCell className="py-5 text-right">
-                                        <div className="flex flex-col items-end">
-                                            <span className="text-body-ui font-semibold text-foreground tracking-normal">{formatCurrency(c.amount)}</span>
-                                        </div>
-                                    </TableCell>
-                                    <TableCell className="py-5 text-right">
-                                        <div className="flex flex-col items-end">
-                                            <span className="text-body-ui font-semibold text-success-readable tracking-normal">{formatCurrency(c.seller_commission)}</span>
-                                            {c.seller_rate > 0 && <span className="text-metadata-ui text-muted-foreground font-semibold opacity-80 mt-0.5 ds-case-default">Aprox {c.seller_rate.toFixed(1)}%</span>}
-                                        </div>
-                                    </TableCell>
-                                    <TableCell className="py-5">
-                                        <div className="flex items-center gap-2 text-metadata-ui font-semibold tracking-normal ds-case-default text-muted-foreground">
-                                            <Calendar className="w-4 h-4 opacity-50" />
-                                            {new Date(c.due_date).toLocaleDateString()}
-                                        </div>
-                                    </TableCell>
-                                    <TableCell className="py-5 text-right">
-                                        <RowActionsMenu label={`Ações da comissão ${c.dealTitle || c.customerName}`} actions={[
-                                                c.status !== 'paid'
-                                                    ? {label:'Liquidar', icon:CheckCircle2, onAction:()=>void onUpdateStatus(c.id,'paid')}
-                                                    : {label:'Reverter', icon:Undo2, onAction:()=>void onUpdateStatus(c.id,'pending')}
-                                            ]} />
+                                    <TableCell className="py-5 text-right text-body-ui font-semibold text-foreground">
+                                        {formatCurrency(order.total_cents / 100)}
                                     </TableCell>
                                 </TableRow>
                             ))

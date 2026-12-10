@@ -11,11 +11,11 @@ import {
 import { DocumentsTab } from '@/components/shared/DocumentsTab';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import type { SalesOrder } from '@/hooks/useSalesOrders';
+import type { OrderRecord } from '@/hooks/useSalesOrders';
 import { formatCurrency } from '@/utils/format';
 
 interface OrderExpandedDetailsProps {
-    order: SalesOrder;
+    order: OrderRecord;
     onInstallmentUpdate: (id: string, status: string) => Promise<boolean>;
     onReload: () => Promise<void>;
 }
@@ -25,11 +25,9 @@ export function OrderExpandedDetails({
     onInstallmentUpdate,
     onReload,
 }: OrderExpandedDetailsProps) {
-    const sortedInstallments = order.installments
-        ? [...order.installments].sort(
-              (a, b) => new Date(a.due_date).getTime() - new Date(b.due_date).getTime(),
-          )
-        : [];
+    const sortedInstallments = [...order.installments].sort(
+        (a, b) => new Date(a.due_date).getTime() - new Date(b.due_date).getTime(),
+    );
 
     return (
         <tr>
@@ -57,7 +55,7 @@ export function OrderExpandedDetails({
                                         </span>
                                     </div>
                                     <div className="text-section-title font-semibold text-foreground">
-                                        {formatCurrency(inst.amount)}
+                                        {formatCurrency(inst.amount_cents / 100)}
                                     </div>
                                     <Button
                                         variant={inst.status === 'paid' ? 'outline' : 'default'}

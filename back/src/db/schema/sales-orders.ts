@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { boolean, check, index, integer, numeric, pgPolicy, pgRole, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import type { OpportunityItemInput } from '../../contracts/opportunity-item';
-import type { OrderBillingEntity, OrderStatus } from '../../contracts/sales';
+import type { OrderBillingEntity, OrderStatus } from '../../contracts/order';
 import { accounts } from './accounts';
 import { products } from './catalog';
 import { opportunities } from './opportunities';
@@ -18,7 +18,7 @@ const actorHasRole = (roles: string) => sql`EXISTS (SELECT 1 FROM public.profile
 export const salesOrders = pgTable('sales_orders', {
     id: uuid('id').defaultRandom().primaryKey(),
     organization_id: uuid('organization_id').notNull().default(org).references(() => organizations.id, { onDelete: 'restrict' }),
-    /** Null only for the exceptional Order created outside a closing (Story 8.1). */
+    /** Null only for an Order created outside a closing. */
     deal_id: uuid('deal_id').references(() => opportunities.id, { onDelete: 'restrict' }),
     distributor_id: uuid('distributor_id').references(() => accounts.id, { onDelete: 'restrict' }),
     status: text('status').$type<OrderStatus>().notNull().default('pedido_gerado'),
@@ -26,6 +26,11 @@ export const salesOrders = pgTable('sales_orders', {
     /** Always BRL, like the Item prices it adds up. */
     total: numeric('total', { precision: 14, scale: 2 }).notNull(),
     created_by: uuid('created_by').notNull().default(user).references(() => profiles.id, { onDelete: 'restrict' }),
+    /** True for the exceptional Order the Admin creates outside a closing. */
+    is_manual: boolean('is_manual').notNull().default(false),
+    revision: integer('revision').notNull().default(1),
+    billed_at: timestamp('billed_at', { withTimezone: true }),
+    delivered_at: timestamp('delivered_at', { withTimezone: true }),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => {
@@ -37,20 +42,31 @@ export const salesOrders = pgTable('sales_orders', {
         AND (${actorHasRole("'admin'")} OR (${actorHasRole("'vendedor'")} AND deal.owner_id = ${user})))`;
     const distributorInOrganization = sql`(${table.distributor_id} IS NULL OR EXISTS (
         SELECT 1 FROM public.accounts account WHERE account.id = ${table.distributor_id} AND account.organization_id = ${org}))`;
+    const dealInOrganization = sql`(${table.deal_id} IS NULL OR EXISTS (
+        SELECT 1 FROM public.deals deal WHERE deal.id = ${table.deal_id} AND deal.organization_id = ${org}))`;
+    const lifecycleActor = sql`${tenant} AND ${actorHasRole("'admin', 'operacoes'")}`;
     return [
         uniqueIndex('sales_orders_deal_distributor_unique').on(table.deal_id, table.distributor_id)
-            .where(sql`${table.deal_id} IS NOT NULL AND ${table.distributor_id} IS NOT NULL`),
+            .where(sql`${table.deal_id} IS NOT NULL AND ${table.distributor_id} IS NOT NULL AND NOT ${table.is_manual}`),
         uniqueIndex('sales_orders_deal_without_distributor_unique').on(table.deal_id)
-            .where(sql`${table.deal_id} IS NOT NULL AND ${table.distributor_id} IS NULL`),
+            .where(sql`${table.deal_id} IS NOT NULL AND ${table.distributor_id} IS NULL AND NOT ${table.is_manual}`),
         index('sales_orders_org_status_idx').on(table.organization_id, table.status),
         index('sales_orders_distributor_idx').on(table.distributor_id),
         check('sales_orders_status_check', sql`${table.status} IN ('pedido_gerado', 'nf_emitida', 'entregue', 'cliente_pagou', 'distribuidor_pagou', 'comissao_paga')`),
         check('sales_orders_billing_entity_check', sql`${table.billing_entity} IN ('infodive', 'distributor')`),
         check('sales_orders_total_check', sql`${table.total} >= 0`),
+        check('sales_orders_revision_check', sql`${table.revision} > 0`),
         pgPolicy('sales_orders_read', { for: 'select', to: app,
             using: sql`${tenant} AND (${actorHasRole("'admin', 'operacoes'")} OR (${actorHasRole("'vendedor'")} AND ${ownDeal}))` }),
         pgPolicy('sales_orders_closing_insert', { for: 'insert', to: app,
-            withCheck: sql`${tenant} AND ${table.created_by} = ${user} AND ${table.status} = 'pedido_gerado' AND ${wonDeal} AND ${distributorInOrganization}` }),
+            withCheck: sql`${tenant} AND ${table.created_by} = ${user} AND ${table.status} = 'pedido_gerado' AND NOT ${table.is_manual}
+                AND ${wonDeal} AND ${distributorInOrganization}` }),
+        pgPolicy('sales_orders_manual_insert', { for: 'insert', to: app,
+            withCheck: sql`${tenant} AND ${table.created_by} = ${user} AND ${table.status} = 'pedido_gerado' AND ${table.is_manual}
+                AND ${actorHasRole("'admin'")} AND ${dealInOrganization} AND ${distributorInOrganization}` }),
+        pgPolicy('sales_orders_lifecycle_update', { for: 'update', to: app, using: lifecycleActor, withCheck: lifecycleActor }),
+        pgPolicy('sales_orders_draft_delete', { for: 'delete', to: app,
+            using: sql`${tenant} AND ${actorHasRole("'admin'")} AND ${table.is_manual} AND ${table.status} = 'pedido_gerado'` }),
     ];
 });
 
@@ -79,6 +95,8 @@ export const salesOrderItems = pgTable('sales_order_items', {
         JOIN public.deals deal ON deal.id = parent.deal_id AND deal.organization_id = ${org}
         WHERE parent.id = ${table.sales_order_id} AND parent.organization_id = ${org} AND parent.created_by = ${user}
         AND deal.stage = 'won' AND (${actorHasRole("'admin'")} OR (${actorHasRole("'vendedor'")} AND deal.owner_id = ${user})))`;
+    const draftOrder = sql`EXISTS (SELECT 1 FROM public.sales_orders parent WHERE parent.id = ${table.sales_order_id}
+        AND parent.organization_id = ${org} AND parent.is_manual AND parent.status = 'pedido_gerado') AND ${actorHasRole("'admin'")}`;
     return [
         index('sales_order_items_order_idx').on(table.sales_order_id),
         index('sales_order_items_product_idx').on(table.product_id),
@@ -89,6 +107,8 @@ export const salesOrderItems = pgTable('sales_order_items', {
         check('sales_order_items_amount_check', sql`${table.unit_price} >= 0 AND ${table.unit_cost} >= 0`),
         pgPolicy('sales_order_items_read', { for: 'select', to: app, using: sql`${tenant} AND ${visibleOrder}` }),
         pgPolicy('sales_order_items_closing_insert', { for: 'insert', to: app, withCheck: sql`${tenant} AND ${closingOrder}` }),
+        pgPolicy('sales_order_items_manual_insert', { for: 'insert', to: app, withCheck: sql`${tenant} AND ${draftOrder}` }),
+        pgPolicy('sales_order_items_draft_delete', { for: 'delete', to: app, using: sql`${tenant} AND ${draftOrder}` }),
     ];
 });
 

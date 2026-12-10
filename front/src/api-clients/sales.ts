@@ -1,5 +1,6 @@
 import { callDomainApi, callDomainFormApi } from './rpc-client';
-import type { SalesOrder, SalesOrderInstallment, SalesOrderItem } from '@crm/back/contracts/sales';
+import type { OrderRecord, OrderStatusChange } from '@crm/back/contracts/order';
+import type { SalesOrderInstallment } from '@crm/back/contracts/sales';
 import type { EntityDocument } from '@crm/back/contracts/document';
 import type { SalesAlert } from '@crm/back/contracts/sales-alerts';
 
@@ -31,47 +32,12 @@ export interface SalesInstallmentWithOrder extends SalesOrderInstallment {
     };
 }
 
-export async function getSalesOrders(
-    dealId?: string,
-): Promise<{ success: true; data: SalesOrder[] } | { success: false; error: string }> {
-    return callDomainApi<{ success: true; data: SalesOrder[] } | { success: false; error: string }>(
-        ENDPOINT,
-        'getSalesOrders',
-        dealId !== undefined ? [dealId] : [],
-    );
+export async function getSalesOrders(dealId?: string): Promise<OrderRecord[]> {
+    return callDomainApi<OrderRecord[]>(ENDPOINT, 'getSalesOrders', dealId !== undefined ? [dealId] : []);
 }
 
-export async function createSalesOrder(
-    order: Partial<SalesOrder>,
-    items: Partial<SalesOrderItem>[],
-    requestId?: string,
-): Promise<{ success: true; data: SalesOrder } | { success: false; error: string }> {
-    return callDomainApi<{ success: true; data: SalesOrder } | { success: false; error: string }>(
-        ENDPOINT,
-        'createSalesOrder',
-        requestId !== undefined ? [order, items, requestId] : [order, items],
-    );
-}
-
-export async function updateSalesOrder(
-    id: string,
-    updates: Partial<SalesOrder>,
-): Promise<{ success: true; data: SalesOrder } | { success: false; error: string }> {
-    return callDomainApi<{ success: true; data: SalesOrder } | { success: false; error: string }>(
-        ENDPOINT,
-        'updateSalesOrder',
-        [id, updates],
-    );
-}
-
-export async function deleteSalesOrder(
-    id: string,
-): Promise<{ success: true } | { success: false; error: string }> {
-    return callDomainApi<{ success: true } | { success: false; error: string }>(
-        ENDPOINT,
-        'deleteSalesOrder',
-        [id],
-    );
+export async function updateSalesOrderStatus(id: string, change: OrderStatusChange): Promise<OrderRecord> {
+    return callDomainApi<OrderRecord>(ENDPOINT, 'updateSalesOrderStatus', [id, change]);
 }
 
 export async function updateInstallmentStatusAction(
@@ -115,7 +81,7 @@ export async function convertDealToSalesOrdersAction(
 ): Promise<
     | {
           success: true;
-          orders: SalesOrder[];
+          orders: { id: string }[];
           won_at: string;
           replayed: boolean;
           warning?: string;
@@ -125,7 +91,7 @@ export async function convertDealToSalesOrdersAction(
     return callDomainApi<
         | {
               success: true;
-              orders: SalesOrder[];
+              orders: { id: string }[];
               won_at: string;
               replayed: boolean;
               warning?: string;

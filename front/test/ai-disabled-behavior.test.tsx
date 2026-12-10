@@ -72,7 +72,6 @@ import { ActivityRemindersPanel } from '@/components/activities/ActivityReminder
 import { SalesRiskAlertsPanel } from '@/components/sales/SalesRiskAlertsPanel';
 import { InstallmentsTab } from '@/app/(dashboard)/sales/tabs/InstallmentsTab';
 import { ProposalEditorClient } from '@/components/proposals/editor/ProposalEditorClient';
-import * as salesAlertsRoute from '@/app/api/sales/alerts/route';
 import type { Deal } from '@/types/deal';
 
 describe('Story 2.1 — AI completely disabled (behavioral verification)', () => {
@@ -108,6 +107,7 @@ describe('Story 2.1 — AI completely disabled (behavioral verification)', () =>
             '../src/app/api/assistant/route',
             '../src/app/api/customers/import/route',
             '../src/app/api/sales/reconcile/route',
+            '../src/app/api/sales/alerts/route',
             '../src/app/api/gemini/analyze-deal/route',
             '../src/app/api/gemini/enrich/route',
             '../src/app/api/gemini/extract/route',
@@ -127,11 +127,6 @@ describe('Story 2.1 — AI completely disabled (behavioral verification)', () =>
         for (const specifier of removedSpecifiers) {
             await expect(import(/* @vite-ignore */ specifier)).rejects.toThrow();
         }
-    });
-
-    it('keeps /api/sales/alerts GET-only without any POST external AI analysis handler', () => {
-        expect(typeof salesAlertsRoute.GET).toBe('function');
-        expect('POST' in salesAlertsRoute).toBe(false);
     });
 
     it('renders Header without any Assistente CRM / AI button', () => {
