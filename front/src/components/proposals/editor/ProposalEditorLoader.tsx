@@ -59,7 +59,6 @@ export function ProposalEditorLoader({ dealId, proposalId, version }: ProposalEd
                 distributors={data.distributors.map((distributor) => ({ ...distributor, logo_url: null, account_contacts: [] }))}
                 initialData={data.content}
                 proposal={data.proposal}
-                theme={{ primary: data.brand.primary_color, accent: data.brand.secondary_color }}
             />
         </ProposalBrandProvider>
     );

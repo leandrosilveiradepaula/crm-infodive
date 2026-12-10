@@ -1,6 +1,7 @@
 import type { PdfBrand } from './pdfBrand';
 import { proposalDocumentPrimitives } from '../contracts/proposal-document-colors';
 import React from 'react';
+import { DIFFERENTIALS_BANNER } from '../exports/proposal-rules';
 import { Page, View, Text, Image, Svg, Path, Circle, Polygon } from '@react-pdf/renderer';
 import { PdfColors, type PdfStyles } from './pdfStyles';
 
@@ -129,8 +130,8 @@ export function PdfDifferentialsPage({ brand, differentials, pdfColors, pdfStyle
                     borderRadius: 12, alignItems: 'center',
                 }}>
                     <Text style={{ fontSize: 16, color: pdfColors.white, fontWeight: 'bold', lineHeight: 1.6 }}>
-                        <Text style={{ color: pdfColors.accent, fontWeight: 'bold' }}>Mais de 15 anos</Text>
-                        {' '}transformando infraestruturas de TI em vantagens competitivas
+                        <Text style={{ color: pdfColors.accent, fontWeight: 'bold' }}>{DIFFERENTIALS_BANNER.highlight}</Text>
+                        {' '}{DIFFERENTIALS_BANNER.text}
                     </Text>
                 </View>
 

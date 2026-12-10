@@ -2,7 +2,6 @@
 
 import React from 'react';
 import type { Deal } from '@/types/deal';
-import type { Account } from '@/types/account';
 import { LostDealModal } from './LostDealModal';
 import { WonDealWizard } from './WonDealWizard';
 import { TechnicalHandoverModal } from '../handover/TechnicalHandoverModal';
@@ -13,10 +12,9 @@ type DealModalController = ReturnType<typeof useDealModalController>;
 
 interface DealSubModalsProps {
     controller: DealModalController;
-    distributors: Account[];
 }
 
-export function DealSubModals({ controller, distributors }: DealSubModalsProps) {
+export function DealSubModals({ controller }: DealSubModalsProps) {
     const {
         deal, setDeal,
         showLostModal, setShowLostModal, handleConfirmLost,
@@ -55,7 +53,6 @@ export function DealSubModals({ controller, distributors }: DealSubModalsProps) 
             {focusedProposal && (
                 <ViewProposalModal
                     proposal={focusedProposal}
-                    distributors={distributors}
                     isOpen={showViewProposalModal}
                     onClose={() => {
                         setShowViewProposalModal(false);

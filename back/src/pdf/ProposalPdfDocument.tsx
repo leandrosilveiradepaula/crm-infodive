@@ -12,9 +12,10 @@ import { PdfDifferentialsPage } from './PdfDifferentialsPage';
 import { PdfCustomNotesPage } from './PdfCustomNotesPage';
 import { sortProductsHierarchically } from '../contracts/productSorting';
 import type { PdfBrand } from './pdfBrand';
+import { proposalDate } from '../exports/proposal-rules';
 import { getPdfColors, getPdfStyles, type PdfDistributor } from './pdfStyles';
 
-interface ProposalPdfDocumentProps {
+export interface ProposalPdfDocumentProps {
     // Deal data
     dealTitle: string;
     companyName: string;
@@ -62,9 +63,7 @@ export function ProposalPdfDocument({
     objectives,
     simplifiedProductNames,
 }: ProposalPdfDocumentProps) {
-    const today = new Date().toLocaleDateString('pt-BR', {
-        day: '2-digit', month: 'long', year: 'numeric',
-    });
+    const today = proposalDate();
 
     const pdfColors = getPdfColors(themePrimary, themeAccent);
     const pdfStyles = getPdfStyles(pdfColors);

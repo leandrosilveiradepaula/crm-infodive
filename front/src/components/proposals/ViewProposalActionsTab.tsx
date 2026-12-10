@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { PROPOSAL_STATUS } from '@/lib/constants';
 import { Zap, Download, Send, FileText, Loader2 } from 'lucide-react';
 import type { Proposal } from '@/types/proposal';
-import type { ChangeProposalStatusInput } from '@crm/back/contracts/proposal-document';
+import type { ChangeProposalStatusInput, ProposalExportFormat } from '@crm/back/contracts/proposal-document';
 
 interface StatusInfo {
     label: string;
@@ -15,32 +15,25 @@ interface StatusInfo {
 
 interface ViewProposalActionsTabProps {
     proposal: Proposal;
-    generatingPdf: boolean;
-    generatingPpt: boolean;
-    generatingDocx: boolean;
+    /** Format being generated, if any. */
+    exporting: ProposalExportFormat | null;
     onNewVersion: () => void;
     onSend: () => void;
-    onDownloadPdf: () => void;
-    onDownloadDocx: () => void;
-    onDownloadPpt: () => void;
+    onExport: (format: ProposalExportFormat) => void;
     onUpdateStatus: (id: string, change: ChangeProposalStatusInput) => Promise<void>;
     getStatusInfo: (status: string) => StatusInfo;
 }
 
 export const ViewProposalActionsTab: React.FC<ViewProposalActionsTabProps> = ({
     proposal,
-    generatingPdf,
-    generatingPpt,
-    generatingDocx,
+    exporting,
     onNewVersion,
     onSend,
-    onDownloadPdf,
-    onDownloadDocx,
-    onDownloadPpt,
+    onExport,
     onUpdateStatus,
     getStatusInfo,
 }) => {
-    const isExporting = generatingPdf || generatingPpt || generatingDocx;
+    const isExporting = exporting !== null;
     const isSigned = proposal.status === PROPOSAL_STATUS.SIGNED;
     const wasSent = proposal.status === PROPOSAL_STATUS.SENT || proposal.status === PROPOSAL_STATUS.VIEWED;
     const acceptance = proposal.signed_source === 'manual' ? 'Aceite manual' : 'Assinada';
@@ -95,30 +88,30 @@ export const ViewProposalActionsTab: React.FC<ViewProposalActionsTabProps> = ({
 
                 <div className="flex flex-col md:flex-row gap-2 w-full">
                     <Button
-                        onClick={onDownloadPdf}
+                        onClick={() => onExport('pdf')}
                         disabled={isExporting}
                         variant="outline"
                         className="flex-1 border-primary/20 text-primary hover:bg-primary/5 font-bold tracking-normal h-10 rounded-[var(--radius-panel)] text-metadata-ui"
                     >
-                        {generatingPdf ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> PDF...</> : <><Download className="mr-2 h-4 w-4" /> PDF</>}
+                        {exporting === 'pdf' ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> PDF...</> : <><Download className="mr-2 h-4 w-4" /> PDF</>}
                     </Button>
 
                     <Button
-                        onClick={onDownloadDocx}
+                        onClick={() => onExport('docx')}
                         disabled={isExporting}
                         variant="outline"
                         className="flex-1 border-primary/20 text-primary hover:bg-primary/10 font-bold tracking-normal h-10 rounded-[var(--radius-panel)] text-metadata-ui"
                     >
-                        {generatingDocx ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> DOCX...</> : <><FileText className="mr-2 h-4 w-4" /> DOCX</>}
+                        {exporting === 'docx' ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> DOCX...</> : <><FileText className="mr-2 h-4 w-4" /> DOCX</>}
                     </Button>
 
                     <Button
-                        onClick={onDownloadPpt}
+                        onClick={() => onExport('pptx')}
                         disabled={isExporting}
                         variant="outline"
                         className="flex-1 border-stage-proposal/20 text-stage-proposal hover:bg-stage-proposal/5 font-bold tracking-normal h-10 rounded-[var(--radius-panel)] text-metadata-ui"
                     >
-                        {generatingPpt ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> PPT...</> : <><Zap className="mr-2 h-4 w-4" /> PPT</>}
+                        {exporting === 'pptx' ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> PPT...</> : <><Zap className="mr-2 h-4 w-4" /> PPT</>}
                     </Button>
                 </div>
             </div>
