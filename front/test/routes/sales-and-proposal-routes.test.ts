@@ -40,8 +40,6 @@ const mocks = vi.hoisted(() => ({
     requireSessionContext: vi.fn<() => Promise<{ userId: string; organizationId: string }>>(),
     requirePermission: vi.fn<(permission: string) => Promise<{ userId: string; organizationId: string }>>(),
     createAdminClient: vi.fn<() => MockAdminClient>(),
-    requireRequestActor: vi.fn<() => Promise<{ userId: string; organizationId: string; role: string }>>(),
-    getMailAccess: vi.fn<() => Promise<{ accessToken: string; connectionId: string; account: { displayName: string; email: string | null; userPrincipalName: string | null } }>>(),
     readCommercialScope: vi.fn<
         (db: unknown, ctx: { userId: string; organizationId: string }) => Promise<{
             userId: string;
@@ -81,15 +79,6 @@ vi.mock('@crm/back/lib/supabase/admin', () => ({
     createAdminClient: mocks.createAdminClient,
 }));
 
-vi.mock('@crm/back/lib/request-actor', () => ({
-    requireRequestActor: mocks.requireRequestActor,
-}));
-
-vi.mock('@crm/back/services/MailConnectionService', () => ({
-    createMailConnectionService: () => ({ getAccess: mocks.getMailAccess }),
-    MailReconnectRequiredError: class MailReconnectRequiredError extends Error {},
-}));
-
 vi.mock('@crm/back/lib/commercial-read-scope', () => ({
     readCommercialScope: mocks.readCommercialScope,
     readScopedOrderRows: mocks.readScopedOrderRows,
@@ -108,10 +97,6 @@ vi.mock('@crm/back/lib/operational-telemetry', () => ({
     logOperationalError: mocks.logOperationalError,
 }));
 
-import { GET as emailMessageGet } from '@/app/api/email/message/route';
-import { POST as emailPagePost } from '@/app/api/email/page/route';
-import { POST as emailSendPost } from '@/app/api/email/send/route';
-import { GET as emailSyncGet, POST as emailSyncPost } from '@/app/api/email/sync/route';
 import { GET as salesAlertsGet } from '@/app/api/sales/alerts/route';
 import { POST as saveDraftPost } from '@/app/api/proposals/save-draft/route';
 import { POST as proposalSignPost } from '@/app/api/proposals/sign/route';
@@ -173,7 +158,7 @@ function makeAdminMock(overrides?: {
     return client;
 }
 
-describe('mail, sales, and proposals API routes', () => {
+describe('sales and proposals API routes', () => {
     beforeEach(() => {
         vi.resetAllMocks();
         vi.stubEnv('SESSION_SECRET', TEST_SESSION_SECRET);
@@ -183,209 +168,11 @@ describe('mail, sales, and proposals API routes', () => {
         mocks.headerGet.mockReturnValue(null);
         mocks.requireSessionContext.mockResolvedValue(TEST_CTX);
         mocks.requirePermission.mockResolvedValue(TEST_CTX);
-        mocks.requireRequestActor.mockResolvedValue({ ...TEST_CTX, role: 'vendedor' });
-        mocks.getMailAccess.mockResolvedValue({
-            accessToken: 'ms-graph-access-token',
-            connectionId: 'a'.repeat(64),
-            account: { displayName: 'Vendedor CRM', email: 'vendedor@example.invalid', userPrincipalName: null },
-        });
     });
 
     afterEach(() => {
         vi.unstubAllGlobals();
         vi.unstubAllEnvs();
-    });
-
-    describe('Microsoft mail routes (/api/email/*)', () => {
-        it('GET /api/email/message enforces session/mailbox auth (401), validates id (400), and returns text message', async () => {
-            mocks.requireRequestActor.mockRejectedValueOnce(new Error('Unauthorized'));
-            const unauth = await emailMessageGet(makeNextRequest('/api/email/message?id=msg-1'));
-            expect(unauth.status).toBe(401);
-
-            const invalidId = await emailMessageGet(
-                makeNextRequest('/api/email/message?id=../../secret'),
-            );
-            expect(invalidId.status).toBe(400);
-
-            mocks.fetch.mockResolvedValueOnce(
-                Response.json({
-                    id: 'msg-123',
-                    from: { emailAddress: { name: 'Cliente', address: 'cliente@empresa.com' } },
-                    subject: 'Proposta aprovada',
-                    bodyPreview: 'Olá equipe',
-                    receivedDateTime: '2026-12-01T12:00:00Z',
-                    isRead: true,
-                    categories: [],
-                    hasAttachments: false,
-                    body: { contentType: 'text', content: 'Conteúdo plano do e-mail' },
-                }),
-            );
-            const ok = await emailMessageGet(
-                makeNextRequest('/api/email/message?id=msg-123'),
-            );
-            expect(ok.status).toBe(200);
-            const body = (await ok.json()) as { message: { id: string; body: string } };
-            expect(body.message.id).toBe('msg-123');
-            expect(body.message.body).toBe('Conteúdo plano do e-mail');
-        });
-
-        it('POST /api/email/page enforces same-origin (403), auth (401), payload bounds (413), and cursor validation (400)', async () => {
-            const crossOrigin = await emailPagePost(
-                makeNextRequest('/api/email/page', {
-                    method: 'POST',
-                    body: JSON.stringify({ folder: 'inbox', cursor: 'abc' }),
-                }),
-            );
-            expect(crossOrigin.status).toBe(403);
-
-            mocks.requireRequestActor.mockRejectedValueOnce(new Error('Unauthorized'));
-            const unauth = await emailPagePost(
-                makeNextRequest('/api/email/page', {
-                    method: 'POST',
-                    sameOrigin: true,
-                    body: JSON.stringify({ folder: 'inbox', cursor: 'abc' }),
-                }),
-            );
-            expect(unauth.status).toBe(401);
-
-            const tooLarge = await emailPagePost(
-                makeNextRequest('/api/email/page', {
-                    method: 'POST',
-                    sameOrigin: true,
-                    headers: { 'content-length': '20000' },
-                    body: '{}',
-                }),
-            );
-            expect(tooLarge.status).toBe(413);
-
-            const invalidFolder = await emailPagePost(
-                makeNextRequest('/api/email/page', {
-                    method: 'POST',
-                    sameOrigin: true,
-                    body: JSON.stringify({ folder: 'unknown-folder', cursor: 'abc' }),
-                }),
-            );
-            expect(invalidFolder.status).toBe(400);
-        });
-
-        it('POST /api/email/send enforces auth (401), validates fields (400), and accepts valid send (202)', async () => {
-            mocks.requireRequestActor.mockRejectedValueOnce(new Error('Unauthorized'));
-            const unauth = await emailSendPost(
-                makeNextRequest('/api/email/send', {
-                    method: 'POST',
-                    sameOrigin: true,
-                    body: JSON.stringify({ to: 'a@b.com', subject: 'Hi', body: 'Hello' }),
-                }),
-            );
-            expect(unauth.status).toBe(401);
-
-            const badInput = await emailSendPost(
-                makeNextRequest('/api/email/send', {
-                    method: 'POST',
-                    sameOrigin: true,
-                    body: JSON.stringify({ to: 'not-an-email', subject: '', body: '' }),
-                }),
-            );
-            expect(badInput.status).toBe(400);
-
-            mocks.fetch.mockResolvedValueOnce(new Response(null, { status: 202 }));
-            const accepted = await emailSendPost(
-                makeNextRequest('/api/email/send', {
-                    method: 'POST',
-                    sameOrigin: true,
-                    body: JSON.stringify({
-                        to: 'buyer@client.com',
-                        subject: 'Proposta Comercial',
-                        body: 'Segue proposta para revisão.',
-                    }),
-                }),
-            );
-            expect(accepted.status).toBe(202);
-            expect(await accepted.json()).toEqual({
-                success: true,
-                accepted: true,
-                deliveryConfirmed: false,
-            });
-        });
-
-        it('GET and POST /api/email/sync enforce auth/folder validation and ingest sender metadata', async () => {
-            mocks.requireRequestActor.mockRejectedValueOnce(new Error('Unauthorized'));
-            const unauthGet = await emailSyncGet(makeNextRequest('/api/email/sync?folder=inbox'));
-            expect(unauthGet.status).toBe(401);
-
-            const badFolder = await emailSyncGet(
-                makeNextRequest('/api/email/sync?folder=notafolder'),
-            );
-            expect(badFolder.status).toBe(400);
-
-            mocks.fetch
-                .mockResolvedValueOnce(
-                    Response.json({
-                        value: [
-                            {
-                                id: 'm1',
-                                from: { emailAddress: { name: 'Ana', address: 'ana@cliente.com' } },
-                                subject: 'Orçamento',
-                                bodyPreview: 'Preview',
-                                receivedDateTime: '2026-12-01T10:00:00Z',
-                                isRead: false,
-                                categories: [],
-                                hasAttachments: false,
-                            },
-                        ],
-                    }),
-                );
-
-            const syncRead = await emailSyncGet(
-                makeNextRequest('/api/email/sync?folder=inbox'),
-            );
-            expect(syncRead.status).toBe(200);
-            const readJson = (await syncRead.json()) as {
-                emails: Array<{ id: string }>;
-                profile: { displayName: string };
-            };
-            expect(readJson.emails).toHaveLength(1);
-            expect(readJson.profile.displayName).toBe('Vendedor CRM');
-
-            mocks.fetch.mockResolvedValueOnce(
-                Response.json({
-                    value: [
-                        {
-                            id: 'm1',
-                            from: { emailAddress: { name: 'Ana', address: 'ANA@Cliente.com' } },
-                            subject: 'Orçamento',
-                            bodyPreview: 'Preview',
-                            receivedDateTime: '2026-12-01T10:00:00Z',
-                            isRead: false,
-                            categories: [],
-                            hasAttachments: false,
-                        },
-                    ],
-                }),
-            );
-            const admin = makeAdminMock({
-                rpcResult: { data: { success: true, created: 1, skipped: 0, processed: 1 }, error: null },
-            });
-            const syncContacts = await emailSyncPost(
-                makeNextRequest('/api/email/sync', {
-                    method: 'POST',
-                    sameOrigin: true,
-                }),
-            );
-            expect(syncContacts.status).toBe(200);
-            expect(admin.rpc).toHaveBeenCalledWith('crm_ingest_mail_senders', {
-                p_org: TEST_ORG_ID,
-                p_actor: TEST_USER_ID,
-                p_senders: [{ email: 'ana@cliente.com', name: 'Ana' }],
-            });
-            expect(await syncContacts.json()).toEqual({
-                success: true,
-                created: 1,
-                skipped: 0,
-                processed: 1,
-            });
-        });
-
     });
 
     describe('sales alerts route (/api/sales/alerts)', () => {

@@ -120,7 +120,7 @@ async function parsePayload(request: Request) {
 }
 
 export function createDomainRpcHandler(domain: string, registry: DomainRpcRegistry,
-    options: { withActor?: typeof withActor } = {}) {
+    options: { withActor?: typeof withActor; requireOriginOnReads?: boolean } = {}) {
     return async function handleDomainRpcRequest(request: Request): Promise<Response> {
         if (request.method !== 'POST') return failure(new CrmApiError('CRM_METHOD_NOT_ALLOWED'));
         let payload;
@@ -134,7 +134,8 @@ export function createDomainRpcHandler(domain: string, registry: DomainRpcRegist
         const entry = registry[op];
         const operation = typeof entry === 'function' ? legacyOperation(domain, entry) : entry;
         try {
-            if (operation.kind === 'write' && request.headers.get('origin') !== parseRpcEnv().SITE_URL) {
+            if ((operation.kind === 'write' || options.requireOriginOnReads)
+                && request.headers.get('origin') !== parseRpcEnv().SITE_URL) {
                 return failure(new CrmApiError('CRM_FORBIDDEN_ORIGIN'));
             }
             return respond(await operation.invoke(args, { request, operation: `${domain}.${op}`, withActor: options.withActor ?? withActor }));

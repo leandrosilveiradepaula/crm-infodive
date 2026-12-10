@@ -8,13 +8,18 @@ import { ComposeEmailModal } from './ComposeEmailModal';
 import { cn } from '@/lib/utils';
 import { ConnectEmailButton } from '@/components/settings/ConnectEmailButton';
 import { MailRevocationLink } from './MailRevocationLink';
-import { disconnectMailbox as requestDisconnect } from '@/api-clients/mail';
+import { disconnectMailbox as requestDisconnect,getMailMessage,listMailMessages,refreshMailContactSuggestions } from '@/api-clients/mail';
+import { RpcClientError } from '@/api-clients/rpc-client';
 import { Button } from '@/components/ui/button';
 import { WorkspacePanel, WorkspacePanelHeader } from '@/components/layout/WorkspaceComposition';
 import { ThemeSelect } from '@/components/ui/theme/ThemeComponents';
 import { AlertCircle } from 'lucide-react';
 import type { MailFolder,MailSummary,MailMessage,MailProfile } from '@crm/back/contracts/mail';
 import { toast } from 'sonner';
+
+const NEEDS_AUTH='needs_auth';
+const isNotConnected=(error:unknown)=>error instanceof RpcClientError&&error.code==='CRM_MAIL_NOT_CONNECTED';
+const errorMessage=(error:unknown,fallback:string)=>error instanceof Error?error.message:fallback;
 
 export function EmailConnectionRequired(){
     return <WorkspacePanel className="ds-mail-connection space-y-3">
@@ -53,50 +58,44 @@ export function EmailClient(){
     function chooseFolder(next:MailFolder){setSelected(null);setMessage(null);setPages([null]);setFolder(next);setRevision(n=>n+1);}
     function refreshMessages(){setPages([null]);setRevision(n=>n+1);}
     useEffect(()=>{
-        const controller=new AbortController();
+        // A late answer for a folder or page the user already left is ignored.
+        let stale=false;
         setLoading(true);setError('');setEmails([]);setHasMore(false);setNextCursor(null);setSelected(null);setMessage(null);
         if(!currentCursor)setProfile(null);
-        const request=currentCursor?fetch('/api/email/page',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({folder,cursor:currentCursor}),cache:'no-store',signal:controller.signal}):
-            fetch('/api/email/sync?folder='+encodeURIComponent(folder),{cache:'no-store',signal:controller.signal});
-        request
-            .then(async res=>{
-                if(res.status===401){if(!controller.signal.aborted)setError('needs_auth');return;}
-                const data=await res.json();
-                if(!res.ok||!Array.isArray(data.emails)||data.emails.length>30||typeof data.hasMore!=='boolean'||
-                    (data.nextCursor!==null&&(typeof data.nextCursor!=='string'||!data.nextCursor||data.nextCursor.length>16000||!data.hasMore))||
-                    (!currentCursor&&(typeof data.profile?.displayName!=='string'||!data.profile.displayName||
-                        (data.profile.email!==null&&typeof data.profile.email!=='string')||(data.profile.userPrincipalName!==null&&typeof data.profile.userPrincipalName!=='string'))))
-                    throw new Error(data.error||'Não foi possível consultar os e-mails.');
-                if(!controller.signal.aborted){setEmails(data.emails);setHasMore(data.hasMore);setNextCursor(data.nextCursor);if(!currentCursor)setProfile(data.profile);}
-            }).catch(err=>{if(!controller.signal.aborted)setError(err instanceof Error?err.message:'Consulta indisponível.');})
-            .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
-        return ()=>controller.abort();
+        listMailMessages({folder,...(currentCursor?{cursor:currentCursor}:{})})
+            .then(page=>{
+                if(stale)return;
+                setEmails(page.emails);setHasMore(page.hasMore);setNextCursor(page.nextCursor);setProfile(page.account);
+            })
+            .catch(err=>{if(!stale)setError(isNotConnected(err)?NEEDS_AUTH:errorMessage(err,'Consulta indisponível.'));})
+            .finally(()=>{if(!stale)setLoading(false);});
+        return ()=>{stale=true;};
     },[folder,revision,currentCursor]);
     useEffect(()=>{
         if(!selected){setDetailLoading(false);return;}
-        const controller=new AbortController();
+        let stale=false;
         setMessage(null);setDetailError('');setDetailLoading(true);
-        fetch('/api/email/message?id='+encodeURIComponent(selected),{cache:'no-store',signal:controller.signal})
-            .then(async res=>{
-                if(res.status===401){if(!controller.signal.aborted)setError('needs_auth');return;}
-                const data=await res.json();
-                if(!res.ok||data.message?.id!==selected||typeof data.message?.body!=='string')throw new Error(data.error||'Mensagem indisponível.');
-                if(!controller.signal.aborted)setMessage(data.message);
-            }).catch(err=>{if(!controller.signal.aborted)setDetailError(err instanceof Error?err.message:'Mensagem indisponível.');})
-            .finally(()=>{if(!controller.signal.aborted)setDetailLoading(false);});
-        return ()=>controller.abort();
+        getMailMessage(selected)
+            .then(opened=>{if(!stale)setMessage(opened);})
+            .catch(err=>{
+                if(stale)return;
+                if(isNotConnected(err))setError(NEEDS_AUTH);
+                else setDetailError(errorMessage(err,'Mensagem indisponível.'));
+            })
+            .finally(()=>{if(!stale)setDetailLoading(false);});
+        return ()=>{stale=true;};
     },[selected]);
     async function refreshSuggestions(){
         if(syncLock.current)return;
         syncLock.current=true;setSyncing(true);
         try{
-            const res=await fetch('/api/email/sync',{method:'POST',cache:'no-store'});
-            if(res.status===401){setError('needs_auth');return;}
-            const data=await res.json();
-            if(!res.ok||data.success!==true||!Number.isSafeInteger(data.created))throw new Error(data.error||'Atualização não confirmada.');
+            const {created}=await refreshMailContactSuggestions();
             setSuggestionRevision(n=>n+1);
-            toast.success(data.created+' nova(s) sugestão(ões) registrada(s).');
-        }catch(err){toast.error(err instanceof Error?err.message:'Não foi possível atualizar as sugestões.');}
+            toast.success(created+' nova(s) sugestão(ões) registrada(s).');
+        }catch(err){
+            if(isNotConnected(err))setError(NEEDS_AUTH);
+            else toast.error(errorMessage(err,'Não foi possível atualizar as sugestões.'));
+        }
         finally{syncLock.current=false;setSyncing(false);}
     }
     async function disconnectMailbox(){
@@ -109,7 +108,7 @@ export function EmailClient(){
             window.location.assign('/inbox?mail_disconnected=1');
         }catch{toast.error('Não foi possível desconectar a conta.');setDisconnecting(false);}
     }
-    if(error==='needs_auth')return <div className="space-y-3"><EmailConnectionRequired/><Button variant="outline" disabled={disconnecting} onClick={disconnectMailbox}>Desconectar conta</Button></div>;
+    if(error===NEEDS_AUTH)return <div className="space-y-3"><EmailConnectionRequired/><Button variant="outline" disabled={disconnecting} onClick={disconnectMailbox}>Desconectar conta</Button></div>;
     return <div className="space-y-3">
         <WorkspacePanel className="ds-mail-account flex flex-wrap items-center justify-between gap-[var(--ds-card-gap)]">
             <div className="min-w-0 break-words">

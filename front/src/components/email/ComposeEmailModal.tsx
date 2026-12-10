@@ -5,6 +5,8 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription,DialogFooter } from '@/components/ui/dialog';
 import { toast } from 'sonner';
+import { sendMail } from '@/api-clients/mail';
+import { RpcClientError } from '@/api-clients/rpc-client';
 interface Props{isOpen:boolean;onClose:()=>void;replyTo?:{email:string;subject:string};onAccepted?:()=>void;}
 export function ComposeEmailModal({isOpen,onClose,replyTo,onAccepted}:Props){
     const [to,setTo]=useState(replyTo?.email||'');
@@ -13,18 +15,23 @@ export function ComposeEmailModal({isOpen,onClose,replyTo,onAccepted}:Props){
     const [sending,setSending]=useState(false);
     const [error,setError]=useState('');
     const lock=useRef(false);
+    const attempt=useRef<{content:string;key:string}|null>(null);
     async function send(event:FormEvent){
         event.preventDefault();
         if(lock.current)return;
         lock.current=true;setSending(true);setError('');
+        const message={to,subject,body};
+        const content=JSON.stringify(message);
+        if(attempt.current?.content!==content)attempt.current={content,key:crypto.randomUUID()};
         try{
-            const res=await fetch('/api/email/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to,subject,body})});
-            const data=await res.json();
-            if(res.status!==202||data.success!==true||data.accepted!==true||data.deliveryConfirmed!==false)
-                throw new Error(data.error||'Envio não confirmado. Confira a pasta Enviados antes de repetir.');
+            await sendMail(message,attempt.current.key);
             toast.success('Envio aceito pela Microsoft. A entrega ainda não foi confirmada.');
             onAccepted?.();onClose();
-        }catch(err){setError(err instanceof Error?err.message:'Envio não confirmado. Confira a pasta Enviados antes de repetir.');}
+        }catch(err){
+            // Without an answer from the CRM the key is kept, so trying again cannot send twice.
+            if(err instanceof RpcClientError&&err.code!=='CRM_INTERNAL')attempt.current=null;
+            setError(err instanceof Error?err.message:'Envio não confirmado. Confira a pasta Enviados antes de repetir.');
+        }
         finally{lock.current=false;setSending(false);}
     }
     return <Dialog open={isOpen} onOpenChange={open=>{if(!open&&!sending)onClose();}}>
