@@ -198,6 +198,51 @@ describe.skipIf(!pgDsn)('opportunities: strict API, RLS parity, revision, audit 
             const removed = await service.mutateItems(seller, deal.id, { action: 'remove', revision: 3, id: parent.id });
             expect(removed).toMatchObject({ revision: 4, value_cents: 50_000, items: [{ id: child.id, parent_id: null }] });
         });
+
+        const quoteRow = { sku: '', name: '', quantity: '1', cost: '', margin: '', price: '', exchange_rate: '' };
+
+        it('imports valid rows in spreadsheet order, links the Product by SKU and reports the invalid ones', async () => {
+            const deal = await create(seller);
+            const product = randomUUID();
+            const foreignProduct = randomUUID();
+            await ops.query(`INSERT INTO products (id, organization_id, name, sku, brand, category)
+                VALUES ($1, $2, 'Synthetic catalog router', 'SYN-Router', 'Synthetic', 'Hardware'),
+                       ($3, $4, 'Synthetic foreign product', 'SYN-Foreign', 'Synthetic', 'Hardware')`,
+                [product, org, foreignProduct, foreignOrg]);
+            const report = await service.importItems(seller, deal.id, { revision: 1, rows: [
+                { ...quoteRow, line: 2, sku: 'syn-router', quantity: '2', cost: '400,00', margin: '20' },
+                { ...quoteRow, line: 3, name: 'Broken row', cost: 'a combinar', margin: '20' },
+                { ...quoteRow, line: 5, sku: 'SYN-Foreign', name: 'Loose item', price: '10' },
+                { ...quoteRow, line: 6, sku: 'SYN-NEW', price: '5' },
+            ] });
+            expect(report.imported).toBe(3);
+            expect(report.rejected).toEqual([{ line: 3, reason: 'Custo unitário inválido.' }]);
+            expect(report.snapshot).toMatchObject({ revision: 2, value_cents: 101_500 });
+            expect(report.snapshot.items.map(row => [row.name, row.sku, row.product_id])).toEqual([
+                ['Synthetic catalog router', 'syn-router', product],
+                ['Loose item', 'SYN-Foreign', undefined],
+                ['SYN-NEW', 'SYN-NEW', undefined],
+            ]);
+            expect((await ops.query('SELECT count(*)::int AS total FROM products WHERE organization_id = $1', [org])).rows[0].total).toBe(1);
+            const audit = await fixtures.query("SELECT 1 FROM audit_events WHERE action = 'opportunity_item.created' AND \"after\"->>'deal_id' = $1", [deal.id]);
+            expect(audit.rows).toHaveLength(3);
+            await expect(ops.query('DELETE FROM products WHERE id = $1', [product]))
+                .rejects.toMatchObject({ code: expect.stringMatching(/^(23001|23503)$/) });
+        });
+
+        it('refuses imports from other actors, stale revisions and closed opportunities without writing', async () => {
+            const deal = await create(seller);
+            const input = { revision: 1, rows: [{ ...quoteRow, line: 2, name: 'Synthetic', price: '5' }] };
+            await expect(service.importItems(otherSeller, deal.id, input)).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });
+            await expect(service.importItems(operations, deal.id, input)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+            await expect(service.importItems(foreign, deal.id, input)).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });
+            await expect(service.importItems(seller, deal.id, { ...input, revision: 9 })).rejects.toMatchObject({ code: 'CRM_CONFLICT' });
+            const nothingValid = await service.importItems(seller, deal.id, { revision: 1, rows: [{ ...quoteRow, line: 2 }] });
+            expect(nothingValid).toMatchObject({ imported: 0, rejected: [{ line: 2 }], snapshot: { revision: 1, items: [] } });
+            await ops.query("UPDATE deals SET stage='lost', lost_at=now(), loss_reason='other' WHERE id=$1", [deal.id]);
+            await expect(service.importItems(admin, deal.id, input)).rejects.toMatchObject({ code: 'CRM_CONFLICT' });
+            expect((await ops.query('SELECT id FROM opportunity_items WHERE deal_id = $1', [deal.id])).rows).toHaveLength(0);
+        });
     });
 
     it('rolls back data and audit together if the audit write fails', async () => {

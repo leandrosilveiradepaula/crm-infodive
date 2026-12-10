@@ -12,11 +12,15 @@ import { z } from 'zod';
 import { CrmApiError } from '../contracts/api-rpc';
 import { opportunityItemMutationSchema, type OpportunityItemsSnapshot } from '../contracts/opportunity-item';
 import { priceOpportunityItem, totalOpportunityItems } from '../domain/opportunity-item';
+import { quoteItemImportSchema, type QuoteItemImportReport } from '../contracts/quote-item-import';
+import { prepareQuoteItem } from '../domain/quote-item-import';
+import { findCatalogProductsBySku } from '../repositories/catalog-repository';
 import * as itemRepository from '../repositories/opportunity-items-repository';
 import { createOpportunitySchema, loseOpportunitySchema, opportunityPeriodSchema, updateOpportunitySchema, type OpportunityRecord, type OpportunitySnapshot, type OpportunityStage } from '../contracts/opportunity';
 import { ActorUnavailableError, withActor, type Actor, type ActorTransaction } from '../db/actor';
 import { canTransitionOpportunity, decimalInputToCents, isOpenOpportunity, matchesOpportunityPeriod, OPPORTUNITY_STAGES, opportunityProbability, opportunityStagnation, totalOpportunities } from '../domain/opportunity';
 import { permissionScope } from '../domain/permission-matrix';
+import type { OpportunityRow } from '../db/schema';
 import { requireActorPermission } from '../lib/server-authorization';
 import { hasDatabaseErrorCode } from '../lib/database-error';
 import * as opportunityRepository from '../repositories/opportunities-repository';
@@ -32,6 +36,23 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
             throw error;
         }
     }
+    async function lockEditableOpportunity(actor: Actor, tx: ActorTransaction, id: string, revision: number) {
+        const deal = await opportunityRepository.lockOpportunity(tx, id);
+        if (!deal) throw new CrmApiError('CRM_NOT_FOUND');
+        requireActorPermission(actor, 'deals:edit', { organizationId: deal.organization_id, ownerId: deal.owner_id });
+        if (!isOpenOpportunity(deal.stage)) throw new CrmApiError('CRM_CONFLICT', 'A oportunidade está encerrada.');
+        if (deal.revision !== revision) throw new CrmApiError('CRM_CONFLICT');
+        return deal;
+    }
+
+    async function saveItemTotal(tx: ActorTransaction, deal: OpportunityRow): Promise<OpportunityItemsSnapshot> {
+        const items = await itemRepository.listItems(tx, deal.id);
+        const value = totalOpportunityItems(items, deal.currency);
+        const saved = await opportunityRepository.updateOpportunityRow(tx, deal, { value_cents: value }, now());
+        if (!saved) throw new CrmApiError('CRM_CONFLICT');
+        return { items, revision: saved.revision, value_cents: value, currency: saved.currency };
+    }
+
     function project(row: opportunityRepository.OpportunityWithOwner): OpportunityRecord {
         const iso = (value: Date | null) => value ? new Date(value).toISOString() : null;
         return { id: row.id, organization_id: row.organization_id, owner_id: row.owner_id, owner_name: row.owner_name ?? '',
@@ -132,11 +153,7 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
             if (!z.uuid().safeParse(id).success || !parsed.success) throw new CrmApiError('CRM_VALIDATION');
             const change = parsed.data;
             return run(actor, async tx => {
-                const deal = await opportunityRepository.lockOpportunity(tx, id);
-                if (!deal) throw new CrmApiError('CRM_NOT_FOUND');
-                requireActorPermission(actor, 'deals:edit', { organizationId: deal.organization_id, ownerId: deal.owner_id });
-                if (!isOpenOpportunity(deal.stage) || deal.revision !== change.revision) throw new CrmApiError('CRM_CONFLICT');
-
+                const deal = await lockEditableOpportunity(actor, tx, id, change.revision);
                 const current = await itemRepository.listItems(tx, id);
                 const previous = change.action === 'add' ? undefined : current.find(item => item.id === change.id);
                 if (change.action !== 'add' && !previous) throw new CrmApiError('CRM_NOT_FOUND', 'Item não encontrado.');
@@ -157,11 +174,40 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
                     }
                 }
 
-                const items = await itemRepository.listItems(tx, id);
-                const value = totalOpportunityItems(items, deal.currency);
-                const saved = await opportunityRepository.updateOpportunityRow(tx, deal, { value_cents: value }, now());
-                if (!saved) throw new CrmApiError('CRM_CONFLICT');
-                return { items, revision: saved.revision, value_cents: value, currency: saved.currency };
+                return saveItemTotal(tx, deal);
+            });
+        },
+        async importItems(actor: Actor, id: string, input: unknown): Promise<QuoteItemImportReport> {
+            if (!permissionScope(actor.role, 'deals:edit')) throw new CrmApiError('CRM_FORBIDDEN');
+            const parsed = quoteItemImportSchema.safeParse(input);
+            if (!z.uuid().safeParse(id).success || !parsed.success) throw new CrmApiError('CRM_VALIDATION');
+            const { revision, rows } = parsed.data;
+            return run(actor, async tx => {
+                const deal = await lockEditableOpportunity(actor, tx, id, revision);
+                requireActorPermission(actor, 'products:read', { organizationId: deal.organization_id });
+                const skus = [...new Set(rows.map(row => row.sku.trim().toLowerCase()).filter(sku => sku.length > 0 && sku.length <= 300))];
+                const products = new Map((await findCatalogProductsBySku(tx, skus)).map(product => [product.sku, product]));
+                const accepted: Parameters<typeof itemRepository.addItems>[2][number][] = [];
+                const rejected: QuoteItemImportReport['rejected'] = [];
+                for (const row of rows) {
+                    try {
+                        const product = products.get(row.sku.trim().toLowerCase());
+                        const { item, sku } = prepareQuoteItem(row, product?.name);
+                        const priced = priceOpportunityItem(item);
+                        totalOpportunityItems([{ ...priced, id: String(row.line) }], deal.currency);
+                        accepted.push({ item: priced, sku, productId: product?.id ?? null });
+                    } catch (error) {
+                        if (!(error instanceof CrmApiError) || error.code !== 'CRM_VALIDATION') throw error;
+                        rejected.push({ line: row.line, reason: error.message });
+                    }
+                }
+                if (!accepted.length) {
+                    const items = await itemRepository.listItems(tx, id);
+                    const snapshot = { items, revision: deal.revision, value_cents: opportunityRepository.numericToCents(deal.value), currency: deal.currency };
+                    return { imported: 0, rejected, snapshot };
+                }
+                await itemRepository.addItems(tx, id, accepted);
+                return { imported: accepted.length, rejected, snapshot: await saveItemTotal(tx, deal) };
             });
         },
         /** Runs inside the idempotent transaction opened by the controller (AD-19). */

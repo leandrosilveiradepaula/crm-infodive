@@ -19,6 +19,12 @@ export async function listCatalogProducts(tx: ActorTransaction): Promise<Product
     if (rows.length > 1000) throw new CrmApiError('CRM_VALIDATION', 'O catálogo excede o limite atual de 1.000 produtos.');
     return rows.map(serializeProduct);
 }
+export async function findCatalogProductsBySku(tx: ActorTransaction, skus: readonly string[]) {
+    if (skus.length === 0) return [];
+    return tx.select({ id: products.id, sku: sql<string>`lower(${products.sku})`, name: products.name })
+        .from(products).where(and(catalogScope, inArray(sql`lower(${products.sku})`, [...skus])));
+}
+
 export async function findCatalogProduct(tx: ActorTransaction, id: string): Promise<Product> {
     const [row] = await tx.select().from(products).where(and(catalogScope, eq(products.id, id)));
     if (!row) throw new CrmApiError('CRM_NOT_FOUND', 'Produto não encontrado.');

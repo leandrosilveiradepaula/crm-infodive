@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import type { OpportunityItemInput, OpportunityItemMutation, OpportunityItemRecord, OpportunityItemsSnapshot } from '@crm/back/contracts/opportunity-item';
 import { listOpportunityItems, mutateOpportunityItems } from '@/api-clients/opportunities';
 import { getAccounts } from '@/api-clients/customers';
@@ -11,6 +11,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { ThemeInput, ThemeLabel, ThemeSelect } from '@/components/ui/theme/ThemeComponents';
 import { formatCurrency } from '@/utils/format';
+import { QuoteImportPanel } from './QuoteImportPanel';
 
 const recurrence = { one_time: 'Única', monthly: 'Mensal', annual: 'Anual' } as const;
 type Distributor = { id: string; name: string };
@@ -124,6 +125,7 @@ export function OpportunityItemsDialog({ deal, editable, onClose, onSaved }: {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [loadVersion, setLoadVersion] = useState(0);
+    const [importing, setImporting] = useState(false);
 
     useEffect(() => {
         let active = true;
@@ -227,9 +229,19 @@ export function OpportunityItemsDialog({ deal, editable, onClose, onSaved }: {
                             </table>
                             {!snapshot.items.length && <p className="py-3 ds-type-body text-muted-foreground">Nenhum Item cadastrado.</p>}
                         </div>
-                        {editable && draft === undefined && <Button type="button" variant="outline" disabled={busy} onClick={() => setDraft(null)}>
-                            <Plus aria-hidden="true" /> Adicionar Item
-                        </Button>}
+                        {editable && draft === undefined && !importing && <div className="flex flex-wrap gap-2">
+                            <Button type="button" variant="outline" disabled={busy} onClick={() => setDraft(null)}>
+                                <Plus aria-hidden="true" /> Adicionar Item
+                            </Button>
+                            <Button type="button" variant="outline" disabled={busy} onClick={() => setImporting(true)}>
+                                <Upload aria-hidden="true" /> Importar cotação
+                            </Button>
+                        </div>}
+                        {editable && importing && <QuoteImportPanel dealId={deal.id} revision={snapshot.revision}
+                            onBusyChange={setBusy} onClose={() => setImporting(false)} onImported={report => {
+                                setSnapshot(report.snapshot);
+                                if (report.imported) onSaved();
+                            }} />}
                         {editable && draft !== undefined && <ItemForm key={draft?.id ?? 'new'} item={draft} items={snapshot.items} distributors={distributors} disabled={busy} />}
                     </>}
                 </FormDialogFields>

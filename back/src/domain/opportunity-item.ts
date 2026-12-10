@@ -24,7 +24,7 @@ function roundCents(numerator: bigint, denominator: bigint): number {
 export function priceOpportunityItem(
     item: OpportunityItemInput,
     previous?: OpportunityItemRecord,
-): Omit<OpportunityItemRecord, 'id'> {
+): Omit<OpportunityItemRecord, 'id' | 'sku' | 'product_id'> {
     const pricedFromMargin = item.margin_bps !== null;
     if (item.margin_bps !== null && item.margin_bps >= 10_000) {
         throw new CrmApiError('CRM_VALIDATION', 'A margem deve ser menor que 100%.');

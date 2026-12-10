@@ -1,3 +1,4 @@
+import { importOpportunityItemsArgsSchema, type QuoteItemImport } from '../contracts/quote-item-import';
 import { listOpportunityItemsArgsSchema, mutateOpportunityItemsArgsSchema, type OpportunityItemMutation } from '../contracts/opportunity-item';
 import { createDomainRpcHandler, declareRpcOperation } from './rpc-handler';
 import { requireRequestActor } from '../lib/request-actor';
@@ -233,6 +234,8 @@ export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; s
         handler: async (tx: ActorTransaction, id: string, input: unknown) => service.lose(await requestActor(), tx, id, input) }),
     deleteOpportunity: declareRpcOperation({ kind: 'write', schema: deleteOpportunityArgsSchema,
         handler: async (id: string, revision: number) => service.delete(await requestActor(), id, revision) }),
+    importOpportunityItems: declareRpcOperation({ kind: 'write', schema: importOpportunityItemsArgsSchema,
+        handler: async (id: string, input: QuoteItemImport) => service.importItems(await requestActor(), id, input) }),
     listOpportunityItems: declareRpcOperation({ kind: 'read', schema: listOpportunityItemsArgsSchema,
         handler: async (id: string) => service.listItems(await requestActor(), id) }),
     mutateOpportunityItems: declareRpcOperation({ kind: 'write', schema: mutateOpportunityItemsArgsSchema,
