@@ -1,45 +1,20 @@
-import { createDomainRpcHandler } from './rpc-handler';
-import type { Product } from '../contracts/product';
-import { ProductService } from '../services/ProductService';
-import { AccountService } from '../services/AccountService';
-import { requireSessionContext } from '../lib/auth-server';
-import { requirePermission } from '../lib/server-authorization';
+import type { ProductFields } from '../contracts/catalog';
+import { catalogIdArgsSchema, createProductArgsSchema, emptyCatalogArgsSchema, updateProductArgsSchema } from '../contracts/catalog';
+import { requireRequestActor } from '../lib/request-actor';
+import { createProductService } from '../services/ProductService';
+import type { Actor } from '../db/actor';
+import { createDomainRpcHandler, declareRpcOperation } from './rpc-handler';
 
-export async function getProducts(): Promise<Product[]> {
-    const { userId, organizationId } = await requireSessionContext();
-    return await ProductService.getProducts(userId, organizationId);
+export function createProductsApi(deps: { requestActor?: () => Promise<Actor>; service?: ReturnType<typeof createProductService> } = {}) {
+    const actor = deps.requestActor ?? requireRequestActor;
+    const service = deps.service ?? createProductService();
+    return createDomainRpcHandler('products', {
+        getProducts: declareRpcOperation({ kind: 'read', schema: emptyCatalogArgsSchema, handler: async () => service.list(await actor()) }),
+        getManufacturers: declareRpcOperation({ kind: 'read', schema: emptyCatalogArgsSchema, handler: async () => service.manufacturers(await actor()) }),
+        createProduct: declareRpcOperation({ kind: 'write', schema: createProductArgsSchema, handler: async (input: ProductFields) => service.create(await actor(), input) }),
+        updateProduct: declareRpcOperation({ kind: 'write', schema: updateProductArgsSchema, handler: async (id: string, input: ProductFields) => service.update(await actor(), id, input) }),
+        deleteProduct: declareRpcOperation({ kind: 'write', schema: catalogIdArgsSchema, handler: async (id: string) => service.remove(await actor(), id) }),
+        duplicateProduct: declareRpcOperation({ kind: 'write', schema: catalogIdArgsSchema, handler: async (id: string) => service.duplicate(await actor(), id) }),
+    });
 }
-
-export async function getManufacturers() {
-    const { userId, organizationId } = await requireSessionContext();
-    return await AccountService.getManufacturers(userId, organizationId);
-}
-
-export async function createProduct(product: Partial<Product>) {
-    const { userId, organizationId } = await requirePermission('products:create');
-    return await ProductService.createProduct(userId, organizationId, product);
-}
-
-export async function updateProduct(id: string, updates: Partial<Product>) {
-    const { userId, organizationId } = await requirePermission('products:edit');
-    return await ProductService.updateProduct(userId, id, organizationId, updates);
-}
-
-export async function deleteProduct(id: string) {
-    const { userId, organizationId } = await requirePermission('products:delete');
-    return await ProductService.deleteProduct(userId, id, organizationId);
-}
-
-export async function duplicateProduct(id: string) {
-    const { userId, organizationId } = await requirePermission('products:create');
-    return await ProductService.duplicateProduct(userId, organizationId, id);
-}
-
-export const handleProductsApi = createDomainRpcHandler('products', {
-    getProducts,
-    getManufacturers,
-    createProduct,
-    updateProduct,
-    deleteProduct,
-    duplicateProduct,
-});
+export const handleProductsApi = createProductsApi();

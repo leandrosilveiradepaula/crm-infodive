@@ -1,254 +1,87 @@
-import { createAdminClient } from '../lib/supabase/admin';
-import { requirePermission } from '../lib/server-authorization';
-import { requireAuditedAdminAction } from '../lib/admin-audit';
-import {
-    validatePriceListInput,
-    validRequestId,
-    type PriceListPreviewRow,
-    type PriceListSummary,
-    type PriceListItem,
-} from '../contracts/price-list-import';
-import { assembleSupplierCostReferences, SUPPLIER_BATCH_LIMIT } from '../contracts/supplier-cost-references';
+import { createHash } from 'node:crypto';
+import { CrmApiError } from '../contracts/api-rpc';
+import { priceListInputSchema } from '../contracts/catalog';
+import type { PriceListInput, PriceListPreviewRow, PriceListSummary } from '../contracts/price-list-import';
+import { assembleSupplierCostReferences } from '../contracts/supplier-cost-references';
+import { withActor, type Actor, type ActorTransaction } from '../db/actor';
+import { previewCatalogImport, unitCostCents } from '../domain/catalog';
+import * as repository from '../repositories/catalog-repository';
+import { appendAuditEvent } from '../repositories/audit-events-repository';
+import { authorizeCatalog, catalogError, productSnapshot } from './ProductService';
 
 export type PriceList = PriceListSummary;
-
-const unavailable = 'Não foi possível consultar as tabelas de preço.';
-
-function publicError(error: unknown) {
-    const value = error as { message?: string; code?: string };
-    const message = value?.message;
-    const known: Record<string, string> = {
-        CRM_PRICE_LIST_DUPLICATE_SKU: 'Há SKU duplicado na planilha.',
-        CRM_PRICE_LIST_AMBIGUOUS_SKU: 'Há SKU ambíguo no catálogo. Corrija o cadastro antes da importação.',
-        CRM_PRICE_LIST_MANUFACTURER_MISMATCH: 'Um SKU existente pertence a outro fabricante. Revise a planilha.',
-        CRM_PRICE_LIST_MISSING_SKU: 'Um SKU não existe no catálogo. Cadastre-o ou autorize a criação de novos produtos.',
-        CRM_PRICE_LIST_CATALOG_LIMIT: 'A importação excederia o limite atual de 1.000 produtos no catálogo.',
-        CRM_PRICE_LIST_PREVIEW_STALE: 'O catálogo mudou desde a prévia. Gere uma nova prévia antes de confirmar.',
-        CRM_PRICE_LIST_REQUEST_CONFLICT: 'A solicitação foi alterada. Gere uma nova prévia.',
-        CRM_PRICE_LIST_INVALID: 'Dados da importação inválidos.',
-        CRM_PRICE_LIST_INVALID_AMOUNT: 'Há custo unitário inválido.',
-        CRM_PRICE_LIST_CURRENCY_MISMATCH: 'Informe moeda apenas quando houver custos. Use Apenas cadastro para tabelas sem custos.',
-        CRM_PRICE_LIST_FORBIDDEN: 'Você não tem permissão para importar tabelas de preço.',
+function parse(input: PriceListInput) {
+    const result = priceListInputSchema.safeParse(input);
+    if (!result.success) throw new CrmApiError('CRM_VALIDATION', input.rows?.length > 500 ? 'Máximo de 500 itens por importação.' : 'Dados da importação inválidos.');
+    return result.data;
+}
+function importHash(input: PriceListInput) {
+    // File labels and allowNew do not change the imported contents. This receipt
+    // persists beyond the 24h request cache and deduplicates a new upload intent.
+    return createHash('sha256').update(JSON.stringify({ manufacturer: input.manufacturer.toLowerCase(), currency: input.currency, rows: input.rows })).digest('hex');
+}
+export function createPriceListService(deps: { runWithActor?: typeof withActor } = {}) {
+    const run = deps.runWithActor ?? withActor;
+    async function confirmInTransaction(actor: Actor, tx: ActorTransaction, input: PriceListInput, expected: PriceListPreviewRow[]) {
+        authorizeCatalog(actor, 'costs:create');
+        authorizeCatalog(actor, 'products:edit');
+        const valid = parse(input);
+        if (valid.allowNew) authorizeCatalog(actor, 'products:create');
+        await repository.lockCatalog(tx);
+        const hash = importHash(valid);
+        const previous = await repository.findImportByHash(tx, hash);
+        if (previous) return { success: true as const, id: previous.id, total: previous.total_products, created: previous.created_products };
+        const preview = previewCatalogImport(valid, await repository.listCatalogProducts(tx));
+        if (JSON.stringify(preview) !== JSON.stringify(expected)) throw new CrmApiError('CRM_CONFLICT', 'O catálogo mudou desde a prévia. Gere uma nova prévia antes de confirmar.');
+        const created = preview.filter(row => row.disposition === 'create').length;
+        const list = await repository.insertCostList(tx, { content_hash: hash, name: valid.name, manufacturer: valid.manufacturer, file_name: valid.fileName, currency: valid.currency, total_products: preview.length, created_products: created });
+        const items = [];
+        for (const [index, row] of preview.entries()) {
+            let productId = row.product_id;
+            if (!productId) {
+                const product = await repository.insertCatalogProduct(tx, { name: row.name, sku: row.sku, brand: valid.manufacturer, category: row.category });
+                productId = product.id;
+                await appendAuditEvent(tx, { action: 'product.created', entity: 'products', entity_id: product.id, before: null, after: productSnapshot(product) });
+            }
+            items.push({ batch_id: list.id, product_id: productId, line_no: index + 1, sku: row.sku, name: row.name, category: row.category, amountCents: row.amount === null ? null : unitCostCents(row.amount), disposition: row.disposition });
+        }
+        await repository.insertCostItems(tx, items);
+        await appendAuditEvent(tx, { action: 'cost_price_list.imported', entity: 'cost_price_lists', entity_id: list.id, before: null,
+            after: { name: list.name, currency: list.currency, total: list.total_products, created } });
+        return { success: true as const, id: list.id, total: list.total_products, created };
+    }
+    return {
+        confirmInTransaction,
+        async confirm(actor: Actor, input: PriceListInput, expected: PriceListPreviewRow[]) {
+            authorizeCatalog(actor, 'costs:create');
+            try { return await run(actor, tx => confirmInTransaction(actor, tx, input, expected)); } catch (error) { return catalogError(error); }
+        },
+        async preview(actor: Actor, input: PriceListInput) {
+            authorizeCatalog(actor, 'costs:create');
+            authorizeCatalog(actor, 'products:edit');
+            const valid = parse(input);
+            if (valid.allowNew) authorizeCatalog(actor, 'products:create');
+            return run(actor, async tx => ({ success: true as const, data: previewCatalogImport(valid, await repository.listCatalogProducts(tx)) }));
+        },
+        async list(actor: Actor) {
+            authorizeCatalog(actor, 'costs:read');
+            return run(actor, async tx => {
+                const { rows, total } = await repository.listCostLists(tx);
+                return { success: true as const, total, data: rows.map(row => ({ id: row.id, name: row.name, manufacturer: row.manufacturer,
+                    file_name: row.file_name, currency: row.currency, uploaded_at: row.created_at.toISOString(), total_products: row.total_products, created_products: row.created_products })) };
+            });
+        },
+        async items(actor: Actor, id: string) {
+            authorizeCatalog(actor, 'costs:read');
+            return run(actor, async tx => ({ success: true as const, data: await repository.listCostItems(tx, id) }));
+        },
+        async references(actor: Actor, id: string) {
+            authorizeCatalog(actor, 'costs:read');
+            return run(actor, async tx => {
+                const { product, batches, items, total } = await repository.listSupplierReferences(tx, id);
+                const result = assembleSupplierCostReferences(product.organization_id, id, batches, items);
+                return { success: true as const, data: result.references, matched: result.matched, scanned: batches.length, total };
+            });
+        },
     };
-    if (message && Object.prototype.hasOwnProperty.call(known, message)) return known[message];
-    if (value?.code === '23505') {
-        return 'Não foi possível registrar um SKU. Revise a planilha e o catálogo; nenhum item foi importado.';
-    }
-    if (value?.code === '55P03' || value?.code === '40001') {
-        return 'O catálogo está sendo alterado. Tente novamente após gerar uma nova prévia.';
-    }
-    return 'Não foi possível confirmar a operação. Consulte o histórico ou tente novamente com a mesma prévia.';
-}
-
-export async function getPriceLists() {
-    const { organizationId } = await requirePermission('costs:read');
-    try {
-        const db = createAdminClient();
-        const { data, count, error } = await db
-            .from('crm_price_list_batches')
-            .select('id,name,manufacturer,file_name,currency,uploaded_at,total_products,created_products', {
-                count: 'exact',
-            })
-            .eq('organization_id', organizationId)
-            .order('uploaded_at', { ascending: false })
-            .order('id')
-            .limit(100);
-        if (error || !data || count === null || data.length !== Math.min(count, 100)) {
-            throw new Error('CRM_PRICE_LIST_READ');
-        }
-        return { success: true as const, data: data as PriceListSummary[], total: count };
-    } catch {
-        return { success: false as const, error: unavailable };
-    }
-}
-
-export async function getPriceListItems(id: string) {
-    const { organizationId } = await requirePermission('costs:read');
-    try {
-        if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) {
-            throw new Error('CRM_PRICE_LIST_INVALID');
-        }
-        const db = createAdminClient();
-        const batch = await db
-            .from('crm_price_list_batches')
-            .select('id,total_products')
-            .eq('organization_id', organizationId)
-            .eq('id', id)
-            .maybeSingle();
-        if (batch.error || !batch.data) throw new Error('CRM_PRICE_LIST_READ');
-        const { data, count, error } = await db
-            .from('crm_price_list_items')
-            .select('sku,name,category,amount,product_id,disposition', { count: 'exact' })
-            .eq('organization_id', organizationId)
-            .eq('batch_id', id)
-            .order('line_no')
-            .limit(500);
-        if (error || !data || count !== batch.data.total_products || data.length !== count) {
-            throw new Error('CRM_PRICE_LIST_READ');
-        }
-        return { success: true as const, data: data as PriceListItem[] };
-    } catch {
-        return { success: false as const, error: unavailable };
-    }
-}
-
-/** Same cost-access permission as supplier-list history; tenant and product
- * identity are checked before reading any supplier costs. */
-export async function getSupplierCostReferences(productId: string) {
-    const { organizationId } = await requirePermission('costs:read');
-    try {
-        if (
-            typeof productId !== 'string' ||
-            !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId)
-        ) {
-            throw new Error('SUPPLIER_PRODUCT');
-        }
-        const db = createAdminClient();
-        const product = await db
-            .from('products')
-            .select('id,organization_id')
-            .eq('organization_id', organizationId)
-            .eq('id', productId)
-            .maybeSingle();
-        if (
-            product.error ||
-            product.data?.id !== productId ||
-            product.data.organization_id !== organizationId
-        ) {
-            throw new Error('SUPPLIER_PRODUCT');
-        }
-        const batches = await db
-            .from('crm_price_list_batches')
-            .select('id,organization_id,name,manufacturer,currency,uploaded_at', { count: 'exact' })
-            .eq('organization_id', organizationId)
-            .in('currency', ['BRL', 'USD'])
-            .order('uploaded_at', { ascending: false })
-            .order('id', { ascending: false })
-            .limit(SUPPLIER_BATCH_LIMIT);
-        if (
-            batches.error ||
-            !batches.data ||
-            batches.count === null ||
-            batches.data.length !== Math.min(batches.count, SUPPLIER_BATCH_LIMIT) ||
-            batches.data.some((batch) => batch.organization_id !== organizationId)
-        ) {
-            throw new Error('SUPPLIER_READ');
-        }
-        if (!batches.data.length) {
-            return {
-                success: true as const,
-                data: [],
-                matched: 0,
-                scanned: 0,
-                total: batches.count,
-            };
-        }
-        const items = await db
-            .from('crm_price_list_items')
-            .select('batch_id,organization_id,product_id,amount', { count: 'exact' })
-            .eq('organization_id', organizationId)
-            .eq('product_id', productId)
-            .in(
-                'batch_id',
-                batches.data.map((batch) => batch.id),
-            )
-            .not('amount', 'is', null)
-            .limit(SUPPLIER_BATCH_LIMIT);
-        if (items.error || !items.data || items.count !== items.data.length) {
-            throw new Error('SUPPLIER_READ');
-        }
-        const projection = assembleSupplierCostReferences(
-            organizationId,
-            productId,
-            batches.data,
-            items.data,
-        );
-        return {
-            success: true as const,
-            data: projection.references,
-            matched: projection.matched,
-            scanned: batches.data.length,
-            total: batches.count,
-        };
-    } catch {
-        return {
-            success: false as const,
-            error: 'Não foi possível consultar as referências de custo.',
-        };
-    }
-}
-
-export async function previewPriceListAction(input: unknown) {
-    try {
-        const { organizationId, userId } = await requirePermission('products:edit');
-        const valid = validatePriceListInput(input);
-        if (!valid) return { success: false as const, error: 'Dados da importação inválidos.' };
-        if (valid.allowNew) await requirePermission('products:create');
-        const { data, error } = await createAdminClient().rpc('crm_preview_price_list', {
-            p_org: organizationId,
-            p_actor: userId,
-            p_input: valid,
-        });
-        if (error) throw error;
-        if (
-            !Array.isArray(data) ||
-            data.length !== valid.rows.length ||
-            data.some(
-                (v, i) =>
-                    v?.sku !== valid.rows[i].sku ||
-                    v?.amount !== valid.rows[i].amount ||
-                    typeof v?.disposition !== 'string' ||
-                    !['existing', 'create'].includes(v.disposition),
-            )
-        ) {
-            throw new Error('CRM_PRICE_LIST_READ');
-        }
-        return { success: true as const, data: data as PriceListPreviewRow[] };
-    } catch (error) {
-        return { success: false as const, error: publicError(error) };
-    }
-}
-
-export async function confirmPriceListAction(input: unknown, expected: unknown, requestId: unknown) {
-    try {
-        const { organizationId, userId } = await requireAuditedAdminAction('products.pricelist.update');
-        const valid = validatePriceListInput(input);
-        if (
-            !valid ||
-            !validRequestId(requestId) ||
-            !Array.isArray(expected) ||
-            expected.length !== valid.rows.length ||
-            new TextEncoder().encode(JSON.stringify(expected)).length > 450000
-        ) {
-            return { success: false as const, error: 'Prévia inválida. Gere uma nova prévia.' };
-        }
-        if (valid.allowNew) await requirePermission('products:create');
-        const { data, error } = await createAdminClient().rpc('crm_import_price_list', {
-            p_org: organizationId,
-            p_actor: userId,
-            p_request: requestId,
-            p_input: valid,
-            p_expected: expected,
-        });
-        if (error) throw error;
-        if (
-            data?.success !== true ||
-            typeof data.id !== 'string' ||
-            data.total !== valid.rows.length ||
-            typeof data.created !== 'number' ||
-            !Number.isInteger(data.created) ||
-            data.created < 0 ||
-            data.created > data.total
-        ) {
-            throw new Error('CRM_PRICE_LIST_RECEIPT');
-        }
-        return {
-            success: true as const,
-            id: data.id as string,
-            total: data.total as number,
-            created: data.created as number,
-        };
-    } catch (error) {
-        return { success: false as const, error: publicError(error) };
-    }
 }

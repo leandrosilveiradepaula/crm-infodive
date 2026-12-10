@@ -21,7 +21,6 @@ vi.mock('../../src/lib/admin-audit', () => ({
 }));
 
 import * as GoalsCommissionsService from '../../src/services/GoalsCommissionsService';
-import * as PriceListService from '../../src/services/PriceListService';
 import { getOrCreateDealRoom } from '../../src/services/DealRoomService';
 import { fetchPublicRoomData } from '../../src/services/PublicDealRoomService';
 import * as ThemeService from '../../src/services/ThemeService';
@@ -31,9 +30,6 @@ const USER = '11111111-1111-4111-8111-111111111111';
 const OTHER_USER = '22222222-2222-4222-8222-222222222222';
 const ORG = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const DEAL_ID = '33333333-3333-4333-8333-333333333333';
-const BATCH_ID = '44444444-4444-4444-8444-444444444444';
-const PRODUCT_ID = '55555555-5555-4555-8555-555555555555';
-const REQUEST_ID = '66666666-6666-4666-8666-666666666666';
 const SCENARIO_ID = '12121212-1212-4212-8212-121212121212';
 const CAMPAIGN_ID = '13131313-1313-4313-8313-131313131313';
 
@@ -362,168 +358,6 @@ describe('Extracted backend services coverage', () => {
             // grossMargin = (1000 - 500) * 2 = 1000; netMargin = 1000 * 0.8 = 800; rate = 10% => 80
             expect(db.rpcCalls[2].params.p_value).toBeCloseTo(80, 5);
             expect(db.rpcCalls[2].params.p_token).toBe('tok-valid');
-        });
-    });
-
-    describe('PriceListService', () => {
-        it('lists price list batches and verifies exact batch item counts', async () => {
-            setupMockDb({
-                tables: {
-                    crm_price_list_batches: [
-                        {
-                            data: [
-                                {
-                                    id: BATCH_ID,
-                                    name: 'Tabela Q4',
-                                    manufacturer: 'Cisco',
-                                    file_name: 'cisco.csv',
-                                    currency: 'USD',
-                                    uploaded_at: '2026-11-15T10:00:00Z',
-                                    total_products: 1,
-                                    created_products: 0,
-                                },
-                            ],
-                            count: 1,
-                            error: null,
-                        },
-                        { data: { id: BATCH_ID, total_products: 1 }, error: null },
-                    ],
-                    crm_price_list_items: [
-                        {
-                            data: [
-                                {
-                                    sku: 'SW-100',
-                                    name: 'Switch',
-                                    category: 'Hardware',
-                                    amount: '450.00',
-                                    product_id: PRODUCT_ID,
-                                    disposition: 'existing',
-                                },
-                            ],
-                            count: 1,
-                            error: null,
-                        },
-                    ],
-                },
-            });
-
-            const lists = await PriceListService.getPriceLists();
-            expect(lists).toEqual({
-                success: true,
-                total: 1,
-                data: expect.arrayContaining([expect.objectContaining({ id: BATCH_ID })]),
-            });
-
-            const items = await PriceListService.getPriceListItems(BATCH_ID);
-            expect(items).toEqual({
-                success: true,
-                data: [expect.objectContaining({ sku: 'SW-100', amount: '450.00' })],
-            });
-
-            const badId = await PriceListService.getPriceListItems('invalid-id');
-            expect(badId).toEqual({ success: false, error: 'Não foi possível consultar as tabelas de preço.' });
-        });
-
-        it('assembles supplier cost references for a tenant-owned product', async () => {
-            setupMockDb({
-                tables: {
-                    products: [{ data: { id: PRODUCT_ID, organization_id: ORG }, error: null }],
-                    crm_price_list_batches: [
-                        {
-                            data: [
-                                {
-                                    id: BATCH_ID,
-                                    organization_id: ORG,
-                                    name: 'Lista Nov',
-                                    manufacturer: 'Cisco',
-                                    currency: 'USD',
-                                    uploaded_at: '2026-11-20T12:00:00Z',
-                                },
-                            ],
-                            count: 1,
-                            error: null,
-                        },
-                    ],
-                    crm_price_list_items: [
-                        {
-                            data: [
-                                {
-                                    batch_id: BATCH_ID,
-                                    organization_id: ORG,
-                                    product_id: PRODUCT_ID,
-                                    amount: '320.50',
-                                },
-                            ],
-                            count: 1,
-                            error: null,
-                        },
-                    ],
-                },
-            });
-
-            const refs = await PriceListService.getSupplierCostReferences(PRODUCT_ID);
-            expect(refs).toEqual({
-                success: true,
-                matched: 1,
-                scanned: 1,
-                total: 1,
-                data: [
-                    {
-                        batchId: BATCH_ID,
-                        listName: 'Lista Nov',
-                        manufacturer: 'Cisco',
-                        currency: 'USD',
-                        amount: '320.50',
-                        uploadedAt: '2026-11-20T12:00:00Z',
-                    },
-                ],
-            });
-        });
-
-        it('previews and confirms price-list imports with permission checks', async () => {
-            const validInput = {
-                name: 'Import Nov',
-                manufacturer: 'Cisco',
-                fileName: 'nov.csv',
-                currency: 'USD',
-                allowNew: true,
-                rows: [{ sku: 'SW-1', name: 'Switch', category: 'Hardware', amount: '125.00' }],
-            };
-
-            setupMockDb({
-                rpc: {
-                    crm_preview_price_list: [
-                        {
-                            data: [
-                                {
-                                    sku: 'SW-1',
-                                    name: 'Switch',
-                                    category: 'Hardware',
-                                    amount: '125.00',
-                                    product_id: null,
-                                    catalog_name: null,
-                                    disposition: 'create',
-                                },
-                            ],
-                            error: null,
-                        },
-                    ],
-                    crm_import_price_list: [
-                        { data: { success: true, id: BATCH_ID, total: 1, created: 1 }, error: null },
-                    ],
-                },
-            });
-
-            const preview = await PriceListService.previewPriceListAction(validInput);
-            expect(preview.success).toBe(true);
-            expect(mocked.requirePermission).toHaveBeenCalledWith('products:create');
-
-            const confirmed = await PriceListService.confirmPriceListAction(
-                validInput,
-                preview.success ? preview.data : [],
-                REQUEST_ID,
-            );
-            expect(confirmed).toEqual({ success: true, id: BATCH_ID, total: 1, created: 1 });
         });
     });
 

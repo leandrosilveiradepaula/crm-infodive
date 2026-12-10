@@ -14,9 +14,11 @@ const mocks = vi.hoisted(() => ({
     getOrganization: vi.fn(),
     requirePermission: vi.fn(),
     readOperationalReadiness: vi.fn(),
+    redirect: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
+    redirect: mocks.redirect,
     usePathname: () => mocks.pathname,
     useRouter: () => ({
         refresh: mocks.routerRefresh,
@@ -110,8 +112,8 @@ import { Sidebar } from '@/components/layout/Sidebar';
 import { Header } from '@/components/layout/Header';
 import { SettingsClientPage } from '@/app/(dashboard)/settings/client-page';
 import { NewAutomationModal } from '@/components/automations/NewAutomationModal';
-import * as priceListApiClient from '@/api-clients/price-lists';
 import * as priceListBackApi from '@crm/back/api/price-lists';
+import PriceListsPage from '@/app/(dashboard)/price-lists/page';
 import { GET as getHealthRoute } from '@/app/api/health/route';
 
 const LIVE_MENU_ROUTES = new Set([
@@ -123,7 +125,6 @@ const LIVE_MENU_ROUTES = new Set([
     '/activities',
     '/sales',
     '/products',
-    '/price-lists',
     '/inbox',
     '/automations',
     '/reports',
@@ -239,30 +240,19 @@ describe('Story 2.4 — Facades, legacy redirects, and dead code removed', () =>
         }
     });
 
-    it('removes legacy price-list actions from both client and back API and returns 404 on RPC dispatch', async () => {
+    it('redirects the old cost-list area to the unified catalog', () => {
+        PriceListsPage();
+        expect(mocks.redirect).toHaveBeenCalledWith('/products');
+    });
+
+    it('returns 404 for legacy price-list actions on RPC dispatch', async () => {
         const legacyActions = [
             'importPriceListAction',
             'saveTemplateAction',
             'getTemplateAction',
             'deletePriceListAction',
         ];
-        const activeActions = [
-            'getPriceLists',
-            'getPriceListItems',
-            'getSupplierCostReferences',
-            'previewPriceListAction',
-            'confirmPriceListAction',
-        ];
-
-        for (const action of activeActions) {
-            expect(typeof (priceListApiClient as Record<string, unknown>)[action]).toBe('function');
-            expect(typeof (priceListBackApi as Record<string, unknown>)[action]).toBe('function');
-        }
-
         for (const action of legacyActions) {
-            expect(action in priceListApiClient).toBe(false);
-            expect(action in priceListBackApi).toBe(false);
-
             const response = await priceListBackApi.handlePriceListsApi(
                 new Request('http://localhost/api/crm/price-lists', {
                     method: 'POST',
