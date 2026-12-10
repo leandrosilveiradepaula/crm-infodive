@@ -212,4 +212,25 @@ describe('Leads management UI (Story 5.4)', () => {
             'all', 'Novo', 'Qualificado', 'Convertido', 'Perdido',
         ]);
     });
+
+    it('hides forbidden seller actions and keeps conversion unavailable for new-database leads', async () => {
+        mocks.permissions = new Set(['leads:read', 'leads:create', 'leads:edit']);
+        const user = userEvent.setup();
+        render(<LeadsClientPage />);
+        await screen.findByText('Ana Inicial');
+        expect(screen.getByText('A conversão de leads está temporariamente indisponível.')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'Ações do lead Ana Inicial' }));
+        expect(await screen.findByRole('menuitem', { name: 'Editar lead Ana Inicial' })).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', { name: 'Excluir lead Ana Inicial' })).toBeNull();
+        expect(screen.getByRole('menuitem', { name: 'Converter lead Ana Inicial' })).toHaveAttribute('data-disabled');
+
+        await user.keyboard('{Escape}');
+        await user.click(screen.getByRole('button', { name: 'Visualização em cards' }));
+        expect(screen.getByRole('button', { name: 'Converter' })).toBeDisabled();
+        await user.click(screen.getByRole('button', { name: 'Ações do lead Ana Inicial' }));
+        expect(await screen.findByRole('menuitem', { name: 'Editar' })).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', { name: 'Excluir' })).toBeNull();
+        expect(mocks.convertLeadToDeal).not.toHaveBeenCalled();
+    });
 });

@@ -30,8 +30,8 @@ export function LeadCard({ lead, canEdit = true, canDelete = true, onEdit, onDel
             <CardContent className="p-3 relative z-10">
                 <div className="absolute top-2 right-2">
                     <RowActionsMenu label={`Ações do lead ${lead.contact_name || lead.company || ''}`} actions={[
-                        {label:'Editar',icon:Edit,disabled:!canEdit || lead.status === 'Convertido',onAction:()=>onEdit(lead)},
-                        {label:'Excluir',icon:Trash2,destructive:true,disabled:!canDelete || lead.status === 'Convertido',onAction:()=>onDelete(lead)}
+                        canEdit && {label:'Editar',icon:Edit,disabled:lead.status === 'Convertido',onAction:()=>onEdit(lead)},
+                        canDelete && {label:'Excluir',icon:Trash2,destructive:true,disabled:lead.status === 'Convertido',onAction:()=>onDelete(lead)}
                     ]} />
                 </div>
 
@@ -72,18 +72,19 @@ export function LeadCard({ lead, canEdit = true, canDelete = true, onEdit, onDel
                         {lead.status}
                     </Badge>
 
-                    {lead.status !== 'Convertido' ? (
+                    {lead.status !== 'Convertido' ? (canEdit && (
                         <Button
                             size="sm"
                             variant="outline"
-                            disabled={!canEdit || lead.status === 'Perdido'}
+                            // Story 6.2 will enable conversion against the new database.
+                            disabled
                             className="h-6 rounded-[var(--radius-control)] text-primary border-primary/20 hover:bg-primary hover:text-white text-metadata-ui font-semibold ds-case-default tracking-normal transition-all shadow-none px-2"
                             onClick={() => onConvert(lead)}
                         >
                             <CheckCircle className="h-3 w-3 mr-1" />
                             Converter
                         </Button>
-                    ) : (
+                    )) : (
                         <div className="text-foreground text-metadata-ui font-semibold ds-case-default tracking-normal flex items-center bg-success-subtle px-1.5 py-0.5 rounded-[var(--radius-control)] border border-success/20">
                             <CheckCircle className="h-3 w-3 mr-1" />
                             Convertido

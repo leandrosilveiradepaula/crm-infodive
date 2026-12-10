@@ -202,6 +202,10 @@ function LeadsWorkspace({ initialLeads }: LeadsClientPageProps) {
                 )}
             </PageHeader>
 
+            <p className="ds-type-body text-muted-foreground">
+                A conversão de leads está temporariamente indisponível.
+            </p>
+
             <StatsGrid density="directory" items={stats} />
 
             <FilterBar density="directory">
