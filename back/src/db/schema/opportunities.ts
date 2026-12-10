@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, date, index, integer, numeric, pgPolicy, pgRole, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
-import type { OpportunityStage } from '../../contracts/opportunity';
+import type { OpportunityLossReason, OpportunityStage } from '../../contracts/opportunity';
 import { organizations } from './organizations';
 import { profiles } from './profiles';
 import { accounts } from './accounts';
@@ -28,6 +28,8 @@ export const opportunities = pgTable('deals', {
     expected_close_date: date('expected_close_date'),
     won_at: timestamp('won_at', { withTimezone: true }),
     lost_at: timestamp('lost_at', { withTimezone: true }),
+    loss_reason: text('loss_reason').$type<OpportunityLossReason>(),
+    loss_notes: text('loss_notes').notNull().default(''),
     stage_changed_at: timestamp('stage_changed_at', { withTimezone: true }).notNull().defaultNow(),
     revision: integer('revision').notNull().default(1),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -50,6 +52,9 @@ export const opportunities = pgTable('deals', {
         check('deals_close_date_check', sql`(${table.stage} = 'won' AND ${table.won_at} IS NOT NULL AND ${table.lost_at} IS NULL)
             OR (${table.stage} = 'lost' AND ${table.lost_at} IS NOT NULL AND ${table.won_at} IS NULL)
             OR (${table.stage} IN ('qualification','proposal','negotiation') AND ${table.won_at} IS NULL AND ${table.lost_at} IS NULL)`),
+        check('deals_loss_reason_check', sql`${table.loss_reason} IN ('price', 'competitor', 'feature', 'timing', 'ghosted', 'other')`),
+        check('deals_loss_check', sql`(${table.stage} = 'lost') = (${table.loss_reason} IS NOT NULL)`),
+        check('deals_loss_notes_check', sql`length(${table.loss_notes}) <= 2000`),
         pgPolicy('deals_role_read', { for: 'select', to: app, using: sql`${commercial} OR (${table.organization_id} = ${org} AND ${operations} AND ${table.stage} = 'won')` }),
         pgPolicy('deals_commercial_insert', { for: 'insert', to: app, withCheck: sql`${commercial} AND ${relations} AND ${table.stage} IN ('qualification','proposal','negotiation')` }),
         pgPolicy('deals_commercial_update', { for: 'update', to: app, using: commercial, withCheck: sql`${commercial} AND ${relations}` }),

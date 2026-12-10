@@ -1,11 +1,12 @@
 import { and, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
 import type { ActorTransaction } from '../db/actor';
-import { accounts, opportunities, profiles, type OpportunityRow } from '../db/schema';
+import { accounts, opportunities, opportunityItems, profiles, type OpportunityRow } from '../db/schema';
+import type { OpportunityLossReason } from '../contracts/opportunity';
 import { OPEN_OPPORTUNITY_STAGES } from '../domain/opportunity';
 import { appendAuditEvent } from './audit-events-repository';
 
 const org = sql`NULLIF(current_setting('app.organization_id', true), '')::uuid`;
-export interface OpportunityWithOwner extends OpportunityRow { owner_name: string | null }
+export interface OpportunityWithOwner extends OpportunityRow { owner_name: string | null; has_items: boolean }
 export type OpportunityValues = Pick<OpportunityRow, 'title' | 'company' | 'account_id' | 'description' | 'stage' | 'currency' | 'expected_close_date'> & { value_cents: number };
 function centsToNumeric(cents: number): string {
     return `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
@@ -15,7 +16,10 @@ export function numericToCents(value: string): number {
     return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
 }
 export async function listOpportunities(tx: ActorTransaction, scope: { ownerId?: string; wonOnly?: boolean }) {
-    return tx.select({ ...getTableColumns(opportunities), owner_name: profiles.name }).from(opportunities)
+    return tx.select({ ...getTableColumns(opportunities), owner_name: profiles.name,
+        has_items: sql<boolean>`EXISTS (SELECT 1 FROM ${opportunityItems}
+            WHERE ${opportunityItems.deal_id} = ${opportunities.id} AND ${opportunityItems.organization_id} = ${org})`,
+    }).from(opportunities)
         .leftJoin(profiles, eq(opportunities.owner_id, profiles.id))
         .where(and(eq(opportunities.organization_id, org),
             scope.ownerId ? eq(opportunities.owner_id, scope.ownerId) : undefined,
@@ -29,6 +33,16 @@ export async function listWonOpportunities(tx: ActorTransaction, scope: { ownerI
             scope.ownerId ? eq(opportunities.owner_id, scope.ownerId) : undefined));
     // deals_close_date_check guarantees won_at on every won row.
     return rows.map((row) => ({ won_at: row.won_at!, currency: row.currency, value_cents: numericToCents(row.value) }));
+}
+export async function findOpportunity(tx: ActorTransaction, id: string) {
+    const [row] = await tx.select().from(opportunities)
+        .where(and(eq(opportunities.organization_id, org), eq(opportunities.id, id)));
+    return row;
+}
+export async function opportunityHasItems(tx: ActorTransaction, id: string): Promise<boolean> {
+    const [row] = await tx.select({ id: opportunityItems.id }).from(opportunityItems)
+        .where(and(eq(opportunityItems.organization_id, org), eq(opportunityItems.deal_id, id))).limit(1);
+    return Boolean(row);
 }
 export async function lockOpportunity(tx: ActorTransaction, id: string) {
     const [row] = await tx.select().from(opportunities)
@@ -65,6 +79,14 @@ export async function updateOpportunityRow(tx: ActorTransaction, previous: Oppor
     if (row) await auditOpportunity(tx, 'opportunity.updated', previous, row);
     return row;
 }
+export async function markOpportunityLost(tx: ActorTransaction, previous: OpportunityRow, loss: { reason: OpportunityLossReason; notes: string }, now: Date) {
+    const [row] = await tx.update(opportunities).set({ stage: 'lost', lost_at: now, stage_changed_at: now,
+        loss_reason: loss.reason, loss_notes: loss.notes, revision: previous.revision + 1, updated_at: now,
+    }).where(and(eq(opportunities.organization_id, org), eq(opportunities.id, previous.id),
+        eq(opportunities.revision, previous.revision), eq(opportunities.stage, previous.stage))).returning();
+    if (row) await auditOpportunity(tx, 'opportunity.lost', previous, row);
+    return row;
+}
 export async function deleteOpportunityRow(tx: ActorTransaction, previous: OpportunityRow) {
     const [row] = await tx.delete(opportunities).where(and(eq(opportunities.organization_id, org),
         eq(opportunities.id, previous.id), eq(opportunities.revision, previous.revision))).returning();
@@ -75,6 +97,7 @@ async function auditOpportunity(tx: ActorTransaction, action: string, before: Op
     const snapshot = (row: OpportunityRow | null) => row ? {
         stage: row.stage, owner_id: row.owner_id, account_id: row.account_id,
         value_cents: numericToCents(row.value), currency: row.currency, revision: row.revision,
+        ...(row.loss_reason ? { loss_reason: row.loss_reason, lost_at: row.lost_at!.toISOString() } : {}),
     } : null;
     await appendAuditEvent(tx, { action, entity: 'deals', entity_id: (after ?? before)!.id,
         before: snapshot(before), after: snapshot(after) });
