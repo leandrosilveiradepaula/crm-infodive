@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-08-2026 12:00
-last_updated: 12-10-2026 18:25
+last_updated: 12-10-2026 19:10
 project: crm-infodive-leandro
 project_key: NOKEY
 tracking_system: file-system
@@ -80,11 +80,11 @@ development_status:
   epic-6: in-progress
   6-1-oportunidades-e-funil-na-base-nova: done
   6-2-conversão-de-lead: done
-  6-3-itens-com-preço-calculado-no-servidor: in-progress
-  6-4-importação-de-itens-de-cotação: backlog
-  6-5-ganhar-oportunidade: backlog
-  6-6-perder-oportunidade: in-progress
-  6-7-atividade-automática-ao-criar-ou-mudar-etapa: backlog
+  6-3-itens-com-preço-calculado-no-servidor: done
+  6-4-importação-de-itens-de-cotação: done
+  6-5-ganhar-oportunidade: in-progress
+  6-6-perder-oportunidade: done
+  6-7-atividade-automática-ao-criar-ou-mudar-etapa: done
   6-8-valor-único-da-oportunidade-bloqueada-até-a-p2: backlog
   epic-6-retrospective: optional
 
@@ -110,14 +110,14 @@ development_status:
   9-3-marcar-comissão-como-paga: backlog
   9-4-extrato-de-comissões: backlog
   9-5-metas-por-vendedor: done
-  9-6-campanhas: in-progress
-  9-7-planejamento-financeiro-no-back: backlog
+  9-6-campanhas: done
+  9-7-planejamento-financeiro-no-back: in-progress
   epic-9-retrospective: optional
 
   epic-10: in-progress
   10-1-painel-único-no-servidor: backlog
   10-2-exportação-csv: backlog
-  10-3-atividades-e-lembretes: in-progress
+  10-3-atividades-e-lembretes: done
   10-4-conexão-do-outlook-com-consentimento-separado: done
   10-5-caixa-de-e-mail-no-crm: done
   10-6-sugestão-de-contatos-pelo-e-mail: backlog
