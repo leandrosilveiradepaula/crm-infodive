@@ -2,13 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/api-clients/contacts', () => ({
-    getContactSuggestions: vi.fn(async () => []),
-    getAccountsForSelect: vi.fn(async () => []),
-    rejectContactSuggestion: vi.fn(),
-    ignoreContactForever: vi.fn(),
-    approveContactSuggestion: vi.fn(),
-}));
+vi.mock('@/components/email/ContactSuggestionsWidget', () => ({ ContactSuggestionsWidget: () => null }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 import { ComposeEmailModal } from '@/components/email/ComposeEmailModal';

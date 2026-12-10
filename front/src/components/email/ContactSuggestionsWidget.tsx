@@ -1,14 +1,25 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import type { ContactSuggestion } from '@crm/back/contracts/contact-suggestion';
+import { getSimpleAccounts } from '@/api-clients/customers';
+import { approveContactSuggestion, getContactSuggestions, ignoreContactSender, rejectContactSuggestion } from '@/api-clients/mail';
 import { Button } from '@/components/ui/button';
-import { getContactSuggestions, ignoreContactForever, rejectContactSuggestion, type ContactSuggestionRecord } from '@/api-clients/contacts';
+import { NativeSelect } from '@/components/ui/native-select';
+import { usePermissions } from '@/hooks/usePermissions';
+
+type AccountOption = { id: string; name: string };
+const errorMessage = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
 
 export function ContactSuggestionsWidget({ showEmptyState = false }: { showEmptyState?: boolean }) {
-    const [suggestions, setSuggestions] = useState<ContactSuggestionRecord[]>([]);
+    const { can } = usePermissions();
+    const [suggestions, setSuggestions] = useState<ContactSuggestion[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [pending, setPending] = useState<string | null>(null);
+    const [approving, setApproving] = useState<string | null>(null);
+    const [accounts, setAccounts] = useState<AccountOption[] | null>(null);
+    const [accountId, setAccountId] = useState('');
     const load = useCallback(async () => {
         setLoading(true); setError(null);
         try { setSuggestions(await getContactSuggestions()); }
@@ -16,31 +27,48 @@ export function ContactSuggestionsWidget({ showEmptyState = false }: { showEmpty
         finally { setLoading(false); }
     }, []);
     useEffect(() => { void load(); }, [load]);
-    async function resolve(suggestion: ContactSuggestionRecord, ignore: boolean) {
+
+    async function startApproval(id: string) {
+        setApproving(id); setAccountId(''); setError(null);
+        if (accounts) return;
+        try { setAccounts(await getSimpleAccounts()); }
+        catch { setApproving(null); setError('Não foi possível consultar as Contas.'); }
+    }
+
+    async function resolve(id: string, decide: () => Promise<unknown>) {
         if (pending) return;
-        setPending(suggestion.id); setError(null);
+        setPending(id); setError(null);
         try {
-            if (ignore) await ignoreContactForever(suggestion.id, suggestion.email ?? '');
-            else await rejectContactSuggestion(suggestion.id);
-            setSuggestions(previous => previous.filter(item => item.id !== suggestion.id));
-        } catch { setError('Não foi possível confirmar a alteração da sugestão.'); }
+            await decide();
+            setSuggestions(previous => previous.filter(item => item.id !== id));
+            setApproving(null);
+        } catch (failure) { setError(errorMessage(failure, 'Não foi possível confirmar a alteração da sugestão.')); }
         finally { setPending(null); }
     }
+
     if (loading) return showEmptyState ? <p role="status">Consultando sugestões de contato…</p> : null;
     return <div className="space-y-3">
-        {error && <div role="alert" className="space-y-2 text-destructive-readable"><p>{error}</p><Button type="button" variant="outline" onClick={() => void load()}>Tentar novamente</Button></div>}
+        {error && <div role="alert" className="space-y-2 text-destructive-readable"><p>{error}</p><Button type="button" variant="outline" onClick={() => void load()}>Atualizar lista</Button></div>}
         {suggestions.length === 0 && showEmptyState && !error && <p role="status">Nenhuma sugestão de contato pendente.</p>}
-        {suggestions.length > 0 && <>
-            {/* A Story 10.6 reabilita a aprovação ao portar sugestões para a base nova. */}
-            <p className="text-body-ui text-muted-foreground">A aprovação de sugestões volta em breve. Cadastre contatos dentro da Conta.</p>
-            <ul className="space-y-2">{suggestions.map(suggestion => <li key={suggestion.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-panel)] border border-border p-3">
-                <div><p className="text-body-ui">{suggestion.name || 'Sem nome'}</p><p className="text-metadata-ui text-muted-foreground">{suggestion.email}</p></div>
-                <div className="flex flex-wrap gap-2">
-                    <Button disabled aria-label={`Aprovar sugestão de ${suggestion.name || 'contato'} indisponível; a aprovação volta em breve`}>Aprovar</Button>
-                    <Button variant="outline" disabled={pending !== null} onClick={() => void resolve(suggestion, false)}>Rejeitar</Button>
-                    <Button variant="outline" disabled={pending !== null || !suggestion.email} onClick={() => void resolve(suggestion, true)}>Ignorar para sempre</Button>
-                </div>
-            </li>)}</ul>
-        </>}
+        {suggestions.length > 0 && <ul className="space-y-2">{suggestions.map(({ id, name, email }) => <li key={id} className="space-y-2 rounded-[var(--radius-panel)] border border-border p-3">
+            <div className="min-w-0 break-words"><p className="text-body-ui">{name}</p><p className="text-metadata-ui text-muted-foreground">{email}</p></div>
+            <div className="flex flex-wrap gap-2">
+                {can('contacts:create') && <Button disabled={pending !== null} aria-label={`Aprovar sugestão de ${name}`} aria-expanded={approving === id} onClick={() => void startApproval(id)}>Aprovar</Button>}
+                <Button variant="outline" disabled={pending !== null} aria-label={`Rejeitar sugestão de ${name}`} onClick={() => void resolve(id, () => rejectContactSuggestion(id))}>Rejeitar</Button>
+                <Button variant="outline" disabled={pending !== null} aria-label={`Ignorar para sempre ${name}`} onClick={() => void resolve(id, () => ignoreContactSender(id))}>Ignorar para sempre</Button>
+            </div>
+            {approving === id && (accounts === null
+                ? <p role="status" className="text-metadata-ui text-muted-foreground">Consultando Contas…</p>
+                : accounts.length === 0
+                    ? <p role="status" className="text-metadata-ui text-muted-foreground">Cadastre uma Conta antes de aprovar.</p>
+                    : <div className="flex flex-wrap items-center gap-2">
+                        <NativeSelect className="ds-type-control w-full h-[var(--ds-control-height-default)] rounded-[var(--radius-control)] border border-input bg-surface-raised px-[var(--ds-control-padding-field)]" aria-label={`Conta do contato ${name}`} value={accountId} onChange={event => setAccountId(event.target.value)}>
+                            <option value="">Escolha a Conta</option>
+                            {accounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
+                        </NativeSelect>
+                        <Button disabled={!accountId || pending !== null} onClick={() => void resolve(id, () => approveContactSuggestion({ id, account_id: accountId }))}>Criar contato</Button>
+                        <Button variant="outline" disabled={pending !== null} onClick={() => setApproving(null)}>Cancelar</Button>
+                    </div>)}
+        </li>)}</ul>}
     </div>;
 }
