@@ -71,6 +71,13 @@
       "when": 1796859292708,
       "tag": "0009_resolve_actor_record_login",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796902734942,
+      "tag": "0010_catalog",
+      "breakpoints": true
     }
   ]
 }

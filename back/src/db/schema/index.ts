@@ -12,3 +12,5 @@ export {
     authVerification,
     betterAuthDrizzleSchema,
 } from './auth';
+
+export { products, costPriceLists, costPriceListItems, type CatalogProductRow } from './catalog';
