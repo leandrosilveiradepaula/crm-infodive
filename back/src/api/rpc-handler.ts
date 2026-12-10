@@ -40,7 +40,7 @@ type OperationDefinition<TSchema extends z.ZodType<unknown[]>> = {
  * entry when that domain declares its contracts; new domains require schemas. */
 const legacyDomainOwners: Readonly<Record<string, string>> = {
     activities: 'Story 10.3', contacts: 'Story 5.2', theme: 'Story 4.5',
-    goals: 'Epic 9', products: 'Story 5.5', 'price-lists': 'Story 5.5',
+    goals: 'Epic 9',
     dashboard: 'Story 10.1', leads: 'Story 6.2 (conversion)', pipeline: 'Epic 6',
     settings: 'Stories 4.4/4.5', reports: 'Story 10.2', customers: 'Story 5.1',
     proposals: 'Epic 7', sales: 'Epic 8', 'deal-room': 'Story 7.3',

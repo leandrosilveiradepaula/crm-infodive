@@ -7,7 +7,8 @@ import { ProductsTable } from '@/components/products/ProductsTable';
 import { Button } from '@/components/ui/button';
 import { Plus, Package, Layers, Shield, Tag } from 'lucide-react';
 import { deleteProduct, duplicateProduct } from '@/api-clients/products';
-import { useRouter } from 'next/navigation';
+import { useProducts } from '@/hooks/useProducts';
+import { CostPriceLists } from '@/components/products/CostPriceLists';
 import { ProductFormModal } from '@/components/products/ProductFormModal';
 import { ViewToggle, type ViewMode } from '@/components/ui/ViewToggle';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -18,13 +19,9 @@ import { DirectoryResults } from '@/components/layout/DirectoryResults';
 import { WorkspaceFrame, DirectoryCardGrid } from '@/components/layout/WorkspaceComposition';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 
-interface ProductsClientPageProps {
-    initialProducts: Product[];
-    manufacturers: { id: string, name: string }[];
-}
-
-export default function ProductsClientPage({ initialProducts, manufacturers }: ProductsClientPageProps) {
-    const router = useRouter();
+export default function ProductsClientPage() {
+    const { products: initialProducts, loading, error, retry } = useProducts();
+    const manufacturers = [...new Set(initialProducts.map(product => product.brand))].sort().map(name => ({ id: name, name }));
     const {can}=usePermissions();
     const [mutationError,setMutationError]=useState<string|null>(null);
     const [searchTerm, setSearchTerm] = useState('');
@@ -63,7 +60,7 @@ export default function ProductsClientPage({ initialProducts, manufacturers }: P
         try {
             const result=await deleteProduct(id);
             if(result.success!==true){setMutationError(result.error||'Exclusão não confirmada.');return;}
-            router.refresh();
+            retry();
         } catch {setMutationError('Não foi possível excluir o produto.');}
     };
 
@@ -73,7 +70,7 @@ export default function ProductsClientPage({ initialProducts, manufacturers }: P
         try {
             const result=await duplicateProduct(product.id);
             if(result.success!==true){setMutationError(result.error||'Duplicação não confirmada.');return;}
-            router.refresh();
+            retry();
         }catch{setMutationError('Não foi possível duplicar o produto.');}
     };
 
@@ -132,7 +129,8 @@ export default function ProductsClientPage({ initialProducts, manufacturers }: P
 
     return (
         <WorkspaceFrame>
-            {/* Header */}
+            {loading && <p role="status">Carregando catálogo...</p>}
+            {error && <p role="alert">{error} <Button variant="outline" onClick={retry}>Tentar novamente</Button></p>}
             <PageHeader 
                 title="Catálogo de Produtos" 
                 description="Gerencie o portfólio de hardware, software e serviços."
@@ -221,6 +219,7 @@ export default function ProductsClientPage({ initialProducts, manufacturers }: P
                 />
             )}
 
+            <CostPriceLists onImported={retry} />
             <ProductFormModal
                 open={isModalOpen}
                 onOpenChange={setIsModalOpen}
@@ -229,6 +228,7 @@ export default function ProductsClientPage({ initialProducts, manufacturers }: P
                 existingCategories={existingCategories}
                 existingSubcategories={existingSubcategories}
                 registeredManufacturers={manufacturers}
+                onSaved={retry}
             />
         </WorkspaceFrame>
     );

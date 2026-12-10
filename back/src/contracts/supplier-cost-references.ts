@@ -1,4 +1,4 @@
-import { validAmount, type PriceListCurrency } from './price-list-import';
+import type { PriceListCurrency } from './price-list-import';
 
 export const SUPPLIER_BATCH_LIMIT = 100;
 export const SUPPLIER_REFERENCE_LIMIT = 5;
@@ -39,7 +39,8 @@ export function assembleSupplierCostReferences(org: string, productId: string, b
             refs.has(item.batch_id)) throw Error('SUPPLIER_SCOPE');
         if (item.amount === null) continue;
         const amount = String(item.amount);
-        if (!validAmount(amount) || !batch.currency) throw Error('SUPPLIER_AMOUNT');
+        // Stored numeric(14,2) may gain an integer digit when input rounds up.
+        if (!/^(?:0|[1-9]\d{0,11})(?:\.\d{1,4})?$/.test(amount) || !/[1-9]/.test(amount) || !batch.currency) throw Error('SUPPLIER_AMOUNT');
         refs.set(batch.id, {batchId:batch.id,listName:batch.name,manufacturer:batch.manufacturer,
             currency:batch.currency,amount,uploadedAt:batch.uploaded_at});
     }
