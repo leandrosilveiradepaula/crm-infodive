@@ -1,6 +1,6 @@
 import type { OpportunityRecord, OpportunityStage, OpportunityStageDefinition, OpportunityTotals } from '../contracts/opportunity';
 import { CrmApiError } from '../contracts/api-rpc';
-import { divideRoundHalfUp } from './money';
+import { roundCommissionRatio } from './commission';
 
 export const OPPORTUNITY_STAGES: readonly OpportunityStageDefinition[] = Object.freeze([
     { id: 'qualification', label: 'Qualificação', probability: 30 },
@@ -60,6 +60,6 @@ export function totalOpportunities(deals: readonly Pick<OpportunityRecord, 'stag
             total += BigInt(row.value_cents);
             weighted += BigInt(row.value_cents) * BigInt(opportunityProbability(row.stage));
         }
-        return [{ currency, total_cents: Number(total), weighted_cents: Number(divideRoundHalfUp(weighted, BigInt(100))) }];
+        return [{ currency, total_cents: Number(total), weighted_cents: roundCommissionRatio(weighted, BigInt(100)) }];
     });
 }

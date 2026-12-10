@@ -34,7 +34,7 @@ describe.skipIf(!pgDsn)('opportunities: strict API, RLS parity, revision, audit 
         app = createActorDatabase({ env: { DATABASE_URL: database.roleDsn('crm_app') } });
         database.onCleanup(() => app.close());
         org = randomUUID(); foreignOrg = randomUUID();
-        await ops.query(`INSERT INTO organizations(id,name,slug) VALUES ($1,'Synthetic opportunities',$1::text),($2,'Synthetic foreign',$2::text)`, [org, foreignOrg]);
+        await ops.query(`INSERT INTO organizations(id,name,slug) VALUES ($1,'Synthetic opportunities',$3),($2,'Synthetic foreign',$4)`, [org, foreignOrg, org, foreignOrg]);
         admin = await seedActor(org, 'admin'); seller = await seedActor(org, 'vendedor');
         otherSeller = await seedActor(org, 'vendedor'); operations = await seedActor(org, 'operacoes'); foreign = await seedActor(foreignOrg, 'admin');
         service = createOpportunitiesService({ runWithActor: app.withActor, now: () => clock });
