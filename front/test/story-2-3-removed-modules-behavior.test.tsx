@@ -1,5 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Permission, Role } from '@crm/back/contracts/auth';
 import { permissionsForRole, roleAllowsPermission } from '../../back/src/domain/permission-matrix';
@@ -10,11 +9,6 @@ const mocks = vi.hoisted(() => ({
     pathname: '/settings',
     routerRefresh: vi.fn(),
     signOut: vi.fn<() => Promise<void>>(),
-    createAutomation: vi.fn(),
-    updateAutomation: vi.fn(),
-    toggleAutomation: vi.fn(),
-    deleteAutomation: vi.fn(),
-    getAutomationHistory: vi.fn(),
     getAccountDocuments: vi.fn(),
     uploadAccountDocument: vi.fn(),
     getAccountDocumentSignedUrl: vi.fn(),
@@ -42,17 +36,9 @@ vi.mock('@/hooks/useAuth', () => ({
             avatar_url: '',
             organization_id: 'org-1',
         },
-        permissions: ['dashboard:read', 'deals:read', 'leads:read', 'clients:read', 'contacts:read', 'activities:read', 'orders:read', 'products:read', 'costs:read', 'mail:read', 'automations:manage', 'goals:read', 'settings:manage_organization'],
+        permissions: ['dashboard:read', 'deals:read', 'leads:read', 'clients:read', 'contacts:read', 'activities:read', 'orders:read', 'products:read', 'costs:read', 'mail:read', 'goals:read', 'settings:manage_organization'],
         signOut: mocks.signOut,
     }),
-}));
-
-vi.mock('@/api-clients/automations', () => ({
-    createAutomation: mocks.createAutomation,
-    updateAutomation: mocks.updateAutomation,
-    toggleAutomation: mocks.toggleAutomation,
-    deleteAutomation: mocks.deleteAutomation,
-    getAutomationHistory: mocks.getAutomationHistory,
 }));
 
 vi.mock('@/api-clients/customers', () => ({
@@ -72,8 +58,6 @@ vi.mock('sonner', () => ({
 
 import { Sidebar } from '@/components/layout/Sidebar';
 import { ViewAccountModal } from '@/components/customers/ViewAccountModal';
-import AutomationsClientPage from '@/app/(dashboard)/automations/client-page';
-import { NewAutomationModal } from '@/components/automations/NewAutomationModal';
 
 function makeAccount(overrides: Partial<Account> = {}): Account {
     return {
@@ -140,96 +124,6 @@ describe('Story 2.3 — Integrations, legal contracts, scheduled automations, an
         expect(screen.queryByText(/Pós-Venda/i)).toBeNull();
     });
 
-    it('removes time-based automations from UI and keeps FR-37 opportunity event task automation working', async () => {
-        const user = userEvent.setup();
-        const savedAutomation = {
-            id: '22222222-2222-4222-8222-222222222222',
-            name: 'Criar tarefa ao mudar etapa',
-            description: 'Follow-up automático',
-            category: 'followup' as const,
-            enabled: false,
-            runtimeState: 'ready' as const,
-            revision: 'a'.repeat(64),
-            trigger: { type: 'deal_moved' as const, config: {} },
-            conditions: [],
-            actions: [{ type: 'create_task' as const, config: { title: 'Enviar proposta atualizada', priority: 'high' as const, dueDays: 2 } }],
-            createdBy: 'user-1',
-            createdAt: '2026-12-09T10:00:00Z',
-            updatedAt: '2026-12-09T10:00:00Z',
-            executionCount: 0,
-            successCount: 0,
-            failureCount: 0,
-            skippedCount: 0,
-        };
-        mocks.createAutomation.mockResolvedValueOnce({ success: true, data: savedAutomation });
-
-        render(<AutomationsClientPage initialAutomations={[]} canManage={true} />);
-
-        expect(screen.queryByText(/revisão diária/i)).toBeNull();
-        expect(screen.queryByText(/executor externo/i)).toBeNull();
-
-        await user.click(screen.getByRole('button', { name: /Criar Fluxo/i }));
-
-        await user.type(screen.getByLabelText('Nome da automação'), 'Criar tarefa ao mudar etapa');
-        await user.click(screen.getByRole('button', { name: /Próximo/i }));
-
-        expect(screen.queryByText(/Revisão diária/i)).toBeNull();
-        expect(screen.queryByLabelText(/Horário diário/i)).toBeNull();
-
-        expect(screen.getByRole('button', { name: /Oportunidade Criada/i })).toBeInTheDocument();
-        const dealMovedButton = screen.getByRole('button', { name: /Oportunidade Movida/i });
-        await user.click(dealMovedButton);
-        await user.click(screen.getByRole('button', { name: /Próximo/i }));
-
-        await user.type(screen.getByLabelText('Assunto ou título da ação 1'), 'Enviar proposta atualizada');
-        await user.click(screen.getByRole('button', { name: /Salvar fluxo/i }));
-
-        await waitFor(() => expect(mocks.createAutomation).toHaveBeenCalledTimes(1));
-        expect(mocks.createAutomation).toHaveBeenCalledWith(
-            expect.objectContaining({
-                name: 'Criar tarefa ao mudar etapa',
-                enabled: false,
-                trigger: { type: 'deal_moved', config: {} },
-                actions: [
-                    expect.objectContaining({
-                        type: 'create_task',
-                        config: expect.objectContaining({ title: 'Enviar proposta atualizada' }),
-                    }),
-                ],
-            }),
-        );
-        expect(await screen.findByText('Criar tarefa ao mudar etapa')).toBeInTheDocument();
-    });
-
-    it('keeps FR-37 deal_created task automation selectable and submittable in NewAutomationModal', async () => {
-        const user = userEvent.setup();
-        const onSave = vi.fn().mockResolvedValueOnce(undefined);
-
-        render(<NewAutomationModal onClose={vi.fn()} onSave={onSave} />);
-
-        await user.type(screen.getByLabelText('Nome da automação'), 'Primeiro contato automático');
-        await user.click(screen.getByRole('button', { name: /Próximo/i }));
-        await user.click(screen.getByRole('button', { name: /Oportunidade Criada/i }));
-        await user.click(screen.getByRole('button', { name: /Próximo/i }));
-        await user.type(screen.getByLabelText('Assunto ou título da ação 1'), 'Contatar cliente');
-        await user.click(screen.getByRole('button', { name: /Salvar fluxo/i }));
-
-        await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
-        expect(onSave).toHaveBeenCalledWith(
-            expect.objectContaining({
-                name: 'Primeiro contato automático',
-                enabled: false,
-                trigger: { type: 'deal_created', config: {} },
-                actions: [
-                    expect.objectContaining({
-                        type: 'create_task',
-                        config: expect.objectContaining({ title: 'Contatar cliente' }),
-                    }),
-                ],
-            }),
-        );
-    });
-
     it('cannot dynamically import removed integrations, legal contracts, post-sales, or scheduled automation modules', async () => {
         const removedSpecifiers = [
             '../src/app/api/crm/integrations/route',
@@ -264,6 +158,12 @@ describe('Story 2.3 — Integrations, legal contracts, scheduled automations, an
             '@crm/back/contracts/contract',
             '@crm/back/contracts/postSales',
             '../../back/scripts/lib/scheduled-automations.mjs',
+            '../src/app/(dashboard)/automations/page',
+            '../src/app/api/crm/automations/route',
+            '../src/api-clients/automations',
+            '@crm/back/api/automations',
+            '@crm/back/services/AutomationService',
+            '@crm/back/contracts/automation',
         ];
 
         for (const specifier of removedSpecifiers) {

@@ -21,7 +21,7 @@ function family(path) {
   if (/\/pipeline\/|\/DealCard|\/DealModal|\/DealForm/.test(normalized)) return 'Pipeline e drawers';
   if (/\/dashboard\/|\/layout\//.test(normalized)) return 'Shell e Dashboard';
   if (/\/(?:leads|contacts|customers|proposals|sales|products|price-lists)\//.test(normalized)) return 'Comercial';
-  if (/\/(?:inbox|activities|automations)\//.test(normalized)) return 'Operacao';
+  if (/\/(?:inbox|activities)\//.test(normalized)) return 'Operacao';
   if (/\/(?:reports|goals|settings)\//.test(normalized)) return 'Analytics e admin';
   if (/\/components\/ui\//.test(normalized)) return 'Componentes compartilhados';
   return 'Outros';

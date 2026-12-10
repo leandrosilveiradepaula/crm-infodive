@@ -1,5 +1,5 @@
 {
-  "id": "b122cb43-2aa2-4464-8b68-611998ae255f",
+  "id": "ed8161b1-c1c4-4a89-a54f-4e791c89ad85",
   "prevId": "22136a60-4190-4c16-adf4-83d921e0cb2f",
   "version": "7",
   "dialect": "postgresql",
@@ -916,6 +916,12 @@
           "notNull": true,
           "default": "'manual'"
         },
+        "dedup_key": {
+          "name": "dedup_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "completed_at": {
           "name": "completed_at",
           "type": "timestamp with time zone",
@@ -1051,7 +1057,16 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "activities_dedup_key_unique": {
+          "name": "activities_dedup_key_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id",
+            "dedup_key"
+          ]
+        }
+      },
       "policies": {
         "activities_read": {
           "name": "activities_read",
@@ -1114,7 +1129,7 @@
         },
         "activities_source": {
           "name": "activities_source",
-          "value": "\"activities\".\"source\" IN ('manual', 'reminder')"
+          "value": "\"activities\".\"source\" IN ('manual', 'reminder', 'automation')"
         }
       },
       "isRLSEnabled": false
@@ -4312,152 +4327,6 @@
         }
       },
       "isRLSEnabled": false
-    },
-    "public.planning_scenarios": {
-      "name": "planning_scenarios",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "NULLIF(current_setting('app.organization_id', true), '')::uuid"
-        },
-        "owner_id": {
-          "name": "owner_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "NULLIF(current_setting('app.user_id', true), '')::uuid"
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "premises": {
-          "name": "premises",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "planning_scenarios_org_owner_idx": {
-          "name": "planning_scenarios_org_owner_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "owner_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "planning_scenarios_organization_id_organizations_id_fk": {
-          "name": "planning_scenarios_organization_id_organizations_id_fk",
-          "tableFrom": "planning_scenarios",
-          "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "planning_scenarios_owner_id_profiles_id_fk": {
-          "name": "planning_scenarios_owner_id_profiles_id_fk",
-          "tableFrom": "planning_scenarios",
-          "tableTo": "profiles",
-          "columnsFrom": [
-            "owner_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "planning_scenarios_owner_read": {
-          "name": "planning_scenarios_owner_read",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "crm_app"
-          ],
-          "using": "\"planning_scenarios\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"planning_scenarios\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles AS actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin')"
-        },
-        "planning_scenarios_owner_insert": {
-          "name": "planning_scenarios_owner_insert",
-          "as": "PERMISSIVE",
-          "for": "INSERT",
-          "to": [
-            "crm_app"
-          ],
-          "withCheck": "\"planning_scenarios\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"planning_scenarios\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles AS actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin')"
-        },
-        "planning_scenarios_owner_delete": {
-          "name": "planning_scenarios_owner_delete",
-          "as": "PERMISSIVE",
-          "for": "DELETE",
-          "to": [
-            "crm_app"
-          ],
-          "using": "\"planning_scenarios\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"planning_scenarios\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles AS actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin')"
-        }
-      },
-      "checkConstraints": {
-        "planning_scenarios_name_check": {
-          "name": "planning_scenarios_name_check",
-          "value": "length(btrim(\"planning_scenarios\".\"name\")) BETWEEN 1 AND 200"
-        },
-        "planning_scenarios_premises_check": {
-          "name": "planning_scenarios_premises_check",
-          "value": "jsonb_typeof(\"planning_scenarios\".\"premises\") = 'object'"
-        }
-      },
-      "isRLSEnabled": true
     },
     "public.products": {
       "name": "products",

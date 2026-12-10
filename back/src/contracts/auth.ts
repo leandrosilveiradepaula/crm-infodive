@@ -15,7 +15,6 @@ export type Permission =
     | 'dashboard:read'
     | 'reports:export'
     | 'mail:read'
-    | 'automations:manage'
     | 'files:delete'
     | 'leads:view_all'
     | 'deals:view_all'
