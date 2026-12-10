@@ -1,13 +1,34 @@
-import { observeApi } from '@/lib/operational-telemetry';
+import { observeApi } from '../../../../lib/operational-telemetry';
 import { NextRequest } from 'next/server';
-import { requireMailbox,graphRequest,mailboxResponse,mailboxFailure,MailError,requireSameOriginMailRequest,type MailConnection } from '@/lib/mail-graph';
+import { requireMailbox,graphRequest,mailboxResponse,mailboxFailure,MailError,requireSameOriginMailRequest,type MailConnection } from '../../../../lib/mail-graph';
+// Enforce the same byte limit even when Content-Length is absent or incorrect.
+async function readBody(request:NextRequest){
+    const reader=request.body?.getReader();
+    if(!reader)return '';
+    const bytes=new Uint8Array(500000);
+    let size=0;
+    try{
+        while(true){
+            const {value,done}=await reader.read();
+            if(done)break;
+            if(size+value.byteLength>500000){
+                try{await reader.cancel();}catch{/* keep the size error */}
+                throw new MailError(413,'Mensagem muito grande.');
+            }
+            bytes.set(value,size);
+            size+=value.byteLength;
+        }
+    }finally{reader.releaseLock();}
+    return new TextDecoder().decode(bytes.subarray(0,size));
+}
+
 async function handlePOST(request:NextRequest){
     let mail:MailConnection|undefined;
     try{
         requireSameOriginMailRequest(request);
         mail=await requireMailbox(request);
         if(Number(request.headers.get('content-length'))>500000)throw new MailError(413,'Mensagem muito grande.');
-        const raw=await request.text();
+        const raw=await readBody(request);
         if(raw.length>500000)throw new MailError(413,'Mensagem muito grande.');
         let data;
         try{data=JSON.parse(raw);}catch{throw new MailError(400,'Mensagem inválida.');}
