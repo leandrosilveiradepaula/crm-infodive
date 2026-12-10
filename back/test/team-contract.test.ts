@@ -5,7 +5,7 @@ import { handleSettingsApi } from '../src/api/settings';
 import { archiveTeamMemberInputSchema, teamMemberFieldsSchema, updateTeamMemberInputSchema } from '../src/contracts/team';
 import { canReceivePortfolio } from '../src/domain/team-access';
 import { createTeamService } from '../src/services/TeamService';
-import { createPortfolioTransfer, transferPortfolio } from '../src/services/portfolio-transfer';
+import { createPortfolioTransfer, REGISTERED_PORTFOLIO_DOMAINS } from '../src/services/portfolio-transfer';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const ORG = '22222222-2222-4222-8222-222222222222';
@@ -87,9 +87,9 @@ describe('team contracts and permission boundaries', () => {
 describe('portfolio transfer registry', () => {
     const tx = {} as ActorTransaction;
     const owners = { fromProfileId: ID, toProfileId: ORG };
-    it('is empty until the business domains register their repositories', async () => {
-        expect(await transferPortfolio(tx, owners)).toEqual([]);
-        expect(await createPortfolioTransfer()(tx, owners)).toEqual([]);
+    it('registers leads by default and supports an empty explicit list', async () => {
+        expect(REGISTERED_PORTFOLIO_DOMAINS).toEqual(['leads']);
+        expect(await createPortfolioTransfer([])(tx, owners)).toEqual([]);
     });
     it('calls each registered repository in order with the same transaction and owners', async () => {
         const steps: string[] = [];

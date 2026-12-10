@@ -71,6 +71,13 @@
       "when": 1796859292708,
       "tag": "0009_resolve_actor_record_login",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796859292709,
+      "tag": "0010_create_leads",
+      "breakpoints": true
     }
   ]
 }

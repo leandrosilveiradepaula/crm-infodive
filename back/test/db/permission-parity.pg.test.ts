@@ -4,7 +4,7 @@ import type { Pool } from 'pg';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Role } from '../../src/contracts/auth';
 import { createActorDatabase, type Actor } from '../../src/db/actor';
-import { PERMISSION_MATRIX, roleAllowsPermission } from '../../src/domain/permission-matrix';
+import { PERMISSION_MATRIX, canAccessPermission, roleAllowsPermission } from '../../src/domain/permission-matrix';
 import { pgDsn, useFoundationDatabase } from './pg-harness';
 
 describe.skipIf(!pgDsn)('FR-3 parity with actual PostgreSQL policies and identity function', () => {
@@ -59,6 +59,65 @@ describe.skipIf(!pgDsn)('FR-3 parity with actual PostgreSQL policies and identit
             WHERE id = ${fileId}::uuid RETURNING id`));
         if (roleAllowsPermission(role, 'files:delete')) expect((await remove()).rows).toHaveLength(1);
         else await expect(remove()).rejects.toMatchObject({ cause: { code: '42501' } });
+    });
+
+    it.each(['admin', 'vendedor', 'operacoes'] as const)('matches %s against leads read, insert, own-scope update and unlinked delete policies (Story 5.4)', async (role) => {
+        const actor = actors.get(role)!;
+        const otherOwner = actors.get(role === 'vendedor' ? 'admin' : 'vendedor')!;
+        const ownLeadId = randomUUID();
+        const otherLeadId = randomUUID();
+        const convertedLeadId = randomUUID();
+
+        await ops.query(
+            `INSERT INTO public.leads (id, organization_id, owner_id, company, contact_name, email, status)
+             VALUES ($1, $4, $5, 'Own Lead', 'Own Contact', $6, 'Novo'),
+                    ($2, $4, $7, 'Other Lead', 'Other Contact', $8, 'Novo'),
+                    ($3, $4, $5, 'Converted Lead', 'Converted Contact', $9, 'Convertido')`,
+            [
+                ownLeadId, otherLeadId, convertedLeadId, organizationId,
+                actor.userId, `own-${ownLeadId}@example.invalid`,
+                otherOwner.userId, `other-${otherLeadId}@example.invalid`,
+                `conv-${convertedLeadId}@example.invalid`,
+            ],
+        );
+
+        const visible = await app.withActor(actor, (tx) => tx.execute(sql`
+            SELECT id FROM public.leads WHERE id IN (${ownLeadId}::uuid, ${otherLeadId}::uuid)
+        `));
+        const visibleIds = new Set(visible.rows.map((row) => row.id as string));
+        expect(visibleIds.has(ownLeadId)).toBe(canAccessPermission(actor, 'leads:read', { organizationId, ownerId: actor.userId }));
+        expect(visibleIds.has(otherLeadId)).toBe(canAccessPermission(actor, 'leads:read', { organizationId, ownerId: otherOwner.userId }));
+
+        const insertOwn = () => app.withActor(actor, (tx) => tx.execute(sql`
+            INSERT INTO public.leads (organization_id, owner_id, company, contact_name, email)
+            VALUES (${organizationId}::uuid, ${actor.userId}::uuid, 'Inserted', 'Contact', ${`ins-${randomUUID()}@example.invalid`})
+            RETURNING id
+        `));
+        if (canAccessPermission(actor, 'leads:create', { organizationId, ownerId: actor.userId })) {
+            expect((await insertOwn()).rows).toHaveLength(1);
+        } else {
+            await expect(insertOwn()).rejects.toMatchObject({ cause: { code: '42501' } });
+        }
+
+        const updateOwn = await app.withActor(actor, (tx) => tx.execute(sql`
+            UPDATE public.leads SET status = 'Qualificado' WHERE id = ${ownLeadId}::uuid RETURNING id
+        `));
+        expect(updateOwn.rows.length > 0).toBe(canAccessPermission(actor, 'leads:edit', { organizationId, ownerId: actor.userId }));
+
+        const updateOther = await app.withActor(actor, (tx) => tx.execute(sql`
+            UPDATE public.leads SET status = 'Qualificado' WHERE id = ${otherLeadId}::uuid RETURNING id
+        `));
+        expect(updateOther.rows.length > 0).toBe(canAccessPermission(actor, 'leads:edit', { organizationId, ownerId: otherOwner.userId }));
+
+        const deleteUnlinked = await app.withActor(actor, (tx) => tx.execute(sql`
+            DELETE FROM public.leads WHERE id = ${ownLeadId}::uuid RETURNING id
+        `));
+        expect(deleteUnlinked.rows.length > 0).toBe(canAccessPermission(actor, 'leads:delete', { organizationId, hasLinks: false }));
+
+        const deleteConverted = await app.withActor(actor, (tx) => tx.execute(sql`
+            DELETE FROM public.leads WHERE id = ${convertedLeadId}::uuid RETURNING id
+        `));
+        expect(deleteConverted.rows.length > 0).toBe(canAccessPermission(actor, 'leads:delete', { organizationId, hasLinks: true }));
     });
 
     it.each(['manager', 'support', 'sales'])('rejects retired role %s in the actual database and domain', async (role) => {
