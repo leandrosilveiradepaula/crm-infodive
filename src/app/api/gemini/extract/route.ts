@@ -48,18 +48,19 @@ REGRAS IMPORTANTES:
         const raw=await generateExternalPartsJson('product-extraction',[prompt,{inlineData:{data:imageData,mimeType}}],8192);
         if(!Array.isArray(raw)||raw.length>500||raw.some(p=>!p||typeof p!=='object'||Array.isArray(p)))throw Error('Itens extraídos inválidos.');
         let parsedData: ExtractedProduct[]=raw;
-        // POST-PROCESSING blacklist
-        const BLACKLIST_PATTERNS = [
-            /configura[çc][ãa]o por/i,
-            /infraestrutura/i,
-            /especifica[çc][ãa]o unit[áa]ria/i,
-            /valor total/i,
-            /total venda/i
+        // Only discard complete, known heading labels. A product description can
+        // legitimately contain these words and must not be silently omitted.
+        const headingPatterns = [
+            /^configura[çc][ãa]o por servidor$/i,
+            /^infraestrutura(?: de hardware)?$/i,
+            /^especifica[çc][ãa]o unit[áa]ria$/i,
+            /^valor total$/i,
+            /^total venda$/i
         ];
 
         parsedData = parsedData.filter((item: ExtractedProduct) => {
-            const name = item.name || '';
-            if (BLACKLIST_PATTERNS.some(pattern => pattern.test(name))) {
+            const name = typeof item.name === 'string' ? item.name.trim() : '';
+            if (headingPatterns.some(pattern => pattern.test(name))) {
                 return false;
             }
             // Discard only genuinely empty rows, not incomplete rows carrying prices.
