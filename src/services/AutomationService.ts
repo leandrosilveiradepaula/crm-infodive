@@ -100,7 +100,12 @@ export class AutomationService {
             for (const execution of history) {
                 if (--totals[execution.status] < 0) throw new Error('Histórico inconsistente.');
             }
-            if (history.length === expectedLength) return {automation,history};
+            // Even a full 100-row page can predate the projected counters: a
+            // new execution may commit between the RPC's two SELECTs. Both
+            // timestamps are serialized by PostgreSQL from the same column, so
+            // compare the strings without losing sub-millisecond precision.
+            const latestMatches = !automation.lastRun || history[0]?.executedAt === automation.lastRun;
+            if (history.length === expectedLength && latestMatches) return {automation,history};
         }
         throw new Error('Histórico inconsistente.');
     }
