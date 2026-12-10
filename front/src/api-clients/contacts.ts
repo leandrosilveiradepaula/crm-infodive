@@ -1,6 +1,5 @@
 import { callDomainApi } from './rpc-client';
-import type { Contact } from '@crm/back/contracts/contact';
-
+import type { ContactCreateInput, ContactUpdateInput, ContactRecord } from '@crm/back/contracts/contact';
 const ENDPOINT = '/api/crm/contacts';
 
 export interface ContactSuggestionRecord {
@@ -15,34 +14,17 @@ export interface ContactSuggestionRecord {
     created_at?: string;
 }
 
-export async function getContacts(): Promise<{ contacts: Contact[]; error: string | null }> {
-    return callDomainApi<{ contacts: Contact[]; error: string | null }>(ENDPOINT, 'getContacts');
+export async function getContacts(accountId: string): Promise<ContactRecord[]> {
+    return callDomainApi<ContactRecord[]>(ENDPOINT, 'getContacts', [{ account_id: accountId }]);
 }
-
-export async function createContact(
-    contact: Partial<Contact>,
-): Promise<{ success: true; data: Contact | undefined } | { success: false; error: string }> {
-    return callDomainApi<
-        { success: true; data: Contact | undefined } | { success: false; error: string }
-    >(ENDPOINT, 'createContact', [contact]);
+export async function createContact(input: ContactCreateInput): Promise<ContactRecord> {
+    return callDomainApi<ContactRecord>(ENDPOINT, 'createContact', [input]);
 }
-
-export async function updateContact(
-    id: string,
-    updates: Partial<Contact>,
-): Promise<{ success: true; data: Contact | undefined }> {
-    return callDomainApi<{ success: true; data: Contact | undefined }>(ENDPOINT, 'updateContact', [
-        id,
-        updates,
-    ]);
+export async function updateContact(input: ContactUpdateInput): Promise<ContactRecord> {
+    return callDomainApi<ContactRecord>(ENDPOINT, 'updateContact', [input]);
 }
-
-export async function deleteContact(
-    id: string,
-): Promise<{ success: true; data: Contact | undefined }> {
-    return callDomainApi<{ success: true; data: Contact | undefined }>(ENDPOINT, 'deleteContact', [
-        id,
-    ]);
+export async function deleteContact(accountId: string, id: string): Promise<{ id: string; deleted: true }> {
+    return callDomainApi<{ id: string; deleted: true }>(ENDPOINT, 'deleteContact', [{ account_id: accountId, id }]);
 }
 
 export async function getContactSuggestions(): Promise<ContactSuggestionRecord[]> {

@@ -1,26 +1,14 @@
 import { createAdminClient } from '../lib/supabase/admin';
-import { Contact } from '../contracts/contact';
-import { commercialRpcError } from '../lib/commercial-rpc-errors';
-import { normalizeCasing, normalizePhone } from '../contracts/string-utils';
 import { logOperationalError } from '../lib/operational-telemetry';
+import { CrmApiError } from '../contracts/api-rpc';
+import { contactCreateInputSchema, contactIdInputSchema, contactListInputSchema, contactUpdateInputSchema } from '../contracts/contact';
+import { withActor, type Actor } from '../db/actor';
+import { canAccessPermission } from '../domain/permission-matrix';
+import { normalizeContactFields } from '../domain/contact-validation';
+import { deleteContact, insertContact, listContacts, lockContactAccount, updateContact } from '../repositories/contacts-repository';
 
 export class ContactService {
-    static async getContacts(userId: string, organizationId: string) {
-        const supabase = createAdminClient();
-        const { data, error } = await supabase
-            .from('account_contacts')
-            .select('*, account:accounts!account_contacts_account_id_fkey(name)')
-            .eq('organization_id', organizationId)
-            .order('name', { ascending: true });
-
-        if (error) return { contacts: [], error: 'Não foi possível carregar os contatos.' };
-        return { contacts: data as unknown as Contact[], error: null };
-    }
-
-    /**
-     * Fetches all contacts for a given organization.
-     * Optionally filters by account_id — returns all if no accountId provided.
-     */
+    /** Leitura Supabase preservada até a Story 6.1 portar seletores do funil para a base nova. */
     static async getAccountContacts(userId: string, organizationId: string, accountId?: string | null) {
         const supabase = createAdminClient();
 
@@ -53,39 +41,52 @@ export class ContactService {
         return data || [];
     }
 
-    private static async mutateContact(userId: string, organizationId: string, mode: 'create' | 'update' | 'delete', id: string | null, input: Partial<Contact>) {
-        const fields = ['account_id', 'name', 'email', 'mobile_phone', 'landline_phone', 'role', 'linkedin', 'is_primary'] as const;
-        const payload: Record<string, unknown> = Object.fromEntries(fields.filter(key => input[key] !== undefined).map(key => [key, input[key]]));
-        if (input.name !== undefined) payload.name = normalizeCasing(input.name, 'name');
-        if (input.mobile_phone !== undefined) payload.mobile_phone = normalizePhone(input.mobile_phone);
-        if (input.landline_phone !== undefined) payload.landline_phone = normalizePhone(input.landline_phone);
-        if (input.account_id === '') payload.account_id = null;
-        const { data, error } = await createAdminClient().rpc('crm_mutate_contact_atomic', {
-            p_org: organizationId, p_actor: userId, p_mode: mode, p_id: id, p_fields: payload,
+}
+
+export function createContactsService(deps: { readonly runWithActor?: typeof withActor } = {}) {
+    const runWithActor = deps.runWithActor ?? withActor;
+    function authorize(actor: Actor, action: 'read' | 'create' | 'edit' | 'delete') {
+        if (!canAccessPermission(actor, `contacts:${action}`, { organizationId: actor.organizationId, hasLinks: false })) {
+            throw new CrmApiError('CRM_FORBIDDEN');
+        }
+    }
+    async function list(actor: Actor, input: unknown) {
+        authorize(actor, 'read');
+        const parsed = contactListInputSchema.safeParse(input);
+        if (!parsed.success) throw new CrmApiError('CRM_VALIDATION', parsed.error.issues[0]?.message);
+        return runWithActor(actor, tx => listContacts(tx, parsed.data.account_id));
+    }
+    async function create(actor: Actor, input: unknown) {
+        authorize(actor, 'create');
+        const parsed = contactCreateInputSchema.safeParse(input);
+        if (!parsed.success) throw new CrmApiError('CRM_VALIDATION', parsed.error.issues[0]?.message);
+        const normalized = normalizeContactFields(parsed.data);
+        if (!normalized.ok) throw new CrmApiError('CRM_VALIDATION', normalized.reason);
+        return runWithActor(actor, async tx => {
+            await lockContactAccount(tx, parsed.data.account_id);
+            return insertContact(tx, normalized.value);
         });
-        const contactRow = data?.contact && typeof data.contact === 'object' && !Array.isArray(data.contact)
-            ? (data.contact as Record<string, unknown>)
-            : null;
-        if (error || data?.success !== true || typeof data.id !== 'string' || !data.id || (id && data.id !== id)
-            || (mode !== 'delete' && (contactRow?.id !== data.id || contactRow?.organization_id !== organizationId))) {
-            throw new Error(commercialRpcError(error, 'Gravação do contato não confirmada.'));
-        }
-        return { success: true as const, data: (contactRow ?? undefined) as Contact | undefined };
     }
-
-    static async createContact(userId: string, organizationId: string, contact: Partial<Contact>) {
-        try {
-            return await this.mutateContact(userId, organizationId, 'create', null, contact);
-        } catch (error) {
-            return { success: false as const, error: error instanceof Error ? error.message : 'Não foi possível salvar o contato.' };
-        }
+    async function update(actor: Actor, input: unknown) {
+        authorize(actor, 'edit');
+        const parsed = contactUpdateInputSchema.safeParse(input);
+        if (!parsed.success) throw new CrmApiError('CRM_VALIDATION', parsed.error.issues[0]?.message);
+        const normalized = normalizeContactFields(parsed.data);
+        if (!normalized.ok) throw new CrmApiError('CRM_VALIDATION', normalized.reason);
+        return runWithActor(actor, async tx => {
+            await lockContactAccount(tx, parsed.data.account_id);
+            return updateContact(tx, parsed.data.id, parsed.data.revision, normalized.value);
+        });
     }
-
-    static async updateContact(userId: string, id: string, organizationId: string, updates: Partial<Contact>) {
-        return this.mutateContact(userId, organizationId, 'update', id, updates);
+    async function remove(actor: Actor, input: unknown) {
+        authorize(actor, 'delete');
+        const parsed = contactIdInputSchema.safeParse(input);
+        if (!parsed.success) throw new CrmApiError('CRM_VALIDATION', parsed.error.issues[0]?.message);
+        return runWithActor(actor, async tx => {
+            await lockContactAccount(tx, parsed.data.account_id);
+            await deleteContact(tx, parsed.data.account_id, parsed.data.id);
+            return { id: parsed.data.id, deleted: true as const };
+        });
     }
-
-    static async deleteContact(userId: string, id: string, organizationId: string) {
-        return this.mutateContact(userId, organizationId, 'delete', id, {});
-    }
+    return { list, create, update, remove };
 }

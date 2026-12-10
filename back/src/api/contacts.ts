@@ -1,30 +1,13 @@
-import { createDomainRpcHandler } from './rpc-handler';
-import type { Contact } from '../contracts/contact';
-import { ContactService } from '../services/ContactService';
+import { createDomainRpcHandler, declareRpcOperation } from './rpc-handler';
+import { z } from 'zod';
+import { contactCreateInputSchema, contactIdInputSchema, contactListInputSchema, contactUpdateInputSchema, type ContactCreateInput, type ContactUpdateInput } from '../contracts/contact';
+import { createContactsService } from '../services/ContactService';
+import { requireRequestActor } from '../lib/request-actor';
 import { requireSessionContext } from '../lib/auth-server';
 import { createAdminClient } from '../lib/supabase/admin';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
 
-export async function getContacts() {
-    const { userId, organizationId } = await requireSessionContext();
-    return await ContactService.getContacts(userId, organizationId);
-}
-
-export async function createContact(contact: Partial<Contact>) {
-    const { userId, organizationId } = await requireSessionContext();
-    return await ContactService.createContact(userId, organizationId, contact);
-}
-
-export async function updateContact(id: string, updates: Partial<Contact>) {
-    const { userId, organizationId } = await requireSessionContext();
-    return await ContactService.updateContact(userId, id, organizationId, updates);
-}
-
-export async function deleteContact(id: string) {
-    const { userId, organizationId } = await requireSessionContext();
-    return await ContactService.deleteContact(userId, id, organizationId);
-}
-
+// Sugestões permanecem no legado até a Story 10.6 portar a caixa de e-mail.
 export async function getContactSuggestions() {
     const { organizationId } = await requireSessionContext();
     const supabase = createAdminClient();
@@ -110,14 +93,22 @@ export async function getAccountsForSelect() {
     return data;
 }
 
-export const handleContactsApi = createDomainRpcHandler('contacts', {
-    getContacts,
-    createContact,
-    updateContact,
-    deleteContact,
-    getContactSuggestions,
-    rejectContactSuggestion,
-    ignoreContactForever,
-    approveContactSuggestion,
-    getAccountsForSelect,
-});
+export function createContactsApi(deps: {
+    readonly requireActor?: typeof requireRequestActor;
+    readonly contactService?: ReturnType<typeof createContactsService>;
+} = {}) {
+    const requireActor = deps.requireActor ?? requireRequestActor;
+    const service = deps.contactService ?? createContactsService();
+    return createDomainRpcHandler('contacts', {
+        getContacts: declareRpcOperation({ kind: 'read', schema: z.tuple([contactListInputSchema]),
+            handler: async (input: { account_id: string }) => service.list(await requireActor(), input) }),
+        createContact: declareRpcOperation({ kind: 'write', schema: z.tuple([contactCreateInputSchema]),
+            handler: async (input: ContactCreateInput) => service.create(await requireActor(), input) }),
+        updateContact: declareRpcOperation({ kind: 'write', schema: z.tuple([contactUpdateInputSchema]),
+            handler: async (input: ContactUpdateInput) => service.update(await requireActor(), input) }),
+        deleteContact: declareRpcOperation({ kind: 'write', schema: z.tuple([contactIdInputSchema]),
+            handler: async (input: { account_id: string; id: string }) => service.remove(await requireActor(), input) }),
+        getContactSuggestions, rejectContactSuggestion, ignoreContactForever, approveContactSuggestion, getAccountsForSelect,
+    });
+}
+export const handleContactsApi = createContactsApi();

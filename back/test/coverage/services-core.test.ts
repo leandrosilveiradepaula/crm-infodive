@@ -11,7 +11,7 @@ vi.mock('../../src/lib/supabase/admin', () => ({
 import { DocumentService } from '../../src/services/DocumentService';
 import { DealService } from '../../src/services/DealService';
 import { ProductService } from '../../src/services/ProductService';
-import { ContactService } from '../../src/services/ContactService';
+import { ContactService, createContactsService } from '../../src/services/ContactService';
 import { ActivityService } from '../../src/services/ActivityService';
 import { ActivityRecommendationsService } from '../../src/services/ActivityRecommendationsService';
 import { HandoverService } from '../../src/services/HandoverService';
@@ -811,79 +811,25 @@ describe('Core backend services coverage', () => {
     });
 
     describe('ContactService', () => {
-        it('lists org-scoped contacts from account_contacts and supports optional accountId filter', async () => {
-            const db = setupMockDb({
-                tables: {
-                    account_contacts: [
-                        { data: [{ id: CONTACT_ID, name: 'Carlos Lima', organization_id: ORG }], error: null },
-                        { data: [{ id: CONTACT_ID, account_id: ACCOUNT_ID, name: 'Carlos Lima' }], error: null },
-                    ],
-                },
-            });
-
-            const res = await ContactService.getContacts(USER, ORG);
-            expect(res.error).toBeNull();
-            expect(res.contacts).toHaveLength(1);
-            expect(db.queries[0].table).toBe('account_contacts');
-            expect(hasEqCall(db.queries[0], 'organization_id', ORG)).toBe(true);
-
+        it('preserves org-scoped legacy contact reads for pipeline selectors until 6.1', async () => {
+            const db = setupMockDb({ tables: { account_contacts: [
+                { data: [{ id: CONTACT_ID, account_id: ACCOUNT_ID, name: 'Carlos Sintético' }], error: null },
+            ] } });
             const accountContacts = await ContactService.getAccountContacts(USER, ORG, ACCOUNT_ID);
             expect(accountContacts).toHaveLength(1);
-            expect(hasEqCall(db.queries[1], 'account_id', ACCOUNT_ID)).toBe(true);
+            expect(db.queries[0].table).toBe('account_contacts');
+            expect(hasEqCall(db.queries[0], 'organization_id', ORG)).toBe(true);
+            expect(hasEqCall(db.queries[0], 'account_id', ACCOUNT_ID)).toBe(true);
         });
 
-        it('creates, updates, and deletes contacts via crm_mutate_contact_atomic with tenant verification', async () => {
-            const db = setupMockDb({
-                rpc: {
-                    crm_mutate_contact_atomic: [
-                        {
-                            data: {
-                                success: true,
-                                id: CONTACT_ID,
-                                contact: { id: CONTACT_ID, organization_id: ORG, name: 'Maria Souza' },
-                            },
-                            error: null,
-                        },
-                        {
-                            data: {
-                                success: true,
-                                id: CONTACT_ID,
-                                contact: { id: CONTACT_ID, organization_id: ORG, name: 'Maria Silva' },
-                            },
-                            error: null,
-                        },
-                        { data: { success: true, id: CONTACT_ID }, error: null },
-                        {
-                            data: {
-                                success: true,
-                                id: CONTACT_ID,
-                                contact: { id: CONTACT_ID, organization_id: OTHER_ORG, name: 'Tenant Leak' },
-                            },
-                            error: null,
-                        },
-                    ],
-                },
-            });
-
-            const created = await ContactService.createContact(USER, ORG, {
-                name: 'maria souza',
-                account_id: '',
-                mobile_phone: '11999998888',
-            });
-            expect(created.success).toBe(true);
-            expect(db.rpcCalls[0].params.p_mode).toBe('create');
-            expect((db.rpcCalls[0].params.p_fields as Record<string, unknown>).account_id).toBeNull();
-
-            const updated = await ContactService.updateContact(USER, CONTACT_ID, ORG, { name: 'maria silva' });
-            expect(updated.success).toBe(true);
-            expect(db.rpcCalls[1].params.p_mode).toBe('update');
-
-            const deleted = await ContactService.deleteContact(USER, CONTACT_ID, ORG);
-            expect(deleted.success).toBe(true);
-            expect(db.rpcCalls[2].params.p_mode).toBe('delete');
-
-            const crossTenant = await ContactService.createContact(USER, ORG, { name: 'Leak' });
-            expect(crossTenant.success).toBe(false);
+        it('rejects Operations mutations without touching the legacy Supabase RPC', async () => {
+            const db = setupMockDb({});
+            const service = createContactsService();
+            const actor = { userId: USER, organizationId: ORG, role: 'operacoes' } as import('../../src/db/actor').Actor;
+            await expect(service.create(actor, { account_id: ACCOUNT_ID, name: 'Contato Sintético' })).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+            await expect(service.update(actor, {})).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+            await expect(service.remove(actor, {})).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+            expect(db.rpcCalls).toHaveLength(0);
         });
     });
 

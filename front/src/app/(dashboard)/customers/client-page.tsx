@@ -138,6 +138,13 @@ export default function CustomersClientPage({ initialAccounts }: CustomersClient
         }
     };
 
+    const handleContactsChanged = useCallback((contacts: import('@crm/back/contracts/contact').ContactRecord[]) => {
+        const id = contacts[0]?.account_id ?? viewingAccount?.id;
+        if (!id) return;
+        setAccounts(previous => previous.map(item => item.id === id ? { ...item, contacts } : item));
+        setViewingAccount(previous => previous?.id === id ? { ...previous, contacts } : previous);
+    }, [viewingAccount?.id]);
+
     const clearFilters = () => {
         setSearchTerm('');
         setStatusFilter('Todos');
@@ -329,6 +336,7 @@ export default function CustomersClientPage({ initialAccounts }: CustomersClient
             />
 
             <ViewAccountModal
+                onContactsChanged={handleContactsChanged}
                 open={isViewModalOpen}
                 onOpenChange={setIsViewModalOpen}
                 account={viewingAccount}

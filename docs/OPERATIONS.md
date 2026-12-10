@@ -122,3 +122,5 @@ Não implemente nada destes itens sem decisão do dono:
 - transferência de carteira de dono inativo;
 - convenção de SLA do Service Desk;
 - política de envio de dados de cliente para IA externa.
+
+> **História 5.2 — Contatos dentro da Conta:** `0012_contacts_within_accounts` cria `public.contacts` com Conta obrigatória, FKs sem cascata, RLS por Organização e papel, grants mínimos, gatilho de ator, revisão e um Contato principal por Conta. O CRUD em `/api/crm/contacts` usa Better Auth, a matriz `contacts:*` e auditoria transacional; o checador de vínculos impede excluir Conta com Contatos. A edição fica na aba Contatos da Conta; `/contacts` redireciona para Contas. O editor de aprovação de sugestões de e-mail foi retirado e a aprovação fica desabilitada até a 10.6, preservando listar/rejeitar/ignorar no legado. Seletores do funil mantêm leitura legada até a 6.1. Nenhum banco hospedado foi acessado.

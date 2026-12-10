@@ -55,7 +55,7 @@ export function mapAccountRecord(record: AccountRecord): Account {
         tags: record.tags,
         description: record.description,
         branches: record.branches.map(mapBranchRecord),
-        contacts: [],
+        contacts: record.contacts,
         created_at: record.created_at,
         updated_at: record.updated_at,
     };

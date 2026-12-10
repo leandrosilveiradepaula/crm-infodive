@@ -21,3 +21,5 @@ export {
     authVerification,
     betterAuthDrizzleSchema,
 } from './auth';
+
+export { contacts, type ContactRow } from './contacts';

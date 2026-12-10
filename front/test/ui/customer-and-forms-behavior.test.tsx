@@ -218,14 +218,14 @@ describe('Create form modals accessible label bindings', () => {
         expect(screen.getByLabelText('Interesse Principal')).toBeInTheDocument();
     });
 
-    it('binds ContactFormModal fields and company selector to accessible labels', async () => {
-        render(<ContactFormModal isOpen={true} onClose={vi.fn()} />);
+    it('binds ContactFormModal fields within a fixed account', async () => {
+        render(<ContactFormModal isOpen={true} onClose={vi.fn()} account={{ id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', name: 'Conta Sintética' }} />);
 
-        await waitFor(() => expect(mocks.getAccountsForSelect).toHaveBeenCalledTimes(1));
-        expect(screen.getByLabelText('Empresa')).toBeInTheDocument();
+        expect(screen.getByText('Conta: Conta Sintética')).toBeInTheDocument();
+        expect(mocks.getAccountsForSelect).not.toHaveBeenCalled();
         expect(screen.getByLabelText('Nome Completo *')).toBeInTheDocument();
         expect(screen.getByLabelText('Cargo')).toBeInTheDocument();
-        expect(screen.getByLabelText('Email *')).toBeInTheDocument();
+        expect(screen.getByLabelText('Email')).toBeInTheDocument();
         expect(screen.getByLabelText('LinkedIn')).toBeInTheDocument();
         expect(screen.getByLabelText('Celular')).toBeInTheDocument();
         expect(screen.getByLabelText('Telefone Fixo')).toBeInTheDocument();
