@@ -1,4 +1,5 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -6,24 +7,25 @@ import { ProposalProductsTable } from './ProposalProductsTable';
 import { ProposalVersionHistory } from './ProposalVersionHistory';
 import { ViewProposalActionsTab } from './ViewProposalActionsTab';
 import { ProposalExportHiddenPages } from './ProposalExportHiddenPages';
-import { useProposalPdf } from '@/hooks/useProposalPdf';
+import { downloadProposalPdf } from '@/api-clients/proposals';
+import { ProposalBrandProvider } from './ProposalBrandContext';
 import { useProposalPpt } from '@/hooks/useProposalPpt';
 import { useProposalDocx } from '@/hooks/useProposalDocx';
 import { formatCurrency } from '@/utils/analytics';
 import { PROPOSAL_STATUS } from '@/lib/constants';
-import { getOrganizationTheme } from '@/api-clients/theme';
 import { ShieldCheck, Send, History, FileText, TrendingUp, User, Calendar } from 'lucide-react';
 import type { Proposal } from '@/types/proposal';
 import type { Deal } from '@/types/deal';
 import type { Account } from '@/types/account';
 import type { ProposalInvestmentConfig } from './proposalInvestmentHelpers';
+import type { ChangeProposalStatusInput } from '@crm/back/contracts/proposal-document';
 
 interface ViewProposalModalProps {
     proposal: Proposal;
     isOpen: boolean;
     onClose: () => void;
     onDelete: (id: string) => void;
-    onUpdateStatus: (id: string, updates: Partial<Proposal> & Record<string, unknown>) => Promise<void>;
+    onUpdateStatus: (id: string, change: ChangeProposalStatusInput) => Promise<void>;
     distributors?: Account[];
 }
 
@@ -53,20 +55,20 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
     const confidentialityRef = useRef<HTMLDivElement>(null);
     const customNotesRef = useRef<HTMLDivElement>(null);
 
-    const [orgTheme, setOrgTheme] = useState<{ theme_primary: string | null; theme_accent: string | null }>({
-        theme_primary: null,
-        theme_accent: null,
-    });
+    const router = useRouter();
+    const [generatingPdf, setGeneratingPdf] = useState(false);
 
-    useEffect(() => {
-        const fetchOrgTheme = async () => {
-            const theme = await getOrganizationTheme();
-            setOrgTheme(theme);
-        };
-        fetchOrgTheme();
-    }, []);
+    const handleDownloadPdf = async () => {
+        setGeneratingPdf(true);
+        try {
+            await downloadProposalPdf(proposal.id, proposal.version, `proposta-${proposal.number}.pdf`);
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Não foi possível gerar o PDF.');
+        } finally {
+            setGeneratingPdf(false);
+        }
+    };
 
-    const { generatingPdf, handleDownload } = useProposalPdf();
     const { generatingPpt, handleDownloadPpt } = useProposalPpt();
     const { generatingDocx, handleDownloadDocx } = useProposalDocx();
 
@@ -83,20 +85,11 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
 
     const handleSend = async () => {
         try {
-            await onUpdateStatus(proposal.id, { status: PROPOSAL_STATUS.SENT, allow_signature: true });
+            await onUpdateStatus(proposal.id, { status: 'sent', revision: proposal.revision ?? 0, allow_signature: true });
             toast.success(`Proposta ${proposal.number} liberada com sucesso!`);
-        } catch {
-            toast.error('Erro ao enviar proposta');
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Erro ao enviar proposta');
         }
-    };
-
-    const handleCopyLink = () => {
-        const link = `${window.location.origin}/proposals/public/${proposal.public_token}`;
-        navigator.clipboard.writeText(link);
-        toast.success('Link copiado para área de transferência!', {
-            description: 'Compartilhe este link com o cliente para visualização e assinatura da proposta.',
-            duration: 5000,
-        });
     };
 
     const statusInfo = getProposalStatusInfo(proposal.status);
@@ -120,6 +113,7 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
     if (!isOpen) return null;
 
     return (
+        <ProposalBrandProvider brand={proposal.brand}>
         <Dialog open={isOpen} onOpenChange={onClose}>
             <DialogContent className="max-w-5xl w-[95vw] h-[85vh] max-h-[92vh] flex flex-col p-0 gap-0 overflow-hidden shadow-overlay-ui">
                 {/* Header */}
@@ -260,9 +254,9 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
                                     generatingPdf={generatingPdf}
                                     generatingPpt={generatingPpt}
                                     generatingDocx={generatingDocx}
-                                    onCopyLink={handleCopyLink}
+                                    onNewVersion={() => router.push(`/pipeline/proposals/editor/${proposal.deal_id}?proposalId=${proposal.id}`)}
                                     onSend={handleSend}
-                                    onDownloadPdf={() => handleDownload(proposal, exportRefs)}
+                                    onDownloadPdf={handleDownloadPdf}
                                     onDownloadDocx={() => handleDownloadDocx(proposal)}
                                     onDownloadPpt={() => handleDownloadPpt(proposal, exportRefs)}
                                     onUpdateStatus={onUpdateStatus}
@@ -272,7 +266,7 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
 
                             <TabsContent value="history" className="mt-0">
                                 <div className="max-w-4xl mx-auto">
-                                    <ProposalVersionHistory dealId={proposal.deal_id || proposal.dealId} currentProposalId={proposal.id} />
+                                    <ProposalVersionHistory proposal={proposal} />
                                 </div>
                             </TabsContent>
                         </div>
@@ -295,12 +289,13 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
                         clientLogo={config.clientLogo}
                         config={config}
                         distributors={distributors}
-                        themePrimary={orgTheme.theme_primary || undefined}
-                        themeAccent={orgTheme.theme_accent || undefined}
+                        themePrimary={proposal.brand?.primary_color || undefined}
+                        themeAccent={proposal.brand?.secondary_color || undefined}
                         generatingPpt={generatingPpt}
                     />
                 )}
             </DialogContent>
         </Dialog>
+        </ProposalBrandProvider>
     );
 };

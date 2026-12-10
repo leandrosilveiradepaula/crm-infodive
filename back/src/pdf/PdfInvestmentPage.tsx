@@ -1,8 +1,8 @@
+import type { PdfBrand } from './pdfBrand';
 import { proposalDocumentPrimitives } from '../contracts/proposal-document-colors';
 import React from 'react';
 import { Page, View, Text, Image } from '@react-pdf/renderer';
 import { PdfColors, type PdfDistributor, type PdfStyles } from './pdfStyles';
-import { getLogoBase64 } from './pdfAssetsLoader';
 import { getClassificationLabel } from '../contracts/productClassification';
 import type { BillingOverride } from '../contracts/proposal-editor';
 import {
@@ -28,6 +28,7 @@ interface PdfBillingGroup {
 }
 
 interface PdfInvestmentPageProps {
+    brand: PdfBrand;
     products: DealProduct[];
     simplifiedProductNames?: Record<string, string>;
     showBillingInfo: boolean;
@@ -39,7 +40,7 @@ interface PdfInvestmentPageProps {
     pdfStyles: PdfStyles;
 }
 
-export function PdfInvestmentPage({
+export function PdfInvestmentPage({ brand,
     products,
     simplifiedProductNames = {},
     showBillingInfo,
@@ -85,7 +86,7 @@ export function PdfInvestmentPage({
                 {/* Header */}
                 <View style={{ marginBottom: 20 }} wrap={false}>
                     <View style={pdfStyles.logoRow}>
-                        <Image src={getLogoBase64()} style={pdfStyles.logo} />
+                        <Image src={brand.logoSrc} style={pdfStyles.logo} />
                     </View>
                     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
                         <Text style={pdfStyles.sectionTitle}>
@@ -296,11 +297,11 @@ export function PdfInvestmentPage({
                             const resellerProducts = rawMainProducts.filter(p => p.billing_type === 'direct' || !p.billing_type);
                             if (resellerProducts.length > 0) {
                                 billingGroups.push({
-                                    title: 'Faturamento Direto', // Label used for Infodive card header
-                                    displayTitle: 'Infodive Representações e Serviços Ltda',
+                                    title: 'Faturamento Direto',
+                                    displayTitle: brand.name,
                                     products: resellerProducts,
                                     type: 'reseller',
-                                    displayCnpj: resellerProducts.find(p => p.distributor_cnpj && p.distributor_cnpj.length > 5)?.distributor_cnpj || '05.613.186/0001-78'
+                                    displayCnpj: resellerProducts.find(p => p.distributor_cnpj && p.distributor_cnpj.length > 5)?.distributor_cnpj || brand.cnpj
                                 });
                             }
 
@@ -434,7 +435,7 @@ export function PdfInvestmentPage({
                 borderTopColor: proposalDocumentPrimitives.slate100,
                 alignItems: 'center',
             }}>
-                <Text style={pdfStyles.footerText}>Infodive IT Solutions - Confidencial</Text>
+                <Text style={pdfStyles.footerText}>{brand.name} - Confidencial</Text>
             </View>
         </Page>
     );

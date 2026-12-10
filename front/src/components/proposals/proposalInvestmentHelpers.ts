@@ -82,7 +82,7 @@ export function buildInvestmentBillingGroups(
         )?.distributor_cnpj;
 
         groups.push({
-            title: 'Faturamento Revenda (Infodive)',
+            title: 'Faturamento Revenda',
             products: resellerProducts,
             type: 'reseller',
             distributorCnpj: resellerCnpjOverride,

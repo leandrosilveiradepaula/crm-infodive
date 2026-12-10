@@ -77,6 +77,7 @@ function assertColor(actual, hex, label) {
 try {
   const { ProposalPdfDocument } = await vite.ssrLoadModule('/back/src/pdf/ProposalPdfDocument.tsx');
   const { proposalDocumentColors, proposalDocumentBand } = await vite.ssrLoadModule('/back/src/contracts/proposal-document-colors.ts');
+  const { getLogoBase64 } = await vite.ssrLoadModule('/back/src/pdf/pdfAssetsLoader.ts');
   const fixture = {
     dealTitle: 'Projeto QA Sintetico',
     companyName: 'Cliente Ficticio QA',
@@ -105,6 +106,7 @@ try {
     softwareHighlights: [{ title: 'QADESTAQUE', value: 'Descricao ficticia.' }],
     benefitTiles: [{ value: '1', label: 'QA' }],
     distributors: [],
+    brand: { name: 'Organizacao Ficticia QA', cnpj: '00.000.000/0000-00', logoSrc: getLogoBase64() },
   };
   const variants = [
     { name: 'default', primary: proposalDocumentColors.primary, accent: proposalDocumentColors.accent, overrides: {} },

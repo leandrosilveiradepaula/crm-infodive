@@ -1,13 +1,14 @@
+import type { PdfBrand } from './pdfBrand';
 import { proposalDocumentPrimitives } from '../contracts/proposal-document-colors';
 import React from 'react';
 import { Page, View, Text, Image } from '@react-pdf/renderer';
 import { PdfColors, type PdfStyles } from './pdfStyles';
-import { getLogoBase64 } from './pdfAssetsLoader';
 import { isSoftware } from '../contracts/productClassification';
 import { getSmartProductDescription } from '../contracts/formatProductDescription';
 import type { DealProduct, ProductTechDetail } from '../contracts/deal';
 
 interface PdfSoftwarePageProps {
+    brand: PdfBrand;
     products: DealProduct[];
     simplifiedProductNames?: Record<string, string>;
     softwareHighlights?: Array<{ title: string; value: string }>;
@@ -16,7 +17,7 @@ interface PdfSoftwarePageProps {
     pdfStyles: PdfStyles;
 }
 
-export function PdfSoftwarePage({ products, simplifiedProductNames = {}, softwareHighlights, benefitTiles, pdfColors, pdfStyles }: PdfSoftwarePageProps) {
+export function PdfSoftwarePage({ brand, products, simplifiedProductNames = {}, softwareHighlights, benefitTiles, pdfColors, pdfStyles }: PdfSoftwarePageProps) {
     const rawSoftware = products.filter(p => isSoftware(p) && p.is_visible_on_proposal !== false);
     const softwareProducts = rawSoftware.filter((p, i, self) =>
         i === self.findIndex(t => t.name === p.name)
@@ -71,7 +72,7 @@ export function PdfSoftwarePage({ products, simplifiedProductNames = {}, softwar
                 {/* Header */}
                 <View style={{ marginBottom: 24 }}>
                     <View style={pdfStyles.logoRow}>
-                        <Image src={getLogoBase64()} style={pdfStyles.logo} />
+                        <Image src={brand.logoSrc} style={pdfStyles.logo} />
                     </View>
                     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
                         <Text style={pdfStyles.sectionTitle}>
@@ -310,7 +311,7 @@ export function PdfSoftwarePage({ products, simplifiedProductNames = {}, softwar
                 borderTopColor: proposalDocumentPrimitives.slate100,
                 alignItems: 'center',
             }}>
-                <Text style={pdfStyles.footerText}>Infodive IT Solutions - Confidencial</Text>
+                <Text style={pdfStyles.footerText}>{brand.name} - Confidencial</Text>
             </View>
         </Page>
     );

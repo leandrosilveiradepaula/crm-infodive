@@ -1,4 +1,5 @@
 import type { DealProduct } from './deal';
+import type { ProposalBrand } from './proposal-document';
 import type { EditableTexts, EditorConfig, ObjectiveItem } from './proposal-editor';
 
 export type ProposalStatus = 'draft' | 'sent' | 'viewed' | 'signed' | 'rejected';
@@ -77,6 +78,11 @@ export interface Proposal {
 
     // Auth
     createdBy?: string;
+
+    /** Optimistic lock of the saved Proposal. */
+    revision?: number;
+    signed_source?: 'manual' | 'public_link' | null;
+    brand?: ProposalBrand;
 
     // Config
     includeTerms?: boolean;
