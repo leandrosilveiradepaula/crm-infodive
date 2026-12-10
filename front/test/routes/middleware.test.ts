@@ -1,32 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-import type { SessionData } from '@crm/back/lib/session-options';
-
-interface SessionOptionsArg {
-    password: string;
-    cookieName: string;
-    cookieOptions: {
-        secure: boolean;
-        httpOnly: boolean;
-        sameSite: 'lax';
-    };
-}
-
-const mocks = vi.hoisted(() => ({
-    getIronSession: vi.fn<
-        (request: unknown, response: unknown, options: SessionOptionsArg) => Promise<SessionData>
-    >(),
-}));
-
-vi.mock('iron-session', () => ({
-    getIronSession: mocks.getIronSession,
-}));
-
+import { CRM_ERRORS } from '@crm/back/contracts/api-rpc';
 import { middleware } from '@/middleware';
 
-const TEST_SESSION_SECRET = '0123456789abcdef0123456789abcdef0123456789abcdef';
-const TEST_USER_ID = '11111111-1111-4111-8111-111111111111';
-const TEST_ORG_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const TEST_BETTER_AUTH_SECRET = 'synthetic-better-auth-secret-with-at-least-32-chars';
+
+async function signBetterAuthToken(token: string, secret: string): Promise<string> {
+    const encoder = new TextEncoder();
+    const key = await crypto.subtle.importKey(
+        'raw',
+        encoder.encode(secret),
+        { name: 'HMAC', hash: 'SHA-256' },
+        false,
+        ['sign'],
+    );
+    const sig = await crypto.subtle.sign('HMAC', key, encoder.encode(token));
+    const base64 = btoa(String.fromCharCode(...new Uint8Array(sig)));
+    return encodeURIComponent(`${token}.${base64}`);
+}
 
 function buildRequest(pathname: string, init?: { headers?: Record<string, string>; cookie?: string }) {
     const headers = new Headers(init?.headers);
@@ -36,11 +27,10 @@ function buildRequest(pathname: string, init?: { headers?: Record<string, string
     return new NextRequest(`http://localhost:3000${pathname}`, { headers });
 }
 
-describe('front middleware route protection and auth header forwarding', () => {
+describe('front middleware Better Auth session cookie protection (Story 4.2)', () => {
     beforeEach(() => {
         vi.resetAllMocks();
-        vi.stubEnv('SESSION_SECRET', TEST_SESSION_SECRET);
-        mocks.getIronSession.mockResolvedValue({ isLoggedIn: false });
+        vi.stubEnv('BETTER_AUTH_SECRET', TEST_BETTER_AUTH_SECRET);
     });
 
     afterEach(() => {
@@ -60,22 +50,13 @@ describe('front middleware route protection and auth header forwarding', () => {
         '/portal/abcdef1234567890abcdef1234567890',
         '/api/proposals/public/abcdef1234567890',
         '/api/proposals/public/ABCDEF1234567890ABCDEF1234567890',
-    ])('allows public route %s through without an authenticated session', async (pathname) => {
+    ])('allows public route %s through without a session cookie', async (pathname) => {
         const response = await middleware(buildRequest(pathname));
 
         expect(response.status).toBe(200);
         expect(response.headers.get('location')).toBeNull();
         expect(response.headers.get('x-middleware-request-x-user-id')).toBeNull();
         expect(response.headers.get('x-middleware-request-x-supabase-token')).toBeNull();
-        expect(mocks.getIronSession).toHaveBeenCalledTimes(1);
-        expect(mocks.getIronSession.mock.calls[0]?.[2]).toMatchObject({
-            password: TEST_SESSION_SECRET,
-            cookieName: 'crm_iron_session',
-            cookieOptions: {
-                httpOnly: true,
-                sameSite: 'lax',
-            },
-        });
     });
 
     it.each([
@@ -93,36 +74,25 @@ describe('front middleware route protection and auth header forwarding', () => {
     it.each([
         '/api/auth/me',
         '/api/crm/pipeline',
+        '/api/crm/audit',
         '/api/customers/import',
         '/api/proposals/public/short',
         '/api/proposals/public/not-a-hex-token-00',
-    ])('returns HTTP 401 Unauthorized for unauthenticated API request %s', async (pathname) => {
+    ])('returns 401 CRM_UNAUTHENTICATED for unauthenticated API request %s', async (pathname) => {
         const response = await middleware(buildRequest(pathname));
 
         expect(response.status).toBe(401);
-        expect(await response.json()).toEqual({ error: 'Unauthorized' });
+        expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+        expect(await response.json()).toEqual({
+            ok: false,
+            error: {
+                code: 'CRM_UNAUTHENTICATED',
+                message: CRM_ERRORS.CRM_UNAUTHENTICATED.message,
+            },
+        });
     });
 
-    it.each([
-        { label: 'logged-in flag without userId', session: { isLoggedIn: true } as SessionData },
-        {
-            label: 'userId without logged-in flag',
-            session: { isLoggedIn: false, userId: TEST_USER_ID } as SessionData,
-        },
-        {
-            label: 'empty userId string',
-            session: { isLoggedIn: true, userId: '' } as SessionData,
-        },
-    ])('rejects incomplete session ($label) on protected API route with 401', async ({ session }) => {
-        mocks.getIronSession.mockResolvedValue(session);
-
-        const response = await middleware(buildRequest('/api/crm/pipeline'));
-
-        expect(response.status).toBe(401);
-        expect(await response.json()).toEqual({ error: 'Unauthorized' });
-    });
-
-    it.each(['/dashboard', '/pipeline', '/settings', '/'])(
+    it.each(['/dashboard', '/pipeline', '/settings', '/audit', '/'])(
         'redirects unauthenticated dashboard page request %s with 307 to /login',
         async (pathname) => {
             const response = await middleware(buildRequest(pathname));
@@ -132,64 +102,53 @@ describe('front middleware route protection and auth header forwarding', () => {
         },
     );
 
-    it('redirects incomplete session on page request to /login', async () => {
-        mocks.getIronSession.mockResolvedValue({ isLoggedIn: true });
+    it.each([
+        { label: 'legacy iron-session cookie', cookie: 'crm_iron_session=Fe26.2**legacy-encrypted-cookie' },
+        { label: 'legacy crm_access_token cookie', cookie: 'crm_access_token=legacy-supabase-jwt' },
+        { label: 'unsigned better-auth cookie', cookie: 'better-auth.session_token=unsigned-token' },
+        { label: 'forged signature', cookie: 'better-auth.session_token=token.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' },
+    ])('rejects $label on protected routes (never accepts old session cookies)', async ({ cookie }) => {
+        const apiRes = await middleware(buildRequest('/api/crm/pipeline', { cookie }));
+        expect(apiRes.status).toBe(401);
 
-        const response = await middleware(buildRequest('/dashboard'));
-
-        expect(response.status).toBe(307);
-        expect(response.headers.get('location')).toBe('http://localhost:3000/login');
+        const pageRes = await middleware(buildRequest('/dashboard', { cookie }));
+        expect(pageRes.status).toBe(307);
+        expect(pageRes.headers.get('location')).toBe('http://localhost:3000/login');
     });
 
-    it('forwards X-User-Id without X-Supabase-Token when authenticated without access cookie', async () => {
-        mocks.getIronSession.mockResolvedValue({
-            isLoggedIn: true,
-            userId: TEST_USER_ID,
-            organizationId: TEST_ORG_ID,
-        });
-
-        const response = await middleware(
-            buildRequest('/api/crm/pipeline', {
-                headers: { 'x-user-id': 'spoofed-user-id' },
-            }),
+    it('rejects a Better Auth cookie signed with a different secret', async () => {
+        const wrongCookie = await signBetterAuthToken('session-token-123', 'another-secret-with-at-least-32-characters');
+        const res = await middleware(
+            buildRequest('/api/crm/pipeline', { cookie: `better-auth.session_token=${wrongCookie}` }),
         );
-
-        expect(response.status).toBe(200);
-        expect(response.headers.get('x-middleware-request-x-user-id')).toBe(TEST_USER_ID);
-        expect(response.headers.get('x-middleware-request-x-supabase-token')).toBeNull();
-        const overrides = response.headers.get('x-middleware-override-headers') ?? '';
-        expect(overrides.split(',')).toContain('x-user-id');
-        expect(overrides.split(',')).not.toContain('x-supabase-token');
+        expect(res.status).toBe(401);
     });
 
-    it('forwards both X-User-Id and X-Supabase-Token when crm_access_token cookie is present', async () => {
-        mocks.getIronSession.mockResolvedValue({
-            isLoggedIn: true,
-            userId: TEST_USER_ID,
-            organizationId: TEST_ORG_ID,
-        });
+    it.each(['better-auth.session_token', '__Secure-better-auth.session_token'])(
+        'allows valid signed %s cookie and strips spoofed X-Supabase-Token and X-User-Id headers',
+        async (cookieName) => {
+            const signed = await signBetterAuthToken('valid-session-token-123', TEST_BETTER_AUTH_SECRET);
+            const response = await middleware(
+                buildRequest('/api/crm/pipeline', {
+                    cookie: `${cookieName}=${signed}; crm_access_token=legacy-ignored`,
+                    headers: {
+                        'x-user-id': 'spoofed-user-id',
+                        'x-supabase-token': 'spoofed-jwt',
+                    },
+                }),
+            );
 
-        const response = await middleware(
-            buildRequest('/dashboard', {
-                cookie: 'crm_access_token=supabase-jwt-token-123; other_cookie=ignored',
-            }),
-        );
+            expect(response.status).toBe(200);
+            expect(response.headers.get('x-middleware-request-x-user-id')).toBeNull();
+            expect(response.headers.get('x-middleware-request-x-supabase-token')).toBeNull();
+        },
+    );
 
-        expect(response.status).toBe(200);
-        expect(response.headers.get('x-middleware-request-x-user-id')).toBe(TEST_USER_ID);
-        expect(response.headers.get('x-middleware-request-x-supabase-token')).toBe(
-            'supabase-jwt-token-123',
-        );
-        const overrides = response.headers.get('x-middleware-override-headers') ?? '';
-        expect(overrides.split(',')).toContain('x-user-id');
-        expect(overrides.split(',')).toContain('x-supabase-token');
-    });
-
-    it('fails closed when SESSION_SECRET is missing or shorter than 32 characters', async () => {
-        vi.stubEnv('SESSION_SECRET', 'too-short-secret');
+    it('fails closed when BETTER_AUTH_SECRET is missing or shorter than 32 characters', async () => {
+        vi.stubEnv('BETTER_AUTH_SECRET', 'too-short-secret');
 
         await expect(middleware(buildRequest('/dashboard'))).rejects.toThrow(
-            'SESSION_SECRET is not configured or shorter than 32 characters.',
+            'BETTER_AUTH_SECRET is not configured or shorter than 32 characters.',
         );
     });
 });

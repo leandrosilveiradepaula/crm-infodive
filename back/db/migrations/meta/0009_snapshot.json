@@ -1,5 +1,5 @@
 {
-  "id": "84fb8ca9-4685-4005-b006-ee4d58956fc8",
+  "id": "d4deee4d-6373-4fda-bd37-631dde3b1669",
   "prevId": "0a3be76f-489d-409b-8105-9ad44a5cbafd",
   "version": "7",
   "dialect": "postgresql",
@@ -99,37 +99,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "audit_events_organization_id_organizations_id_fk": {
           "name": "audit_events_organization_id_organizations_id_fk",
           "tableFrom": "audit_events",
-          "tableTo": "organizations",
           "columnsFrom": [
             "organization_id"
           ],
+          "tableTo": "organizations",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "restrict"
         },
         "audit_events_actor_id_profiles_id_fk": {
           "name": "audit_events_actor_id_profiles_id_fk",
           "tableFrom": "audit_events",
-          "tableTo": "profiles",
           "columnsFrom": [
             "actor_id"
           ],
+          "tableTo": "profiles",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "restrict"
         }
       },
       "compositePrimaryKeys": {},
@@ -280,9 +280,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "auth_account_provider_account_unique": {
           "name": "auth_account_provider_account_unique",
@@ -301,25 +301,25 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "account_user_id_user_id_fk": {
           "name": "account_user_id_user_id_fk",
           "tableFrom": "account",
-          "tableTo": "user",
-          "schemaTo": "auth",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
+          "schemaTo": "auth",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -406,9 +406,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "auth_session_expires_at_idx": {
           "name": "auth_session_expires_at_idx",
@@ -421,35 +421,35 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "session_user_id_user_id_fk": {
           "name": "session_user_id_user_id_fk",
           "tableFrom": "session",
-          "tableTo": "user",
-          "schemaTo": "auth",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
+          "schemaTo": "auth",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "session_token_unique": {
           "name": "session_token_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "token"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {
@@ -523,10 +523,10 @@
       "uniqueConstraints": {
         "user_email_unique": {
           "name": "user_email_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "email"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {
@@ -599,9 +599,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "auth_verification_expires_at_idx": {
           "name": "auth_verification_expires_at_idx",
@@ -614,9 +614,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {},
@@ -744,9 +744,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idempotency_keys_expires_idx": {
           "name": "idempotency_keys_expires_idx",
@@ -759,9 +759,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "idempotency_keys_actor_idx": {
           "name": "idempotency_keys_actor_idx",
@@ -774,37 +774,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "idempotency_keys_organization_id_organizations_id_fk": {
           "name": "idempotency_keys_organization_id_organizations_id_fk",
           "tableFrom": "idempotency_keys",
-          "tableTo": "organizations",
           "columnsFrom": [
             "organization_id"
           ],
+          "tableTo": "organizations",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "restrict"
         },
         "idempotency_keys_actor_id_profiles_id_fk": {
           "name": "idempotency_keys_actor_id_profiles_id_fk",
           "tableFrom": "idempotency_keys",
-          "tableTo": "profiles",
           "columnsFrom": [
             "actor_id"
           ],
+          "tableTo": "profiles",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "restrict"
         }
       },
       "compositePrimaryKeys": {},
@@ -850,286 +850,6 @@
         "idempotency_keys_status_check": {
           "name": "idempotency_keys_status_check",
           "value": "\"idempotency_keys\".\"response_status\" = 200 OR \"idempotency_keys\".\"response_status\" BETWEEN 400 AND 499"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.leads": {
-      "name": "leads",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "NULLIF(current_setting('app.organization_id', true), '')::uuid"
-        },
-        "owner_id": {
-          "name": "owner_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "NULLIF(current_setting('app.user_id', true), '')::uuid"
-        },
-        "company": {
-          "name": "company",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "contact_name": {
-          "name": "contact_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "phone": {
-          "name": "phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'Novo'"
-        },
-        "interest": {
-          "name": "interest",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cnpj": {
-          "name": "cnpj",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ie": {
-          "name": "ie",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "zip": {
-          "name": "zip",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "street": {
-          "name": "street",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "number": {
-          "name": "number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "complement": {
-          "name": "complement",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "neighborhood": {
-          "name": "neighborhood",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "city": {
-          "name": "city",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "leads_org_created_idx": {
-          "name": "leads_org_created_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "leads_org_owner_status_idx": {
-          "name": "leads_org_owner_status_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "owner_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "leads_organization_id_organizations_id_fk": {
-          "name": "leads_organization_id_organizations_id_fk",
-          "tableFrom": "leads",
-          "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "leads_owner_id_profiles_id_fk": {
-          "name": "leads_owner_id_profiles_id_fk",
-          "tableFrom": "leads",
-          "tableTo": "profiles",
-          "columnsFrom": [
-            "owner_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "leads_role_scoped_read": {
-          "name": "leads_role_scoped_read",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "crm_app"
-          ],
-          "using": "\"leads\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid\n            AND (EXISTS (\n    SELECT 1 FROM public.profiles AS actor\n    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n      AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n      AND actor.status = 'active' AND actor.role = 'admin'\n) OR (EXISTS (\n    SELECT 1 FROM public.profiles AS actor\n    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n      AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n      AND actor.status = 'active' AND actor.role = 'vendedor'\n) AND \"leads\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid))"
-        },
-        "leads_role_scoped_insert": {
-          "name": "leads_role_scoped_insert",
-          "as": "PERMISSIVE",
-          "for": "INSERT",
-          "to": [
-            "crm_app"
-          ],
-          "withCheck": "\"leads\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid\n            AND EXISTS (\n            SELECT 1 FROM public.profiles AS owner\n            WHERE owner.id = \"leads\".\"owner_id\"\n              AND owner.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n        )\n            AND (EXISTS (\n    SELECT 1 FROM public.profiles AS actor\n    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n      AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n      AND actor.status = 'active' AND actor.role = 'admin'\n) OR (EXISTS (\n    SELECT 1 FROM public.profiles AS actor\n    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n      AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n      AND actor.status = 'active' AND actor.role = 'vendedor'\n) AND \"leads\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid))"
-        },
-        "leads_role_scoped_update": {
-          "name": "leads_role_scoped_update",
-          "as": "PERMISSIVE",
-          "for": "UPDATE",
-          "to": [
-            "crm_app"
-          ],
-          "using": "\"leads\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid\n            AND (EXISTS (\n    SELECT 1 FROM public.profiles AS actor\n    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n      AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n      AND actor.status = 'active' AND actor.role = 'admin'\n) OR (EXISTS (\n    SELECT 1 FROM public.profiles AS actor\n    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n      AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n      AND actor.status = 'active' AND actor.role = 'vendedor'\n) AND \"leads\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid))",
-          "withCheck": "\"leads\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid\n            AND EXISTS (\n            SELECT 1 FROM public.profiles AS owner\n            WHERE owner.id = \"leads\".\"owner_id\"\n              AND owner.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n        )\n            AND (EXISTS (\n    SELECT 1 FROM public.profiles AS actor\n    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n      AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n      AND actor.status = 'active' AND actor.role = 'admin'\n) OR (EXISTS (\n    SELECT 1 FROM public.profiles AS actor\n    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n      AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n      AND actor.status = 'active' AND actor.role = 'vendedor'\n) AND \"leads\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid))"
-        },
-        "leads_admin_unlinked_delete": {
-          "name": "leads_admin_unlinked_delete",
-          "as": "PERMISSIVE",
-          "for": "DELETE",
-          "to": [
-            "crm_app"
-          ],
-          "using": "\"leads\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (\n    SELECT 1 FROM public.profiles AS actor\n    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n      AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n      AND actor.status = 'active' AND actor.role = 'admin'\n) AND \"leads\".\"status\" <> 'Convertido'"
-        }
-      },
-      "checkConstraints": {
-        "leads_company_not_blank": {
-          "name": "leads_company_not_blank",
-          "value": "length(btrim(\"leads\".\"company\")) BETWEEN 1 AND 200"
-        },
-        "leads_contact_name_not_blank": {
-          "name": "leads_contact_name_not_blank",
-          "value": "length(btrim(\"leads\".\"contact_name\")) BETWEEN 1 AND 160"
-        },
-        "leads_email_not_blank": {
-          "name": "leads_email_not_blank",
-          "value": "length(btrim(\"leads\".\"email\")) BETWEEN 3 AND 254 AND \"leads\".\"email\" = btrim(\"leads\".\"email\")"
-        },
-        "leads_status_check": {
-          "name": "leads_status_check",
-          "value": "\"leads\".\"status\" IN ('Novo', 'Qualificado', 'Convertido', 'Perdido')"
-        },
-        "leads_state_check": {
-          "name": "leads_state_check",
-          "value": "\"leads\".\"state\" IS NULL OR \"leads\".\"state\" ~ '^[A-Z]{2}$'"
         }
       },
       "isRLSEnabled": false
@@ -1272,25 +992,25 @@
         "organizations_logo_file_id_stored_files_id_fk": {
           "name": "organizations_logo_file_id_stored_files_id_fk",
           "tableFrom": "organizations",
-          "tableTo": "stored_files",
           "columnsFrom": [
             "logo_file_id"
           ],
+          "tableTo": "stored_files",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "restrict"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "organizations_slug_unique": {
           "name": "organizations_slug_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "slug"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {
@@ -1421,56 +1141,56 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "profiles_email_lower_unique": {
           "name": "profiles_email_lower_unique",
           "columns": [
             {
               "expression": "lower(\"email\")",
-              "asc": true,
               "isExpression": true,
+              "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "profiles_organization_id_organizations_id_fk": {
           "name": "profiles_organization_id_organizations_id_fk",
           "tableFrom": "profiles",
-          "tableTo": "organizations",
           "columnsFrom": [
             "organization_id"
           ],
+          "tableTo": "organizations",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "restrict"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "profiles_auth_user_id_unique": {
           "name": "profiles_auth_user_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "auth_user_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "profiles_ms_oid_unique": {
           "name": "profiles_ms_oid_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "ms_oid"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {
@@ -1607,9 +1327,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "rate_limit_counters_expires_idx": {
           "name": "rate_limit_counters_expires_idx",
@@ -1622,9 +1342,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {},
@@ -1799,9 +1519,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "stored_files_org_entity_idx": {
           "name": "stored_files_org_entity_idx",
@@ -1826,9 +1546,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "stored_files_org_status_idx": {
           "name": "stored_files_org_status_idx",
@@ -1847,50 +1567,50 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "stored_files_organization_id_organizations_id_fk": {
           "name": "stored_files_organization_id_organizations_id_fk",
           "tableFrom": "stored_files",
-          "tableTo": "organizations",
           "columnsFrom": [
             "organization_id"
           ],
+          "tableTo": "organizations",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "restrict"
         },
         "stored_files_uploaded_by_profiles_id_fk": {
           "name": "stored_files_uploaded_by_profiles_id_fk",
           "tableFrom": "stored_files",
-          "tableTo": "profiles",
           "columnsFrom": [
             "uploaded_by"
           ],
+          "tableTo": "profiles",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "restrict"
         },
         "stored_files_deleted_by_profiles_id_fk": {
           "name": "stored_files_deleted_by_profiles_id_fk",
           "tableFrom": "stored_files",
-          "tableTo": "profiles",
           "columnsFrom": [
             "deleted_by"
           ],
+          "tableTo": "profiles",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "restrict"
         }
       },
       "compositePrimaryKeys": {},
@@ -1966,10 +1686,10 @@
   "schemas": {
     "auth": "auth"
   },
+  "views": {},
   "sequences": {},
   "roles": {},
   "policies": {},
-  "views": {},
   "_meta": {
     "columns": {},
     "schemas": {},

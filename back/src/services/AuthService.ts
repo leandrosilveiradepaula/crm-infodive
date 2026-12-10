@@ -8,15 +8,25 @@ import {
     resolveActor as defaultResolveActor,
     type Actor,
     type ActorIdentity,
+    type ResolveActorOptions,
 } from '../db/actor';
 import {
+    buildMicrosoftLogoutUrl,
     parseMicrosoftIdTokenClaims,
     validateMicrosoftIdentityClaims,
 } from '../domain/microsoft-identity';
+import {
+    clampSessionExpiresAt,
+    SESSION_IDLE_TIMEOUT_SECONDS,
+    SESSION_REFRESH_INTERVAL_SECONDS,
+} from '../domain/session-policy';
 import { parseMicrosoftAuthEnv, type MicrosoftAuthEnv } from '../lib/env';
 import { logOperationalError } from '../lib/operational-telemetry';
 
-export type ResolveActorFn = (identity: ActorIdentity) => Promise<Actor>;
+export type ResolveActorFn = (
+    identity: ActorIdentity,
+    options?: ResolveActorOptions,
+) => Promise<Actor>;
 
 export interface CreateMicrosoftAuthDependencies {
     readonly env?: Record<string, string | undefined>;
@@ -38,9 +48,10 @@ function createAuthRejection(code: keyof typeof MICROSOFT_AUTH_ERRORS): APIError
 async function resolveActiveProfileOrThrow(
     resolveActorFn: ResolveActorFn,
     identity: ActorIdentity,
+    options: ResolveActorOptions,
 ): Promise<Actor> {
     try {
-        return await resolveActorFn(identity);
+        return await resolveActorFn(identity, options);
     } catch (error) {
         if (error instanceof ActorUnavailableError) {
             throw createAuthRejection('profile_inactive');
@@ -66,6 +77,8 @@ export function createMicrosoftAuth(deps: CreateMicrosoftAuthDependencies = {}) 
     const env: MicrosoftAuthEnv = parseMicrosoftAuthEnv(deps.env);
     const resolveActorFn: ResolveActorFn = deps.resolveActor ?? defaultResolveActor;
     const database = deps.database ?? getBetterAuthAdapter();
+    const useSecureCookies =
+        env.BETTER_AUTH_URL.startsWith('https://') || process.env.NODE_ENV === 'production';
 
     return betterAuth({
         secret: env.BETTER_AUTH_SECRET,
@@ -73,6 +86,22 @@ export function createMicrosoftAuth(deps: CreateMicrosoftAuthDependencies = {}) 
         basePath: '/api/auth',
         trustedOrigins: [env.BETTER_AUTH_URL],
         database,
+        session: {
+            expiresIn: SESSION_IDLE_TIMEOUT_SECONDS,
+            updateAge: SESSION_REFRESH_INTERVAL_SECONDS,
+            cookieCache: {
+                enabled: false,
+            },
+        },
+        advanced: {
+            useSecureCookies,
+            defaultCookieAttributes: {
+                httpOnly: true,
+                sameSite: 'lax',
+                secure: useSecureCookies,
+                path: '/',
+            },
+        },
         emailAndPassword: {
             enabled: false,
         },
@@ -144,15 +173,18 @@ export function createMicrosoftAuth(deps: CreateMicrosoftAuthDependencies = {}) 
                     };
                 }
 
-                // Returning sign-in: auth.user.id already exists, so verify active profile
-                // before any account update or session insert.
+                // Returning sign-in: read-only pre-check before any account update or session insert.
+                // `last_login_at` is recorded only when the session is actually created below.
                 if (source.action === 'sign-in' && typeof user.id === 'string' && user.id.length > 0) {
                     try {
-                        await resolveActorFn({
-                            authUserId: user.id,
-                            msOid: validation.identity.oid,
-                            email: validation.identity.email,
-                        });
+                        await resolveActorFn(
+                            {
+                                authUserId: user.id,
+                                msOid: validation.identity.oid,
+                                email: validation.identity.email,
+                            },
+                            { recordLogin: false },
+                        );
                     } catch (error) {
                         if (error instanceof ActorUnavailableError) {
                             return {
@@ -191,11 +223,15 @@ export function createMicrosoftAuth(deps: CreateMicrosoftAuthDependencies = {}) 
 
                         // First login runs inside Better Auth's user+account transaction:
                         // throwing here rolls back auth.user and leaves zero orphan auth rows.
-                        await resolveActiveProfileOrThrow(resolveActorFn, {
-                            authUserId: account.userId,
-                            msOid: validation.identity.oid,
-                            email: validation.identity.email,
-                        });
+                        await resolveActiveProfileOrThrow(
+                            resolveActorFn,
+                            {
+                                authUserId: account.userId,
+                                msOid: validation.identity.oid,
+                                email: validation.identity.email,
+                            },
+                            { recordLogin: true },
+                        );
                     },
                 },
             },
@@ -218,12 +254,53 @@ export function createMicrosoftAuth(deps: CreateMicrosoftAuthDependencies = {}) 
                         }
 
                         // Defense in depth: confirm active profile via resolve_actor before issuing
-                        // any session. Role is never copied to auth.session or auth.user (AD-6).
-                        await resolveActiveProfileOrThrow(resolveActorFn, {
-                            authUserId: session.userId,
-                            msOid: validation.identity.oid,
-                            email: validation.identity.email,
+                        // any session and record last_login_at on this confirmed login.
+                        // Role is never copied to auth.session or auth.user (AD-6).
+                        await resolveActiveProfileOrThrow(
+                            resolveActorFn,
+                            {
+                                authUserId: session.userId,
+                                msOid: validation.identity.oid,
+                                email: validation.identity.email,
+                            },
+                            { recordLogin: true },
+                        );
+                    },
+                },
+                update: {
+                    async before(session) {
+                        if (!session.expiresAt) {
+                            return;
+                        }
+                        const createdAt =
+                            session.createdAt instanceof Date
+                                ? session.createdAt
+                                : typeof session.createdAt === 'string'
+                                    ? new Date(session.createdAt)
+                                    : null;
+                        if (!createdAt || Number.isNaN(createdAt.getTime())) {
+                            return;
+                        }
+                        const candidate =
+                            session.expiresAt instanceof Date
+                                ? session.expiresAt
+                                : new Date(session.expiresAt);
+                        if (Number.isNaN(candidate.getTime())) {
+                            return false;
+                        }
+                        const clamped = clampSessionExpiresAt({
+                            createdAt,
+                            candidateExpiresAt: candidate,
                         });
+                        if (Date.now() >= clamped.getTime()) {
+                            return false;
+                        }
+                        return {
+                            data: {
+                                ...session,
+                                expiresAt: clamped,
+                            },
+                        };
                     },
                 },
             },
@@ -237,4 +314,11 @@ let cachedAuthInstance: MicrosoftAuthInstance | undefined;
 
 export function getMicrosoftAuth(): MicrosoftAuthInstance {
     return (cachedAuthInstance ??= createMicrosoftAuth());
+}
+
+export function getMicrosoftLogoutUrl(
+    rawEnv: Record<string, string | undefined> = process.env,
+): string {
+    const env = parseMicrosoftAuthEnv(rawEnv);
+    return buildMicrosoftLogoutUrl(env.MS_TENANT_ID, `${env.BETTER_AUTH_URL}/login`);
 }

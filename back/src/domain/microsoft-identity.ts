@@ -174,3 +174,33 @@ export function validateMicrosoftIdentityClaims(
         },
     };
 }
+
+/**
+ * Builds the Microsoft Entra ID v2.0 end-session URL scoped to the configured
+ * tenant GUID (never `common`), redirecting back to the CRM login screen (FR-2).
+ */
+export function buildMicrosoftLogoutUrl(tenantId: string, postLogoutRedirectUri: string): string {
+    const normalizedTenant = tenantId.trim().toLowerCase();
+    if (
+        DISALLOWED_TENANTS.has(normalizedTenant)
+        || !uuidSchema.safeParse(normalizedTenant).success
+    ) {
+        throw new Error('MS_TENANT_ID inválido para logout Microsoft.');
+    }
+
+    let parsedRedirect: URL;
+    try {
+        parsedRedirect = new URL(postLogoutRedirectUri);
+    } catch {
+        throw new Error('URL de retorno de logout inválida.');
+    }
+    if (!['http:', 'https:'].includes(parsedRedirect.protocol)) {
+        throw new Error('URL de retorno de logout deve usar HTTP/HTTPS.');
+    }
+
+    const logoutUrl = new URL(
+        `https://login.microsoftonline.com/${normalizedTenant}/oauth2/v2.0/logout`,
+    );
+    logoutUrl.searchParams.set('post_logout_redirect_uri', parsedRedirect.toString());
+    return logoutUrl.toString();
+}

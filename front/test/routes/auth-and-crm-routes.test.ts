@@ -1,36 +1,10 @@
 import { permissionsForRole } from '../../../back/src/domain/permission-matrix';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SessionData } from '@crm/back/lib/session-options';
 import { CrmApiError, CRM_ERRORS } from '@crm/back/contracts/api-rpc';
 
 interface MockCookieEntry {
     name: string;
     value: string;
-}
-
-interface MockSessionObject extends SessionData {
-    destroy: ReturnType<typeof vi.fn<() => void>>;
-    save: ReturnType<typeof vi.fn<() => Promise<void>>>;
-}
-
-interface ProfileQueryResult {
-    data: { organization_id?: string | null; status?: string | null } | null;
-    error: { message: string } | null;
-}
-
-interface UpsertResult {
-    error: { message: string } | null;
-}
-
-interface MockAdminTable {
-    select: ReturnType<typeof vi.fn<() => MockAdminTable>>;
-    eq: ReturnType<typeof vi.fn<() => MockAdminTable>>;
-    maybeSingle: ReturnType<typeof vi.fn<() => Promise<ProfileQueryResult>>>;
-    upsert: ReturnType<typeof vi.fn<(row: Record<string, unknown>) => Promise<UpsertResult>>>;
-}
-
-interface MockAdminClient {
-    from: ReturnType<typeof vi.fn<(table: string) => MockAdminTable>>;
 }
 
 const mocks = vi.hoisted(() => ({
@@ -39,14 +13,11 @@ const mocks = vi.hoisted(() => ({
     cookieDelete: vi.fn<(name: string) => void>(),
     cookieGetAll: vi.fn<() => MockCookieEntry[]>(),
     headerGet: vi.fn<(name: string) => string | null>(),
-    createAdminClient: vi.fn<() => MockAdminClient>(),
-    getSession: vi.fn<() => Promise<MockSessionObject>>(),
     requireSessionContext: vi.fn<() => Promise<{ userId: string; organizationId: string }>>(),
     requirePermission: vi.fn<(permission: string) => Promise<{ userId: string; organizationId: string }>>(),
-    getUserProfile: vi.fn<
-        (userId: string, organizationId: string) => Promise<{ success: boolean; data?: Record<string, unknown> }>
-    >(),
     handleAuthApi: vi.fn<(request: Request) => Promise<Response>>(),
+    handleLogoutApi: vi.fn<(request: Request) => Promise<Response>>(),
+    handleSessionApi: vi.fn<() => Promise<Response>>(),
     logOperationalError: vi.fn<(operation: string, error?: unknown) => void>(),
     themeUpdateUser: vi.fn<(theme: 'light' | 'dark') => Promise<{ success: boolean }>>(),
     themeUpdateOrg: vi.fn<(theme: 'light' | 'dark') => Promise<{ success: boolean }>>(),
@@ -73,14 +44,6 @@ vi.mock('next/headers', () => ({
     })),
 }));
 
-vi.mock('@crm/back/lib/supabase/admin', () => ({
-    createAdminClient: mocks.createAdminClient,
-}));
-
-vi.mock('@crm/back/lib/session', () => ({
-    getSession: mocks.getSession,
-}));
-
 vi.mock('@crm/back/lib/auth-server', () => ({
     requireSessionContext: mocks.requireSessionContext,
 }));
@@ -89,14 +52,13 @@ vi.mock('@crm/back/lib/server-authorization', () => ({
     requirePermission: mocks.requirePermission,
 }));
 
-vi.mock('@crm/back/services/UserService', () => ({
-    UserService: {
-        getUserProfile: mocks.getUserProfile,
-    },
-}));
-
 vi.mock('@crm/back/api/auth', () => ({
     handleAuthApi: mocks.handleAuthApi,
+    handleLogoutApi: mocks.handleLogoutApi,
+}));
+
+vi.mock('@crm/back/api/session', () => ({
+    handleSessionApi: mocks.handleSessionApi,
 }));
 
 vi.mock('@crm/back/lib/operational-telemetry', () => ({
@@ -142,16 +104,6 @@ import { POST as pipelinePost } from '@/app/api/crm/pipeline/route';
 const TEST_USER_ID = '11111111-1111-4111-8111-111111111111';
 const TEST_ORG_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const TEST_CTX = { userId: TEST_USER_ID, organizationId: TEST_ORG_ID };
-
-function createMockSession(initial?: Partial<SessionData>): MockSessionObject {
-    return {
-        isLoggedIn: initial?.isLoggedIn ?? false,
-        userId: initial?.userId,
-        organizationId: initial?.organizationId,
-        destroy: vi.fn<() => void>(),
-        save: vi.fn<() => Promise<void>>(async () => undefined),
-    };
-}
 
 function jsonRequest(url: string, body: unknown, method = 'POST'): Request {
     const headers = new Headers({ 'Content-Type': 'application/json' });
@@ -213,78 +165,59 @@ describe('auth API routes', () => {
         });
     });
 
-    describe('POST /api/auth/logout', () => {
-        it('destroys session and deletes all auth and mailbox cookies', async () => {
-            const session = createMockSession({ isLoggedIn: true, userId: TEST_USER_ID });
-            mocks.getSession.mockResolvedValue(session);
+    describe('POST /api/auth/logout thin adapter', () => {
+        it('delegates POST /api/auth/logout to back handleLogoutApi', async () => {
+            const redirectTo =
+                'https://login.microsoftonline.com/11111111-2222-4333-8444-555555555555/oauth2/v2.0/logout?post_logout_redirect_uri=http%3A%2F%2Flocalhost%2Flogin';
+            mocks.handleLogoutApi.mockResolvedValue(
+                Response.json({ ok: true, success: true, redirectTo }, { status: 200 }),
+            );
 
-            const response = await logoutPost();
+            const request = new Request('http://localhost/api/auth/logout', {
+                method: 'POST',
+                headers: { Origin: 'http://localhost' },
+            });
+            const response = await logoutPost(request);
 
             expect(response.status).toBe(200);
-            expect(await response.json()).toEqual({ success: true });
-            expect(session.destroy).toHaveBeenCalledTimes(1);
-            for (const cookieName of [
-                'crm_access_token',
-                'crm_provider_token',
-                'crm_refresh_token',
-                'crm_mail_binding',
-                'crm_mail_intent',
-                'crm_mail_connection',
-            ]) {
-                expect(mocks.cookieDelete).toHaveBeenCalledWith(cookieName);
-            }
-        });
-
-        it('returns 500 and logs operational error when session teardown throws', async () => {
-            mocks.getSession.mockRejectedValue(new Error('session store unavailable'));
-
-            const response = await logoutPost();
-
-            expect(response.status).toBe(500);
-            expect(await response.json()).toEqual({ error: 'Internal Server Error' });
-            expect(mocks.logOperationalError).toHaveBeenCalledWith('api.auth.logout', expect.any(Error));
+            expect(mocks.handleLogoutApi).toHaveBeenCalledWith(request);
+            expect(await response.json()).toEqual({ ok: true, success: true, redirectTo });
         });
     });
 
-    describe('GET /api/auth/me', () => {
-        it('returns 401 when session context is unavailable', async () => {
-            mocks.requireSessionContext.mockRejectedValue(new Error('Unauthorized: No active session'));
-
-            const response = await meGet();
-
-            expect(response.status).toBe(401);
-            expect(await response.json()).toEqual({ error: 'Unauthorized' });
-            expect(mocks.getUserProfile).not.toHaveBeenCalled();
-        });
-
-        it('returns 401 when profile lookup fails or returns empty data', async () => {
-            mocks.getUserProfile.mockResolvedValue({ success: false });
-
-            const response = await meGet();
-
-            expect(response.status).toBe(401);
-            expect(await response.json()).toEqual({ error: 'Unauthorized' });
-        });
-
-        it('returns 200 with authenticated userId and profile', async () => {
+    describe('GET /api/auth/me thin adapter', () => {
+        it('delegates GET /api/auth/me to back handleSessionApi and preserves permissions', async () => {
             const profile = {
                 id: TEST_USER_ID,
                 full_name: 'Ana Comercial',
                 role: 'vendedor',
                 organization_id: TEST_ORG_ID,
             };
-            mocks.getUserProfile.mockResolvedValue({ success: true, data: profile });
-
-            const response = await meGet();
-
-            expect(response.status).toBe(200);
-            expect(mocks.getUserProfile).toHaveBeenCalledWith(TEST_USER_ID, TEST_ORG_ID);
-            expect(await response.json()).toEqual({
+            const payload = {
                 isLoggedIn: true,
                 userId: TEST_USER_ID,
                 profile,
                 permissions: permissionsForRole('vendedor'),
-            });
+            };
+            mocks.handleSessionApi.mockResolvedValue(Response.json(payload, { status: 200 }));
+
+            const request = new Request('http://localhost/api/auth/me', { method: 'GET' });
+            const response = await meGet(request);
+
+            expect(response.status).toBe(200);
+            expect(mocks.handleSessionApi).toHaveBeenCalledTimes(1);
+            expect(await response.json()).toEqual(payload);
+        });
+
+        it('propagates 401 when back handleSessionApi rejects an unauthenticated or archived session', async () => {
+            mocks.handleSessionApi.mockResolvedValue(
+                Response.json({ error: 'Unauthorized' }, { status: 401 }),
+            );
+
+            const response = await meGet(new Request('http://localhost/api/auth/me', { method: 'GET' }));
+
+            expect(response.status).toBe(401);
+            expect(await response.json()).toEqual({ error: 'Unauthorized' });
         });
     });
 });
