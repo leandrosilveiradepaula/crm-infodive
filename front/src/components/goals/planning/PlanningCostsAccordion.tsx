@@ -3,7 +3,7 @@
 import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { ChevronDown, ChevronUp, Plus, Target, Trash2 } from 'lucide-react';
 import { ThemeCurrencyInput } from '@/components/ui/theme/ThemeComponents';
-import type { PlanningCostItem } from '@/utils/planningCalculations';
+import type { PlanningCostItem } from './planning-form';
 
 interface PlanningCostsAccordionProps {
     isExpanded: boolean;

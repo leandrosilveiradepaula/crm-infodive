@@ -1,7 +1,6 @@
 import type {
     CommissionRules,
     QuarterlyGoals,
-    Scenario,
     UserGoalData,
 } from '@crm/back/contracts/goal';
 import type { Deal } from '@crm/back/contracts/deal';
@@ -35,29 +34,6 @@ export async function updateUserGoals(
     data: Partial<UserGoalData>,
 ): Promise<{ success: boolean; error?: string }> {
     return callDomainApi(ENDPOINT, 'updateUserGoals', [userId, data]);
-}
-
-export async function getScenarios(userId: string): Promise<Scenario[]> {
-    return callDomainApi<Scenario[]>(ENDPOINT, 'getScenarios', [userId]);
-}
-
-export async function saveScenario(
-    scenario: Partial<Scenario>,
-): Promise<{ success: boolean; error?: string }> {
-    return callDomainApi(ENDPOINT, 'saveScenario', [scenario]);
-}
-
-export async function deleteScenario(
-    id: string,
-): Promise<{ success: boolean; error?: string }> {
-    return callDomainApi(ENDPOINT, 'deleteScenario', [id]);
-}
-
-export async function applyScenarioToGoals(
-    scenarioId: string,
-    customWeights?: { user_id: string; weight: number }[],
-): Promise<{ success: boolean; error?: string }> {
-    return callDomainApi(ENDPOINT, 'applyScenarioToGoals', [scenarioId, customWeights]);
 }
 
 export async function getCommissionDeals(): Promise<CommissionDealRow[]> {

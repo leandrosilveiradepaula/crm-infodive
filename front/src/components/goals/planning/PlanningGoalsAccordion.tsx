@@ -2,11 +2,7 @@
 
 import { ChevronDown, ChevronUp, Target } from 'lucide-react';
 import { ThemeCurrencyInput } from '@/components/ui/theme/ThemeComponents';
-import {
-    sumQuarterlyPercentages,
-    type GoalMode,
-    type QuarterlyPercentages,
-} from '@/utils/planningCalculations';
+import type { GoalMode, QuarterlyPercentages } from './planning-form';
 
 export interface PlanningGoalsLabels {
     monthlyGoal: string;
@@ -28,6 +24,8 @@ interface PlanningGoalsAccordionProps {
     onConversionRateChange: (value: number | string) => void;
     qPct: QuarterlyPercentages;
     onQPctChange: (qPct: QuarterlyPercentages) => void;
+    /** Sum computed by the server; absent until the first calculation arrives. */
+    quarterlySum: number | undefined;
     labels: PlanningGoalsLabels;
 }
 
@@ -51,10 +49,9 @@ export function PlanningGoalsAccordion({
     onConversionRateChange,
     qPct,
     onQPctChange,
+    quarterlySum,
     labels,
 }: PlanningGoalsAccordionProps) {
-    const quarterlySum = sumQuarterlyPercentages(qPct);
-
     return (
         <div className="bg-card rounded-[var(--radius-panel)] border border-border shadow-control-ui overflow-hidden">
             <button
@@ -183,7 +180,7 @@ export function PlanningGoalsAccordion({
                                 </div>
                             ))}
                         </div>
-                        {quarterlySum !== 100 && (
+                        {quarterlySum !== undefined && quarterlySum !== 100 && (
                             <p className="text-metadata-ui font-bold text-destructive-readable mt-2 text-center bg-destructive-subtle py-1 rounded">
                                 Pendente: A soma dos trimestres deve ser 100% (Atual: {quarterlySum}%)
                             </p>
