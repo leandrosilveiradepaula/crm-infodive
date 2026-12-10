@@ -1,7 +1,15 @@
 import { createRequire } from 'node:module';
 import { createDomainRpcHandler, declareRpcOperation } from './rpc-handler';
-import { getSalesAlerts } from './sales-alerts';
-import { getSalesAlertsArgsSchema, getSalesOrdersArgsSchema } from '../contracts/sales-alerts';
+import { getSalesAlertsArgsSchema } from '../contracts/sales-alerts';
+import {
+    createManualOrderArgsSchema, deleteDraftOrderArgsSchema, listOrdersArgsSchema, updateOrderStatusArgsSchema,
+    type ManualOrderInput, type OrderStatusChange,
+} from '../contracts/order';
+import { CrmApiError } from '../contracts/api-rpc';
+import type { Actor, ActorTransaction, withActor } from '../db/actor';
+import { canCreateManualOrder } from '../domain/order';
+import { requireRequestActor } from '../lib/request-actor';
+import { createOrdersService } from '../services/OrderService';
 import { SalesService } from '../services/SalesService';
 import { requireSessionContext } from '../lib/auth-server';
 import { requirePermission } from '../lib/server-authorization';
@@ -12,7 +20,6 @@ import {
 } from '../services/DistributorOrderService';
 import { DocumentService } from '../services/DocumentService';
 import type { DocumentCategory } from '../contracts/document';
-import type { SalesOrder, SalesOrderItem } from '../contracts/sales';
 import { createAdminClient } from '../lib/supabase/admin';
 import { InvoiceExtractionError, parseInvoicePdfText, parseInvoiceXml } from '../lib/invoice-extraction';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
@@ -25,84 +32,6 @@ import {
 import { logOperationalError } from '../lib/operational-telemetry';
 
 const localRequire = createRequire(import.meta.url);
-
-export async function getSalesOrders(dealId?: string) {
-    const { organizationId, userId } = await requireSessionContext();
-    const data = await SalesService.getSalesOrders(userId, organizationId, dealId);
-    return { success: true as const, data };
-}
-
-export async function createSalesOrder(
-    order: Partial<SalesOrder>,
-    items: Partial<SalesOrderItem>[],
-    requestId?: string,
-) {
-    try {
-        const { organizationId, userId } = await requirePermission('deals:edit');
-        const data = await SalesService.createSalesOrder(organizationId, order, items, userId, requestId);
-        return { success: true as const, data };
-    } catch (error) {
-        logOperationalError('sales.orders.create', error);
-        return { success: false as const, error: 'Não foi possível processar a operação de vendas.' };
-    }
-}
-
-export async function updateSalesOrder(id: string, updates: Partial<SalesOrder>) {
-    try {
-        const { organizationId, userId } = await requirePermission('deals:edit');
-        const allowed = new Set([
-            'status',
-            'payment_status',
-            'commission_status',
-            'billed_at',
-            'shipped_at',
-            'delivered_at',
-        ]);
-        if (
-            !updates ||
-            typeof updates !== 'object' ||
-            !Object.keys(updates).length ||
-            Object.keys(updates).some((key) => !allowed.has(key))
-        ) {
-            return { success: false as const, error: 'Campos de alteração do pedido inválidos.' };
-        }
-        if (
-            updates.status !== undefined &&
-            ![
-                'pedido_gerado',
-                'nf_emitida',
-                'entregue',
-                'cliente_pagou',
-                'distribuidor_pagou',
-                'comissao_paga',
-            ].includes(updates.status)
-        ) {
-            return { success: false as const, error: 'Status de pedido inválido.' };
-        }
-        if (updates.commission_status !== undefined && !['pending', 'paid'].includes(updates.commission_status)) {
-            return { success: false as const, error: 'Status de comissão inválido.' };
-        }
-        if (updates.payment_status !== undefined && !['pending', 'paid', 'partial'].includes(updates.payment_status)) {
-            return { success: false as const, error: 'Status de pagamento inválido.' };
-        }
-        const data = await SalesService.updateSalesOrder(organizationId, id, updates, userId);
-        return { success: true as const, data };
-    } catch (error) {
-        logOperationalError('sales.orders.update', error);
-        return { success: false as const, error: 'Não foi possível processar a operação de vendas.' };
-    }
-}
-
-export async function deleteSalesOrder(id: string) {
-    try {
-        const { organizationId, userId } = await requirePermission('deals:delete');
-        await SalesService.deleteSalesOrder(organizationId, id, userId);
-        return { success: true as const };
-    } catch (error) {
-        logOperationalError('sales.orders.delete', error);
-        return { success: false as const, error: 'Não foi possível processar a operação de vendas.' };
-    }
-}
 
 export async function updateInstallmentStatusAction(installmentId: string, status: string) {
     try {
@@ -414,20 +343,36 @@ export async function getSignedUrlForRawPath(filePath: string) {
     return data.signedUrl;
 }
 
-export const handleSalesApi = createDomainRpcHandler('sales', {
-    getSalesOrders: declareRpcOperation({ schema: getSalesOrdersArgsSchema, kind: 'read', handler: getSalesOrders }),
-    getSalesAlerts: declareRpcOperation({ schema: getSalesAlertsArgsSchema, kind: 'read', handler: getSalesAlerts }),
-    createSalesOrder,
-    updateSalesOrder,
-    deleteSalesOrder,
-    updateInstallmentStatusAction,
-    processInvoiceAction,
-    convertDealToSalesOrdersAction,
-    downloadDistributorOrderAction,
-    getAllInstallmentsAction,
-    getSalesOrderDocuments,
-    uploadSalesOrderDocument,
-    getSalesDocumentSignedUrl,
-    deleteSalesDocument,
-    getSignedUrlForRawPath,
-});
+export function createSalesApi(deps: { requestActor?: () => Promise<Actor>; service?: ReturnType<typeof createOrdersService>; runWithActor?: typeof withActor } = {}) {
+    const requestActor = deps.requestActor ?? requireRequestActor;
+    const service = deps.service ?? createOrdersService();
+    return createDomainRpcHandler('sales', {
+        getSalesOrders: declareRpcOperation({ kind: 'read', schema: listOrdersArgsSchema,
+            handler: async (dealId?: string) => service.list(await requestActor(), dealId) }),
+        getSalesAlerts: declareRpcOperation({ kind: 'read', schema: getSalesAlertsArgsSchema,
+            handler: async () => service.alerts(await requestActor()) }),
+        createSalesOrder: declareRpcOperation({ kind: 'write', schema: createManualOrderArgsSchema,
+            idempotency: { authorize: async () => {
+                const actor = await requestActor();
+                if (!canCreateManualOrder(actor.role)) throw new CrmApiError('CRM_FORBIDDEN');
+                return actor;
+            } },
+            handler: async (tx: ActorTransaction, input: ManualOrderInput) => service.createManual(await requestActor(), tx, input) }),
+        updateSalesOrderStatus: declareRpcOperation({ kind: 'write', schema: updateOrderStatusArgsSchema,
+            handler: async (id: string, change: OrderStatusChange) => service.updateStatus(await requestActor(), id, change) }),
+        deleteSalesOrder: declareRpcOperation({ kind: 'write', schema: deleteDraftOrderArgsSchema,
+            handler: async (id: string, revision: number) => service.deleteDraft(await requestActor(), id, revision) }),
+        updateInstallmentStatusAction,
+        processInvoiceAction,
+        convertDealToSalesOrdersAction,
+        downloadDistributorOrderAction,
+        getAllInstallmentsAction,
+        getSalesOrderDocuments,
+        uploadSalesOrderDocument,
+        getSalesDocumentSignedUrl,
+        deleteSalesDocument,
+        getSignedUrlForRawPath,
+    }, { withActor: deps.runWithActor });
+}
+
+export const handleSalesApi = createSalesApi();

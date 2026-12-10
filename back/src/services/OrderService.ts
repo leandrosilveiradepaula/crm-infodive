@@ -1,0 +1,113 @@
+import { CrmApiError } from '../contracts/api-rpc';
+import { ORDER_STATUS_LABELS, type ManualOrderInput, type OrderRecord, type OrderStatusChange } from '../contracts/order';
+import type { SalesAlert } from '../contracts/sales-alerts';
+import { ActorUnavailableError, withActor, type Actor, type ActorTransaction } from '../db/actor';
+import type { SalesOrderRow } from '../db/schema';
+import { canCreateManualOrder, canTransitionOrder, isDraftOrder, nextOrderStatuses, totalOrderItems } from '../domain/order';
+import { permissionScope } from '../domain/permission-matrix';
+import { calculateSalesAlerts } from '../domain/sales-alerts';
+import { hasDatabaseErrorCode } from '../lib/database-error';
+import { requireActorPermission } from '../lib/server-authorization';
+import { lockOpportunity } from '../repositories/opportunities-repository';
+import { isDistributor } from '../repositories/opportunity-items-repository';
+import { numericToCents } from '../repositories/money';
+import * as orderRepository from '../repositories/sales-orders-repository';
+
+export function createOrdersService(deps: { runWithActor?: typeof withActor; now?: () => Date } = {}) {
+    const now = deps.now ?? (() => new Date());
+
+    async function run<T>(actor: Actor, work: (tx: ActorTransaction) => Promise<T>): Promise<T> {
+        try { return await (deps.runWithActor ?? withActor)(actor, work); }
+        catch (error) {
+            if (error instanceof ActorUnavailableError) throw new CrmApiError('CRM_UNAUTHENTICATED');
+            if (hasDatabaseErrorCode(error, '23503') || hasDatabaseErrorCode(error, '23001')) {
+                throw new CrmApiError('CRM_CONFLICT', 'Existem vínculos que impedem esta operação.');
+            }
+            throw error;
+        }
+    }
+
+    function project(row: orderRepository.StoredOrder): OrderRecord {
+        const deal = row.deal_title === null ? null : { title: row.deal_title, customer: { name: row.customer_name ?? '' } };
+        const createdAt = new Date(row.created_at).toISOString();
+        const updatedAt = new Date(row.updated_at).toISOString();
+        return {
+            id: row.id, deal_id: row.deal_id, distributor_id: row.distributor_id, status: row.status,
+            next_statuses: nextOrderStatuses(row.status), billing_entity: row.billing_entity,
+            total_cents: numericToCents(row.total), currency: 'BRL', is_manual: row.is_manual, revision: row.revision,
+            billed_at: row.billed_at ? new Date(row.billed_at).toISOString() : null,
+            delivered_at: row.delivered_at ? new Date(row.delivered_at).toISOString() : null,
+            created_at: createdAt, updated_at: updatedAt, deal, seller_name: row.seller_name,
+            items: row.items, installments: row.installments,
+            alerts: row.status === 'comissao_paga' ? [] : calculateSalesAlerts([{
+                id: row.id, status: row.status, created_at: createdAt, updated_at: updatedAt,
+                billing_entity: row.billing_entity, installments: row.installments, deal,
+            }], now()),
+        };
+    }
+
+    async function read(tx: ActorTransaction, id: string): Promise<OrderRecord> {
+        const [row] = await orderRepository.listOrders(tx, { id });
+        if (!row) throw new CrmApiError('CRM_NOT_FOUND', 'Pedido não encontrado.');
+        return project(row);
+    }
+
+    async function lockCurrent(tx: ActorTransaction, id: string, revision: number): Promise<SalesOrderRow> {
+        const order = await orderRepository.lockOrder(tx, id);
+        if (!order) throw new CrmApiError('CRM_NOT_FOUND', 'Pedido não encontrado.');
+        if (order.revision !== revision) throw new CrmApiError('CRM_CONFLICT');
+        return order;
+    }
+
+    async function list(actor: Actor, dealId?: string): Promise<OrderRecord[]> {
+        if (!permissionScope(actor.role, 'orders:read')) throw new CrmApiError('CRM_FORBIDDEN');
+        return run(actor, async tx => (await orderRepository.listOrders(tx, { dealId })).map(project));
+    }
+
+    return {
+        list,
+        async alerts(actor: Actor): Promise<SalesAlert[]> {
+            return (await list(actor)).flatMap(order => order.alerts);
+        },
+        /** Runs inside the idempotent transaction opened by the controller (AD-19). */
+        async createManual(actor: Actor, tx: ActorTransaction, input: ManualOrderInput): Promise<OrderRecord> {
+            if (!canCreateManualOrder(actor.role)) throw new CrmApiError('CRM_FORBIDDEN');
+            requireActorPermission(actor, 'orders:create', { organizationId: actor.organizationId });
+            if (input.distributor_id && !await isDistributor(tx, input.distributor_id)) {
+                throw new CrmApiError('CRM_VALIDATION', 'Selecione um Distribuidor da organização.');
+            }
+            if (input.deal_id && !await lockOpportunity(tx, input.deal_id)) {
+                throw new CrmApiError('CRM_VALIDATION', 'Oportunidade não encontrada.');
+            }
+            return read(tx, await orderRepository.insertManualOrder(tx, input, totalOrderItems(input.items)));
+        },
+        async updateStatus(actor: Actor, id: string, { revision, status }: OrderStatusChange): Promise<OrderRecord> {
+            requireActorPermission(actor, 'orders:edit', { organizationId: actor.organizationId });
+            return run(actor, async tx => {
+                const order = await lockCurrent(tx, id, revision);
+                if (status === 'comissao_paga') {
+                    throw new CrmApiError('CRM_CONFLICT', 'A Comissão paga é registrada pelo pagamento de comissão, não pela mudança de status.');
+                }
+                if (order.status === status) {
+                    throw new CrmApiError('CRM_CONFLICT', `O Pedido já está em "${ORDER_STATUS_LABELS[status]}".`);
+                }
+                if (!canTransitionOrder(order.status, status)) {
+                    throw new CrmApiError('CRM_CONFLICT',
+                        `O Pedido só avança: não é possível mudar de "${ORDER_STATUS_LABELS[order.status]}" para "${ORDER_STATUS_LABELS[status]}".`);
+                }
+                if (!await orderRepository.updateOrderStatus(tx, order, status, now())) throw new CrmApiError('CRM_CONFLICT');
+                return read(tx, id);
+            });
+        },
+        async deleteDraft(actor: Actor, id: string, revision: number): Promise<{ id: string }> {
+            requireActorPermission(actor, 'orders:delete', { organizationId: actor.organizationId, hasLinks: false });
+            return run(actor, async tx => {
+                const order = await lockCurrent(tx, id, revision);
+                if (!order.is_manual) throw new CrmApiError('CRM_CONFLICT', 'Pedido gerado no fechamento não pode ser excluído.');
+                if (!isDraftOrder(order)) throw new CrmApiError('CRM_CONFLICT', 'Só rascunho pode ser excluído: este Pedido já avançou.');
+                if (!await orderRepository.deleteOrder(tx, order)) throw new CrmApiError('CRM_CONFLICT');
+                return { id };
+            });
+        },
+    };
+}

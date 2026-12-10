@@ -172,7 +172,7 @@ describe.skipIf(!pgDsn)('winning an opportunity: evidence, orders per distributo
         expect(await stored(deal.id)).toMatchObject({ owner_id: seller.userId });
     });
 
-    it('shows orders to the owner, Admin and Operations only, and keeps them read-only for the app', async () => {
+    it('shows orders to the owner, Admin and Operations only, and keeps their total and existence fixed', async () => {
         const deal = await withItem();
         await win(seller, deal.id, { revision: deal.revision, billing_type: 'direct', evidence_file_id: await addEvidence(deal.id) });
         const visible = async (actor: Actor) => (await app.withActor(actor, tx => tx.execute(sql`
@@ -183,8 +183,9 @@ describe.skipIf(!pgDsn)('winning an opportunity: evidence, orders per distributo
         expect(await visible(otherSeller)).toBe(0);
         await expect(app.withActor(admin, tx => tx.execute(sql`UPDATE sales_orders SET total = 0 WHERE deal_id = ${deal.id}`)))
             .rejects.toMatchObject({ cause: { code: '42501' } });
-        await expect(app.withActor(admin, tx => tx.execute(sql`DELETE FROM sales_orders WHERE deal_id = ${deal.id}`)))
-            .rejects.toMatchObject({ cause: { code: '42501' } });
+        // Story 8.1 grants DELETE, but the policy only reaches manual drafts: a closing Order stays.
+        expect((await app.withActor(admin, tx => tx.execute(sql`DELETE FROM sales_orders WHERE deal_id = ${deal.id}`))).rowCount).toBe(0);
+        expect(await orderCount(deal.id)).toBe(1);
     });
 
     it('does not let the app mark an opportunity as won without the closing data', async () => {

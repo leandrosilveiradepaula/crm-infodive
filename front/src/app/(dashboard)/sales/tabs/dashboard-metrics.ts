@@ -1,6 +1,6 @@
 import { addDays, addWeeks, format, isAfter, isSameWeek, startOfDay, startOfWeek } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import type { SalesOrder } from '@/hooks/useSalesOrders';
+import type { OrderRecord } from '@/hooks/useSalesOrders';
 export type { SalesAlert as SalesRiskAlert } from '@crm/back/contracts/sales-alerts';
 
 export const STATUS_COLORS: Record<string, string> = {
@@ -61,10 +61,10 @@ export interface SalesDashboardMetrics {
 }
 
 export function computeSalesDashboardMetrics(
-    orders: SalesOrder[],
+    orders: OrderRecord[],
     referenceDate: Date = new Date(),
 ): SalesDashboardMetrics {
-    const totalSalesValue = orders.reduce((sum, o) => sum + (o.total_value || 0), 0);
+    const totalSalesValue = orders.reduce((sum, o) => sum + o.total_cents, 0) / 100;
     const activeOrdersCount = orders.filter((o) => o.status !== 'comissao_paga').length;
     const completedOrdersCount = orders.filter((o) => o.status === 'comissao_paga').length;
 
@@ -108,7 +108,7 @@ export function computeSalesDashboardMetrics(
 
     const entityVolumes = orders.reduce<Record<string, number>>((acc, o) => {
         const entity = o.billing_entity === 'infodive' ? 'Infodive' : 'Distribuidor';
-        acc[entity] = (acc[entity] || 0) + (o.total_value || 0);
+        acc[entity] = (acc[entity] || 0) + o.total_cents / 100;
         return acc;
     }, {});
 
@@ -136,7 +136,7 @@ export function computeSalesDashboardMetrics(
                 (isAfter(addWeeks(today, i), inst.date) || isSameWeek(addWeeks(today, i), inst.date)),
         );
 
-        const weekAmount = installsThisWeek.reduce((s, inst) => s + inst.amount, 0);
+        const weekAmount = installsThisWeek.reduce((s, inst) => s + inst.amount_cents, 0) / 100;
         currentCumulative += weekAmount;
 
         cashFlowData.push({
@@ -152,7 +152,7 @@ export function computeSalesDashboardMetrics(
         const start = startOfWeek(date);
         const amount = allInstallments
             .filter((inst) => inst.status !== 'paid' && isSameWeek(new Date(inst.due_date), date))
-            .reduce((s, inst) => s + inst.amount, 0);
+            .reduce((s, inst) => s + inst.amount_cents, 0) / 100;
 
         return {
             label: `Semana ${i + 1}`,

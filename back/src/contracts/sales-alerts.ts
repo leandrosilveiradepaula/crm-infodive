@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
 export const getSalesAlertsArgsSchema = z.tuple([]);
-export const getSalesOrdersArgsSchema = z.tuple([z.uuid().optional()]);
 
 export interface SalesAlert {
     id: string;
