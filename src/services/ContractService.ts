@@ -51,12 +51,32 @@ function fields(input: Partial<Contract>, create: boolean) {
 
 // The RPC trims only ASCII spaces with PostgreSQL btrim(text).
 function persistedText(value: string) { return value.replace(/^ +| +(?![\s\S])/g, ''); }
+// PostgREST sends the JavaScript number as decimal JSON; NUMERIC(15,2)
+// rounds that decimal at the third place, away from zero on a tie.
+function persistedAmount(value: unknown): number | null {
+    if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) >= 1e13) return null;
+    const [coefficient, exponent = '0'] = Math.abs(value).toString().split('e');
+    const [whole, fraction = ''] = coefficient.split('.');
+    const digits = whole + fraction;
+    const shift = Number(exponent) + 2 - fraction.length;
+    let cents: number;
+    if (shift >= 0) {
+        cents = Number(digits + '0'.repeat(shift));
+    } else {
+        const cut = digits.length + shift;
+        cents = cut > 0 ? Number(digits.slice(0, cut)) : 0;
+        if (cut >= 0 && Number(digits[cut]) >= 5) cents++;
+    }
+    return (value < 0 ? -cents : cents) / 100;
+}
 function matchesDraft(contract: Contract, input: Partial<Contract>, create: boolean) {
     if (input.title !== undefined && (typeof input.title !== 'string' || contract.title !== persistedText(input.title))) return false;
     if (input.type !== undefined && contract.type !== input.type) return false;
     // Linked creates take company and amount from the deal, not the submitted fields.
     if (!(create && input.dealId) && input.company !== undefined &&
         (typeof input.company !== 'string' || contract.company !== persistedText(input.company))) return false;
+    if (!(create && input.dealId) && input.value !== undefined &&
+        contract.value !== persistedAmount(input.value)) return false;
     if (create) {
         for (const key of ['dealId', 'proposalId'] as const) {
             const expected = input[key];
@@ -100,7 +120,9 @@ export class ContractService {
         if(error || data?.success!==true || !isUuid(data.id) || (canonicalId && data.id !== canonicalId))
             throw new ContractServiceError(commercialRpcError(error,'Gravação do contrato não confirmada.'));
         if(mode==='delete') return {id:data.id as string};
-        if(data.contract?.id!==data.id) throw new ContractServiceError('Resposta de contrato inválida.');
+        if(data.contract?.id!==data.id ||
+            ((mode==='create' || mode==='update') && data.contract.value == null))
+            throw new ContractServiceError('Resposta de contrato inválida.');
         return {id:data.id as string,contract:mapContract(data.contract,organizationId,true)};
     }
     static async createContract(userId:string,organizationId:string,contract:Partial<Contract>) {
