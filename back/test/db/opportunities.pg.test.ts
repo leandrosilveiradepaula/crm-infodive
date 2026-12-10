@@ -100,7 +100,8 @@ describe.skipIf(!pgDsn)('opportunities: strict API, RLS parity, revision, audit 
         const deal = await service.create(seller, { title: 'Linked project', account_id: account });
         expect(deal.company).toBe('Synthetic Customer');
         await expect(service.create(seller, { title: 'Foreign', account_id: outsideAccount })).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });
-        await expect(ops.query(`DELETE FROM accounts WHERE id=$1`, [account])).rejects.toMatchObject({ code: '23503' });
+        // PostgreSQL 18 reports ON DELETE RESTRICT as restrict_violation.
+        await expect(ops.query(`DELETE FROM accounts WHERE id=$1`, [account])).rejects.toMatchObject({ code: '23001' });
     });
     it('rolls back data and audit together if the audit write fails', async () => {
         const deal = await create(seller);
