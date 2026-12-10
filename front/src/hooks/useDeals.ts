@@ -80,8 +80,6 @@ export const useDeals = () => {
             // Refresh local state from database to ensure consistency
             await fetchDeals();
 
-            // Configured automations are evaluated atomically by the persisted deal event.
-
             return true;
         } catch (err: unknown) {
             // If database update fails, revert by fetching fresh data

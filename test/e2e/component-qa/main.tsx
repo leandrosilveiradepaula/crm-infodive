@@ -4,7 +4,6 @@ import '../../../front/src/app/globals.css';
 import { AiSuggestionsPanel } from '@/components/activities/AiSuggestionsPanel';
 import { TopPerformersWidget } from '@/components/dashboard/TopPerformersWidget';
 import { GoalsTab } from '@/components/goals/tabs/GoalsTab';
-import AutomationsClientPage from '@/app/(dashboard)/automations/client-page';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -69,20 +68,6 @@ function SyntheticNestedRowMenu() {
 }
 
 function App() {
-    const syntheticAutomations = [
-        {
-            id: 'qa-automation-1', name: 'Follow-up QA fictício', description: 'Lembrete automático de exemplo',
-            enabled: true, category: 'followup', trigger: { type: 'deal_created', config: {} },
-            conditions: [], actions: [{ type: 'create_task', config: { title: 'Follow-up QA' } }], createdBy: 'qa-synthetic',
-            createdAt: '2026-01-01', updatedAt: '2026-01-01', executionCount: 10, successCount: 8, failureCount: 2,
-        },
-        {
-            id: 'qa-automation-2', name: 'Fluxo pausado de teste', description: 'Validação de contraste do fluxo pausado',
-            enabled: false, category: 'alert', trigger: { type: 'deal_moved', config: {} },
-            conditions: [], actions: [{ type: 'create_task', config: { title: 'Revisar etapa' } }], createdBy: 'qa-synthetic',
-            createdAt: '2026-01-01', updatedAt: '2026-01-01', executionCount: 0, successCount: 0, failureCount: 0,
-        },
-    ];
     const performers = [
         { owner: 'Operador Sintético A', count: 8, value: 78500, won: 4 },
         { owner: 'Operador Sintético B', count: 2, value: 45000, won: 1 },
@@ -151,7 +136,7 @@ function App() {
                         { label: 'Total de Leads', value: 3, description: 'Base completa', icon: Users, color: 'text-primary', gradient: '', border: '' },
                         { label: 'Contatos Principais', value: 2, description: 'Interlocutores chave', icon: Target, color: 'text-primary', gradient: '', border: '' },
                         { label: 'Novos no mês', value: 1, description: 'Aquisição recente', icon: TrendingUp, color: 'text-primary', gradient: '', border: '' },
-                        { label: 'Automatizações', value: 4, description: 'Fluxos ativos', icon: Zap, color: 'text-primary', gradient: '', border: '' },
+                        { label: 'Atividades', value: 4, description: 'Tarefas abertas', icon: Zap, color: 'text-primary', gradient: '', border: '' },
                     ]} />
                 </section>
                 <section aria-label="Cards reais de leads e contatos fictícios" className="min-w-0 grid grid-cols-1 gap-4 lg:col-span-2 md:grid-cols-2">
@@ -187,9 +172,6 @@ function App() {
                     <SyntheticNestedRowMenu />
                 </section>
                 <SyntheticMailbox />
-                <section aria-label="Automações reais com dados sintéticos" className="min-w-0 lg:col-span-2 rounded-xl border border-border bg-card p-3">
-                    <AutomationsClientPage initialAutomations={syntheticAutomations as any} canManage={true} />
-                </section>
             </div>
         </main>
     );

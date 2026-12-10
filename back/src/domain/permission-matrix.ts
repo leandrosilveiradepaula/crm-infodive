@@ -25,7 +25,7 @@ export const PERMISSION_MATRIX: Readonly<Record<Role, Grants>> = {
         'commission_rules:read': 'all', 'commission_rules:create': 'all', 'commission_rules:edit': 'all', 'commission_rules:delete': 'unlinked',
         'products:read': 'all', 'products:create': 'all', 'products:edit': 'all', 'products:delete': 'unlinked',
         'costs:read': 'all', 'costs:create': 'all', 'costs:edit': 'all', 'costs:delete': 'unlinked',
-        'dashboard:read': 'all', 'reports:export': 'all', 'mail:read': 'own', 'automations:manage': 'all',
+        'dashboard:read': 'all', 'reports:export': 'all', 'mail:read': 'own',
         'settings:manage_users': 'all', 'settings:configure_pipeline': 'all', 'settings:manage_organization': 'all', 'audit:view': 'all', 'documents:write': 'all',
     },
     vendedor: {

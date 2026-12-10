@@ -52,14 +52,12 @@ try {
                 try {
                     await page.waitForFunction(() => (document.body.textContent || '').includes('Nenhuma sugestão ativa') &&
                         (document.body.textContent || '').includes('Reativar oportunidade fictícia') &&
-                        (document.body.textContent || '').includes('Visão Geral de Metas') &&
-                        (document.body.textContent || '').includes('Follow-up QA fictício'), null, { timeout: 15000 });
+                        (document.body.textContent || '').includes('Visão Geral de Metas'), null, { timeout: 15000 });
                 } catch {
                     const flags = await page.evaluate(() => ({
                         suggestions: (document.body.textContent || '').includes('Nenhuma sugestão ativa'),
                         active: (document.body.textContent || '').includes('Reativar oportunidade fictícia'),
                         goals: (document.body.textContent || '').includes('Visão Geral de Metas'),
-                        automations: (document.body.textContent || '').includes('Follow-up QA fictício'),
                     }));
                     throw new Error('Synthetic components not mounted: flags=' + JSON.stringify(flags) +
                         ' browserErrors=' + JSON.stringify(browserErrors) + ' vite=' + serverOutput.slice(-1200));

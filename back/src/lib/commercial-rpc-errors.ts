@@ -1,12 +1,5 @@
 // Translate only known, bounded error identifiers; never return raw database details.
 const messages: Record<string, string> = {
-    CRM_AUTOMATION_DENIED: 'Automação não encontrada ou acesso negado.',
-    CRM_AUTOMATION_INVALID: 'Dados do fluxo inválidos.',
-    CRM_AUTOMATION_UNSUPPORTED: 'Use um gatilho e ações suportados pelo executor.',
-    CRM_AUTOMATION_LEGACY: 'Fluxo legado preservado. Crie uma configuração nova para usar o executor.',
-    CRM_AUTOMATION_STALE: 'A configuração mudou. Atualize a página e revise.',
-    CRM_AUTOMATION_LIMIT: 'Limite seguro de fluxos atingido.',
-    CRM_AUTOMATION_HISTORY_PROTECTED: 'Pause o fluxo. Configurações com histórico não podem ser excluídas.',
     CRM_CONTRACT_DENIED: 'Contrato não encontrado ou acesso negado.',
     CRM_CONTRACT_INVALID: 'Dados do contrato inválidos.',
     CRM_CONTRACT_STALE: 'Contrato alterado. Abra novamente antes de salvar.',

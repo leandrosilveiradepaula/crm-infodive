@@ -29,7 +29,7 @@ function activitySnapshot(activity: ActivityRow) {
     };
 }
 
-function auditActivity(tx: ActorTransaction, action: string, before: ActivityRow | null, after: ActivityRow | null, id: string) {
+export function auditActivity(tx: ActorTransaction, action: string, before: ActivityRow | null, after: ActivityRow | null, id: string) {
     return appendAuditEvent(tx, { action, entity: "activities", entity_id: id,
         before: before && activitySnapshot(before), after: after && activitySnapshot(after) });
 }

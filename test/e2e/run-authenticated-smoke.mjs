@@ -12,7 +12,7 @@ const REQUIRED_ENV = ['CRM_E2E_BASE_URL', 'CRM_E2E_TEST_TARGET'];
 const defaultRoutes = [
     '/dashboard', '/pipeline', '/leads', '/contacts', '/customers', '/activities',
     '/products', '/sales',
-    '/reports', '/goals', '/automations', '/inbox',
+    '/reports', '/goals', '/inbox',
     '/settings',
     '/price-lists',
 ];
@@ -316,13 +316,13 @@ async function assertDirectoryCardGrid(page, expected) {
 
 /** Validate the actual shared controls without changing filters or records. */
 async function assertSharedFilterComposition(page, route) {
-    if (!['/leads','/customers','/contacts','/products','/activities','/pipeline','/automations'].includes(route)) return;
+    if (!['/leads','/customers','/contacts','/products','/activities','/pipeline'].includes(route)) return;
     const bar=page.locator('[data-slot="crm-filter-bar"]').filter({has:page.locator('[data-slot="filter-search"]')});
     await bar.waitFor({state:'visible'});
     const result=await bar.evaluate(async (node, route)=>{
         const search=node.querySelector('[data-slot="filter-search"] input');
         const selectors=[...node.querySelectorAll('[data-filter-control]')].filter(e=>e.getClientRects().length);
-        const expected={'/leads':2,'/customers':3,'/contacts':2,'/products':2,'/activities':2,'/pipeline':0,'/automations':0}[route];
+        const expected={'/leads':2,'/customers':3,'/contacts':2,'/products':2,'/activities':2,'/pipeline':0}[route];
         if(!search||selectors.length!==expected)return false;
         const elements=[search,...selectors];
         const root=document.documentElement;
@@ -421,8 +421,8 @@ async function assertWorkspaceComposition(page, route) {
         const bands=Array.from(document.querySelectorAll('[data-qa-region="stats"][data-presentation="band"]')).filter(visible);
         const grids=Array.from(document.querySelectorAll('[data-slot="workspace-grid"]')).filter(visible);
         const panels=Array.from(document.querySelectorAll('[data-slot="workspace-panel"]')).filter(visible);
-        const requiresBand=['/dashboard','/pipeline','/reports','/sales','/leads','/customers','/contacts','/products','/automations'].includes(route);
-        const requiresGrid=['/dashboard','/reports','/sales','/automations'].includes(route);
+        const requiresBand=['/dashboard','/pipeline','/reports','/sales','/leads','/customers','/contacts','/products'].includes(route);
+        const requiresGrid=['/dashboard','/reports','/sales'].includes(route);
         const root=getComputedStyle(document.documentElement);
         const tokenPx=name=>{
             const raw=root.getPropertyValue(name).trim();
@@ -445,20 +445,6 @@ async function assertWorkspaceComposition(page, route) {
                     });
             }),
             grids:grids.every(grid=>getComputedStyle(grid).alignItems==='start'&&near(getComputedStyle(grid).gap,tokenPx('--ds-workspace-grid-gap'))&&grid.scrollWidth<=grid.clientWidth+1),
-            catalogGeometry:route!=='/automations'||(()=>{
-                const catalog=document.querySelector('[data-qa-region="automation-recipes"] [data-slot="workspace-grid"][data-workspace-layout="catalog"]');
-                if(!catalog||!visible(catalog))return false;
-                const cards=[...catalog.querySelectorAll(':scope > button')];
-                const columns=innerWidth>=1280?4:innerWidth>=640?2:1;
-                const rows=Math.ceil(cards.length/columns);
-                const bounds=catalog.getBoundingClientRect();
-                const tops=new Set(cards.map(card=>Math.round(card.getBoundingClientRect().top)));
-                return cards.length===6&&getComputedStyle(catalog).gridTemplateColumns.split(' ').length===columns&&tops.size===rows&&cards.every(card=>{
-                    const rect=card.getBoundingClientRect();
-                    return rect.width>0&&rect.height>0&&rect.left>=bounds.left-1&&rect.right<=bounds.right+1&&card.scrollWidth<=card.clientWidth+1&&
-                        !!card.getAttribute('aria-label')&&(card.disabled||card.tabIndex>=0);
-                });
-            })(),
             panelGeometry:panels.every(panel=>{
                 const css=getComputedStyle(panel);
                 return near(css.paddingInlineStart,tokenPx('--ds-workspace-panel-padding'))&&near(css.paddingInlineEnd,tokenPx('--ds-workspace-panel-padding'))&&panel.scrollWidth<=panel.clientWidth+1;
@@ -1841,14 +1827,6 @@ try {
                             throw new Error('LOCAL_QA_FIXTURE_NOT_RENDERED: products; profile=' + profileIndex);
                         }
                     }
-                    if (local && route === '/automations' && profileIndex === 0) {
-                        try {
-                            await page.getByText('Fluxo Inativo de Demonstração', { exact: true }).first()
-                                .waitFor({ state: 'visible', timeout: 12_000 });
-                        } catch {
-                            throw new Error('LOCAL_QA_FIXTURE_NOT_RENDERED: automations');
-                        }
-                    }
                     phase = 'base-layout';
                     await assertLayout(page);
                     if(local&&route==='/inbox'){
@@ -1958,149 +1936,6 @@ try {
                             profileResult.checks.push({ route, state: 'workspace-presentation', viewport: viewport.name,
                                 theme, status: ok ? 'passed' : 'failed', ...presentation });
                         }
-                    }
-                    phase = 'automation-interaction';
-                    // Real read-only interaction proof for the automation workspace.
-                    // Do not submit, toggle, delete, duplicate or execute any workflow.
-                    if (local && profileIndex === 0 && route === '/automations') {
-                        const savedFlow = page.getByText('Fluxo Inativo de Demonstração', { exact: true }).first();
-                        const draft = page.getByRole('textbox', { name: 'Descrever automação' });
-                        const search = page.getByRole('textbox', { name: 'Buscar fluxos de trabalho' });
-                        const filters = page.getByRole('group', { name: 'Filtrar fluxos por status' });
-                        await draft.fill('Enviar e-mail de acompanhamento');
-                        await savedFlow.waitFor({ state: 'visible' });
-                        await draft.clear();
-                        await search.fill('qa-sem-correspondencia-987');
-                        await savedFlow.waitFor({ state: 'hidden' });
-                        await search.clear();
-                        await savedFlow.waitFor({ state: 'visible' });
-                        await filters.getByRole('button', { name: 'Ativos', exact: true }).click();
-                        await savedFlow.waitFor({ state: 'hidden' });
-                        await filters.getByRole('button', { name: 'Pausados', exact: true }).click();
-                        await savedFlow.waitFor({ state: 'visible' });
-                        await filters.getByRole('button', { name: 'Todos', exact: true }).click();
-                        const library = page.getByRole('region', { name: 'Biblioteca de receitas' });
-                        if (await library.getByRole('button', { name: /^Usar modelo / }).count() !== 6) {
-                            throw new Error('AUTOMATION_LIBRARY_INCOMPLETE');
-                        }
-                        await page.getByRole('link', { name: 'Ver modelos' }).click();
-                        const fitsHorizontally = await library.evaluate(node => {
-                            const bounds = node.getBoundingClientRect();
-                            return node.scrollWidth <= node.clientWidth + 1 &&
-                                [...node.querySelectorAll('button')].every(button => {
-                                    const rect = button.getBoundingClientRect();
-                                    return rect.width > 0 && rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
-                                });
-                        });
-                        if (!fitsHorizontally) throw new Error('AUTOMATION_LIBRARY_HORIZONTAL_CLIPPING');
-                        if (capture) await page.screenshot({
-                            path: resolve(artifactDir, account.label + '-automations-library-' + viewport.name + '-' + theme + '.png'),
-                            fullPage: true,
-                        });
-                        const recipe = library.getByRole('button', { name: 'Usar modelo Primeiro contato', exact: true });
-                        await recipe.click();
-                        const editor = page.getByRole('dialog', { name: 'Novo Fluxo de Trabalho' });
-                        await editor.waitFor({ state: 'visible', timeout: 8000 });
-                        if (await editor.getByRole('textbox', { name: 'Nome da automação' }).inputValue() !== 'Primeiro contato') {
-                            throw new Error('AUTOMATION_RECIPE_PREFILL_FAILED');
-                        }
-                        for (let step = 1; step <= 3; step++) {
-                            if (step > 1) await editor.getByRole('button', { name: 'Próximo', exact: true }).click();
-                            if (step === 2 && await editor.getByRole('button', { name: /Oportunidade Criada/ }).getAttribute('aria-pressed') !== 'true') {
-                                throw new Error('AUTOMATION_RECIPE_TRIGGER_LOST');
-                            }
-                            if (step === 3) {
-                                if (await editor.getByRole('button', { name: 'Criar Tarefa', exact: true }).getAttribute('aria-pressed') !== 'true') {
-                                    throw new Error('AUTOMATION_RECIPE_ACTION_LOST');
-                                }
-                                await editor.getByRole('button', { name: 'Adicionar ação', exact: true }).click();
-                                await editor.getByRole('button', { name: 'Opções da ação 2' }).click();
-                                const actionMenu = editor.getByRole('menu', { name: 'Opções da ação 2' });
-                                await actionMenu.waitFor({state:'visible'});
-                                await auditOpenRowMenu(page, actionMenu, source, capture, artifactDir, account.label+'-automation-action-menu-'+viewport.name+'-'+theme);
-                                await editor.getByRole('button', { name: 'Opções da ação 2' }).press('Enter');
-                                await actionMenu.getByRole('menuitem', { name: 'Remover ação 2' }).click();
-                                await editor.getByRole('button', { name: 'Opções da ação 2' }).waitFor({state:'hidden'});
-                            }
-                            await page.waitForTimeout(300);
-                            const fits = await editor.evaluate(node => {
-                                const box = node.getBoundingClientRect();
-                                const button = [...node.querySelectorAll('button')].at(-1)?.getBoundingClientRect();
-                                return box.left >= -1 && box.right <= innerWidth + 1 &&
-                                    box.top >= -1 && box.bottom <= innerHeight + 1 &&
-                                    !!button && button.top >= box.top - 1 && button.bottom <= box.bottom + 1;
-                            });
-                            if (!fits) throw new Error('AUTOMATION_EDITOR_CLIPPING: step ' + step);
-                            await assertAutomationDialogIsolation(page, editor);
-                            const editorAxe = await runAxe(page, source);
-                            const editorIssues = editorAxe.violationsCount + editorAxe.incompleteCount;
-                            if (editorIssues) {
-                                a11yFailureCount += 1;
-                                a11yFailedRoutes.add('/automations?editor-step=' + step);
-                                const finding = { profileIndex, route, state: 'automation-editor-' + step,
-                                    viewport: viewport.name, theme, violations: editorAxe.violations, incomplete: editorAxe.incomplete };
-                                if (results.failures.length < MAX_A11Y_DIAGNOSTICS) {
-                                    results.failures.push(finding);
-                                    process.stderr.write('CRM_AUTOMATION_EDITOR_DIAGNOSTIC=' + JSON.stringify(finding) + '\n');
-                                }
-                            }
-                            if (capture) await page.screenshot({
-                                path: resolve(artifactDir, account.label + '-automations-editor-step-' + step + '-' + viewport.name + '-' + theme + '.png'),
-                                fullPage: true,
-                            });
-                            profileResult.checks.push({ route, state: 'automation-editor-' + step, viewport: viewport.name, theme,
-                                status: editorIssues ? 'failed' : 'passed' });
-                        }
-                        await page.keyboard.press('Tab');
-                        if (!await editor.evaluate(node => node.contains(document.activeElement))) {
-                            throw new Error('AUTOMATION_EDITOR_FOCUS_LEAK');
-                        }
-                        await page.keyboard.press('Escape');
-                        await editor.waitFor({ state: 'hidden', timeout: 8000 });
-                        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Usar modelo Primeiro contato');
-                        await page.waitForFunction(() => !document.querySelector('[data-slot="crm-dashboard-shell"]')?.inert);
-                        await savedFlow.waitFor({ state: 'visible' });
-                        profileResult.checks.push({ route, state: 'automation-library-filter-cancel', viewport: viewport.name, theme, status: 'passed' });
-                        // Confirm the persisted empty history of the legacy synthetic rule.
-                        const historyButton = page.getByRole('button', { name: 'Ver execuções' }).first();
-                        await historyButton.click();
-                        const historyDialog = page.getByRole('dialog', { name: 'Execuções de automação' });
-                        await historyDialog.waitFor({ state: 'visible', timeout: 8000 });
-                        await historyDialog.getByText('Nenhuma execução registrada.', { exact: true }).waitFor({ state: 'visible' });
-                        if (await historyDialog.getByText(/cliente@email\.com|TIMEOUT|Configurar Notificações de Erro/).count()) {
-                            throw new Error('AUTOMATION_HISTORY_CONTAINS_SIMULATED_EVENTS');
-                        }
-                        await page.waitForTimeout(350);
-                        const historyFits = await historyDialog.evaluate(node => {
-                            const bounds = node.getBoundingClientRect();
-                            return bounds.left >= 8 && bounds.right <= innerWidth - 8 &&
-                                bounds.top >= -1 && bounds.bottom <= innerHeight + 1 &&
-                                node.scrollWidth <= node.clientWidth + 1;
-                        });
-                        if (!historyFits) throw new Error('AUTOMATION_HISTORY_DIALOG_CLIPPING');
-                        await assertAutomationDialogIsolation(page, historyDialog);
-                        const historyAxe = await runAxe(page, source);
-                        const historyIssues = historyAxe.violationsCount + historyAxe.incompleteCount;
-                        if (historyIssues) {
-                            a11yFailureCount += 1;
-                            a11yFailedRoutes.add('/automations?history');
-                            const finding = { profileIndex, route, state: 'automation-history',
-                                viewport: viewport.name, theme, violations: historyAxe.violations, incomplete: historyAxe.incomplete };
-                            if (results.failures.length < MAX_A11Y_DIAGNOSTICS) {
-                                results.failures.push(finding);
-                                process.stderr.write('CRM_AUTOMATION_HISTORY_DIAGNOSTIC=' + JSON.stringify(finding) + '\n');
-                            }
-                        }
-                        if (capture) await page.screenshot({
-                            path: resolve(artifactDir, account.label + '-automations-history-' + viewport.name + '-' + theme + '.png'),
-                            fullPage: true,
-                        });
-                        await page.keyboard.press('Escape');
-                        await historyDialog.waitFor({ state: 'hidden', timeout: 8000 });
-                        await page.waitForFunction(() => document.activeElement?.textContent?.includes('Ver execuções'));
-                        await page.waitForFunction(() => !document.querySelector('[data-slot="crm-dashboard-shell"]')?.inert);
-                        profileResult.checks.push({ route, state: 'automation-history', viewport: viewport.name, theme,
-                            status: historyIssues ? 'failed' : 'passed' });
                     }
                     phase = 'global-search';
                     // Verify that the actual global search control is an action,

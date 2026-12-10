@@ -17,6 +17,7 @@ import { permissionScope } from '../domain/permission-matrix';
 import { requireActorPermission } from '../lib/server-authorization';
 import { hasDatabaseErrorCode } from '../lib/database-error';
 import * as opportunityRepository from '../repositories/opportunities-repository';
+import { createOpportunityFollowUp, releaseOpportunityActivities } from './opportunity-follow-up';
 
 export function createOpportunitiesService(deps: { runWithActor?: typeof withActor; now?: () => Date } = {}) {
     const now = deps.now ?? (() => new Date());
@@ -72,6 +73,7 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
                     title: normalizeCasing(parsed.data.title, 'title'), company: normalizeCasing(company, 'name'),
                     account_id: account?.id ?? null, expected_close_date: parsed.data.expected_close_date ?? null,
                     value_cents: decimalInputToCents(parsed.data.estimated_value) });
+                await createOpportunityFollowUp(tx, row, 'created', now());
                 return project({ ...row, owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) });
             });
         },
@@ -98,6 +100,7 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
                     ...(estimated_value !== undefined ? { value_cents: decimalInputToCents(estimated_value) } : {}),
                 }, now());
                 if (!row) throw new CrmApiError('CRM_CONFLICT');
+                if (row.stage !== previous.stage) await createOpportunityFollowUp(tx, row, 'stage_changed', now());
                 return project({ ...row, owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) });
             });
         },
@@ -108,6 +111,7 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
                 const row = await opportunityRepository.lockOpportunity(tx, id);
                 if (!row) throw new CrmApiError('CRM_NOT_FOUND');
                 if (!isOpenOpportunity(row.stage) || row.revision !== revision) throw new CrmApiError('CRM_CONFLICT');
+                await releaseOpportunityActivities(tx, id);
                 if (!await opportunityRepository.deleteOpportunityRow(tx, row)) throw new CrmApiError('CRM_CONFLICT');
                 return { id };
             });
