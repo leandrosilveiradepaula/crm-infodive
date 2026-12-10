@@ -96,6 +96,8 @@ Para verificar: `supabase migration list --linked` ou `select version from supab
 
 > **História 8.1 — Ciclo do Pedido:** `0028_order_lifecycle` adiciona a `sales_orders` `is_manual`, `revision`, `billed_at` e `delivered_at` e libera para `crm_app` o UPDATE só de status, revisão e datas, e o DELETE só de rascunho (Pedido avulso ainda em `pedido_gerado`), sempre sob RLS. Listar, criar Pedido avulso (só Admin, `Idempotency-Key`), avançar status e excluir rascunho passam a usar o Postgres novo; as funções `crm_create_order_atomic`, `crm_update_sales_state` (para Pedido) e `crm_delete_draft_order` e a rota `GET /api/sales/alerts` saem do app. Nota fiscal, Parcelas e formulário Ingram ainda usam o caminho antigo até as histórias 8.2, 8.3 e 8.4. Agentes não aplicam essa migration em banco hospedado.
 
+> **História 8.2 — Nota fiscal:** `0029_order_invoice` adiciona a `sales_orders` o arquivo e o número da nota (UPDATE só dessas duas colunas para `crm_app`) e cria `sales_order_installments` com RLS (leitura de quem vê o Pedido; inclusão só de Admin e Operações, sempre `pending`). XML e DANFE vão direto para o bucket privado e o back os lê de lá; ler, anexar e baixar a nota passam a usar o Postgres e o bucket novos, sem a cópia nos Documentos da Oportunidade. A função `crm_link_invoice_atomic` sai do app. Pagamento de Parcela continua no caminho antigo até a história 8.3. Agentes não aplicam essa migration em banco hospedado.
+
 Só um humano faz isso, numa janela combinada:
 
 1. Backup: `supabase db dump`. Ele não inclui `auth` nem `storage`, e não há PITR no plano atual.

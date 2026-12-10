@@ -48,6 +48,11 @@ export interface BucketObjectHead {
     readonly sizeBytes: number | null;
 }
 
+/** Server-side read, for files the back has to open itself (invoices). */
+export interface StorageObjectReader {
+    getObject(params: { organizationId: string; objectKey: string }): Promise<Buffer | null>;
+}
+
 export interface StorageBucketPort {
     createPresignedUploadUrl(params: PresignedUploadRequest): Promise<PresignedUploadResult>;
     createPresignedDownloadUrl(params: PresignedDownloadRequest): Promise<PresignedDownloadResult>;
@@ -87,7 +92,7 @@ function formatAttachmentDisposition(fileName: string): string {
  */
 export function createS3StorageBucketRepository(options?: {
     env?: StorageEnv | Record<string, string | undefined>;
-}): StorageBucketPort & { readonly bucket: string; close(): void } {
+}): StorageBucketPort & StorageObjectReader & { readonly bucket: string; close(): void } {
     const config: StorageEnv =
         options?.env && 'S3_FORCE_PATH_STYLE' in options.env && typeof options.env.S3_FORCE_PATH_STYLE === 'boolean'
             ? (options.env as StorageEnv)
@@ -181,8 +186,23 @@ export function createS3StorageBucketRepository(options?: {
         }
     }
 
+    async function getObject(params: { organizationId: string; objectKey: string }): Promise<Buffer | null> {
+        assertSafeScopedKey(params.objectKey, params.organizationId);
+
+        try {
+            const response = await client.send(new GetObjectCommand({ Bucket: config.S3_BUCKET, Key: params.objectKey }));
+            return response.Body ? Buffer.from(await response.Body.transformToByteArray()) : null;
+        } catch (error) {
+            if (isS3NotFoundError(error)) {
+                return null;
+            }
+            throw error;
+        }
+    }
+
     return {
         bucket: config.S3_BUCKET,
+        getObject,
         createPresignedUploadUrl,
         createPresignedDownloadUrl,
         headObject,

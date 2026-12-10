@@ -1,4 +1,6 @@
-import { callDomainApi, callDomainFormApi } from './rpc-client';
+import { callDomainApi, callDomainFormApi, RpcClientError } from './rpc-client';
+import type { AttachInvoiceInput, InvoicePreview } from '@crm/back/contracts/invoice';
+import type { PresignedDownloadGrant, PresignedUploadGrant } from '@crm/back/contracts/stored-file';
 import type { OrderRecord, OrderStatusChange } from '@crm/back/contracts/order';
 import type { SalesOrderInstallment } from '@crm/back/contracts/sales';
 import type { EntityDocument } from '@crm/back/contracts/document';
@@ -8,14 +10,6 @@ const ENDPOINT = '/api/crm/sales';
 
 export async function getSalesAlerts(): Promise<SalesAlert[]> {
     return callDomainApi<SalesAlert[]>(ENDPOINT, 'getSalesAlerts');
-}
-
-export interface ExtractedInvoiceData {
-    number: string;
-    date: string;
-    total: number;
-    issuer: string;
-    boletos: { dueDate: string; amount: number }[];
 }
 
 export interface SalesInstallmentWithOrder extends SalesOrderInstallment {
@@ -51,27 +45,28 @@ export async function updateInstallmentStatusAction(
     );
 }
 
-export async function processInvoiceAction(
-    orderId: string,
-    formData: FormData,
-): Promise<
-    | {
-          success: true;
-          extractedData: ExtractedInvoiceData;
-          fileUrl: string | null;
-          warning: string | undefined;
-      }
-    | { success: false; error: string }
-> {
-    return callDomainFormApi<
-        | {
-              success: true;
-              extractedData: ExtractedInvoiceData;
-              fileUrl: string | null;
-              warning: string | undefined;
-          }
-        | { success: false; error: string }
-    >(ENDPOINT, 'processInvoiceAction', [orderId], formData);
+/** Sends the file straight to the private bucket and returns what the back read from it. */
+export async function uploadInvoice(orderId: string, file: File): Promise<InvoicePreview> {
+    // Browsers disagree on the XML MIME type (some send none), so the extension decides.
+    const contentType = /\.pdf$/i.test(file.name) ? 'application/pdf' : 'application/xml';
+    const grant = await callDomainApi<PresignedUploadGrant>(ENDPOINT, 'requestInvoiceUpload',
+        [orderId, { file_name: file.name, content_type: contentType, size_bytes: file.size }]);
+    const sent = await fetch(grant.upload_url, {
+        method: grant.method,
+        headers: { 'Content-Type': grant.required_headers['content-type'] },
+        body: file,
+    }).then(response => response.ok, () => false);
+    if (!sent) throw new RpcClientError('CRM_INTERNAL', 'Não foi possível enviar o arquivo ao armazenamento. Tente novamente.');
+    return callDomainApi<InvoicePreview>(ENDPOINT, 'previewInvoice', [orderId, grant.file.id]);
+}
+
+export async function attachInvoice(orderId: string, input: AttachInvoiceInput): Promise<OrderRecord> {
+    return callDomainApi<OrderRecord>(ENDPOINT, 'attachInvoice', [orderId, input]);
+}
+
+export async function getInvoiceDownloadUrl(orderId: string): Promise<string> {
+    const grant = await callDomainApi<PresignedDownloadGrant>(ENDPOINT, 'getInvoiceDownloadUrl', [orderId]);
+    return grant.download_url;
 }
 
 export async function convertDealToSalesOrdersAction(
@@ -153,8 +148,4 @@ export async function deleteSalesDocument(
         'deleteSalesDocument',
         [documentId],
     );
-}
-
-export async function getSignedUrlForRawPath(filePath: string): Promise<string> {
-    return callDomainApi<string>(ENDPOINT, 'getSignedUrlForRawPath', [filePath]);
 }
