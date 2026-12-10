@@ -16,6 +16,7 @@ import {
     type AccountDocumentUploadRequestInput,
     type AccountUpdateInput,
 } from '../contracts/account';
+import { accountImportArgsSchema, type AccountImportInput } from '../contracts/customer-import';
 import { requireSessionContext } from '../lib/auth-server';
 import { requireRequestActor } from '../lib/request-actor';
 import { AccountService, createAccountsService } from '../services/AccountService';
@@ -25,12 +26,6 @@ import { createDomainRpcHandler, declareRpcOperation } from './rpc-handler';
 export async function getSimpleAccounts() {
     const { userId, organizationId } = await requireSessionContext();
     return await AccountService.getSimpleAccounts(userId, organizationId);
-}
-
-/** Legado Supabase: será portado e substituído na Story 5.3 (importação de Contas por planilha). */
-export async function bulkCreateAccounts(accounts: unknown[]) {
-    const { userId, organizationId } = await requireSessionContext();
-    return await AccountService.bulkCreateAccounts(userId, organizationId, accounts);
 }
 
 export function createCustomersApi(deps: {
@@ -100,8 +95,12 @@ export function createCustomersApi(deps: {
             handler: async (input: { document_id: string }) =>
                 service.deleteDocument(await requireActor(), input),
         }),
+        importAccounts: declareRpcOperation({
+            kind: 'write',
+            schema: accountImportArgsSchema,
+            handler: async (input: AccountImportInput) => service.importAccounts(await requireActor(), input),
+        }),
         getSimpleAccounts,
-        bulkCreateAccounts,
     });
 }
 

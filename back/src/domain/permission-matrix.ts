@@ -12,7 +12,7 @@ export const PERMISSION_MATRIX: Readonly<Record<Role, Grants>> = {
         'activities:read': 'all', 'activities:create': 'all', 'activities:edit': 'all', 'activities:delete': 'unlinked',
         'items:read': 'all', 'items:create': 'all', 'items:edit': 'all', 'items:delete': 'unlinked',
         'proposals:read': 'all', 'proposals:create': 'all', 'proposals:edit': 'all', 'proposals:delete': 'unlinked',
-        'clients:read': 'all', 'clients:view_all': 'all', 'clients:create': 'all', 'clients:edit': 'all', 'clients:edit_billing': 'all', 'clients:delete': 'unlinked',
+        'clients:read': 'all', 'clients:view_all': 'all', 'clients:create': 'all', 'clients:edit': 'all', 'clients:edit_billing': 'all', 'clients:delete': 'unlinked', 'clients:import': 'all',
         'contacts:read': 'all', 'contacts:create': 'all', 'contacts:edit': 'all', 'contacts:delete': 'unlinked',
         'orders:read': 'all', 'orders:create': 'all', 'orders:edit': 'all', 'orders:delete': 'unlinked',
         'invoices:read': 'all', 'invoices:create': 'all', 'invoices:edit': 'all', 'invoices:delete': 'unlinked',

@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
     permissions: [] as Permission[],
     getAccounts: vi.fn(),
     deleteAccount: vi.fn(),
+    importAccounts: vi.fn(),
     toastSuccess: vi.fn(),
     toastError: vi.fn(),
 }));
@@ -23,6 +24,7 @@ vi.mock('@/hooks/usePermissions', () => ({
 vi.mock('@/api-clients/customers', () => ({
     getAccounts: mocks.getAccounts,
     deleteAccount: mocks.deleteAccount,
+    importAccounts: mocks.importAccounts,
     createAccount: vi.fn(),
     updateAccount: vi.fn(),
     updateAccountBilling: vi.fn(),
@@ -31,7 +33,7 @@ vi.mock('@/api-clients/customers', () => ({
     getAccountDocumentSignedUrl: vi.fn(),
     deleteAccountDocument: vi.fn(),
 }));
-vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError } }));
+vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError, warning: vi.fn() } }));
 
 import CustomersClientPage from '@/app/(dashboard)/customers/client-page';
 
@@ -95,18 +97,46 @@ describe('CustomersClientPage new-DB loading and role-gated actions (Story 5.1)'
         expect(screen.getByRole('button', { name: /Novo Cadastro/i })).toBeEnabled();
     });
 
-    it('keeps import disabled until the new database import is available', async () => {
-        mocks.permissions = ['clients:read', 'clients:create', 'clients:edit'];
+    it('opens the spreadsheet import for Admin', async () => {
+        mocks.permissions = ['clients:read', 'clients:create', 'clients:edit', 'clients:import'];
         mocks.getAccounts.mockResolvedValueOnce([sampleAccount]);
         const user = userEvent.setup();
 
         render(<CustomersClientPage />);
 
-        const button = screen.getByRole('button', { name: 'Importar planilha indisponível; a importação volta em breve' });
-        expect(button).toBeDisabled();
-        expect(screen.getByText('A importação volta em breve.')).toBeVisible();
-        await user.click(button);
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-        expect(mocks.toastSuccess).not.toHaveBeenCalled();
+        await user.click(await screen.findByRole('button', { name: 'Importar Planilha' }));
+        expect(await screen.findByRole('dialog', { name: /Importar Empresas por Planilha/ })).toBeVisible();
+    });
+
+    it('does not offer the import to a Seller, who can create but not import', async () => {
+        mocks.permissions = ['clients:read', 'clients:create', 'clients:edit'];
+        mocks.getAccounts.mockResolvedValueOnce([sampleAccount]);
+
+        render(<CustomersClientPage />);
+
+        await screen.findByText('Empresa Sintética SA');
+        expect(screen.queryByRole('button', { name: /Importar Planilha/i })).not.toBeInTheDocument();
+    });
+
+    it('reloads the list after an import', async () => {
+        mocks.permissions = ['clients:read', 'clients:create', 'clients:edit', 'clients:import'];
+        mocks.getAccounts
+            .mockResolvedValueOnce([sampleAccount])
+            .mockResolvedValueOnce([sampleAccount, { ...sampleAccount, id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', name: 'Conta Importada' }]);
+        mocks.importAccounts.mockResolvedValueOnce({ created: 1, updated: 0, failed: 0, errors: [] });
+        const user = userEvent.setup();
+
+        render(<CustomersClientPage />);
+
+        await user.click(await screen.findByRole('button', { name: 'Importar Planilha' }));
+        const dialog = await screen.findByRole('dialog', { name: /Importar Empresas por Planilha/ });
+        const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+        await user.upload(input, new File(['Razão Social,CNPJ\nConta Importada,11.222.333/0001-81'], 'contas.csv', { type: 'text/csv' }));
+        await user.click(screen.getByRole('button', { name: 'Ler Planilha' }));
+        await user.click(await screen.findByRole('button', { name: 'Ver Prévia' }));
+        await user.click(await screen.findByRole('button', { name: 'Confirmar e Importar' }));
+
+        expect(await screen.findByText('Conta Importada')).toBeInTheDocument();
+        expect(mocks.importAccounts).toHaveBeenCalledWith([{ name: 'Conta Importada', cnpj: '11.222.333/0001-81' }]);
     });
 });

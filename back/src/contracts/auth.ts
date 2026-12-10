@@ -9,6 +9,7 @@ export type Permission =
     | `${'leads' | 'deals' | 'activities' | 'items' | 'proposals' | 'clients' | 'contacts' | 'orders' | 'invoices' | 'installments' | 'delivery' | 'goals' | 'campaigns' | 'planning' | 'commission_rules' | 'products' | 'costs'}:${'read' | 'create' | 'edit' | 'delete'}`
     | 'deals:close'
     | 'clients:edit_billing'
+    | 'clients:import'
     | 'commissions:read'
     | 'commissions:pay'
     | 'dashboard:read'

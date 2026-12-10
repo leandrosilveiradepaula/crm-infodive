@@ -10,6 +10,7 @@ import { CustomerCard } from '@/components/customers/CustomerCard';
 import { CustomersTable } from '@/components/customers/CustomersTable';
 import { CustomerFormModal } from '@/components/customers/CustomerFormModal';
 import { ViewAccountModal } from '@/components/customers/ViewAccountModal';
+import { ImportCustomersModal } from '@/components/customers/ImportCustomersModal';
 import { Button } from '@/components/ui/button';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 import { ViewToggle, type ViewMode } from '@/components/ui/ViewToggle';
@@ -31,6 +32,7 @@ function errorMessage(error: unknown, fallback: string): string {
 export default function CustomersClientPage({ initialAccounts }: CustomersClientPageProps) {
     const { can } = usePermissions();
     const canCreate = can('clients:create');
+    const canImport = can('clients:import');
     const canEditAll = can('clients:edit');
     const canEditBilling = can('clients:edit_billing');
     const canEdit = canEditAll || canEditBilling;
@@ -49,6 +51,7 @@ export default function CustomersClientPage({ initialAccounts }: CustomersClient
     const [view, setView] = useState<ViewMode>('list');
 
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const [isImportOpen, setIsImportOpen] = useState(false);
     const [editingAccount, setEditingAccount] = useState<Account | null>(null);
     const [viewingAccount, setViewingAccount] = useState<Account | null>(null);
     const [isViewModalOpen, setIsViewModalOpen] = useState(false);
@@ -177,14 +180,11 @@ export default function CustomersClientPage({ initialAccounts }: CustomersClient
                 description="Base de empresas, filiais, parceiros e fornecedores."
             >
                 <div className="flex flex-wrap gap-2">
-                    {canCreate && (
-                        <div className="space-y-1">
-                            <Button variant="outline" disabled aria-label="Importar planilha indisponível; a importação volta em breve">
-                                <FileSpreadsheet />
-                                Importar Planilha
-                            </Button>
-                            <p className="text-metadata-ui text-muted-foreground">A importação volta em breve.</p>
-                        </div>
+                    {canImport && (
+                        <Button variant="outline" onClick={() => setIsImportOpen(true)}>
+                            <FileSpreadsheet />
+                            Importar Planilha
+                        </Button>
                     )}
                     <Button variant="outline" disabled aria-label="Exportação CSV indisponível">
                         <Download />
@@ -334,6 +334,14 @@ export default function CustomersClientPage({ initialAccounts }: CustomersClient
                 billingOnly={Boolean(editingAccount && billingOnly)}
                 onSaved={handleSaved}
             />
+
+            {canImport && (
+                <ImportCustomersModal
+                    isOpen={isImportOpen}
+                    onClose={() => setIsImportOpen(false)}
+                    onImported={() => void loadAccounts()}
+                />
+            )}
 
             <ViewAccountModal
                 onContactsChanged={handleContactsChanged}

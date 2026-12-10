@@ -7,35 +7,28 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Upload, FileSpreadsheet, Loader2, CheckCircle2, AlertTriangle, X, ArrowRight, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { LEGACY_XLS_UNSUPPORTED_ERROR, parseCSV, parseExcel, type ExcelRow } from '@/utils/excelParser';
-import { bulkCreateAccounts } from '@/api-clients/customers';
-import { useRouter } from 'next/navigation';
+import { importAccounts } from '@/api-clients/customers';
 import {
     CUSTOMER_IMPORT_FIELDS,
     MAX_ACCOUNT_IMPORT_ROWS,
     applyCustomerMapping,
     detectCustomerColumns,
     findCustomerHeaderRow,
+    type AccountImportReport,
+    type AccountImportRow,
     type CustomerColumnMapping,
     type CustomerImportFieldKey,
-    type ImportedCustomerRowPayload,
 } from '@crm/back/contracts/customer-import';
 
 interface ImportCustomersModalProps {
     isOpen: boolean;
     onClose: () => void;
+    onImported?: () => void;
 }
 
 type ImportStep = 'upload' | 'mapping' | 'preview' | 'report';
 
-interface ImportReport {
-    created: number;
-    updated: number;
-    failed: number;
-    errors: string[];
-}
-
-export function ImportCustomersModal({ isOpen, onClose }: ImportCustomersModalProps) {
-    const router = useRouter();
+export function ImportCustomersModal({ isOpen, onClose, onImported }: ImportCustomersModalProps) {
     const [step, setStep] = useState<ImportStep>('upload');
     const [file, setFile] = useState<File | null>(null);
     const [loading, setLoading] = useState(false);
@@ -43,8 +36,8 @@ export function ImportCustomersModal({ isOpen, onClose }: ImportCustomersModalPr
     const [headers, setHeaders] = useState<string[]>([]);
     const [rawRows, setRawRows] = useState<ExcelRow[]>([]);
     const [mapping, setMapping] = useState<CustomerColumnMapping>({});
-    const [parsedData, setParsedData] = useState<ImportedCustomerRowPayload[]>([]);
-    const [report, setReport] = useState<ImportReport | null>(null);
+    const [parsedData, setParsedData] = useState<AccountImportRow[]>([]);
+    const [report, setReport] = useState<AccountImportReport | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const resetState = () => {
@@ -134,8 +127,8 @@ export function ImportCustomersModal({ isOpen, onClose }: ImportCustomersModalPr
     };
 
     const handleBuildPreview = () => {
-        if (!mapping.name) {
-            toast.error('Selecione a coluna obrigatória de Razão Social / Nome.');
+        if (!mapping.name || !mapping.cnpj) {
+            toast.error('Selecione as colunas obrigatórias de Razão Social / Nome e CNPJ.');
             return;
         }
         const mapped = applyCustomerMapping(rawRows, mapping, headers);
@@ -152,10 +145,10 @@ export function ImportCustomersModal({ isOpen, onClose }: ImportCustomersModalPr
 
         setImporting(true);
         try {
-            const result = await bulkCreateAccounts(parsedData);
-            router.refresh();
+            const result = await importAccounts(parsedData);
+            onImported?.();
 
-            if (result.errors && result.errors.length > 0) {
+            if (result.errors.length > 0) {
                 setReport(result);
                 setStep('report');
                 toast.warning(
@@ -289,7 +282,7 @@ export function ImportCustomersModal({ isOpen, onClose }: ImportCustomersModalPr
                                 <Button
                                     type="button"
                                     onClick={handleBuildPreview}
-                                    disabled={!mapping.name}
+                                    disabled={!mapping.name || !mapping.cnpj}
                                     className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold px-8"
                                 >
                                     Ver Prévia
@@ -356,7 +349,7 @@ export function ImportCustomersModal({ isOpen, onClose }: ImportCustomersModalPr
                             <div className="bg-surface-subtle border border-border rounded-[var(--radius-panel)] p-4 flex gap-3 text-metadata-ui text-foreground">
                                 <AlertTriangle className="h-4 w-4 shrink-0 text-warning-readable" />
                                 <p>
-                                    Contas com o mesmo CNPJ já existentes no CRM serão <strong>atualizadas</strong>. Linhas inválidas serão exibidas no relatório sem impedir as demais.
+                                    Contas com o mesmo CNPJ já existentes no CRM serão <strong>atualizadas</strong> somente nas colunas preenchidas. Linhas sem CNPJ válido (CPF não é aceito) ou com outro erro aparecem no relatório sem impedir as demais.
                                 </p>
                             </div>
 

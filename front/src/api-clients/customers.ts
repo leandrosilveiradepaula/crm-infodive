@@ -10,6 +10,7 @@ import type {
 } from '@crm/back/contracts/account';
 import type { EntityDocument } from '@crm/back/contracts/document';
 import type { PresignedDownloadGrant, PresignedUploadGrant } from '@crm/back/contracts/stored-file';
+import type { AccountImportReport, AccountImportRow } from '@crm/back/contracts/customer-import';
 import { callDomainApi, RpcClientError } from './rpc-client';
 
 const ENDPOINT = '/api/crm/customers';
@@ -113,15 +114,8 @@ export async function deleteAccount(id: string): Promise<{ id: string; deleted: 
     return callDomainApi<{ id: string; deleted: true }>(ENDPOINT, 'deleteAccount', [{ id }]);
 }
 
-/** Legado Supabase: será portado na Story 5.3 (importação de Contas por planilha). */
-export async function bulkCreateAccounts(
-    accounts: unknown[],
-): Promise<{ created: number; updated: number; failed: number; errors: string[] }> {
-    return callDomainApi<{ created: number; updated: number; failed: number; errors: string[] }>(
-        ENDPOINT,
-        'bulkCreateAccounts',
-        [accounts],
-    );
+export async function importAccounts(rows: AccountImportRow[]): Promise<AccountImportReport> {
+    return callDomainApi<AccountImportReport>(ENDPOINT, 'importAccounts', [{ rows }]);
 }
 
 export async function getAccountDocuments(accountId: string): Promise<EntityDocument[]> {
