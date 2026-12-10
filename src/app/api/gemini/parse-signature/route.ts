@@ -14,7 +14,7 @@ async function handlePOST(req: Request) {
     try {
         const { signature, image } = await readAiInput(req,4200000);
 
-        if ((!signature&&!image)||(signature!=null&&(typeof signature!=='string'||signature.length>50000))||(image!=null&&(typeof image!=='string'||!/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(image)))) {
+        if ((signature!=null&&(typeof signature!=='string'||signature.length>50000))||(image!=null&&(typeof image!=='string'||!/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(image)))||(!signature?.trim()&&!image)) {
             return NextResponse.json({ error: 'Signature text or image is required' }, { status: 400 });
         }
 
@@ -37,7 +37,7 @@ async function handlePOST(req: Request) {
             // Se image for passada, mas o formato for inválido, ignoramos e continuamos com o texto (se existir)
         }
 
-        if (signature) {
+        if (signature?.trim()) {
             promptParts.push(`Texto da assinatura ou e-mail:\n"""\n${signature}\n"""`);
         }
 
@@ -73,6 +73,10 @@ async function handlePOST(req: Request) {
         }
         `);
 
+        // Match the provider policy's UTF-8 text budget, including instructions.
+        if (promptParts.reduce((size, part) => size + (typeof part === 'string' ? Buffer.byteLength(part, 'utf8') : 0), 0) > 55000) {
+            return NextResponse.json({ error: 'Entrada acima do limite.' }, { status: 413 });
+        }
         const parsed = await generateExternalPartsJson('signature-extraction',promptParts,4096) as any;
         try {
             if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw Error('Extração inválida.');
