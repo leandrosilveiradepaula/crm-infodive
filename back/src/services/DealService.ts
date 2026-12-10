@@ -10,9 +10,12 @@ import { commercialRpcError } from '../lib/commercial-rpc-errors';
 import { logOperationalError } from '../lib/operational-telemetry';
 import { z } from 'zod';
 import { CrmApiError } from '../contracts/api-rpc';
-import { createOpportunitySchema, opportunityPeriodSchema, updateOpportunitySchema, type OpportunityRecord, type OpportunitySnapshot, type OpportunityStage } from '../contracts/opportunity';
-import { ActorUnavailableError, withActor, type Actor } from '../db/actor';
-import { decimalInputToCents, isOpenOpportunity, matchesOpportunityPeriod, OPPORTUNITY_STAGES, opportunityProbability, opportunityStagnation, totalOpportunities } from '../domain/opportunity';
+import { opportunityItemMutationSchema, type OpportunityItemsSnapshot } from '../contracts/opportunity-item';
+import { priceOpportunityItem, totalOpportunityItems } from '../domain/opportunity-item';
+import * as itemRepository from '../repositories/opportunity-items-repository';
+import { createOpportunitySchema, loseOpportunitySchema, opportunityPeriodSchema, updateOpportunitySchema, type OpportunityRecord, type OpportunitySnapshot, type OpportunityStage } from '../contracts/opportunity';
+import { ActorUnavailableError, withActor, type Actor, type ActorTransaction } from '../db/actor';
+import { canTransitionOpportunity, decimalInputToCents, isOpenOpportunity, matchesOpportunityPeriod, OPPORTUNITY_STAGES, opportunityProbability, opportunityStagnation, totalOpportunities } from '../domain/opportunity';
 import { permissionScope } from '../domain/permission-matrix';
 import { requireActorPermission } from '../lib/server-authorization';
 import { hasDatabaseErrorCode } from '../lib/database-error';
@@ -34,8 +37,9 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
             account_id: row.account_id, title: row.title, company: row.company, description: row.description,
             stage: row.stage, probability: opportunityProbability(row.stage), value_cents: opportunityRepository.numericToCents(row.value),
             currency: row.currency, expected_close_date: row.expected_close_date, won_at: iso(row.won_at), lost_at: iso(row.lost_at),
+            loss_reason: row.loss_reason, loss_notes: row.loss_notes,
             stage_changed_at: new Date(row.stage_changed_at).toISOString(), ...opportunityStagnation(row.stage, new Date(row.stage_changed_at), now()),
-            revision: row.revision, created_at: new Date(row.created_at).toISOString(), updated_at: new Date(row.updated_at).toISOString() };
+            has_items: row.has_items, revision: row.revision, created_at: new Date(row.created_at).toISOString(), updated_at: new Date(row.updated_at).toISOString() };
     }
     return {
         stages(actor: Actor) {
@@ -72,7 +76,7 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
                     title: normalizeCasing(parsed.data.title, 'title'), company: normalizeCasing(company, 'name'),
                     account_id: account?.id ?? null, expected_close_date: parsed.data.expected_close_date ?? null,
                     value_cents: decimalInputToCents(parsed.data.estimated_value) });
-                return project({ ...row, owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) });
+                return project({ ...row, has_items: false, owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) });
             });
         },
         async update(actor: Actor, id: unknown, input: unknown): Promise<OpportunityRecord> {
@@ -85,6 +89,11 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
                 requireActorPermission(actor, 'deals:edit', { organizationId: previous.organization_id, ownerId: previous.owner_id });
                 if (!isOpenOpportunity(previous.stage)) throw new CrmApiError('CRM_CONFLICT', 'Oportunidade encerrada não pode voltar ao funil.');
                 if (previous.revision !== parsed.data.revision) throw new CrmApiError('CRM_CONFLICT');
+                const hasItems = await opportunityRepository.opportunityHasItems(tx, id as string);
+                if (hasItems && (parsed.data.estimated_value !== undefined
+                    || (parsed.data.currency !== undefined && parsed.data.currency !== previous.currency))) {
+                    throw new CrmApiError('CRM_CONFLICT', 'O valor e a moeda são definidos pelos Itens da oportunidade.');
+                }
                 const { revision: _revision, estimated_value, ...fields } = parsed.data;
                 void _revision;
                 const accountId = fields.account_id === undefined ? previous.account_id : fields.account_id;
@@ -98,8 +107,76 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
                     ...(estimated_value !== undefined ? { value_cents: decimalInputToCents(estimated_value) } : {}),
                 }, now());
                 if (!row) throw new CrmApiError('CRM_CONFLICT');
-                return project({ ...row, owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) });
+                return project({ ...row, has_items: hasItems, owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) });
             });
+        },
+        async listItems(actor: Actor, id: string): Promise<OpportunityItemsSnapshot> {
+            if (!permissionScope(actor.role, 'items:read')) throw new CrmApiError('CRM_FORBIDDEN');
+            if (!z.uuid().safeParse(id).success) throw new CrmApiError('CRM_VALIDATION');
+            return run(actor, async tx => {
+                const deal = await opportunityRepository.findOpportunity(tx, id);
+                if (!deal) throw new CrmApiError('CRM_NOT_FOUND');
+                requireActorPermission(actor, 'items:read', {
+                    organizationId: deal.organization_id, ownerId: deal.owner_id, opportunityStatus: deal.stage,
+                });
+                const items = await itemRepository.listItems(tx, id);
+                return { items, revision: deal.revision, value_cents: opportunityRepository.numericToCents(deal.value), currency: deal.currency };
+            });
+        },
+        async mutateItems(actor: Actor, id: string, input: unknown): Promise<OpportunityItemsSnapshot> {
+            if (!permissionScope(actor.role, 'deals:edit')) throw new CrmApiError('CRM_FORBIDDEN');
+            const parsed = opportunityItemMutationSchema.safeParse(input);
+            if (!z.uuid().safeParse(id).success || !parsed.success) throw new CrmApiError('CRM_VALIDATION');
+            const change = parsed.data;
+            return run(actor, async tx => {
+                const deal = await opportunityRepository.lockOpportunity(tx, id);
+                if (!deal) throw new CrmApiError('CRM_NOT_FOUND');
+                requireActorPermission(actor, 'deals:edit', { organizationId: deal.organization_id, ownerId: deal.owner_id });
+                if (!isOpenOpportunity(deal.stage) || deal.revision !== change.revision) throw new CrmApiError('CRM_CONFLICT');
+
+                const current = await itemRepository.listItems(tx, id);
+                const previous = change.action === 'add' ? undefined : current.find(item => item.id === change.id);
+                if (change.action !== 'add' && !previous) throw new CrmApiError('CRM_NOT_FOUND', 'Item não encontrado.');
+                if (change.action === 'remove') {
+                    if (!await itemRepository.removeItem(tx, id, previous!)) throw new CrmApiError('CRM_CONFLICT');
+                } else {
+                    if (change.item.parent_id && !current.some(item => item.id === change.item.parent_id)) {
+                        throw new CrmApiError('CRM_VALIDATION', 'O pacote deve pertencer à mesma oportunidade.');
+                    }
+                    if (change.item.distributor_id && !await itemRepository.isDistributor(tx, change.item.distributor_id)) {
+                        throw new CrmApiError('CRM_VALIDATION', 'Selecione um Distribuidor da organização.');
+                    }
+                    const item = priceOpportunityItem(change.item, previous);
+                    if (previous) {
+                        if (!await itemRepository.editItem(tx, id, previous, item)) throw new CrmApiError('CRM_CONFLICT');
+                    } else {
+                        await itemRepository.addItem(tx, id, item);
+                    }
+                }
+
+                const items = await itemRepository.listItems(tx, id);
+                const value = totalOpportunityItems(items, deal.currency);
+                const saved = await opportunityRepository.updateOpportunityRow(tx, deal, { value_cents: value }, now());
+                if (!saved) throw new CrmApiError('CRM_CONFLICT');
+                return { items, revision: saved.revision, value_cents: value, currency: saved.currency };
+            });
+        },
+        /** Runs inside the idempotent transaction opened by the controller (AD-19). */
+        async lose(actor: Actor, tx: ActorTransaction, id: string, input: unknown): Promise<OpportunityRecord> {
+            if (!permissionScope(actor.role, 'deals:close')) throw new CrmApiError('CRM_FORBIDDEN');
+            const parsed = loseOpportunitySchema.safeParse(input);
+            if (!parsed.success) {
+                const missingReason = parsed.error.issues.some((issue) => issue.path[0] === 'reason');
+                throw new CrmApiError('CRM_VALIDATION', missingReason ? 'Informe o motivo da perda.' : undefined);
+            }
+            const previous = await opportunityRepository.lockOpportunity(tx, id);
+            if (!previous) throw new CrmApiError('CRM_NOT_FOUND');
+            requireActorPermission(actor, 'deals:close', { organizationId: previous.organization_id, ownerId: previous.owner_id });
+            if (!canTransitionOpportunity(previous.stage, 'lost')) throw new CrmApiError('CRM_CONFLICT', 'Apenas Oportunidade aberta pode ser perdida.');
+            if (previous.revision !== parsed.data.revision) throw new CrmApiError('CRM_CONFLICT');
+            const row = await opportunityRepository.markOpportunityLost(tx, previous, parsed.data, now());
+            if (!row) throw new CrmApiError('CRM_CONFLICT');
+            return project({ ...row, has_items: await opportunityRepository.opportunityHasItems(tx, id), owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) });
         },
         async delete(actor: Actor, id: string, revision: number) {
             requireActorPermission(actor, 'deals:delete', { organizationId: actor.organizationId, hasLinks: false });
