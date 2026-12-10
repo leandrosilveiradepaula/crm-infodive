@@ -106,3 +106,41 @@ describe('provider boundaries for hardware specifications and model listing', ()
         expect(mocks.fetch).not.toHaveBeenCalled();
     });
 });
+
+describe('provider failure response and telemetry', () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+        mocks.session.mockResolvedValue({ userId: 'actor', organizationId: 'org' });
+        vi.stubGlobal('fetch', mocks.fetch);
+        vi.stubEnv('CRM_ALLOW_EXTERNAL_AI_FEATURES', 'hardware-specs,model-list');
+        vi.stubEnv('CRM_GEMINI_MODEL', 'gemini-test');
+        vi.stubEnv('GEMINI_API_KEY', 'synthetic-key');
+        vi.spyOn(console, 'info').mockImplementation(() => {});
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.spyOn(console, 'log').mockImplementation(() => {});
+    });
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+    });
+
+    it.each([
+        { handler: () => specs(request({ products: [{ name: 'Servidor' }] })), operation: 'ai.hardware-specs', error: 'Não foi possível processar as especificações.' },
+        { handler: () => models(request({})), operation: 'ai.model-list', error: 'Não foi possível carregar os modelos de IA.' },
+    ])('returns a private failure with correlated telemetry for $operation', async ({ handler, operation, error }) => {
+        mocks.fetch.mockRejectedValueOnce(new Error('synthetic-provider-private-detail'));
+        const response = await handler();
+        expect(response.status).toBe(500);
+        expect(await response.json()).toEqual({ error });
+        const requestId = response.headers.get('X-CRM-Request-Id');
+        expect(requestId).toBeTruthy();
+        const logs = vi.mocked(console.error).mock.calls.map(([value]) => String(value));
+        const event = logs.map(value => { try { return JSON.parse(value); } catch { return null; } })
+            .find(value => value?.operation === operation);
+        expect(event).toMatchObject({ event: 'crm.api', operation, requestId, status: 500, outcome: 'response' });
+        expect(logs.join(' ')).not.toContain('synthetic-provider-private-detail');
+        expect(logs.join(' ')).not.toContain('synthetic-key');
+        expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    });
+});
