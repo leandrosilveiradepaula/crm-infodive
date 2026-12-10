@@ -300,7 +300,7 @@ describe('/api/crm/mail e retorno da Microsoft', () => {
             headers: { 'Content-Type': 'application/json', ...(origin ? { Origin: origin } : {}) },
             body: JSON.stringify({ op, args }),
         });
-    const api = () => createMailApi({ requestActor: async () => actor(), service: service(), env: ENV });
+    const api = () => createMailApi({ requestActor: async () => actor(), connection: service(), env: ENV });
 
     it.each(['connect', 'disconnect', 'getConnection'])('%s recusa outra origem', async (op) => {
         for (const origin of ['https://untrusted.invalid', null]) {
@@ -330,7 +330,7 @@ describe('/api/crm/mail e retorno da Microsoft', () => {
         const started = await service().startConnection(actor());
         const state = new URL(started.url).searchParams.get('state')!;
         const { ctx } = createCookieContext({ crm_mail_oauth: started.intent });
-        const callback = createMailOAuthCallback({ requestActor: async () => actor(), service: service(), env: ENV });
+        const callback = createMailOAuthCallback({ requestActor: async () => actor(), connection: service(), env: ENV });
 
         const response = await runWithRequestContext(ctx, () => handleAuthApi(
             new Request(`${BASE_URL}${MICROSOFT_CALLBACK_PATH}?code=synthetic-code&state=${state}`),
@@ -348,7 +348,7 @@ describe('/api/crm/mail e retorno da Microsoft', () => {
         const started = await service().startConnection(actor());
         const state = new URL(started.url).searchParams.get('state')!;
         const { ctx } = createCookieContext({ crm_mail_oauth: started.intent });
-        const callback = createMailOAuthCallback({ requestActor: async () => actor(), service: service(), env: ENV });
+        const callback = createMailOAuthCallback({ requestActor: async () => actor(), connection: service(), env: ENV });
 
         const response = await runWithRequestContext(ctx, () => callback(
             new Request(`${BASE_URL}${MICROSOFT_CALLBACK_PATH}?error=access_denied&state=${state}`),
@@ -360,7 +360,7 @@ describe('/api/crm/mail e retorno da Microsoft', () => {
 
     it('o retorno sem sessão do CRM vai para o login', async () => {
         const callback = createMailOAuthCallback({
-            requestActor: async () => { throw new Error('sem sessão'); }, service: service(), env: ENV,
+            requestActor: async () => { throw new Error('sem sessão'); }, connection: service(), env: ENV,
         });
         const response = await callback(new Request(`${BASE_URL}${MICROSOFT_CALLBACK_PATH}?code=x&state=mail.y`));
 
