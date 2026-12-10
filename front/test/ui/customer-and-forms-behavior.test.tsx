@@ -14,7 +14,6 @@ const mocks = vi.hoisted(() => ({
     updateAccount: vi.fn(),
     updateAccountBilling: vi.fn(),
     getAccounts: vi.fn(),
-    getAccountsForSelect: vi.fn(),
     createContact: vi.fn(),
     updateContact: vi.fn(),
     createLead: vi.fn(),
@@ -51,7 +50,6 @@ vi.mock('@/api-clients/customers', () => ({
 }));
 
 vi.mock('@/api-clients/contacts', () => ({
-    getAccountsForSelect: mocks.getAccountsForSelect,
     createContact: mocks.createContact,
     updateContact: mocks.updateContact,
 }));
@@ -205,7 +203,6 @@ describe('CustomerFormModal revision and honest error behavior', () => {
 describe('Create form modals accessible label bindings', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        mocks.getAccountsForSelect.mockResolvedValue([]);
     });
 
     it('binds LeadFormModal fields to visible labels', () => {
@@ -222,7 +219,7 @@ describe('Create form modals accessible label bindings', () => {
         render(<ContactFormModal isOpen={true} onClose={vi.fn()} account={{ id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', name: 'Conta Sintética' }} />);
 
         expect(screen.getByText('Conta: Conta Sintética')).toBeInTheDocument();
-        expect(mocks.getAccountsForSelect).not.toHaveBeenCalled();
+        expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
         expect(screen.getByLabelText('Nome Completo *')).toBeInTheDocument();
         expect(screen.getByLabelText('Cargo')).toBeInTheDocument();
         expect(screen.getByLabelText('Email')).toBeInTheDocument();

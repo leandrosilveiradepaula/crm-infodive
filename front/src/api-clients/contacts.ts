@@ -38,23 +38,3 @@ export async function rejectContactSuggestion(id: string): Promise<boolean> {
 export async function ignoreContactForever(id: string, email: string): Promise<boolean> {
     return callDomainApi<boolean>(ENDPOINT, 'ignoreContactForever', [id, email]);
 }
-
-export async function approveContactSuggestion(
-    suggestionId: string,
-    contactData: Record<string, unknown>,
-    accountIdToBind: string | null,
-    isCreatingNewAccount: boolean,
-    newAccountData: { name: string; cnpj: string; ie: string },
-): Promise<boolean> {
-    return callDomainApi<boolean>(ENDPOINT, 'approveContactSuggestion', [
-        suggestionId,
-        contactData,
-        accountIdToBind,
-        isCreatingNewAccount,
-        newAccountData,
-    ]);
-}
-
-export async function getAccountsForSelect(): Promise<Array<{ id: string; name: string }>> {
-    return callDomainApi<Array<{ id: string; name: string }>>(ENDPOINT, 'getAccountsForSelect');
-}

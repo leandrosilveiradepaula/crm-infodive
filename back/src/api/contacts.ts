@@ -7,7 +7,8 @@ import { requireSessionContext } from '../lib/auth-server';
 import { createAdminClient } from '../lib/supabase/admin';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
 
-// Sugestões permanecem no legado até a Story 10.6 portar a caixa de e-mail.
+// Sugestões permanecem no legado até a Story 10.6 portar a caixa de e-mail. A aprovação criava
+// Conta e Contato no banco antigo, por isso fica fora da API; a 10.6 a reabilita na base nova.
 export async function getContactSuggestions() {
     const { organizationId } = await requireSessionContext();
     const supabase = createAdminClient();
@@ -24,20 +25,15 @@ export async function getContactSuggestions() {
     return data;
 }
 
-async function resolveSuggestion(
-    id: string,
-    action: 'approve' | 'reject' | 'ignore',
-    accountId: string | null = null,
-    account: { name: string; cnpj: string; ie: string } | null = null,
-) {
+async function resolveSuggestion(id: string, action: 'reject' | 'ignore') {
     const { organizationId, userId } = await requireSessionContext();
     const { data, error } = await createAdminClient().rpc('crm_resolve_contact_suggestion', {
         p_org: organizationId,
         p_actor: userId,
         p_suggestion: id,
         p_action: action,
-        p_account: accountId,
-        p_new_account: account,
+        p_account: null,
+        p_new_account: null,
     });
     if (error || data?.success !== true || data.id !== id || data.action !== action) {
         throw new Error(commercialRpcError(error, 'Operação da sugestão não confirmada.'));
@@ -55,44 +51,6 @@ export async function ignoreContactForever(id: string, _email: string) {
     return resolveSuggestion(id, 'ignore');
 }
 
-export async function approveContactSuggestion(
-    suggestionId: string,
-    _contactData: Record<string, unknown>,
-    accountIdToBind: string | null,
-    isCreatingNewAccount: boolean,
-    newAccountData: { name: string; cnpj: string; ie: string },
-) {
-    void _contactData;
-    if (typeof isCreatingNewAccount !== 'boolean') {
-        throw new Error('Seleção de empresa inválida.');
-    }
-    // Contact identity is authoritative in the persisted suggestion, not in the caller.
-    return resolveSuggestion(
-        suggestionId,
-        'approve',
-        isCreatingNewAccount ? null : accountIdToBind,
-        isCreatingNewAccount ? newAccountData : null,
-    );
-}
-
-export async function getAccountsForSelect() {
-    const { organizationId } = await requireSessionContext();
-    const supabase = createAdminClient();
-
-    // Using admin client but scoped by organizationId for security
-    const { data, error } = await supabase
-        .from('accounts')
-        .select('id, name')
-        .eq('organization_id', organizationId)
-        .order('name');
-
-    if (error) {
-        throw new Error('Não foi possível consultar empresas.');
-    }
-
-    return data;
-}
-
 export function createContactsApi(deps: {
     readonly requireActor?: typeof requireRequestActor;
     readonly contactService?: ReturnType<typeof createContactsService>;
@@ -108,7 +66,7 @@ export function createContactsApi(deps: {
             handler: async (input: ContactUpdateInput) => service.update(await requireActor(), input) }),
         deleteContact: declareRpcOperation({ kind: 'write', schema: z.tuple([contactIdInputSchema]),
             handler: async (input: { account_id: string; id: string }) => service.remove(await requireActor(), input) }),
-        getContactSuggestions, rejectContactSuggestion, ignoreContactForever, approveContactSuggestion, getAccountsForSelect,
+        getContactSuggestions, rejectContactSuggestion, ignoreContactForever,
     });
 }
 export const handleContactsApi = createContactsApi();
