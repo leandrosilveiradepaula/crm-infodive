@@ -6,7 +6,7 @@ import { PipelineClientPage } from '@/app/(dashboard)/pipeline/client-page';
 import { CommandBar } from '@/components/layout/CommandBar';
 import { PipelineSettings } from '@/components/settings/PipelineSettings';
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), stages: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), accounts: vi.fn(),
+const mocks = vi.hoisted(() => ({ get: vi.fn(), stages: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), lose: vi.fn(), accounts: vi.fn(),
     permissions: new Set<string>(['deals:read', 'deals:create', 'deals:edit']),
     drop: null as null | ((result: unknown) => void) }));
 vi.mock('@hello-pangea/dnd', async (importOriginal) => {
@@ -17,7 +17,7 @@ vi.mock('@hello-pangea/dnd', async (importOriginal) => {
     } };
 });
 vi.mock('@/api-clients/opportunities', () => ({ getOpportunities: mocks.get, getOpportunityStages: mocks.stages,
-    createOpportunity: mocks.create, updateOpportunity: mocks.update, deleteOpportunity: mocks.remove }));
+    createOpportunity: mocks.create, updateOpportunity: mocks.update, deleteOpportunity: mocks.remove, loseOpportunity: mocks.lose }));
 vi.mock('@/api-clients/customers', () => ({ getAccounts: mocks.accounts }));
 vi.mock('@/api-clients/dashboard', () => ({ searchGlobal: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -33,7 +33,7 @@ const deal: OpportunityRecord = {
     id: '11111111-1111-4111-8111-111111111111', organization_id: '22222222-2222-4222-8222-222222222222',
     owner_id: '33333333-3333-4333-8333-333333333333', owner_name: 'Vendedor Sintético', account_id: null,
     title: 'Projeto Sintético', company: 'Empresa Sintética', description: '', stage: 'qualification', probability: 30,
-    value_cents: 123456, currency: 'BRL', expected_close_date: '2026-12-20', won_at: null, lost_at: null,
+    value_cents: 123456, currency: 'BRL', expected_close_date: '2026-12-20', won_at: null, lost_at: null, loss_reason: null, loss_notes: '',
     stage_changed_at: '2026-11-01T12:00:00Z', days_in_stage: 39, is_stagnant: true, revision: 1,
     created_at: '2026-11-01T12:00:00Z', updated_at: '2026-11-01T12:00:00Z',
 };
@@ -112,6 +112,45 @@ describe('opportunities on the new database (Story 6.1)', () => {
         expect(screen.queryByText('Ganho')).toBeNull();
         await user.click(screen.getByText('Negociação'));
         await waitFor(() => expect(mocks.update).toHaveBeenCalledWith(deal.id, { stage: 'negotiation', revision: 1 }));
+    });
+    it('loses an open opportunity only after a reason is chosen, with the revision and an idempotency key (Story 6.6)', async () => {
+        const user = userEvent.setup(); mocks.permissions.add('deals:close');
+        mocks.lose.mockResolvedValue({ ...deal, stage: 'lost', loss_reason: 'competitor', revision: 2 });
+        render(<PipelineClientPage />); await screen.findByText(deal.title);
+        await user.click(screen.getByRole('button', { name: 'Ações da oportunidade Projeto Sintético' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Marcar como perdida' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Registrar perda da oportunidade' });
+        const confirm = within(dialog).getByRole('button', { name: 'Confirmar Perda' });
+        expect(confirm).toBeDisabled();
+        await user.click(within(dialog).getByRole('button', { name: /Concorrência/ }));
+        await user.type(within(dialog).getByLabelText('Observações adicionais da perda'), 'Nota sintética');
+        mocks.get.mockResolvedValue(snapshot([{ ...deal, stage: 'lost', revision: 2 }]));
+        await user.click(confirm);
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(mocks.lose).toHaveBeenCalledExactlyOnceWith(deal.id,
+            { reason: 'competitor', notes: 'Nota sintética', revision: 1 }, expect.any(String));
+        expect(await screen.findByRole('region', { name: 'Perdido: 1 oportunidades' })).toHaveTextContent(deal.title);
+        expect(screen.queryByRole('button', { name: 'Ações da oportunidade Projeto Sintético' })).toBeNull();
+    });
+    it('keeps the loss dialog open with the server message and reuses the key when the same request is retried', async () => {
+        const user = userEvent.setup(); mocks.permissions.add('deals:close');
+        mocks.lose.mockRejectedValue(new Error('Não foi possível conectar ao CRM. Tente novamente.'));
+        render(<PipelineClientPage />); await screen.findByText(deal.title);
+        await user.click(screen.getByRole('button', { name: 'Ações da oportunidade Projeto Sintético' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Marcar como perdida' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Registrar perda da oportunidade' });
+        await user.click(within(dialog).getByRole('button', { name: /Preço/ }));
+        await user.click(within(dialog).getByRole('button', { name: 'Confirmar Perda' }));
+        expect(await within(dialog).findByRole('alert')).toHaveTextContent('Não foi possível conectar ao CRM');
+        await user.click(within(dialog).getByRole('button', { name: 'Confirmar Perda' }));
+        await waitFor(() => expect(mocks.lose).toHaveBeenCalledTimes(2));
+        expect(mocks.lose.mock.calls[1][2]).toBe(mocks.lose.mock.calls[0][2]);
+    });
+    it('does not offer to lose without the permission to close', async () => {
+        const user = userEvent.setup(); render(<PipelineClientPage />); await screen.findByText(deal.title);
+        await user.click(screen.getByRole('button', { name: 'Ações da oportunidade Projeto Sintético' }));
+        expect(await screen.findByRole('menuitem', { name: 'Editar' })).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', { name: 'Marcar como perdida' })).toBeNull();
     });
     it('offers no stage reordering controls in Settings', async () => {
         render(<PipelineSettings />); await screen.findByText('Qualificação · 30%');

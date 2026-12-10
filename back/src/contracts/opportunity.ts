@@ -4,6 +4,18 @@ export const opportunityStageSchema = z.enum(['qualification', 'proposal', 'nego
 export const openOpportunityStageSchema = z.enum(['qualification', 'proposal', 'negotiation']);
 export type OpportunityStage = z.infer<typeof opportunityStageSchema>;
 export type OpenOpportunityStage = z.infer<typeof openOpportunityStageSchema>;
+/** Reasons offered when an opportunity is lost; the Dashboard groups losses by them. */
+export const OPPORTUNITY_LOSS_REASONS = [
+    { id: 'price', label: 'Preço / Orçamento' },
+    { id: 'competitor', label: 'Concorrência' },
+    { id: 'feature', label: 'Feature / Requisito Técnico' },
+    { id: 'timing', label: 'Timing / Projeto Adiado' },
+    { id: 'ghosted', label: 'Sem Resposta (Ghosting)' },
+    { id: 'other', label: 'Outro Motivo' },
+] as const;
+export const opportunityLossReasonSchema = z.enum(OPPORTUNITY_LOSS_REASONS.map((reason) => reason.id));
+export type OpportunityLossReason = z.infer<typeof opportunityLossReasonSchema>;
+export const OPPORTUNITY_LOSS_NOTES_LIMIT = 2000;
 export const opportunityPeriodSchema = z.strictObject({
     quarters: z.array(z.string().regex(/^\d{4}-Q[1-4]$/)).max(40).default([]),
     search: z.string().trim().max(200).default(''),
@@ -26,6 +38,12 @@ export const updateOpportunitySchema = z.strictObject({ ...z.object(fields).part
     revision: z.number().int().positive(),
 }).refine((input) => Object.keys(input).length > 1, 'Informe um campo para alterar.');
 export const moveOpportunitySchema = z.strictObject({ stage: openOpportunityStageSchema, revision: z.number().int().positive() });
+export const loseOpportunitySchema = z.strictObject({
+    reason: opportunityLossReasonSchema,
+    notes: z.string().trim().max(OPPORTUNITY_LOSS_NOTES_LIMIT).default(''),
+    revision: z.number().int().positive(),
+});
+export type LoseOpportunityInput = z.input<typeof loseOpportunitySchema>;
 export type CreateOpportunityInput = z.infer<typeof createOpportunitySchema>;
 export type UpdateOpportunityInput = z.infer<typeof updateOpportunitySchema>;
 export const listOpportunitiesArgsSchema = z.tuple([opportunityPeriodSchema]);
@@ -33,6 +51,9 @@ export const opportunityStagesArgsSchema = z.tuple([]);
 export const createOpportunityArgsSchema = z.tuple([createOpportunitySchema]);
 export const updateOpportunityArgsSchema = z.tuple([z.uuid(), updateOpportunitySchema]);
 export const deleteOpportunityArgsSchema = z.tuple([z.uuid(), z.number().int().positive()]);
+
+/** The reason is checked by the service, which answers a missing one with its own message. */
+export const loseOpportunityArgsSchema = z.tuple([z.uuid(), loseOpportunitySchema.extend({ reason: z.string().max(40).optional() })]);
 
 export interface OpportunityRecord {
     id: string;
@@ -50,6 +71,8 @@ export interface OpportunityRecord {
     expected_close_date: string | null;
     won_at: string | null;
     lost_at: string | null;
+    loss_reason: OpportunityLossReason | null;
+    loss_notes: string;
     stage_changed_at: string;
     days_in_stage: number;
     is_stagnant: boolean;

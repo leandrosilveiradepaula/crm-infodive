@@ -80,6 +80,8 @@ Para verificar: `supabase migration list --linked` ou `select version from supab
 
 > **História 6.2 — Conversão de Leads:** a migration de conversão adiciona o recibo ao Lead e permite ao Admin criar a Oportunidade para o dono do Lead, com a política de Organização existente. O RPC idempotente cria Conta, Contato e Oportunidade, atualiza o Lead e registra auditoria na mesma transação. CNPJ já cadastrado na Organização gera conflito. O app deixa de chamar a conversão legada do Supabase.
 
+> **História 6.6 — perder Oportunidade:** `0018_opportunity_loss` adiciona `loss_reason` (lista fixa) e `loss_notes` a `public.deals`, exige motivo em todo registro perdido (e só neles) e dá a `crm_app` UPDATE em `lost_at`, `loss_reason` e `loss_notes`. A operação idempotente `loseOpportunity` usa `deals:close` (dono ou Admin), a máquina de estados do domain, `FOR UPDATE`, `revision` e auditoria `opportunity.lost` na mesma transação; Oportunidade perdida não volta ao funil. Agentes não aplicam essa migration em banco hospedado.
+
 Só um humano faz isso, numa janela combinada:
 
 1. Backup: `supabase db dump`. Ele não inclui `auth` nem `storage`, e não há PITR no plano atual.
