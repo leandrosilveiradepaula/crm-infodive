@@ -1,6 +1,6 @@
 import type { Deal } from './deal';
 import type { Profile } from './profile';
-import { calculateExactCommission } from '../domain/commission';
+import { calculateLegacyCommission } from '../domain/commission';
 import type { CommissionCategory } from './commission-rules';
 
 export interface CommissionResult {
@@ -41,28 +41,26 @@ export function calculateDealCommission(
         hardware: 'hardware', produto: 'hardware', software: 'software',
         licenciamento: 'software', 'serviço': 'services', 'serviços': 'services',
     };
-    const toRate = (value: unknown) => Number(value) > 0 ? Math.round(Number(value) * 100) : 0;
-    const exact = calculateExactCommission({
+    const toRate = (value: unknown) => Number(value) > 0 ? Number(value) : 0;
+    const result = calculateLegacyCommission({
         items: products.map((product) => ({
-            unitPriceCents: Math.round((product.unit_price || 0) * 100),
-            costCents: Math.round((product.cost || 0) * 100),
+            unitPrice: product.unit_price || 0,
+            cost: product.cost || 0,
             quantity: product.quantity || 0,
             category: categories[(product.category || 'Hardware').toLowerCase()] || 'hardware',
             pricingModel: product.pricing_model,
         })),
         rules: (['hardware', 'software', 'services'] as const).flatMap((category) => [
-            { category, accountClassification: 'new' as const, rateBps: toRate(rules?.[category]?.new) },
-            { category, accountClassification: 'base' as const, rateBps: toRate(rules?.[category]?.base) },
+            { category, accountClassification: 'new' as const, rate: toRate(rules?.[category]?.new) },
+            { category, accountClassification: 'base' as const, rate: toRate(rules?.[category]?.base) },
         ]),
         accountClassification: deal.is_new_client ? 'new' : 'base',
-        deductionBps: Math.round(deduction * 10_000),
-        legacyRateBps: toRate(legacyRate),
+        deduction: deal.commission_deduction ?? 21,
+        legacyRate: toRate(legacyRate),
     });
 
     return {
-        commission: Number(exact.commissionNumerator) / Number(exact.commissionDenominator) / 100,
-        netMargin: Number(exact.netMarginNumerator) / Number(exact.netMarginDenominator) / 100,
-        appliedRate: exact.appliedRateBps / 100,
+        ...result,
         debug: {
             deduction,
             productsCount: products.length,
