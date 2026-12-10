@@ -81,6 +81,26 @@ describe('customer import provider response boundary', () => {
         expect(mocks.fetch).not.toHaveBeenCalled();
     });
 
+    it.each(['rejection', 'http error'] as const)('reports a sanitized provider %s with correlated failure telemetry', async (failure) => {
+        const privateMarker = 'synthetic-private-provider-detail';
+        if (failure === 'rejection') mocks.fetch.mockRejectedValueOnce(new Error(privateMarker));
+        else mocks.fetch.mockResolvedValueOnce(new Response(privateMarker, { status: 503 }));
+
+        const response = await POST(request());
+        const body = await response.text();
+        const id = response.headers.get('X-CRM-Request-Id');
+        expect(response.status).toBe(500);
+        expect(JSON.parse(body)).toEqual({ error: 'Erro ao importar clientes' });
+        expect(id).toBeTruthy();
+        expect(mocks.fetch).toHaveBeenCalledTimes(1);
+        const logs = vi.mocked(console.error).mock.calls.map(([entry]) => String(entry));
+        const event = logs.map(entry => { try { return JSON.parse(entry); } catch { return null; } })
+            .find(entry => entry?.event === 'crm.api');
+        expect(event).toMatchObject({ operation: 'ai.customer-import', requestId: id, status: 500, outcome: 'response' });
+        expect(body + logs.join(' ')).not.toContain(privateMarker);
+        expect(body + logs.join(' ')).not.toContain('synthetic-key');
+    });
+
     it('rejects malformed and oversized input before calling the provider', async () => {
         expect((await POST(request('{'))).status).toBe(400);
         expect((await POST(request(JSON.stringify({ fileContent: 'x'.repeat(300000) })))).status).toBe(413);
