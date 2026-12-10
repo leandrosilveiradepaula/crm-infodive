@@ -33,8 +33,8 @@ export async function insertCatalogProduct(tx: ActorTransaction, input: ProductF
     return findCatalogProduct(tx, id);
 }
 export async function updateCatalogProduct(tx: ActorTransaction, id: string, input: ProductFields): Promise<Product> {
-    const [row] = await tx.update(products).set({ ...input, description: input.description ?? undefined,
-        icon: input.icon ?? undefined, updated_at: new Date() }).where(and(catalogScope, eq(products.id, id))).returning();
+    const [row] = await tx.update(products).set({ ...input, description: input.description === null ? '' : input.description,
+        icon: input.icon === null ? 'Server' : input.icon, updated_at: new Date() }).where(and(catalogScope, eq(products.id, id))).returning();
     if (!row) throw new CrmApiError('CRM_NOT_FOUND', 'Produto não encontrado.');
     return serializeProduct(row);
 }

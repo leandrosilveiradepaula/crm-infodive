@@ -1,5 +1,5 @@
-import { CostPriceLists } from '@/components/products/CostPriceLists';
+import { redirect } from 'next/navigation';
 
 export default function PriceListsPage() {
-    return <CostPriceLists />;
+    redirect('/products');
 }

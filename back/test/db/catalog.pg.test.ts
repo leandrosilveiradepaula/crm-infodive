@@ -151,6 +151,10 @@ describe.skipIf(!pgDsn)('catalog on new PostgreSQL foundation (Story 5.5)', () =
     it('supports catalog mutations and rejects stale previews, foreign IDs, forged fields and origins', async () => {
         const created = await products.create(admin, { name: 'Original', sku: randomUUID(), brand: 'Marca' });
         await products.update(admin, created.data.id, { name: 'Editado', show_sku_on_proposal: false });
+        await products.update(admin, created.data.id, { description: 'Descrição', icon: 'Package', subcategory: 'Rede' });
+        await products.update(admin, created.data.id, { description: null, icon: null, subcategory: null });
+        expect((await products.list(admin)).find(product => product.id === created.data.id))
+            .toMatchObject({ description: '', icon: 'Server', subcategory: undefined, show_sku_on_proposal: false });
         const copy = await products.duplicate(admin, created.data.id);
         expect(copy.data).toMatchObject({ name: 'Editado (Cópia)', show_sku_on_proposal: false });
         await products.remove(admin, copy.data.id);

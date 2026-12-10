@@ -3,6 +3,7 @@ import { unitCostCents, previewCatalogImport } from '../src/domain/catalog';
 import { centsToNumeric } from '../src/repositories/catalog-repository';
 import type { PriceListInput } from '../src/contracts/price-list-import';
 import { productCreateSchema, priceListInputSchema } from '../src/contracts/catalog';
+import { assembleSupplierCostReferences } from '../src/contracts/supplier-cost-references';
 
 const input: PriceListInput = { name: 'Lista sintética', manufacturer: 'Marca', fileName: 'lista.csv', currency: 'BRL', allowNew: true,
     rows: [{ sku: '001', name: 'Produto', category: 'Hardware', amount: '1234.5650' }] };
@@ -20,6 +21,13 @@ describe('catalog money and preview rules', () => {
         const catalog = { ...input, currency: null, rows: [{ ...input.rows[0], amount: null }] };
         expect(priceListInputSchema.parse(catalog)).toEqual(catalog);
         expect(previewCatalogImport(catalog, [])[0].amount).toBeNull();
+    });
+    it('reads a stored reference when rounding adds an integer digit', () => {
+        const amount = centsToNumeric(unitCostCents('9999999999.9999'));
+        const result = assembleSupplierCostReferences('org', 'product', [{ id: 'list', organization_id: 'org',
+            name: 'Lista', manufacturer: 'Marca', currency: 'BRL', uploaded_at: '2026-12-01T12:00:00Z' }],
+        [{ batch_id: 'list', organization_id: 'org', product_id: 'product', amount }]);
+        expect(result.references[0].amount).toBe('10000000000.00');
     });
     it('rejects duplicate SKUs, unsupported currency and 501 rows', () => {
         for (const value of [{ ...input, currency: 'EUR' }, { ...input, rows: [input.rows[0], input.rows[0]] },
