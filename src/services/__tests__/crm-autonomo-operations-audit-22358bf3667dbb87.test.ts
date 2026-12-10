@@ -62,6 +62,19 @@ describe('product extraction provider boundary', () => {
         expect(mocks.fetch).toHaveBeenCalledTimes(1);
     });
 
+    it('returns a correlated generic failure when the provider rejects without leaking its error', async () => {
+        mocks.fetch.mockRejectedValueOnce(new Error('synthetic-private-provider-error'));
+        const response = await POST(request());
+        const body = await response.text();
+        const id = response.headers.get('X-CRM-Request-Id');
+        expect(response.status).toBe(500);
+        expect(JSON.parse(body)).toEqual({ error: 'Erro ao processar imagem' });
+        expect(id).toBeTruthy();
+        expect(console.error).toHaveBeenCalledWith(expect.stringContaining('"requestId":"' + id + '"'));
+        expect(body + JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('synthetic-private-provider-error');
+        expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    });
+
     it('does not call the provider when disabled or unauthenticated', async () => {
         vi.stubEnv('CRM_ALLOW_EXTERNAL_AI_FEATURES', '');
         expect((await POST(request())).status).toBe(503);
