@@ -84,3 +84,18 @@ export type EditableLeadStatus = z.infer<typeof editableLeadStatusSchema>;
 export type CreateLeadInput = z.infer<typeof createLeadInputSchema>;
 export type UpdateLeadPatch = z.infer<typeof updateLeadPatchSchema>;
 export type Lead = z.infer<typeof leadSchema>;
+
+export const leadConversionInputSchema = createLeadInputSchema.pick({
+    ie: true, zip: true, street: true, number: true, complement: true,
+    neighborhood: true, city: true, state: true,
+}).extend({
+    cnpj: z.string().trim().regex(/^(?:[0-9]{14}|[0-9]{2}\.[0-9]{3}\.[0-9]{3}\/[0-9]{4}-[0-9]{2})$/, 'Informe um CNPJ válido.'),
+});
+
+export const convertLeadArgsSchema = z.tuple([z.uuid(), leadConversionInputSchema]);
+export type LeadConversionInput = z.infer<typeof leadConversionInputSchema>;
+export interface LeadConversionReceipt {
+    account_id: string;
+    contact_id: string;
+    deal_id: string;
+}

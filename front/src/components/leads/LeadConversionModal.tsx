@@ -1,11 +1,11 @@
 'use client';
 
-import { useState } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { useRef, useState } from 'react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { ThemeInput, ThemeLabel } from '@/components/ui/theme/ThemeComponents';
-import type { Lead } from '@crm/back/contracts/lead';
-import { convertLeadToDeal } from '@/api-clients/leads';
+import type { Lead, LeadConversionInput } from '@crm/back/contracts/lead';
+import { convertLead } from '@/api-clients/leads';
 import { Loader2, CheckCircle } from 'lucide-react';
 
 interface LeadConversionModalProps {
@@ -18,12 +18,8 @@ interface LeadConversionModalProps {
 export function LeadConversionModal({ isOpen, onClose, onConverted, lead }: LeadConversionModalProps) {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [formData, setFormData] = useState<Partial<Lead>>({
-        company: lead.company,
-        contact_name: lead.contact_name,
-        email: lead.email,
-        phone: lead.phone,
-        interest: lead.interest,
+    const attempt = useRef<{ payload: string; key: string } | null>(null);
+    const [formData, setFormData] = useState<LeadConversionInput>({
         cnpj: lead.cnpj || '',
         ie: lead.ie || '',
         zip: lead.zip || '',
@@ -40,7 +36,11 @@ export function LeadConversionModal({ isOpen, onClose, onConverted, lead }: Lead
         setLoading(true);
         setError(null);
         try {
-            await convertLeadToDeal(lead.id, formData);
+            const payload = JSON.stringify(formData);
+            if (attempt.current?.payload !== payload) {
+                attempt.current = { payload, key: crypto.randomUUID() };
+            }
+            await convertLead(lead.id, formData, attempt.current.key);
             onConverted?.();
             onClose();
         } catch (reason: unknown) {
@@ -58,6 +58,7 @@ export function LeadConversionModal({ isOpen, onClose, onConverted, lead }: Lead
                         <div className="w-2 h-2 rounded-full bg-success animate-pulse" />
                         Converter Lead
                     </DialogTitle>
+                    <DialogDescription>Crie a Conta, o Contato e a Oportunidade deste lead.</DialogDescription>
                 </DialogHeader>
 
                 <div className="flex-1 overflow-y-auto p-6">
@@ -74,12 +75,12 @@ export function LeadConversionModal({ isOpen, onClose, onConverted, lead }: Lead
                             </h4>
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="col-span-2 space-y-1">
-                                    <ThemeLabel>Empresa</ThemeLabel>
-                                    <ThemeInput value={formData.company} disabled className="text-muted-foreground" />
+                                    <ThemeLabel htmlFor="conversion-company">Empresa</ThemeLabel>
+                                    <ThemeInput id="conversion-company" value={lead.company} disabled className="text-muted-foreground" />
                                 </div>
                                 <div className="space-y-1">
-                                    <ThemeLabel>CNPJ *</ThemeLabel>
-                                    <ThemeInput
+                                    <ThemeLabel htmlFor="conversion-cnpj">CNPJ *</ThemeLabel>
+                                    <ThemeInput id="conversion-cnpj"
                                         required
                                         value={formData.cnpj}
                                         onChange={e => setFormData({ ...formData, cnpj: e.target.value })}
@@ -88,9 +89,9 @@ export function LeadConversionModal({ isOpen, onClose, onConverted, lead }: Lead
                                     />
                                 </div>
                                 <div className="space-y-1">
-                                    <ThemeLabel>IE</ThemeLabel>
-                                    <ThemeInput
-                                        value={formData.ie}
+                                    <ThemeLabel htmlFor="conversion-ie">IE</ThemeLabel>
+                                    <ThemeInput id="conversion-ie"
+                                        value={formData.ie ?? ''}
                                         onChange={e => setFormData({ ...formData, ie: e.target.value })}
                                         placeholder="Isento"
                                     />
@@ -105,51 +106,51 @@ export function LeadConversionModal({ isOpen, onClose, onConverted, lead }: Lead
                             </h4>
                             <div className="grid grid-cols-6 gap-4">
                                 <div className="col-span-2 space-y-1">
-                                    <ThemeLabel>CEP *</ThemeLabel>
-                                    <ThemeInput
+                                    <ThemeLabel htmlFor="conversion-zip">CEP *</ThemeLabel>
+                                    <ThemeInput id="conversion-zip"
                                         required
-                                        value={formData.zip}
+                                        value={formData.zip ?? ''}
                                         onChange={e => setFormData({ ...formData, zip: e.target.value })}
                                         placeholder="00000-000"
                                     />
                                 </div>
                                 <div className="col-span-4 space-y-1">
-                                    <ThemeLabel>Cidade *</ThemeLabel>
-                                    <ThemeInput
+                                    <ThemeLabel htmlFor="conversion-city">Cidade *</ThemeLabel>
+                                    <ThemeInput id="conversion-city"
                                         required
-                                        value={formData.city}
+                                        value={formData.city ?? ''}
                                         onChange={e => setFormData({ ...formData, city: e.target.value })}
                                     />
                                 </div>
                                 <div className="col-span-4 space-y-1">
-                                    <ThemeLabel>Rua *</ThemeLabel>
-                                    <ThemeInput
+                                    <ThemeLabel htmlFor="conversion-street">Rua *</ThemeLabel>
+                                    <ThemeInput id="conversion-street"
                                         required
-                                        value={formData.street}
+                                        value={formData.street ?? ''}
                                         onChange={e => setFormData({ ...formData, street: e.target.value })}
                                     />
                                 </div>
                                 <div className="col-span-2 space-y-1">
-                                    <ThemeLabel>Número *</ThemeLabel>
-                                    <ThemeInput
+                                    <ThemeLabel htmlFor="conversion-number">Número *</ThemeLabel>
+                                    <ThemeInput id="conversion-number"
                                         required
-                                        value={formData.number}
+                                        value={formData.number ?? ''}
                                         onChange={e => setFormData({ ...formData, number: e.target.value })}
                                     />
                                 </div>
                                 <div className="col-span-3 space-y-1">
-                                    <ThemeLabel>Bairro</ThemeLabel>
-                                    <ThemeInput
-                                        value={formData.neighborhood}
+                                    <ThemeLabel htmlFor="conversion-neighborhood">Bairro</ThemeLabel>
+                                    <ThemeInput id="conversion-neighborhood"
+                                        value={formData.neighborhood ?? ''}
                                         onChange={e => setFormData({ ...formData, neighborhood: e.target.value })}
                                     />
                                 </div>
                                 <div className="col-span-1 space-y-1">
-                                    <ThemeLabel>UF *</ThemeLabel>
-                                    <ThemeInput
+                                    <ThemeLabel htmlFor="conversion-state">UF *</ThemeLabel>
+                                    <ThemeInput id="conversion-state"
                                         required
                                         maxLength={2}
-                                        value={formData.state}
+                                        value={formData.state ?? ''}
                                         onChange={e => setFormData({ ...formData, state: e.target.value.toUpperCase() })}
                                         className="ds-type-code"
                                     />

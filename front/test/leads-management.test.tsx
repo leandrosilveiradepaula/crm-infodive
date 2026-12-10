@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
     createLead: vi.fn(),
     updateLead: vi.fn(),
     deleteLead: vi.fn(),
-    convertLeadToDeal: vi.fn(),
+    convertLead: vi.fn(),
     toastSuccess: vi.fn(),
     toastError: vi.fn(),
     permissions: new Set<string>(['leads:read', 'leads:create', 'leads:edit', 'leads:delete']),
@@ -20,7 +20,7 @@ vi.mock('@/api-clients/leads', () => ({
     createLead: mocks.createLead,
     updateLead: mocks.updateLead,
     deleteLead: mocks.deleteLead,
-    convertLeadToDeal: mocks.convertLeadToDeal,
+    convertLead: mocks.convertLead,
 }));
 
 vi.mock('@/hooks/usePermissions', () => ({
@@ -213,24 +213,52 @@ describe('Leads management UI (Story 5.4)', () => {
         ]);
     });
 
-    it('hides forbidden seller actions and keeps conversion unavailable for new-database leads', async () => {
+    it('retries conversion with the same key and refreshes after confirmation', async () => {
+        const lead = {
+            ...existingLead, cnpj: '04.252.011/0001-10', zip: '80010-000',
+            city: 'Curitiba', street: 'Rua Sintética', number: '10', state: 'PR',
+        };
+        mocks.getLeads.mockResolvedValueOnce([lead]).mockResolvedValueOnce([{ ...lead, status: 'Convertido' }]);
+        mocks.convertLead.mockRejectedValueOnce(new Error('Falha na conexão.')).mockResolvedValueOnce({});
+        const user = userEvent.setup();
+        render(<LeadsClientPage />);
+
+        await user.click(await screen.findByRole('button', { name: 'Ações do lead Ana Inicial' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Converter lead Ana Inicial' }));
+        const submit = await screen.findByRole('button', { name: 'Concluir Conversão' });
+        expect(screen.getByLabelText('CNPJ *')).toHaveValue(lead.cnpj);
+        await user.click(submit);
+        expect(await screen.findByRole('alert')).toHaveTextContent('Falha na conexão.');
+        expect(mocks.getLeads).toHaveBeenCalledTimes(1);
+        await user.click(submit);
+
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(mocks.convertLead).toHaveBeenCalledTimes(2);
+        expect(mocks.convertLead.mock.calls[1]).toEqual(mocks.convertLead.mock.calls[0]);
+        expect(mocks.convertLead.mock.calls[0][1]).toEqual({
+            cnpj: lead.cnpj, zip: lead.zip, city: lead.city, street: lead.street, number: lead.number,
+            state: lead.state, ie: '', complement: '', neighborhood: '',
+        });
+        expect(mocks.getLeads).toHaveBeenCalledTimes(2);
+    });
+
+    it('hides forbidden seller actions and offers conversion for open leads', async () => {
         mocks.permissions = new Set(['leads:read', 'leads:create', 'leads:edit']);
         const user = userEvent.setup();
         render(<LeadsClientPage />);
         await screen.findByText('Ana Inicial');
-        expect(screen.getByText('A conversão de leads está temporariamente indisponível.')).toBeInTheDocument();
 
         await user.click(screen.getByRole('button', { name: 'Ações do lead Ana Inicial' }));
         expect(await screen.findByRole('menuitem', { name: 'Editar lead Ana Inicial' })).toBeInTheDocument();
         expect(screen.queryByRole('menuitem', { name: 'Excluir lead Ana Inicial' })).toBeNull();
-        expect(screen.getByRole('menuitem', { name: 'Converter lead Ana Inicial' })).toHaveAttribute('data-disabled');
+        expect(screen.getByRole('menuitem', { name: 'Converter lead Ana Inicial' })).not.toHaveAttribute('data-disabled');
 
         await user.keyboard('{Escape}');
         await user.click(screen.getByRole('button', { name: 'Visualização em cards' }));
-        expect(screen.getByRole('button', { name: 'Converter' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Converter' })).toBeEnabled();
         await user.click(screen.getByRole('button', { name: 'Ações do lead Ana Inicial' }));
         expect(await screen.findByRole('menuitem', { name: 'Editar' })).toBeInTheDocument();
         expect(screen.queryByRole('menuitem', { name: 'Excluir' })).toBeNull();
-        expect(mocks.convertLeadToDeal).not.toHaveBeenCalled();
+        expect(mocks.convertLead).not.toHaveBeenCalled();
     });
 });

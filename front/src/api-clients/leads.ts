@@ -1,5 +1,5 @@
 import { callDomainApi } from './rpc-client';
-import type { CreateLeadInput, Lead, UpdateLeadPatch } from '@crm/back/contracts/lead';
+import type { CreateLeadInput, Lead, LeadConversionInput, LeadConversionReceipt, UpdateLeadPatch } from '@crm/back/contracts/lead';
 
 const ENDPOINT = '/api/crm/leads';
 
@@ -19,21 +19,6 @@ export async function deleteLead(id: string): Promise<{ id: string }> {
     return callDomainApi<{ id: string }>(ENDPOINT, 'deleteLead', [id]);
 }
 
-export async function convertLeadToDeal(
-    leadId: string,
-    conversionData: Partial<Lead>,
-): Promise<{
-    success: true;
-    account_id: string;
-    contact_id: string;
-    deal_id: string;
-    replayed: boolean;
-}> {
-    return callDomainApi<{
-        success: true;
-        account_id: string;
-        contact_id: string;
-        deal_id: string;
-        replayed: boolean;
-    }>(ENDPOINT, 'convertLeadToDeal', [leadId, conversionData]);
+export function convertLead(leadId: string, input: LeadConversionInput, idempotencyKey: string) {
+    return callDomainApi<LeadConversionReceipt>(ENDPOINT, 'convertLead', [leadId, input], { idempotencyKey });
 }

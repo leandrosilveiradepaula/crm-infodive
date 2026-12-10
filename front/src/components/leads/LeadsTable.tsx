@@ -80,7 +80,7 @@ export function LeadsTable({ leads, canEdit = true, canDelete = true, onEdit, on
                                 <td>
                                     <div className="flex justify-end"><RowActionsMenu label={`Ações do lead ${lead.contact_name || lead.company || ''}`} actions={[
                                         // Story 6.2 will enable conversion against the new database.
-                                        canEdit && {label:'Converter', ariaLabel:`Converter lead ${lead.contact_name || lead.company || ''}`, icon:ArrowRightLeft, disabled:true, onAction:()=>onConvert(lead)},
+                                        canEdit && (lead.status === 'Novo' || lead.status === 'Qualificado') && {label:'Converter', ariaLabel:`Converter lead ${lead.contact_name || lead.company || ''}`, icon:ArrowRightLeft, onAction:()=>onConvert(lead)},
                                         canEdit && {label:'Editar', ariaLabel:`Editar lead ${lead.contact_name || lead.company || ''}`, icon:Pencil, disabled:lead.status === 'Convertido', onAction:()=>onEdit(lead)},
                                         canDelete && {label:'Excluir', ariaLabel:`Excluir lead ${lead.contact_name || lead.company || ''}`, icon:Trash2, destructive:true, disabled:lead.status === 'Convertido', onAction:()=>onDelete(lead)}
                                     ]} /></div>
