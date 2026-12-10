@@ -114,7 +114,6 @@ const LIVE_MENU_ROUTES = new Set([
     '/pipeline',
     '/leads',
     '/customers',
-    '/contacts',
     '/activities',
     '/sales',
     '/products',
@@ -125,7 +124,7 @@ const LIVE_MENU_ROUTES = new Set([
     '/settings', '/audit',
 ]);
 
-const REMOVED_ROUTES = ['/design-preview', '/debug', '/goals-commissions', '/sales-orders', '/proposals'];
+const REMOVED_ROUTES = ['/design-preview', '/debug', '/goals-commissions', '/sales-orders', '/proposals', '/contacts'];
 
 function makeOrgSettings() {
     return organizationSchema.parse({

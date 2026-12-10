@@ -14,10 +14,12 @@ import {
     accountBranches,
     accountDocuments,
     accounts,
+    contacts,
     storedFiles,
     type AccountBranchRow,
     type AccountDocumentRow,
     type AccountRow,
+    type ContactRow,
     type StoredFileRow,
 } from '../db/schema';
 import type {
@@ -26,6 +28,7 @@ import type {
     NormalizedBranchData,
 } from '../domain/account-validation';
 import { appendAuditEvent } from './audit-events-repository';
+import { checkAccountContactLinks, serializeContactRow } from './contacts-repository';
 
 export interface AccountLinkCheckResult {
     readonly linked: boolean;
@@ -37,7 +40,7 @@ export type AccountLinkChecker = (
     accountId: string,
 ) => Promise<AccountLinkCheckResult>;
 
-const registeredLinkCheckers = new Map<string, AccountLinkChecker>();
+const registeredLinkCheckers = new Map<string, AccountLinkChecker>([['contacts', checkAccountContactLinks]]);
 
 /**
  * Ponto único de registro de vínculos que impedem exclusão de Conta (FR-5).
@@ -105,7 +108,7 @@ function serializeBranch(row: AccountBranchRow): AccountBranchRecord {
     });
 }
 
-function serializeAccount(row: AccountRow, branches: readonly AccountBranchRow[]): AccountRecord {
+function serializeAccount(row: AccountRow, branches: readonly AccountBranchRow[], contactRows: readonly ContactRow[] = []): AccountRecord {
     return accountRecordSchema.parse({
         id: row.id,
         organization_id: row.organization_id,
@@ -128,6 +131,7 @@ function serializeAccount(row: AccountRow, branches: readonly AccountBranchRow[]
         description: row.description,
         revision: row.revision,
         branches: branches.map(serializeBranch),
+        contacts: contactRows.map(serializeContactRow),
         created_at: toIso(row.created_at),
         updated_at: toIso(row.updated_at),
     });
@@ -151,9 +155,10 @@ function serializeAccountDocument(doc: AccountDocumentRow, file: StoredFileRow):
 }
 
 export async function listAccounts(tx: ActorTransaction): Promise<AccountRecord[]> {
-    const [accountRows, branchRows] = await Promise.all([
+    const [accountRows, branchRows, contactRows] = await Promise.all([
         tx.select().from(accounts).orderBy(asc(accounts.name), asc(accounts.id)),
         tx.select().from(accountBranches).orderBy(asc(accountBranches.name), asc(accountBranches.id)),
+        tx.select().from(contacts).orderBy(asc(contacts.name), asc(contacts.id)),
     ]);
 
     const branchesByAccount = new Map<string, AccountBranchRow[]>();
@@ -163,7 +168,12 @@ export async function listAccounts(tx: ActorTransaction): Promise<AccountRecord[
         branchesByAccount.set(branch.account_id, list);
     }
 
-    return accountRows.map((row) => serializeAccount(row, branchesByAccount.get(row.id) ?? []));
+    const contactsByAccount = new Map<string, ContactRow[]>();
+    for (const contact of contactRows) {
+        const current = contactsByAccount.get(contact.account_id) ?? [];
+        current.push(contact); contactsByAccount.set(contact.account_id, current);
+    }
+    return accountRows.map((row) => serializeAccount(row, branchesByAccount.get(row.id) ?? [], contactsByAccount.get(row.id) ?? []));
 }
 
 export async function findAccountById(tx: ActorTransaction, accountId: string): Promise<AccountRecord | null> {
@@ -174,7 +184,8 @@ export async function findAccountById(tx: ActorTransaction, accountId: string): 
         .from(accountBranches)
         .where(eq(accountBranches.account_id, accountId))
         .orderBy(asc(accountBranches.name), asc(accountBranches.id));
-    return serializeAccount(accountRow, branchRows);
+    const contactRows = await tx.select().from(contacts).where(eq(contacts.account_id, accountId)).orderBy(asc(contacts.name), asc(contacts.id));
+    return serializeAccount(accountRow, branchRows, contactRows);
 }
 
 async function insertBranchesForAccount(
@@ -292,7 +303,8 @@ export async function updateAccountFull(
         throw new CrmApiError('CRM_CONFLICT');
     }
 
-    const beforeSnapshot = serializeAccount(locked.account, locked.branches);
+    const contactRows = await tx.select().from(contacts).where(eq(contacts.account_id, accountId)).orderBy(asc(contacts.name), asc(contacts.id));
+    const beforeSnapshot = serializeAccount(locked.account, locked.branches, contactRows);
 
     try {
         const [updatedAccount] = await tx
@@ -385,7 +397,7 @@ export async function updateAccountFull(
                 .orderBy(asc(accountBranches.name), asc(accountBranches.id));
         }
 
-        const afterSnapshot = serializeAccount(updatedAccount, finalBranches);
+        const afterSnapshot = serializeAccount(updatedAccount, finalBranches, contactRows);
         await appendAuditEvent(tx, {
             action: 'account.updated',
             entity: 'accounts',
@@ -415,7 +427,8 @@ export async function updateAccountBilling(
         throw new CrmApiError('CRM_CONFLICT');
     }
 
-    const beforeSnapshot = serializeAccount(locked.account, locked.branches);
+    const contactRows = await tx.select().from(contacts).where(eq(contacts.account_id, accountId)).orderBy(asc(contacts.name), asc(contacts.id));
+    const beforeSnapshot = serializeAccount(locked.account, locked.branches, contactRows);
 
     try {
         const [updatedAccount] = await tx
@@ -473,7 +486,7 @@ export async function updateAccountBilling(
                 .orderBy(asc(accountBranches.name), asc(accountBranches.id));
         }
 
-        const afterSnapshot = serializeAccount(updatedAccount, finalBranches);
+        const afterSnapshot = serializeAccount(updatedAccount, finalBranches, contactRows);
         await appendAuditEvent(tx, {
             action: 'account.billing_updated',
             entity: 'accounts',
