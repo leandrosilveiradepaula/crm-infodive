@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Target, Calculator, Megaphone, TrendingUp, FileText } from 'lucide-react';
 import { GoalsTab } from '@/components/goals/tabs/GoalsTab';
 import { CommissionsTab } from '@/components/goals/tabs/CommissionsTab';
@@ -12,23 +12,36 @@ import { Deal } from '@/types/deal';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-interface GoalsClientPageProps {
+/** Dados das abas que ainda leem o banco antigo; a aba de Metas busca os próprios na API nova. */
+export interface LegacyGoalsData {
     userData: UserGoalData[]; // All users relevant data
     campaigns: Campaign[];
     scenarios: Scenario[];
     statementDeals: Deal[];
+}
+
+interface GoalsClientPageProps {
+    legacy: LegacyGoalsData | null;
     currentUserId: string; // For planning module saving
 }
 
 type GoalsTabValue = 'goals' | 'commissions' | 'campaigns' | 'planning' | 'statement';
 
-export function GoalsClientPage({
-    userData,
-    campaigns,
-    scenarios,
-    statementDeals,
-    currentUserId
-}: GoalsClientPageProps) {
+function LegacyTab({ legacy, children }: {
+    legacy: LegacyGoalsData | null;
+    children: (data: LegacyGoalsData) => ReactNode;
+}) {
+    if (!legacy) {
+        return (
+            <p role="alert" className="ds-type-body text-destructive-readable">
+                Esta seção ainda depende do banco antigo e não pôde ser carregada.
+            </p>
+        );
+    }
+    return children(legacy);
+}
+
+export function GoalsClientPage({ legacy, currentUserId }: GoalsClientPageProps) {
     const [activeTab, setActiveTab] = useState<GoalsTabValue>('goals');
 
     return (
@@ -61,19 +74,23 @@ export function GoalsClientPage({
                 {/* Content Area */}
                 <div className="min-h-[600px] rounded-[var(--radius-panel)] border border-border bg-card p-4 shadow-[var(--shadow-card)]">
                     <TabsContent value="goals" className="mt-0 outline-none">
-                        <GoalsTab users={userData} deals={statementDeals} />
+                        <GoalsTab />
                     </TabsContent>
                     <TabsContent value="commissions" className="mt-0 outline-none">
-                        <CommissionsTab users={userData} />
+                        <LegacyTab legacy={legacy}>{({ userData }) => <CommissionsTab users={userData} />}</LegacyTab>
                     </TabsContent>
                     <TabsContent value="campaigns" className="mt-0 outline-none">
-                        <CampaignsTab campaigns={campaigns} />
+                        <LegacyTab legacy={legacy}>{({ campaigns }) => <CampaignsTab campaigns={campaigns} />}</LegacyTab>
                     </TabsContent>
                     <TabsContent value="planning" className="mt-0 outline-none">
-                        <PlanningTab scenarios={scenarios} currentUserId={currentUserId} users={userData} />
+                        <LegacyTab legacy={legacy}>
+                            {({ scenarios, userData }) => <PlanningTab scenarios={scenarios} currentUserId={currentUserId} users={userData} />}
+                        </LegacyTab>
                     </TabsContent>
                     <TabsContent value="statement" className="mt-0 outline-none">
-                        <StatementTab deals={statementDeals} users={userData} />
+                        <LegacyTab legacy={legacy}>
+                            {({ statementDeals, userData }) => <StatementTab deals={statementDeals} users={userData} />}
+                        </LegacyTab>
                     </TabsContent>
                 </div>
             </Tabs>

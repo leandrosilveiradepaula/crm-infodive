@@ -146,7 +146,6 @@ export const fullyMigratedModules = Object.freeze([
   'front/src/components/goals/DistributionModal.tsx',
   'front/src/components/goals/CommissionSimulator.tsx',
   'front/src/components/goals/EnhancedProgressBar.tsx',
-  'front/src/components/goals/GoalInput.tsx',
   'front/src/components/goals/PerformanceBadge.tsx',
   'front/src/components/goals/ProfitabilityChart.tsx',
   'front/src/components/goals/SeasonalityChart.tsx',

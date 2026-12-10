@@ -69,18 +69,6 @@ function SyntheticNestedRowMenu() {
 }
 
 function App() {
-    const syntheticGoals = Array.from({ length: 6 }, (_, i) => ({
-        user_id: 'qa-synthetic-user-' + i,
-        name: 'Operador QA ' + (i + 1),
-        yearly_goal: 400000,
-        monthly_goal: 35000,
-        quarterly_goals: { q1: 100000, q2: 100000, q3: 100000, q4: 100000 },
-        commission_rules: {
-            hardware: { base: 1, new: 2 },
-            software: { base: 1, new: 2 },
-            services: { base: 1, new: 2 },
-        },
-    }));
     const syntheticAutomations = [
         {
             id: 'qa-automation-1', name: 'Follow-up QA fictício', description: 'Lembrete automático de exemplo',
@@ -193,7 +181,7 @@ function App() {
                     </Tabs>
                 </section>
                 <section aria-label="Metas reais com dados sintéticos" className="min-w-0 lg:col-span-2 rounded-xl border border-border bg-card p-3">
-                    <GoalsTab users={syntheticGoals} deals={[]} />
+                    <GoalsTab />
                 </section>
                 <section aria-label="Menu aninhado sintético" className="min-w-0 lg:col-span-2">
                     <SyntheticNestedRowMenu />
