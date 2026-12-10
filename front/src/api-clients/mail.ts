@@ -1,5 +1,10 @@
 import type {
+    ContactSuggestion,
+    ContactSuggestionApproval,
+    ContactSuggestionResolution,
     ContactSuggestionsRefreshResult,
+} from '@crm/back/contracts/contact-suggestion';
+import type {
     ListMailMessagesInput,
     MailConnectionStart,
     MailDisconnectResult,
@@ -19,3 +24,10 @@ export const sendMail = (input: SendMailInput, idempotencyKey: string) =>
     callDomainApi<SendMailResult>(ENDPOINT, 'sendMessage', [input], { idempotencyKey });
 export const refreshMailContactSuggestions = () =>
     callDomainApi<ContactSuggestionsRefreshResult>(ENDPOINT, 'refreshContactSuggestions');
+export const getContactSuggestions = () => callDomainApi<ContactSuggestion[]>(ENDPOINT, 'getContactSuggestions');
+export const approveContactSuggestion = (input: ContactSuggestionApproval) =>
+    callDomainApi<ContactSuggestionResolution>(ENDPOINT, 'approveContactSuggestion', [input]);
+export const rejectContactSuggestion = (id: string) =>
+    callDomainApi<ContactSuggestionResolution>(ENDPOINT, 'rejectContactSuggestion', [id]);
+export const ignoreContactSender = (id: string) =>
+    callDomainApi<ContactSuggestionResolution>(ENDPOINT, 'ignoreContactSender', [id]);

@@ -19,7 +19,9 @@ import {
     MailConnectionError,
     type MailConnectionService,
 } from '../services/MailConnectionService';
+import { createContactSuggestionService, type ContactSuggestionService } from '../services/ContactSuggestionService';
 import { createMailService, type MailService } from '../services/MailService';
+import { contactSuggestionOperations } from './contact-suggestions';
 import { createDomainRpcHandler, declareRpcOperation } from './rpc-handler';
 
 const INTENT_COOKIE = 'crm_mail_oauth';
@@ -28,6 +30,7 @@ export interface MailApiDependencies {
     requestActor?: () => Promise<Actor>;
     connection?: MailConnectionService;
     mailbox?: MailService;
+    suggestions?: ContactSuggestionService;
     env?: Record<string, string | undefined>;
     withActor?: typeof withActor;
 }
@@ -39,6 +42,8 @@ export function createMailApi(deps: MailApiDependencies = {}) {
     const requestActor = deps.requestActor ?? requireRequestActor;
     const connection = deps.connection ?? createMailConnectionService();
     const mailbox = deps.mailbox ?? createMailService({ connection });
+    const suggestions = deps.suggestions
+        ?? createContactSuggestionService({ mailbox, runWithActor: deps.withActor });
 
     return async function handleMailRequest(request: Request): Promise<Response> {
         // One resolution per request: the idempotent send receives only the transaction,
@@ -82,10 +87,7 @@ export function createMailApi(deps: MailApiDependencies = {}) {
                 idempotency: { authorize: async () => mailbox.authorize(await actor()) },
                 handler: async (tx: ActorTransaction, input: SendMailInput) => mailbox.send(await actor(), tx, input),
             }),
-            refreshContactSuggestions: declareRpcOperation({
-                kind: 'write', schema: mailNoArgsSchema,
-                handler: async () => mailbox.refreshContactSuggestions(await actor()),
-            }),
+            ...contactSuggestionOperations(actor, suggestions),
         }, { withActor: deps.withActor, requireOriginOnReads: true })(request);
     };
 }

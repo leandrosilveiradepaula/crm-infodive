@@ -1,7 +1,5 @@
-import { z } from 'zod';
 import { CrmApiError } from '../contracts/api-rpc';
 import type {
-    ContactSuggestionsRefreshResult,
     ListMailMessagesInput,
     MailMessage,
     MailPage,
@@ -12,7 +10,6 @@ import type { Actor, ActorTransaction } from '../db/actor';
 import { roleAllowsPermission } from '../domain/permission-matrix';
 import { fetchMailFolder, fetchMailMessage, GraphUnreachableError, postMail } from '../lib/mail-graph';
 import { MailTokenError } from '../lib/microsoft-mail-oauth';
-import { createAdminClient } from '../lib/supabase/admin';
 import { appendAuditEvent } from '../repositories/audit-events-repository';
 import {
     createMailConnectionService,
@@ -20,26 +17,9 @@ import {
     type MailConnectionService,
 } from './MailConnectionService';
 
-const ingestReceiptSchema = z.object({
-    success: z.literal(true),
-    created: z.number().int().nonnegative(),
-    skipped: z.number().int().nonnegative(),
-    processed: z.number().int().nonnegative(),
-});
-
-type MailSender = { email: string; name: string };
-
-/** Contact suggestions still live in Supabase until Story 10.6 ports them. */
-async function ingestMailSenders(actor: Actor, senders: MailSender[]) {
-    return createAdminClient().rpc('crm_ingest_mail_senders', {
-        p_org: actor.organizationId, p_actor: actor.userId, p_senders: senders,
-    });
-}
-
 export interface MailServiceDependencies {
     connection?: Pick<MailConnectionService, 'getAccess'>;
     appendAudit?: typeof appendAuditEvent;
-    ingestSenders?: (actor: Actor, senders: MailSender[]) => Promise<{ data: unknown; error: unknown }>;
 }
 
 async function reading<T>(work: () => Promise<T>): Promise<T> {
@@ -54,7 +34,6 @@ async function reading<T>(work: () => Promise<T>): Promise<T> {
 export function createMailService(deps: MailServiceDependencies = {}) {
     const connection = deps.connection ?? createMailConnectionService();
     const appendAudit = deps.appendAudit ?? appendAuditEvent;
-    const ingestSenders = deps.ingestSenders ?? ingestMailSenders;
 
     function authorize(actor: Actor): Actor {
         if (!roleAllowsPermission(actor.role, 'mail:read')) throw new CrmApiError('CRM_FORBIDDEN');
@@ -112,23 +91,6 @@ export function createMailService(deps: MailServiceDependencies = {}) {
             }
             if (response.status !== 202) throw new CrmApiError('CRM_MAIL_SEND_UNCONFIRMED');
             return { accepted: true, deliveryConfirmed: false };
-        },
-
-        /** Only the sender name and address leave the mailbox, never subject or content. */
-        async refreshContactSuggestions(actor: Actor): Promise<ContactSuggestionsRefreshResult> {
-            const { emails } = await list(actor, { folder: 'inbox' });
-            const senders = [...new Map(emails
-                .map(({ sender }) => ({ email: sender.email.trim().toLowerCase(), name: sender.name }))
-                .filter(({ email }) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-                .map((sender) => [sender.email, sender] as const)).values()];
-            const { data, error } = await ingestSenders(actor, senders);
-            const receipt = ingestReceiptSchema.safeParse(data);
-            if (error || !receipt.success || receipt.data.processed !== senders.length
-                || receipt.data.created + receipt.data.skipped !== receipt.data.processed) {
-                throw new CrmApiError('CRM_INTERNAL', 'Gravação das sugestões não confirmada.');
-            }
-            const { created, skipped, processed } = receipt.data;
-            return { created, skipped, processed };
         },
     };
 }
