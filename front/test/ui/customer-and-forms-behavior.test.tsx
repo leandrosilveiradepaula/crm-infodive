@@ -12,7 +12,9 @@ const mocks = vi.hoisted(() => ({
     routerRefresh: vi.fn(),
     createAccount: vi.fn(),
     updateAccount: vi.fn(),
+    updateAccountBilling: vi.fn(),
     getAccounts: vi.fn(),
+    getAccountsForSelect: vi.fn(),
     createContact: vi.fn(),
     updateContact: vi.fn(),
     createLead: vi.fn(),
@@ -44,10 +46,12 @@ vi.mock('sonner', () => ({
 vi.mock('@/api-clients/customers', () => ({
     createAccount: mocks.createAccount,
     updateAccount: mocks.updateAccount,
+    updateAccountBilling: mocks.updateAccountBilling,
     getAccounts: mocks.getAccounts,
 }));
 
 vi.mock('@/api-clients/contacts', () => ({
+    getAccountsForSelect: mocks.getAccountsForSelect,
     createContact: mocks.createContact,
     updateContact: mocks.updateContact,
 }));
@@ -65,10 +69,19 @@ vi.mock('@/api-clients/products', () => ({
 function makeSyntheticAccount(overrides: Partial<Account> = {}): Account {
     return {
         id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        organization_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
         name: 'Empresa Sintética Ltda',
-        cnpj: '12.345.678/0001-99',
-        status: 'active',
-        aggregate_revision: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+        cnpj: '11.222.333/0001-81',
+        ie: '',
+        segment: 'Geral',
+        status: 'Ativo',
+        zip: '',
+        street: '',
+        number: '',
+        neighborhood: '',
+        city: '',
+        state: '',
+        revision: 2,
         contacts: [],
         branches: [],
         tags: [],
@@ -81,11 +94,10 @@ describe('CustomerFormModal revision and honest error behavior', () => {
         vi.clearAllMocks();
     });
 
-    it('keeps the modal open and displays a role="alert" error when updateAccount returns failure', async () => {
-        mocks.updateAccount.mockResolvedValueOnce({
-            success: false,
-            error: 'Empresa alterada por outro usuário. Recarregue antes de salvar.',
-        });
+    it('keeps the modal open and displays a role="alert" error when updateAccount fails with CRM_CONFLICT', async () => {
+        mocks.updateAccount.mockRejectedValueOnce(
+            new Error('Os dados foram alterados. Atualize e tente novamente.'),
+        );
         const onOpenChange = vi.fn();
         const user = userEvent.setup();
 
@@ -101,7 +113,7 @@ describe('CustomerFormModal revision and honest error behavior', () => {
 
         await waitFor(() =>
             expect(screen.getByRole('alert')).toHaveTextContent(
-                'Empresa alterada por outro usuário. Recarregue antes de salvar.',
+                'Os dados foram alterados. Atualize e tente novamente.',
             ),
         );
         expect(onOpenChange).not.toHaveBeenCalledWith(false);
@@ -109,10 +121,10 @@ describe('CustomerFormModal revision and honest error behavior', () => {
     });
 
     it('blocks duplicate submission while save is in flight and closes only after confirmed success', async () => {
-        let resolveSave: ((value: { success: boolean }) => void) | undefined;
+        let resolveSave: ((value: Account) => void) | undefined;
         mocks.createAccount.mockImplementationOnce(
             () =>
-                new Promise<{ success: boolean }>((resolve) => {
+                new Promise<Account>((resolve) => {
                     resolveSave = resolve;
                 }),
         );
@@ -132,17 +144,68 @@ describe('CustomerFormModal revision and honest error behavior', () => {
         expect(mocks.createAccount).toHaveBeenCalledTimes(1);
         expect(onOpenChange).not.toHaveBeenCalledWith(false);
 
-        resolveSave?.({ success: true });
+        resolveSave?.(makeSyntheticAccount({ name: 'Nova Conta Sintética', revision: 0 }));
 
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
         expect(mocks.routerRefresh).toHaveBeenCalledTimes(1);
+    });
+
+    it('restricts billingOnly mode to billing fields and submits via updateAccountBilling with revision', async () => {
+        const account = makeSyntheticAccount({
+            payment_terms: '30 dias',
+            branches: [{
+                id: '11111111-1111-4111-8111-111111111111',
+                name: 'Filial Sul',
+                zip: '80010-000',
+                street: 'Rua XV',
+                number: '10',
+                neighborhood: 'Centro',
+                city: 'Curitiba',
+                state: 'PR',
+                cnpj: '11.444.777/0001-61',
+                ie: '123',
+                payment_terms: '30 dias',
+            }],
+        });
+        mocks.updateAccountBilling.mockResolvedValueOnce({ ...account, payment_terms: '60 dias', revision: 3 });
+        const onOpenChange = vi.fn();
+        const user = userEvent.setup();
+
+        render(
+            <CustomerFormModal
+                open={true}
+                onOpenChange={onOpenChange}
+                customer={account}
+                billingOnly={true}
+            />,
+        );
+
+        expect(screen.getByLabelText('Razão Social / Nome')).toBeDisabled();
+        expect(screen.getByLabelText('Telefone')).toBeDisabled();
+        expect(screen.getByLabelText('Nome da Filial')).toBeDisabled();
+        expect(screen.queryByRole('button', { name: /Adicionar Filial/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Remover filial/i })).not.toBeInTheDocument();
+
+        const terms = screen.getByLabelText(/Condições de Pagamento/i);
+        await user.clear(terms);
+        await user.type(terms, '60 dias');
+        await user.click(screen.getByRole('button', { name: /Salvar Alterações/i }));
+
+        await waitFor(() => expect(mocks.updateAccountBilling).toHaveBeenCalledOnce());
+        expect(mocks.updateAccountBilling).toHaveBeenCalledWith(expect.objectContaining({
+            id: account.id,
+            revision: 2,
+            payment_terms: '60 dias',
+            branches: [expect.objectContaining({ id: '11111111-1111-4111-8111-111111111111' })],
+        }));
+        expect(mocks.updateAccount).not.toHaveBeenCalled();
     });
 });
 
 describe('Create form modals accessible label bindings', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        mocks.getAccounts.mockResolvedValue([]);
+        mocks.getAccountsForSelect.mockResolvedValue([]);
     });
 
     it('binds LeadFormModal fields to visible labels', () => {
@@ -158,7 +221,7 @@ describe('Create form modals accessible label bindings', () => {
     it('binds ContactFormModal fields and company selector to accessible labels', async () => {
         render(<ContactFormModal isOpen={true} onClose={vi.fn()} />);
 
-        await waitFor(() => expect(mocks.getAccounts).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(mocks.getAccountsForSelect).toHaveBeenCalledTimes(1));
         expect(screen.getByLabelText('Empresa')).toBeInTheDocument();
         expect(screen.getByLabelText('Nome Completo *')).toBeInTheDocument();
         expect(screen.getByLabelText('Cargo')).toBeInTheDocument();

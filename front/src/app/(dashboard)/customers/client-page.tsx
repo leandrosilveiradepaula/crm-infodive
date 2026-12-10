@@ -1,32 +1,47 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { type Account } from '@crm/back/contracts/account';
+import { toast } from 'sonner';
+import { Building, Briefcase, Download, FileSpreadsheet, Loader2, MapPin, Plus, User } from 'lucide-react';
+import { deleteAccount, getAccounts } from '@/api-clients/customers';
+import { usePermissions } from '@/hooks/usePermissions';
 import { CustomerCard } from '@/components/customers/CustomerCard';
 import { CustomersTable } from '@/components/customers/CustomersTable';
-import { Button } from '@/components/ui/button';
-import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
-import { Plus, Download, Building, Briefcase, MapPin, User, FileSpreadsheet } from 'lucide-react';
-import { deleteAccount } from '@/api-clients/customers';
-import { useRouter } from 'next/navigation';
-import { ViewToggle, type ViewMode } from '@/components/ui/ViewToggle';
-
 import { CustomerFormModal } from '@/components/customers/CustomerFormModal';
 import { ViewAccountModal } from '@/components/customers/ViewAccountModal';
+import { Button } from '@/components/ui/button';
+import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
+import { ViewToggle, type ViewMode } from '@/components/ui/ViewToggle';
 import { Select, SelectContent, SelectItem, SelectValue } from '@/components/ui/select';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatsGrid } from '@/components/layout/StatsGrid';
 import { FilterBar, FilterSearch, FilterControls, FilterSelectTrigger } from '@/components/layout/FilterBar';
 import { DirectoryResults } from '@/components/layout/DirectoryResults';
 import { WorkspaceFrame, DirectoryCardGrid } from '@/components/layout/WorkspaceComposition';
-import { ImportCustomersModal } from '@/components/customers/ImportCustomersModal';
 
 interface CustomersClientPageProps {
-    initialAccounts: Account[];
+    initialAccounts?: Account[];
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+    return error instanceof Error && error.message.trim() ? error.message : fallback;
 }
 
 export default function CustomersClientPage({ initialAccounts }: CustomersClientPageProps) {
-    const router = useRouter();
+    const { can } = usePermissions();
+    const canCreate = can('clients:create');
+    const canEditAll = can('clients:edit');
+    const canEditBilling = can('clients:edit_billing');
+    const canEdit = canEditAll || canEditBilling;
+    const billingOnly = !canEditAll && canEditBilling;
+    const canDelete = can('clients:delete');
+    const canUploadDocs = can('clients:edit');
+    const canDeleteDocs = can('files:delete');
+
+    const [accounts, setAccounts] = useState<Account[]>(initialAccounts ?? []);
+    const [loading, setLoading] = useState(initialAccounts === undefined);
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('Todos');
     const [segmentFilter, setSegmentFilter] = useState('Todos');
@@ -37,21 +52,37 @@ export default function CustomersClientPage({ initialAccounts }: CustomersClient
     const [editingAccount, setEditingAccount] = useState<Account | null>(null);
     const [viewingAccount, setViewingAccount] = useState<Account | null>(null);
     const [isViewModalOpen, setIsViewModalOpen] = useState(false);
-    const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
-    // Get unique segments for filter
+    const loadAccounts = useCallback(async () => {
+        setLoading(true);
+        setLoadError(null);
+        try {
+            const list = await getAccounts();
+            setAccounts(list);
+        } catch (error: unknown) {
+            setLoadError(errorMessage(error, 'Não foi possível carregar as empresas.'));
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        if (initialAccounts === undefined) {
+            void loadAccounts();
+        }
+    }, [initialAccounts, loadAccounts]);
+
     const uniqueSegments = useMemo(() => {
-        return Array.from(new Set(initialAccounts.map(c => c.segment).filter(Boolean)));
-    }, [initialAccounts]);
+        return Array.from(new Set(accounts.map((c) => c.segment).filter(Boolean)));
+    }, [accounts]);
 
-    // Filtering Logic
     const filteredAccounts = useMemo(() => {
-        return initialAccounts.filter(acc => {
-            const matchesSearch = searchTerm === '' ||
-                acc.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                acc.cnpj?.includes(searchTerm) ||
-                acc.city?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                acc.segment?.toLowerCase().includes(searchTerm.toLowerCase());
+        return accounts.filter((acc) => {
+            const matchesSearch = searchTerm === ''
+                || acc.name.toLowerCase().includes(searchTerm.toLowerCase())
+                || acc.cnpj?.includes(searchTerm)
+                || acc.city?.toLowerCase().includes(searchTerm.toLowerCase())
+                || acc.segment?.toLowerCase().includes(searchTerm.toLowerCase());
 
             const matchesStatus = statusFilter === 'Todos' || acc.status === statusFilter;
             const matchesSegment = segmentFilter === 'Todos' || acc.segment === segmentFilter;
@@ -59,16 +90,26 @@ export default function CustomersClientPage({ initialAccounts }: CustomersClient
 
             return matchesSearch && matchesStatus && matchesSegment && matchesRelationship;
         });
-    }, [initialAccounts, searchTerm, statusFilter, segmentFilter, relationshipFilter]);
+    }, [accounts, searchTerm, statusFilter, segmentFilter, relationshipFilter]);
 
     const handleDelete = async (id: string) => {
-        if (confirm('Tem certeza que deseja remover este cliente?')) {
+        if (!canDelete) return;
+        if (!confirm('Tem certeza que deseja remover esta empresa?')) return;
+        try {
             await deleteAccount(id);
-            router.refresh();
+            setAccounts((prev) => prev.filter((item) => item.id !== id));
+            if (viewingAccount?.id === id) {
+                setIsViewModalOpen(false);
+                setViewingAccount(null);
+            }
+            toast.success('Empresa removida.');
+        } catch (error: unknown) {
+            toast.error(errorMessage(error, 'Não foi possível remover a empresa.'));
         }
     };
 
     const handleEdit = (customer: Account) => {
+        if (!canEdit) return;
         setEditingAccount(customer);
         setIsModalOpen(true);
     };
@@ -79,8 +120,22 @@ export default function CustomersClientPage({ initialAccounts }: CustomersClient
     };
 
     const handleCreate = () => {
+        if (!canCreate) return;
         setEditingAccount(null);
         setIsModalOpen(true);
+    };
+
+    const handleSaved = (saved: Account) => {
+        setAccounts((prev) => {
+            const exists = prev.some((item) => item.id === saved.id);
+            const next = exists
+                ? prev.map((item) => (item.id === saved.id ? saved : item))
+                : [...prev, saved];
+            return [...next].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+        });
+        if (viewingAccount?.id === saved.id) {
+            setViewingAccount(saved);
+        }
     };
 
     const clearFilters = () => {
@@ -90,182 +145,198 @@ export default function CustomersClientPage({ initialAccounts }: CustomersClient
         setRelationshipFilter('Todos');
     };
 
-    // Calculate Top Segment
     const topSegment = useMemo(() => {
-        const segments = initialAccounts.map(c => c.segment).filter(Boolean);
+        const segments = accounts.map((c) => c.segment).filter(Boolean);
         if (segments.length === 0) return 'N/A';
         return segments.sort((a, b) =>
-            segments.filter(v => v === a).length - segments.filter(v => v === b).length
+            segments.filter((v) => v === a).length - segments.filter((v) => v === b).length,
         ).pop();
-    }, [initialAccounts]);
+    }, [accounts]);
 
-    // Calculate Top City
     const topCity = useMemo(() => {
-        const cities = initialAccounts.map(c => c.city).filter(Boolean);
+        const cities = accounts.map((c) => c.city).filter(Boolean);
         if (cities.length === 0) return 'N/A';
         return cities.sort((a, b) =>
-            cities.filter(v => v === a).length - cities.filter(v => v === b).length
+            cities.filter((v) => v === a).length - cities.filter((v) => v === b).length,
         ).pop();
-    }, [initialAccounts]);
+    }, [accounts]);
 
     const hasFilters = searchTerm !== '' || statusFilter !== 'Todos' || segmentFilter !== 'Todos' || relationshipFilter !== 'Todos';
 
     return (
         <WorkspaceFrame>
-            {/* Header */}
             <PageHeader
                 title="Minhas Empresas"
-                description="Base de empresas, parceiros e fornecedores."
+                description="Base de empresas, filiais, parceiros e fornecedores."
             >
                 <div className="flex flex-wrap gap-2">
-                    <Button variant="outline" onClick={() => setIsImportModalOpen(true)}>
-                        <FileSpreadsheet />
-                        Importar Planilha
-                    </Button>
+                    {canCreate && (
+                        <div className="space-y-1">
+                            <Button variant="outline" disabled aria-label="Importar planilha indisponível; a importação volta em breve">
+                                <FileSpreadsheet />
+                                Importar Planilha
+                            </Button>
+                            <p className="text-metadata-ui text-muted-foreground">A importação volta em breve.</p>
+                        </div>
+                    )}
                     <Button variant="outline" disabled aria-label="Exportação CSV indisponível">
                         <Download />
                         CSV indisponível
                     </Button>
-                    <Button size="lg" onClick={handleCreate}>
-                        <Plus />
-                        Novo Cadastro
-                    </Button>
+                    {canCreate && (
+                        <Button size="lg" onClick={handleCreate}>
+                            <Plus />
+                            Novo Cadastro
+                        </Button>
+                    )}
                 </div>
             </PageHeader>
 
-            {/* KPIs Dashboard */}
-            <StatsGrid density="directory" items={[
-                {
-                    label: "Empresas Ativas",
-                    value: initialAccounts.filter(c => c.status === 'Ativo').length,
-                    description: `de ${initialAccounts.length} total`,
-                    icon: Building,
-                    tone: 'primary'
-                },
-                {
-                    label: "Segmento Principal",
-                    value: topSegment || 'N/A',
-                    description: `${uniqueSegments.length} segmentos`,
-                    icon: Briefcase,
-                    tone: 'info'
-                },
-                {
-                    label: "Cidade Principal",
-                    value: topCity || 'N/A',
-                    description: `${Array.from(new Set(initialAccounts.map(c => c.city).filter(Boolean))).length} cidades`,
-                    icon: MapPin,
-                    tone: 'success'
-                },
-                {
-                    label: "Total de Contatos",
-                    value: initialAccounts.reduce((sum, c) => sum + (c.contacts?.length || 0), 0),
-                    description: `Média ${(initialAccounts.length > 0 ? (initialAccounts.reduce((sum, c) => sum + (c.contacts?.length || 0), 0) / initialAccounts.length).toFixed(1) : 0)} por empresa`,
-                    icon: User,
-                    tone: 'warning'
-                }
-            ]} />
+            {loading ? (
+                <p role="status" className="flex items-center gap-2 text-body-ui text-muted-foreground py-8">
+                    <Loader2 className="h-4 w-4 animate-spin" /> Carregando empresas...
+                </p>
+            ) : loadError ? (
+                <div role="alert" className="rounded-[var(--radius-panel)] border border-destructive/30 bg-destructive-subtle p-4 space-y-3">
+                    <p className="text-body-ui text-destructive-readable">{loadError}</p>
+                    <Button type="button" variant="outline" onClick={() => void loadAccounts()}>
+                        Tentar novamente
+                    </Button>
+                </div>
+            ) : (
+                <>
+                    <StatsGrid density="directory" items={[
+                        {
+                            label: 'Empresas Ativas',
+                            value: accounts.filter((c) => c.status === 'Ativo').length,
+                            description: `de ${accounts.length} total`,
+                            icon: Building,
+                            tone: 'primary',
+                        },
+                        {
+                            label: 'Segmento Principal',
+                            value: topSegment || 'N/A',
+                            description: `${uniqueSegments.length} segmentos`,
+                            icon: Briefcase,
+                            tone: 'info',
+                        },
+                        {
+                            label: 'Cidade Principal',
+                            value: topCity || 'N/A',
+                            description: `${Array.from(new Set(accounts.map((c) => c.city).filter(Boolean))).length} cidades`,
+                            icon: MapPin,
+                            tone: 'success',
+                        },
+                        {
+                            label: 'Total de Contatos',
+                            value: accounts.reduce((sum, c) => sum + (c.contacts?.length || 0), 0),
+                            description: `Média ${(accounts.length > 0 ? (accounts.reduce((sum, c) => sum + (c.contacts?.length || 0), 0) / accounts.length).toFixed(1) : 0)} por empresa`,
+                            icon: User,
+                            tone: 'warning',
+                        },
+                    ]} />
 
-            {/* Filters */}
-            <FilterBar density="directory">
-                <FilterSearch
-                        aria-label="Buscar empresas"
-                        placeholder="Buscar por nome, cidade ou segmento..."
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                    />
-                <FilterControls>
-                    <Select value={statusFilter} onValueChange={setStatusFilter}>
-                        <FilterSelectTrigger aria-label="Filtrar empresas por status">
-                            <SelectValue placeholder="Status" />
-                        </FilterSelectTrigger>
-                        <SelectContent className="bg-popover border-border text-popover-foreground">
-                            <SelectItem value="Todos">Status: Todos</SelectItem>
-                            <SelectItem value="Ativo">Ativo</SelectItem>
-                            <SelectItem value="Inativo">Inativo</SelectItem>
-                        </SelectContent>
-                    </Select>
+                    <FilterBar density="directory">
+                        <FilterSearch
+                            aria-label="Buscar empresas"
+                            placeholder="Buscar por nome, cidade ou segmento..."
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                        />
+                        <FilterControls>
+                            <Select value={statusFilter} onValueChange={setStatusFilter}>
+                                <FilterSelectTrigger aria-label="Filtrar empresas por status">
+                                    <SelectValue placeholder="Status" />
+                                </FilterSelectTrigger>
+                                <SelectContent className="bg-popover border-border text-popover-foreground">
+                                    <SelectItem value="Todos">Status: Todos</SelectItem>
+                                    <SelectItem value="Ativo">Ativo</SelectItem>
+                                    <SelectItem value="Inativo">Inativo</SelectItem>
+                                </SelectContent>
+                            </Select>
 
-                    <Select value={segmentFilter} onValueChange={setSegmentFilter}>
-                        <FilterSelectTrigger aria-label="Filtrar empresas por segmento">
-                            <SelectValue placeholder="Segmento" />
-                        </FilterSelectTrigger>
-                        <SelectContent className="bg-popover border-border text-popover-foreground">
-                            <SelectItem value="Todos">Segmento: Todos</SelectItem>
-                            {uniqueSegments.map(seg => (
-                                <SelectItem key={seg} value={seg}>{seg}</SelectItem>
+                            <Select value={segmentFilter} onValueChange={setSegmentFilter}>
+                                <FilterSelectTrigger aria-label="Filtrar empresas por segmento">
+                                    <SelectValue placeholder="Segmento" />
+                                </FilterSelectTrigger>
+                                <SelectContent className="bg-popover border-border text-popover-foreground">
+                                    <SelectItem value="Todos">Segmento: Todos</SelectItem>
+                                    {uniqueSegments.map((seg) => (
+                                        <SelectItem key={seg} value={seg}>{seg}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+
+                            <Select value={relationshipFilter} onValueChange={setRelationshipFilter}>
+                                <FilterSelectTrigger aria-label="Filtrar empresas por relacionamento">
+                                    <SelectValue placeholder="Relacionamento" />
+                                </FilterSelectTrigger>
+                                <SelectContent className="bg-popover border-border text-popover-foreground">
+                                    <SelectItem value="Todos">Relacionamento: Todos</SelectItem>
+                                    <SelectItem value="Cliente">Cliente</SelectItem>
+                                    <SelectItem value="Fabricante">Fabricante</SelectItem>
+                                    <SelectItem value="Distribuidor">Distribuidor</SelectItem>
+                                    <SelectItem value="Parceiro">Parceiro</SelectItem>
+                                    <SelectItem value="Outro">Outro</SelectItem>
+                                </SelectContent>
+                            </Select>
+
+                            <ViewToggle view={view} onViewChange={setView} />
+                        </FilterControls>
+                    </FilterBar>
+
+                    <DirectoryResults shown={filteredAccounts.length} total={accounts.length} hasFilters={hasFilters} onReset={clearFilters} resetLabel="Limpar filtros de empresas" />
+
+                    {filteredAccounts.length > 0 && (view === 'cards' ? (
+                        <DirectoryCardGrid>
+                            {filteredAccounts.map((account) => (
+                                <CustomerCard
+                                    key={account.id}
+                                    customer={account}
+                                    onEdit={canEdit ? handleEdit : undefined}
+                                    onDelete={canDelete ? handleDelete : undefined}
+                                    onView={handleView}
+                                />
                             ))}
-                        </SelectContent>
-                    </Select>
-
-                    <Select value={relationshipFilter} onValueChange={setRelationshipFilter}>
-                        <FilterSelectTrigger aria-label="Filtrar empresas por relacionamento">
-                            <SelectValue placeholder="Relacionamento" />
-                        </FilterSelectTrigger>
-                        <SelectContent className="bg-popover border-border text-popover-foreground">
-                            <SelectItem value="Todos">Relacionamento: Todos</SelectItem>
-                            <SelectItem value="Cliente">Cliente</SelectItem>
-                            <SelectItem value="Fabricante">Fabricante</SelectItem>
-                            <SelectItem value="Distribuidor">Distribuidor</SelectItem>
-                            <SelectItem value="Parceiro">Parceiro</SelectItem>
-                            <SelectItem value="Outro">Outro</SelectItem>
-                        </SelectContent>
-                    </Select>
-
-                    <ViewToggle view={view} onViewChange={setView} />
-                </FilterControls>
-            </FilterBar>
-
-            {/* Grid / Table */}
-            <DirectoryResults shown={filteredAccounts.length} total={initialAccounts.length} hasFilters={hasFilters} onReset={clearFilters} resetLabel="Limpar filtros de empresas" />
-
-            {filteredAccounts.length > 0 && (view === 'cards' ? (
-                <DirectoryCardGrid>
-                    {filteredAccounts.map(account => (
-                        <CustomerCard
-                            key={account.id}
-                            customer={account}
-                            onEdit={handleEdit}
-                            onDelete={handleDelete}
+                        </DirectoryCardGrid>
+                    ) : (
+                        <CustomersTable
+                            accounts={filteredAccounts}
+                            onEdit={canEdit ? handleEdit : undefined}
+                            onDelete={canDelete ? handleDelete : undefined}
                             onView={handleView}
                         />
                     ))}
-                </DirectoryCardGrid>
-            ) : (
-                <CustomersTable
-                    accounts={filteredAccounts}
-                    onEdit={handleEdit}
-                    onDelete={handleDelete}
-                    onView={handleView}
-                />
-            ))}
 
-            {filteredAccounts.length === 0 && (
-                <PremiumEmptyState
-                    icon={Building}
-                    title="Nenhuma empresa encontrada"
-                    description={initialAccounts.length === 0 ? 'Cadastre a primeira empresa para iniciar a base comercial.' : 'Ajuste os filtros para localizar outras empresas.'}
-                    actionLabel={initialAccounts.length === 0 ? 'Novo cadastro' : undefined}
-                    onAction={initialAccounts.length === 0 ? handleCreate : undefined}
-                />
+                    {filteredAccounts.length === 0 && (
+                        <PremiumEmptyState
+                            icon={Building}
+                            title="Nenhuma empresa encontrada"
+                            description={accounts.length === 0 ? 'Cadastre a primeira empresa para iniciar a base comercial.' : 'Ajuste os filtros para localizar outras empresas.'}
+                            actionLabel={accounts.length === 0 && canCreate ? 'Novo cadastro' : undefined}
+                            onAction={accounts.length === 0 && canCreate ? handleCreate : undefined}
+                        />
+                    )}
+                </>
             )}
 
             <CustomerFormModal
                 open={isModalOpen}
                 onOpenChange={setIsModalOpen}
                 customer={editingAccount}
+                billingOnly={Boolean(editingAccount && billingOnly)}
+                onSaved={handleSaved}
             />
 
             <ViewAccountModal
                 open={isViewModalOpen}
                 onOpenChange={setIsViewModalOpen}
                 account={viewingAccount}
-                onEdit={handleEdit}
+                onEdit={canEdit ? handleEdit : undefined}
+                canUploadDocuments={canUploadDocs}
+                canDeleteDocuments={canDeleteDocs}
             />
 
-            <ImportCustomersModal
-                isOpen={isImportModalOpen}
-                onClose={() => setIsImportModalOpen(false)}
-            />
         </WorkspaceFrame>
     );
 }

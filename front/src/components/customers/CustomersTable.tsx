@@ -8,8 +8,8 @@ import { cn } from '@/lib/utils';
 
 interface CustomersTableProps {
     accounts: Account[];
-    onEdit: (account: Account) => void;
-    onDelete: (id: string) => void;
+    onEdit?: (account: Account) => void;
+    onDelete?: (id: string) => void;
     onView?: (account: Account) => void;
 }
 
@@ -93,8 +93,8 @@ export function CustomersTable({ accounts, onEdit, onDelete, onView }: Customers
                                 <td>
                                     <div className="flex justify-end"><RowActionsMenu label={`Ações da empresa ${account.name}`} actions={[
                                         onView && {label:'Abrir detalhes', ariaLabel:`Abrir detalhes da empresa ${account.name}`, onAction:()=>onView(account)},
-                                        {label:'Editar', ariaLabel:`Editar empresa ${account.name}`, icon:Pencil, onAction:()=>onEdit(account)},
-                                        {label:'Excluir', ariaLabel:`Excluir empresa ${account.name}`, icon:Trash2, destructive:true, onAction:()=>onDelete(account.id)}
+                                        onEdit && {label:'Editar', ariaLabel:`Editar empresa ${account.name}`, icon:Pencil, onAction:()=>onEdit(account)},
+                                        onDelete && {label:'Excluir', ariaLabel:`Excluir empresa ${account.name}`, icon:Trash2, destructive:true, onAction:()=>onDelete(account.id)},
                                     ]} /></div>
                                 </td>
                             </tr>

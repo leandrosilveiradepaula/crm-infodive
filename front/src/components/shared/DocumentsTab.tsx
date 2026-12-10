@@ -19,7 +19,9 @@ interface DocumentsTabProps {
     fetchDocuments: (entityId: string) => Promise<EntityDocument[]>;
     uploadDocument: (entityId: string, formData: FormData) => Promise<EntityDocument>;
     getSignedUrl: (documentId: string) => Promise<string>;
-    deleteDocument: (documentId: string) => Promise<boolean | { success: true; cleanupPending: boolean }>;
+    deleteDocument: (documentId: string) => Promise<boolean | { success: true; cleanupPending: boolean } | { id: string; deleted: true }>;
+    canUpload?: boolean;
+    canDelete?: boolean;
 }
 
 function formatFileSize(bytes: number): string {
@@ -70,9 +72,12 @@ export const DocumentsTab = ({
     uploadDocument: uploadDocFn,
     getSignedUrl: getSignedUrlFn,
     deleteDocument: deleteDocFn,
+    canUpload = true,
+    canDelete = true,
 }: DocumentsTabProps) => {
     const [documents, setDocuments] = useState<EntityDocument[]>([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [uploading, setUploading] = useState(false);
     const [deletingId, setDeletingId] = useState<string | null>(null);
     const [filter, setFilter] = useState<DocumentCategory | 'all'>('all');
@@ -86,10 +91,13 @@ export const DocumentsTab = ({
     const loadDocuments = useCallback(async () => {
         try {
             setLoading(true);
+            setLoadError(null);
             const docs = await fetchDocsFn(entityId);
             setDocuments(docs);
-        } catch {
-            toast.error('Erro ao carregar documentos.');
+        } catch (err: unknown) {
+            const message = err instanceof Error ? err.message : 'Erro ao carregar documentos.';
+            setLoadError(message);
+            toast.error(message);
         } finally {
             setLoading(false);
         }
@@ -143,8 +151,11 @@ export const DocumentsTab = ({
             const result = await deleteDocFn(doc.id);
             if (result === false) throw new Error('Exclusão não confirmada.');
             setDocuments((prev) => prev.filter((d) => d.id !== doc.id));
-            if (typeof result === 'object' && result.cleanupPending) toast.warning('Documento desvinculado; limpeza do arquivo pendente de verificação.');
-            else toast.success(`"${doc.name}" excluído.`);
+            if (typeof result === 'object' && 'cleanupPending' in result && result.cleanupPending) {
+                toast.warning('Documento desvinculado; limpeza do arquivo pendente de verificação.');
+            } else {
+                toast.success(`"${doc.name}" excluído.`);
+            }
         } catch (err: unknown) {
             toast.error(`Erro ao excluir: ${err instanceof Error ? err.message : 'Erro desconhecido'}`);
         } finally {
@@ -190,8 +201,10 @@ export const DocumentsTab = ({
                         )}
                     </p>
                 </div>
+                {canUpload && (
                 <div className="flex items-center gap-3">
                     <NativeSelect
+                        aria-label="Categoria do documento"
                         value={selectedCategory}
                         onChange={(e) => setSelectedCategory(e.target.value as DocumentCategory)}
                         className="h-9 rounded-[var(--radius-panel)] border border-border bg-card px-2 text-foreground focus:ring-2 focus:ring-primary/20 focus:border-primary ds-type-control"
@@ -206,7 +219,7 @@ export const DocumentsTab = ({
                     <Button
                         onClick={() => fileInputRef.current?.click()}
                         disabled={uploading}
-                        className="bg-primary hover:bg-primary/90 text-white font-bold text-metadata-ui tracking-normal shadow-control-ui"
+                        className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-metadata-ui tracking-normal shadow-control-ui"
                     >
                         {uploading ? (
                             <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -227,9 +240,11 @@ export const DocumentsTab = ({
                         }}
                     />
                 </div>
+                )}
             </div>
 
             {/* Dropzone */}
+            {canUpload && (
             <div
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
@@ -264,6 +279,7 @@ export const DocumentsTab = ({
                     PDF, Word, Excel, PowerPoint, Imagens (Máx. 25 MB)
                 </p>
             </div>
+            )}
 
             {/* Category Filter */}
             {documents.length > 0 && (
@@ -300,6 +316,13 @@ export const DocumentsTab = ({
             {loading ? (
                 <div className="flex-1 flex items-center justify-center py-16">
                     <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                </div>
+            ) : loadError ? (
+                <div role="alert" className="rounded-[var(--radius-panel)] border border-destructive/30 bg-destructive-subtle p-4 space-y-3">
+                    <p className="text-body-ui text-destructive-readable">{loadError}</p>
+                    <Button type="button" variant="outline" size="sm" onClick={() => void loadDocuments()}>
+                        Tentar novamente
+                    </Button>
                 </div>
             ) : filteredDocs.length === 0 ? (
                 <div className="flex-1 flex flex-col items-center justify-center py-16 text-center">
@@ -352,7 +375,7 @@ export const DocumentsTab = ({
 
                             <RowActionsMenu label={`Ações do documento ${doc.name}`} actions={[
                                 {label:'Baixar', icon:Download, onAction:()=>void handleDownload(doc)},
-                                {label:'Excluir', icon:Trash2, destructive:true, disabled:deletingId === doc.id, onAction:()=>void handleDelete(doc)}
+                                canDelete && {label:'Excluir', icon:Trash2, destructive:true, disabled:deletingId === doc.id, onAction:()=>void handleDelete(doc)},
                             ]} />
                         </div>
                     ))}
