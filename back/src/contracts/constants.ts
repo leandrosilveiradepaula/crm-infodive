@@ -22,7 +22,6 @@ export const ORDER_STATUS = {
 
 export type OrderStatus = typeof ORDER_STATUS[keyof typeof ORDER_STATUS];
 
-
 export const PRODUCT_CATEGORIES = {
     HARDWARE: 'Hardware',
     SOFTWARE: 'Software',
