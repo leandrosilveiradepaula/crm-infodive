@@ -1,4 +1,4 @@
-import { observeApi } from '@/lib/operational-telemetry';
+import { observeApi } from '../../../../lib/operational-telemetry';
 import { externalAiDenied, readAiInput, AiPayloadError, generateExternalPartsJson, type AiPart } from '../../../../lib/external-ai-policy';
 import { NextResponse } from 'next/server';
 import { requireSessionContext } from '@/lib/auth-server';

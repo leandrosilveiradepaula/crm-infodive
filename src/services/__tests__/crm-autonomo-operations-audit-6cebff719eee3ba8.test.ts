@@ -94,3 +94,37 @@ describe.each(routes)('$name extraction provider boundary', ({ feature, operatio
         expect(mocks.fetch).toHaveBeenCalledTimes(1);
     });
 });
+
+describe.each(routes)('$name extraction telemetry on local rejection', ({ feature, operation, post }) => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+        mocks.session.mockResolvedValue({ userId: 'actor', organizationId: 'org' });
+        vi.stubGlobal('fetch', mocks.fetch);
+        vi.stubEnv('CRM_ALLOW_EXTERNAL_AI_FEATURES', feature);
+        vi.spyOn(console, 'info').mockImplementation(() => {});
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+    });
+
+    it('returns the original client error with a distinct correlated event and no provider request', async () => {
+        const first = await post(request({}));
+        const second = await post(request({}));
+        expect(first.status).toBe(400);
+        expect(second.status).toBe(400);
+        const firstId = first.headers.get('X-CRM-Request-Id');
+        const secondId = second.headers.get('X-CRM-Request-Id');
+        expect(firstId).toBeTruthy();
+        expect(secondId).toBeTruthy();
+        expect(secondId).not.toBe(firstId);
+        const events = vi.mocked(console.info).mock.calls.map(([entry]) => JSON.parse(String(entry)));
+        expect(events).toEqual([
+            expect.objectContaining({ event: 'crm.api', operation, requestId: firstId, status: 400, outcome: 'response' }),
+            expect.objectContaining({ event: 'crm.api', operation, requestId: secondId, status: 400, outcome: 'response' }),
+        ]);
+        expect(mocks.fetch).not.toHaveBeenCalled();
+    });
+});
