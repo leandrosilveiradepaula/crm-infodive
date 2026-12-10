@@ -275,7 +275,7 @@ function CampaignForm({ title, initial, onSubmit, onCancel }: {
                 </label>
                 <label className="space-y-1 ds-type-metadata-emphasis text-muted-foreground">
                     Moeda
-                    <NativeSelect value={currency} onChange={(event) => setCurrency(event.target.value as Currency)}>
+                    <NativeSelect className="w-full ds-type-control" value={currency} onChange={(event) => setCurrency(event.target.value as Currency)}>
                         <option value="BRL">Real (BRL)</option>
                         <option value="USD">Dólar (USD)</option>
                     </NativeSelect>
