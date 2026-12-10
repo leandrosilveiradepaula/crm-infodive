@@ -1,4 +1,4 @@
-import { observeApi } from '@/lib/operational-telemetry';
+import { observeApi } from '../../../../lib/operational-telemetry';
 import { externalAiDenied, readAiInput, AiPayloadError, generateExternalPartsJson, type AiPart } from '../../../../lib/external-ai-policy';
 import { requireSessionContext } from '@/lib/auth-server';
 import { NextResponse } from 'next/server';
@@ -77,7 +77,8 @@ async function handlePOST(req: Request) {
         try {
             if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw Error('Extração inválida.');
             const fields=['name','email','mobile_phone','landline_phone','whatsapp','role','company','address','linkedin','website'];
-            const data=Object.fromEntries(fields.map(k=>[k,typeof parsed[k]==='string'?parsed[k].slice(0,1000):null]));
+            if(fields.some(k=>parsed[k]!=null&&(typeof parsed[k]!=='string'||parsed[k].length>1000)))throw Error('Extração inválida.');
+            const data=Object.fromEntries(fields.map(k=>[k,parsed[k]??null]));
             return NextResponse.json({data,requiresReview:true});
         } catch {
             console.error('[GeminiParseSignatureRoute] signature response parse failed');
