@@ -35,7 +35,7 @@ describe.skipIf(!pgDsn)('catalog on new PostgreSQL foundation (Story 5.5)', () =
         app = createActorDatabase({ env: { DATABASE_URL: database.roleDsn('crm_app') } });
         database.onCleanup(async () => { await app.close(); vi.unstubAllEnvs(); });
         const ops = database.rolePool('crm_ops');
-        await ops.query("INSERT INTO public.organizations (id,name,slug) VALUES ($1,'Catálogo sintético',$1::text),($2,'Outra organização',$2::text)", [org, otherOrg]);
+        await ops.query("INSERT INTO public.organizations (id,name,slug) VALUES ($1::uuid,'Catálogo sintético',$1::text),($2::uuid,'Outra organização',$2::text)", [org, otherOrg]);
         const actors = [];
         for (const [organization, role] of [[org, 'admin'], [org, 'vendedor'], [org, 'operacoes'], [otherOrg, 'admin']]) {
             const email = randomUUID() + '@synthetic.invalid';
