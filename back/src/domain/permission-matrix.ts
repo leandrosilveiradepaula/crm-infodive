@@ -9,7 +9,7 @@ export const PERMISSION_MATRIX: Readonly<Record<Role, Grants>> = {
     admin: {
         'leads:read': 'all', 'leads:view_all': 'all', 'leads:create': 'all', 'leads:edit': 'all', 'leads:delete': 'unlinked',
         'deals:read': 'all', 'deals:view_all': 'all', 'deals:create': 'all', 'deals:edit': 'all', 'deals:delete': 'unlinked', 'deals:close': 'all', 'deals:change_owner': 'all',
-        'activities:read': 'all', 'activities:create': 'all', 'activities:edit': 'all', 'activities:delete': 'unlinked',
+        'activities:read': 'all', 'activities:create': 'all', 'activities:edit': 'all', 'activities:delete': 'all',
         'items:read': 'all', 'items:create': 'all', 'items:edit': 'all', 'items:delete': 'unlinked',
         'proposals:read': 'all', 'proposals:create': 'all', 'proposals:edit': 'all', 'proposals:delete': 'unlinked',
         'clients:read': 'all', 'clients:view_all': 'all', 'clients:create': 'all', 'clients:edit': 'all', 'clients:edit_billing': 'all', 'clients:delete': 'unlinked', 'clients:import': 'all',
@@ -31,7 +31,7 @@ export const PERMISSION_MATRIX: Readonly<Record<Role, Grants>> = {
     vendedor: {
         'leads:read': 'own', 'leads:create': 'own', 'leads:edit': 'own',
         'deals:read': 'own', 'deals:create': 'own', 'deals:edit': 'own', 'deals:close': 'own',
-        'activities:read': 'own', 'activities:create': 'own', 'activities:edit': 'own',
+        'activities:read': 'own', 'activities:create': 'own', 'activities:edit': 'own', 'activities:delete': 'own',
         'items:read': 'own', 'items:create': 'own', 'items:edit': 'own',
         'proposals:read': 'own', 'proposals:create': 'own', 'proposals:edit': 'own',
         'clients:read': 'all', 'clients:view_all': 'all', 'clients:create': 'all', 'clients:edit': 'all',

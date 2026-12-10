@@ -1,51 +1,33 @@
 import { callDomainApi } from './rpc-client';
-import type { Activity } from '@crm/back/contracts/activity';
-import type { AiActivitySuggestion } from '@crm/back/contracts/ai-suggestion';
+import type { Activity, ActivityLinks, CreateActivityInput, UpdateActivityInput } from "@crm/back/contracts/activity";
+import type { ActivitySuggestionsWorkspace, ActivitySuggestionResolution } from "@crm/back/contracts/activity-reminder";
 
 const ENDPOINT = '/api/crm/activities';
 
-export interface ActivitySuggestionsWorkspace {
-    suggestions: AiActivitySuggestion[];
-    created: number;
-    canManage: boolean;
-    source: 'commercial_rules_v1';
+export async function getActivities(dealId?: string): Promise<Activity[]> {
+    return callDomainApi<Activity[]>(ENDPOINT, "getActivities", dealId ? [dealId] : []);
 }
 
-export interface ActivitySuggestionResolution {
-    success: true;
-    id: string;
-    status: 'accepted' | 'dismissed';
-    activityId: string | null | undefined;
-    replayed: boolean;
+export async function getActivityLinks(): Promise<ActivityLinks> {
+    return callDomainApi<ActivityLinks>(ENDPOINT, "getActivityLinks");
 }
 
-export async function getActivities(): Promise<Activity[]> {
-    return callDomainApi<Activity[]>(ENDPOINT, 'getActivities');
+export async function createActivity(activity: Partial<Activity> | CreateActivityInput): Promise<Activity> {
+    const { title, description, type, status, priority, leadId, dealId, dueDate, dueTime, location } = activity;
+    return callDomainApi<Activity>(ENDPOINT, "createActivity", [{
+        title, description, type, status, priority, leadId, dealId, dueDate, dueTime, location,
+    }]);
 }
 
-export async function getDealsDropdown(): Promise<
-    Array<{ id: string; title: string; company: string }>
-> {
-    return callDomainApi<Array<{ id: string; title: string; company: string }>>(
-        ENDPOINT,
-        'getDealsDropdown',
-    );
-}
-
-export async function getAccountsDropdown(): Promise<Array<{ id: string; name: string }>> {
-    return callDomainApi<Array<{ id: string; name: string }>>(ENDPOINT, 'getAccountsDropdown');
-}
-
-export async function createActivity(activity: Partial<Activity>): Promise<Activity> {
-    return callDomainApi<Activity>(ENDPOINT, 'createActivity', [activity]);
-}
-
-export async function updateActivity(id: string, updates: Partial<Activity>): Promise<void> {
-    await callDomainApi<null>(ENDPOINT, 'updateActivity', [id, updates]);
+export async function updateActivity(id: string, updates: UpdateActivityInput): Promise<void> {
+    const { title, description, type, status, priority, leadId, dealId, dueDate, dueTime, location } = updates;
+    await callDomainApi<Activity>(ENDPOINT, "updateActivity", [id, {
+        title, description, type, status, priority, leadId, dealId, dueDate, dueTime, location,
+    }]);
 }
 
 export async function deleteActivity(id: string): Promise<void> {
-    await callDomainApi<null>(ENDPOINT, 'deleteActivity', [id]);
+    await callDomainApi<null>(ENDPOINT, "deleteActivity", [id]);
 }
 
 export async function getSuggestions(dealId?: string): Promise<ActivitySuggestionsWorkspace> {

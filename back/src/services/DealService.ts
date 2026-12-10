@@ -5,7 +5,6 @@ import { Deal, DealProduct } from '../contracts/deal';
 import type { Database } from '../contracts/database';
 import { Profile } from '../contracts/profile';
 import { Account } from '../contracts/account';
-import { Activity } from '../contracts/activity';
 import { normalizeDealProductCurrencyFields } from '../contracts/dealProductCurrencyPayload';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
 import { logOperationalError } from '../lib/operational-telemetry';
@@ -25,7 +24,7 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
         try { return await (deps.runWithActor ?? withActor)(actor, work); }
         catch (error) {
             if (error instanceof ActorUnavailableError) throw new CrmApiError('CRM_UNAUTHENTICATED');
-            if (hasDatabaseErrorCode(error, '23503')) throw new CrmApiError('CRM_CONFLICT', 'Existem vínculos que impedem esta operação.');
+            if (hasDatabaseErrorCode(error, '23503') || hasDatabaseErrorCode(error, '23001')) throw new CrmApiError('CRM_CONFLICT', 'Existem vínculos que impedem esta operação.');
             throw error;
         }
     }
@@ -249,13 +248,6 @@ export class DealService {
             .eq('organization_id', organizationId)
             .order('display_order', { ascending: true });
 
-        const { data: activities } = await supabase
-            .from('activities')
-            .select('*')
-            .eq('deal_id', dealId)
-            .eq('organization_id', organizationId)
-            .order('created_at', { ascending: false });
-
         let account: Account | null = null;
         if (deal.account_id) {
             const { data: acc } = await supabase
@@ -290,7 +282,6 @@ export class DealService {
             ...deal,
             owner_profile,
             deal_products: products ? sortProductsHierarchically(products as DealProduct[]) : [],
-            deal_activities: (activities || []) as unknown as Activity[],
             account: account
         } as Deal;
     }

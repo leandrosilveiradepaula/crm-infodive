@@ -80,6 +80,8 @@ Para verificar: `supabase migration list --linked` ou `select version from supab
 
 > **História 6.2 — Conversão de Leads:** a migration de conversão adiciona o recibo ao Lead e permite ao Admin criar a Oportunidade para o dono do Lead, com a política de Organização existente. O RPC idempotente cria Conta, Contato e Oportunidade, atualiza o Lead e registra auditoria na mesma transação. CNPJ já cadastrado na Organização gera conflito. O app deixa de chamar a conversão legada do Supabase.
 
+> **História 10.3 — Atividades e lembretes:** a migration de Atividades cria `activities` e `activity_reminders` com RLS para `crm_app`. Uma atividade pode ser avulsa ou ter um Lead ou uma Oportunidade, com exclusão do registro pai bloqueada enquanto houver atividade vinculada. O dono original é preservado no arquivamento. Lembretes são avaliados em TypeScript e expiram em 24 horas. A aplicação usa a base nova e deixa de chamar `crm_activity_recommendations` e `crm_resolve_activity_recommendation`.
+
 Só um humano faz isso, numa janela combinada:
 
 1. Backup: `supabase db dump`. Ele não inclui `auth` nem `storage`, e não há PITR no plano atual.

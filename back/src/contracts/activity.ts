@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 export type ActivityType = 'task' | 'meeting' | 'call' | 'email' | 'note';
 export type ActivityPriority = 'low' | 'medium' | 'high' | 'urgent';
 export type ActivityStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled';
@@ -11,10 +13,11 @@ export interface Activity {
     priority: ActivityPriority;
 
     // Relacionamentos
+    leadId?: string;
+    leadName?: string;
+    ownerName?: string;
     dealId?: string;
     dealTitle?: string; // Populated by join
-    customerId?: string;
-    customerName?: string; // Populated by join
     assignedTo: string; // User ID
 
     // Datas
@@ -35,7 +38,7 @@ export interface Activity {
     nextSteps?: string;
 
     // Origem
-    source?: 'manual' | 'automation' | 'ai_suggestion';
+    source?: 'manual' | 'reminder';
 }
 
 export interface ActivityFilter {
@@ -58,3 +61,29 @@ export interface ActivityStats {
     today: number;
     thisWeek: number;
 }
+
+const editableActivitySchema = z.strictObject({
+    title: z.string().trim().min(1).max(200),
+    description: z.string().trim().max(5000).optional(),
+    type: z.enum(["task", "meeting", "call", "email", "note"]),
+    status: z.enum(["pending", "in_progress", "completed", "cancelled"]).optional(),
+    priority: z.enum(["low", "medium", "high", "urgent"]).optional(),
+    leadId: z.uuid().nullable().optional(),
+    dealId: z.uuid().nullable().optional(),
+    dueDate: z.iso.date().nullable().optional(),
+    dueTime: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/).nullable().optional(),
+    location: z.string().trim().max(1000).optional(),
+});
+const singleLink = (value: { leadId?: string | null; dealId?: string | null }) => !(value.leadId && value.dealId);
+export const createActivitySchema = editableActivitySchema.refine(singleLink, "Escolha apenas um vínculo.");
+export const updateActivitySchema = editableActivitySchema.partial().refine(singleLink, "Escolha apenas um vínculo.");
+export type CreateActivityInput = z.infer<typeof createActivitySchema>;
+export type UpdateActivityInput = z.infer<typeof updateActivitySchema>;
+export const activityListArgsSchema = z.union([z.tuple([]), z.tuple([z.uuid()])]);
+export const activityDropdownArgsSchema = z.tuple([]);
+export const createActivityArgsSchema = z.tuple([createActivitySchema]);
+export const updateActivityArgsSchema = z.tuple([z.uuid(), updateActivitySchema]);
+export const activityIdArgsSchema = z.tuple([z.uuid()]);
+
+export type ActivityLinkOption = { id: string; title: string };
+export interface ActivityLinks { leads: ActivityLinkOption[]; opportunities: ActivityLinkOption[]; }

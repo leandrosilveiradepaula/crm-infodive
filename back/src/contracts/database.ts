@@ -2237,10 +2237,6 @@ export type Database = {
         Args: { p_org: string; p_actor: string; p_doc: string; p_path: string };
         Returns: JsonObject;
       };
-      crm_activity_recommendations: {
-        Args: { p_org: string; p_actor: string; p_deal: string | null; p_refresh: boolean };
-        Returns: JsonObject;
-      };
       crm_apply_goals_atomic: {
         Args: { p_org: string; p_actor: string; p_scenario: string; p_weights: JsonObject[] | null };
         Returns: JsonObject;
@@ -2363,10 +2359,6 @@ export type Database = {
       };
       crm_reserve_storage_upload: {
         Args: { p_org: string; p_actor: string; p_type: string; p_entity: string; p_path: string };
-        Returns: JsonObject;
-      };
-      crm_resolve_activity_recommendation: {
-        Args: { p_org: string; p_actor: string; p_id: string; p_action: string };
         Returns: JsonObject;
       };
       crm_resolve_contact_suggestion: {

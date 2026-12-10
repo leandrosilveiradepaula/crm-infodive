@@ -1,189 +1,223 @@
-import { createAdminClient } from '../lib/supabase/admin';
-import { Activity } from '../contracts/activity';
-import type { Database } from '../contracts/database';
-import { normalizeCasing } from '../contracts/string-utils';
-import { logOperationalError } from '../lib/operational-telemetry';
+import { CrmApiError } from "../contracts/api-rpc";
+import { createActivitySchema, updateActivitySchema, type Activity } from "../contracts/activity";
+import type { ActivityReminder, ActivitySuggestionResolution } from "../contracts/activity-reminder";
+import { ActorUnavailableError, withActor, type Actor, type ActorTransaction } from "../db/actor";
+import type { ActivityReminderRow, ActivityRow } from "../db/schema";
+import { commercialDate, getReminderRule, REMINDER_DURATION_MS, reminderContent } from "../domain/activity-reminder";
+import { canReceivePortfolio } from "../domain/team-access";
+import { hasDatabaseErrorCode } from "../lib/database-error";
+import { requireActorPermission } from "../lib/server-authorization";
+import * as repository from "../repositories/activity-repository";
+import { appendAuditEvent } from "../repositories/audit-events-repository";
 
-export class ActivityService {
-    static async getActivities(userId: string, organizationId: string) {
-        const supabase = createAdminClient();
+function projectActivity(row: ActivityRow): Activity {
+    return {
+        id: row.id, assignedTo: row.owner_id, leadId: row.lead_id ?? undefined, dealId: row.deal_id ?? undefined,
+        title: row.title, description: row.description, type: row.type, priority: row.priority, status: row.status,
+        dueDate: row.due_date ?? undefined, dueTime: row.due_time ?? undefined, location: row.location,
+        createdAt: row.created_at.toISOString(), updatedAt: row.updated_at.toISOString(),
+        completedAt: row.completed_at?.toISOString(), source: row.source,
+    };
+}
 
-        const { data: activitiesData, error } = await supabase
-            .from('activities')
-            .select('*')
-            .eq('organization_id', organizationId)
-            .order('"dueDate"', { ascending: true });
+function activitySnapshot(activity: ActivityRow) {
+    return {
+        owner_id: activity.owner_id, lead_id: activity.lead_id, deal_id: activity.deal_id,
+        type: activity.type, status: activity.status, priority: activity.priority,
+        due_date: activity.due_date, due_time: activity.due_time, source: activity.source,
+        updated_at: activity.updated_at.toISOString(),
+    };
+}
 
-        if (error) {
-            logOperationalError('service.activity.fetch', error);
-            return [];
+function auditActivity(tx: ActorTransaction, action: string, before: ActivityRow | null, after: ActivityRow | null, id: string) {
+    return appendAuditEvent(tx, { action, entity: "activities", entity_id: id,
+        before: before && activitySnapshot(before), after: after && activitySnapshot(after) });
+}
+
+async function requireLink(tx: ActorTransaction, leadId: string | null, dealId: string | null) {
+    if (leadId && dealId) throw new CrmApiError("CRM_VALIDATION", "Escolha apenas um vínculo.");
+    if (!await repository.linkExists(tx, leadId, dealId)) throw new CrmApiError("CRM_NOT_FOUND", "Vínculo não encontrado.");
+}
+
+type ReminderOpportunity = Awaited<ReturnType<typeof repository.reminderOpportunities>>[number];
+
+function activeRule(entry: ReminderOpportunity, now: Date) {
+    return entry.ownerStatus === "active" && canReceivePortfolio(entry.ownerRole)
+        ? getReminderRule(entry.deal, now) : null;
+}
+
+function projectReminders(rows: ActivityReminderRow[], entries: ReminderOpportunity[], now: Date): ActivityReminder[] {
+    const deals = new Map(entries.map((entry) => [entry.deal.id, entry]));
+    return rows.flatMap((row) => {
+        const entry = deals.get(row.deal_id);
+        if (!entry || entry.deal.owner_id !== row.owner_id || activeRule(entry, now) !== row.rule) return [];
+        return [{ id: row.id, dealId: row.deal_id, dealTitle: entry.deal.title, companyName: entry.deal.company,
+            expiresAt: row.expires_at.toISOString(), suggestedDueDate: row.rule_day, ...reminderContent[row.rule] }];
+    });
+}
+
+function reminderKey(dealId: string | null, ownerId: string) {
+    return `${dealId}:${ownerId}`;
+}
+
+export function createActivityService(deps: { runWithActor?: typeof withActor; now?: () => Date } = {}) {
+    const clock = deps.now ?? (() => new Date());
+    async function run<T>(actor: Actor, work: (tx: ActorTransaction) => Promise<T>): Promise<T> {
+        try {
+            return await (deps.runWithActor ?? withActor)(actor, work);
+        } catch (error) {
+            if (error instanceof ActorUnavailableError) throw new CrmApiError("CRM_UNAUTHENTICATED");
+            if (hasDatabaseErrorCode(error, "23503")) throw new CrmApiError("CRM_CONFLICT", "O vínculo da atividade mudou. Atualize e tente novamente.");
+            if (hasDatabaseErrorCode(error, "42501")) throw new CrmApiError("CRM_FORBIDDEN");
+            throw error;
         }
-
-        const dealIds = activitiesData.map((a) => a.deal_id).filter((id): id is string => typeof id === 'string' && id.length > 0);
-
-        let dealsMap: Record<string, string> = {};
-        if (dealIds.length > 0) {
-            const { data: dealsData } = await supabase
-                .from('deals')
-                .select('id, title')
-                .in('id', dealIds)
-                .eq('organization_id', organizationId);
-
-            if (dealsData) {
-                dealsMap = dealsData.reduce<Record<string, string>>((acc, deal) => {
-                    acc[deal.id] = deal.title;
-                    return acc;
-                }, {});
-            }
-        }
-
-        const accountIds = activitiesData.map((a) => a.account_id).filter((id): id is string => typeof id === 'string' && id.length > 0);
-
-        let accountsMap: Record<string, string> = {};
-        if (accountIds.length > 0) {
-            const { data: accountsData } = await supabase
-                .from('accounts')
-                .select('id, name')
-                .in('id', accountIds)
-                .eq('organization_id', organizationId);
-
-            if (accountsData) {
-                accountsMap = accountsData.reduce<Record<string, string>>((acc, account) => {
-                    acc[account.id] = account.name;
-                    return acc;
-                }, {});
-            }
-        }
-
-        return activitiesData.map((item) => ({
-            ...item,
-            dueDate: item.dueDate,
-            dueTime: item.dueTime,
-            assignedTo: item.assignedTo,
-            dealId: item.deal_id,
-            customerId: item.account_id,
-            dealTitle: item.deal_id ? dealsMap[item.deal_id] : undefined,
-            customerName: item.account_id ? accountsMap[item.account_id] : undefined
-        })) as unknown as Activity[];
     }
 
-    static async getUpcomingTasks(userId: string, organizationId: string) {
-        const supabase = createAdminClient();
-
-        const { data, error } = await supabase
-            .from('activities')
-            .select('*')
-            .eq('organization_id', organizationId)
-            .neq('status', 'completed')
-            .order('dueDate', { ascending: true, nullsFirst: false })
-            .limit(10);
-
-        if (error) throw new Error('Não foi possível carregar as próximas atividades.');
-
-        if (!data) return [];
-
-        return data.map((t) => ({
-            id: t.id,
-            title: t.title,
-            dueDate: t.dueDate, // Already camelCase in DB response if quoted col
-            priority: t.priority,
-            status: t.status // 'pending', 'in_progress' etc
-        }));
+    function authorize(actor: Actor, permission: "activities:read" | "activities:create" | "activities:edit" | "activities:delete", ownerId = actor.userId) {
+        requireActorPermission(actor, permission, { organizationId: actor.organizationId, ownerId });
     }
 
-    static async createActivity(userId: string, organizationId: string, activity: Partial<Activity>) {
-        const supabase = createAdminClient();
+    return {
+        async list(actor: Actor, options: { dealId?: string; upcoming?: boolean } = {}) {
+            authorize(actor, "activities:read");
+            return run(actor, async (tx) => (await repository.listActivities(tx, options)).map(
+                ({ activity, dealTitle, leadName, ownerName }) => ({
+                    ...projectActivity(activity), dealTitle: dealTitle ?? undefined, leadName: leadName ?? undefined, ownerName,
+                }),
+            ));
+        },
 
-        const dbPayload = {
-            title: normalizeCasing(activity.title, 'name'),
-            description: activity.description,
-            type: activity.type,
-            status: activity.status || 'pending',
-            priority: activity.priority || 'medium',
-            deal_id: activity.dealId || null,
-            account_id: activity.customerId || null,
-            "dueDate": activity.dueDate,
-            "dueTime": activity.dueTime,
-            "assignedTo": activity.assignedTo,
-            organization_id: organizationId,
-            source: activity.source || 'manual',
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString()
-        };
+        async links(actor: Actor) {
+            authorize(actor, "activities:read");
+            return run(actor, async (tx) => {
+                const [leads, opportunities] = await repository.listLinks(tx);
+                return { leads, opportunities };
+            });
+        },
 
-        const { data, error } = await supabase
-            .from('activities')
-            .insert([dbPayload])
-            .select()
-            .single();
+        async create(actor: Actor, input: unknown) {
+            authorize(actor, "activities:create");
+            const parsed = createActivitySchema.safeParse(input);
+            if (!parsed.success) throw new CrmApiError("CRM_VALIDATION");
+            const { leadId = null, dealId = null, dueDate, dueTime, ...activity } = parsed.data;
+            return run(actor, async (tx) => {
+                await requireLink(tx, leadId, dealId);
+                const row = await repository.insertActivity(tx, {
+                    ...activity, lead_id: leadId, deal_id: dealId, due_date: dueDate, due_time: dueTime,
+                    completed_at: activity.status === "completed" ? clock() : null,
+                });
+                await auditActivity(tx, "activity.created", null, row, row.id);
+                return projectActivity(row);
+            });
+        },
 
-        if (error) throw new Error('Não foi possível salvar a atividade.');
-        return data;
-    }
+        async update(actor: Actor, id: string, input: unknown) {
+            authorize(actor, "activities:edit");
+            const parsed = updateActivitySchema.safeParse(input);
+            if (!parsed.success) throw new CrmApiError("CRM_VALIDATION");
+            return run(actor, async (tx) => {
+                const previous = await repository.lockActivity(tx, id);
+                if (!previous) throw new CrmApiError("CRM_NOT_FOUND");
+                authorize(actor, "activities:edit", previous.owner_id);
+                const { leadId, dealId, dueDate, dueTime, ...activity } = parsed.data;
+                const nextLead = leadId === undefined ? previous.lead_id : leadId;
+                const nextDeal = dealId === undefined ? previous.deal_id : dealId;
+                if (nextLead !== previous.lead_id || nextDeal !== previous.deal_id) await requireLink(tx, nextLead, nextDeal);
+                const now = clock();
+                const completedAt = activity.status === undefined ? undefined
+                    : activity.status === "completed" ? previous.completed_at ?? now : null;
+                const row = await repository.updateActivity(tx, id, { ...activity, lead_id: leadId, deal_id: dealId,
+                    due_date: dueDate, due_time: dueTime, completed_at: completedAt, updated_at: now });
+                if (!row) throw new CrmApiError("CRM_NOT_FOUND");
+                await auditActivity(tx, "activity.updated", previous, row, id);
+                return projectActivity(row);
+            });
+        },
 
-    static async updateActivity(userId: string, id: string, organizationId: string, updates: Partial<Activity>) {
-        const supabase = createAdminClient();
+        async remove(actor: Actor, id: string) {
+            authorize(actor, "activities:delete");
+            return run(actor, async (tx) => {
+                const previous = await repository.lockActivity(tx, id);
+                if (!previous) throw new CrmApiError("CRM_NOT_FOUND");
+                authorize(actor, "activities:delete", previous.owner_id);
+                if (!await repository.deleteActivity(tx, id)) throw new CrmApiError("CRM_NOT_FOUND");
+                await auditActivity(tx, "activity.deleted", previous, null, id);
+                return null;
+            });
+        },
 
-        const dbUpdates: Database['public']['Tables']['activities']['Update'] = {
-            updated_at: new Date().toISOString()
-        };
+        async reminders(actor: Actor, dealId?: string, refresh = false) {
+            authorize(actor, "activities:read");
+            if (refresh) authorize(actor, "activities:create");
+            return run(actor, async (tx) => {
+                const entries = await repository.reminderOpportunities(tx, dealId, refresh);
+                if (refresh && entries.length > 500) {
+                    throw new CrmApiError("CRM_VALIDATION", "Use a oportunidade para gerar lembretes quando houver mais de 500 oportunidades abertas.");
+                }
+                if (dealId && entries.length === 0) throw new CrmApiError("CRM_NOT_FOUND");
+                const now = clock();
+                const pending = await repository.pendingReminders(tx, now, dealId);
+                let created: ActivityReminderRow[] = [];
+                if (refresh) {
+                    const active = projectReminders(pending, entries, now);
+                    const activeIds = new Set(active.map(({ id }) => id));
+                    const occupied = new Set(pending.filter(({ id }) => activeIds.has(id))
+                        .map((row) => reminderKey(row.deal_id, row.owner_id)));
+                    for (const open of await repository.openReminderActivities(tx, dealId)) occupied.add(reminderKey(open.dealId, open.ownerId));
+                    const ruleDay = commercialDate(now);
+                    const expiresAt = new Date(now.getTime() + REMINDER_DURATION_MS);
+                    created = await repository.insertReminders(tx, entries.flatMap((entry) => {
+                        const { deal } = entry;
+                        const rule = activeRule(entry, now);
+                        return rule && !occupied.has(reminderKey(deal.id, deal.owner_id))
+                            ? [{ owner_id: deal.owner_id, deal_id: deal.id, rule, rule_day: ruleDay, expires_at: expiresAt }] : [];
+                    }));
+                    for (const row of created) await appendAuditEvent(tx, {
+                        action: "activity_reminder.created", entity: "activity_reminders", entity_id: row.id, before: null,
+                        after: { owner_id: row.owner_id, deal_id: row.deal_id, rule: row.rule, expires_at: row.expires_at.toISOString() },
+                    });
+                }
+                return {
+                    suggestions: projectReminders([...pending, ...created], entries, now),
+                    created: created.length, canManage: true, source: "commercial_rules_v1" as const,
+                };
+            });
+        },
 
-        if (updates.title !== undefined) dbUpdates.title = normalizeCasing(updates.title, 'name');
-        if (updates.description !== undefined) dbUpdates.description = updates.description;
-        if (updates.type !== undefined) dbUpdates.type = updates.type;
-        if (updates.status !== undefined) dbUpdates.status = updates.status;
-        if (updates.priority !== undefined) dbUpdates.priority = updates.priority;
-        if (updates.dealId !== undefined) dbUpdates.deal_id = updates.dealId;
-        if (updates.customerId !== undefined) dbUpdates.account_id = updates.customerId;
-        if (updates.dueDate !== undefined) dbUpdates["dueDate"] = updates.dueDate;
-        if (updates.dueTime !== undefined) dbUpdates["dueTime"] = updates.dueTime;
-        if (updates.assignedTo !== undefined) dbUpdates["assignedTo"] = updates.assignedTo;
-        if (updates.completedAt !== undefined) dbUpdates.completed_at = updates.completedAt;
+        async decide(actor: Actor, id: string, status: "accepted" | "dismissed"): Promise<ActivitySuggestionResolution> {
+            authorize(actor, "activities:create");
+            return run(actor, async (tx) => {
+                const initial = await repository.findReminder(tx, id);
+                if (!initial) throw new CrmApiError("CRM_NOT_FOUND");
+                const [entry] = await repository.reminderOpportunities(tx, initial.deal_id, true);
+                if (!entry || entry.deal.owner_id !== initial.owner_id) throw new CrmApiError("CRM_CONFLICT", "O lembrete ficou desatualizado.");
+                const row = await repository.findReminder(tx, id);
+                if (!row) throw new CrmApiError("CRM_NOT_FOUND");
+                authorize(actor, "activities:create", row.owner_id);
+                if (row.status === status) return { success: true, id, status, activityId: row.activity_id, replayed: true };
 
-        const { error } = await supabase
-            .from('activities')
-            .update(dbUpdates)
-            .eq('id', id)
-            .eq('organization_id', organizationId);
+                const now = clock();
+                if (row.status !== "pending" || row.expires_at <= now || activeRule(entry, now) !== row.rule) {
+                    throw new CrmApiError("CRM_CONFLICT", "Este lembrete expirou ou ficou desatualizado.");
+                }
 
-        if (error) throw new Error('Não foi possível atualizar a atividade.');
-        return true;
-    }
-
-    static async deleteActivity(userId: string, id: string, organizationId: string) {
-        const supabase = createAdminClient();
-
-        const { error } = await supabase
-            .from('activities')
-            .delete()
-            .eq('id', id)
-            .eq('organization_id', organizationId);
-
-        if (error) throw new Error('Não foi possível excluir a atividade.');
-        return true;
-    }
-
-    static async getDealsDropdown(userId: string, organizationId: string) {
-        const supabase = createAdminClient();
-        const { data, error } = await supabase
-            .from('deals')
-            .select('id, title, company')
-            .eq('organization_id', organizationId)
-            .order('title');
-
-        if (error) throw new Error('Não foi possível carregar as atividades.');
-        return data || [];
-    }
-
-    static async getAccountsDropdown(userId: string, organizationId: string) {
-        const supabase = createAdminClient();
-        const { data, error } = await supabase
-            .from('accounts')
-            .select('id, name')
-            .eq('organization_id', organizationId)
-            .order('name');
-
-        if (error) throw new Error('Não foi possível carregar as atividades.');
-        return data || [];
-    }
+                let activityId: string | null = null;
+                if (status === "accepted") {
+                    const open = await repository.openReminderActivities(tx, row.deal_id);
+                    if (open.some((activity) => activity.dealId === row.deal_id && activity.ownerId === row.owner_id)) {
+                        throw new CrmApiError("CRM_CONFLICT", "Já existe uma atividade aberta para este lembrete.");
+                    }
+                    const { title, description, priority } = reminderContent[row.rule];
+                    const activity = await repository.insertActivity(tx, { owner_id: row.owner_id, deal_id: row.deal_id,
+                        title, description, priority, type: "task", source: "reminder", due_date: commercialDate(now) });
+                    activityId = activity.id;
+                    await auditActivity(tx, "activity.created", null, activity, activity.id);
+                }
+                if (!await repository.decideReminder(tx, id, status, activityId, now)) throw new CrmApiError("CRM_CONFLICT");
+                await appendAuditEvent(tx, { action: `activity_reminder.${status}`, entity: "activity_reminders", entity_id: id,
+                    before: { status: "pending" }, after: { status, activity_id: activityId } });
+                return { success: true, id, status, activityId, replayed: false };
+            });
+        },
+    };
 }

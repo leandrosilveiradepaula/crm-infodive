@@ -11,8 +11,6 @@ vi.mock('../../src/lib/supabase/admin', () => ({
 import { DocumentService } from '../../src/services/DocumentService';
 import { DealService } from '../../src/services/DealService';
 import { ContactService, createContactsService } from '../../src/services/ContactService';
-import { ActivityService } from '../../src/services/ActivityService';
-import { ActivityRecommendationsService } from '../../src/services/ActivityRecommendationsService';
 import { HandoverService } from '../../src/services/HandoverService';
 import { ProposalService } from '../../src/services/ProposalService';
 import type { Deal } from '../../src/contracts/deal';
@@ -25,8 +23,6 @@ const DEAL_ID = '33333333-3333-4333-8333-333333333333';
 const ACCOUNT_ID = '44444444-4444-4444-8444-444444444444';
 const CONTACT_ID = '55555555-5555-4555-8555-555555555555';
 const DOC_ID = '66666666-6666-4666-8666-666666666666';
-const ACTIVITY_ID = '88888888-8888-4888-8888-888888888888';
-const SUGGESTION_ID = '99999999-9999-4999-8999-999999999999';
 const HANDOVER_ID = '14141414-1414-4414-8414-141414141414';
 const PROPOSAL_ID = '15151515-1515-4515-8515-151515151515';
 
@@ -715,137 +711,6 @@ describe('Core backend services coverage', () => {
             await expect(service.update(actor, {})).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
             await expect(service.remove(actor, {})).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
             expect(db.rpcCalls).toHaveLength(0);
-        });
-    });
-
-    describe('ActivityService & ActivityRecommendationsService', () => {
-        it('enriches org-scoped activities with dealTitle and customerName and supports CRUD', async () => {
-            const db = setupMockDb({
-                tables: {
-                    activities: [
-                        {
-                            data: [
-                                {
-                                    id: ACTIVITY_ID,
-                                    title: 'Ligar cliente',
-                                    dueDate: '2026-12-10',
-                                    dueTime: '14:00',
-                                    assignedTo: USER,
-                                    deal_id: DEAL_ID,
-                                    account_id: ACCOUNT_ID,
-                                    status: 'pending',
-                                    priority: 'high',
-                                },
-                            ],
-                            error: null,
-                        },
-                        { data: { id: ACTIVITY_ID, title: 'Follow Up', organization_id: ORG }, error: null },
-                        { data: null, error: null },
-                        { data: null, error: null },
-                    ],
-                    deals: [{ data: [{ id: DEAL_ID, title: 'Projeto Alpha' }], error: null }],
-                    accounts: [{ data: [{ id: ACCOUNT_ID, name: 'Beta Tech' }], error: null }],
-                },
-            });
-
-            const activities = await ActivityService.getActivities(USER, ORG);
-            expect(activities).toHaveLength(1);
-            expect(activities[0].dealTitle).toBe('Projeto Alpha');
-            expect(activities[0].customerName).toBe('Beta Tech');
-            expect(hasEqCall(db.queries[0], 'organization_id', ORG)).toBe(true);
-            expect(hasEqCall(db.queries[1], 'organization_id', ORG)).toBe(true);
-            expect(hasEqCall(db.queries[2], 'organization_id', ORG)).toBe(true);
-
-            const created = await ActivityService.createActivity(USER, ORG, {
-                title: 'follow up',
-                type: 'call',
-                dealId: DEAL_ID,
-                customerId: ACCOUNT_ID,
-            });
-            expect(created.id).toBe(ACTIVITY_ID);
-
-            expect(await ActivityService.updateActivity(USER, ACTIVITY_ID, ORG, { status: 'completed' })).toBe(true);
-            expect(await ActivityService.deleteActivity(USER, ACTIVITY_ID, ORG)).toBe(true);
-        });
-
-        it('validates ActivityRecommendationsService workspace recommendations and resolves accept/dismiss receipts', async () => {
-            await expect(ActivityRecommendationsService.workspace(USER, ORG, 'not-a-uuid')).rejects.toThrow('Oportunidade inválida.');
-
-            setupMockDb({
-                rpc: {
-                    crm_activity_recommendations: [
-                        {
-                            data: {
-                                success: true,
-                                source: 'commercial_rules_v1',
-                                can_manage: true,
-                                count: 1,
-                                created: 1,
-                                suggestions: [
-                                    {
-                                        id: SUGGESTION_ID,
-                                        organization_id: ORG,
-                                        deal_id: DEAL_ID,
-                                        deal_title: 'Projeto Alpha',
-                                        company: 'Beta Tech',
-                                        rule_code: 'stagnant_stage',
-                                        type: 'task',
-                                        status: 'pending',
-                                        priority: 'high',
-                                        title: 'Retomar contato',
-                                        description: 'Sem movimento há 10 dias',
-                                        reasoning: 'Etapa estagnada',
-                                        suggested_due_date: '2026-12-12',
-                                        created_at: '2026-12-01T10:00:00Z',
-                                        expires_at: '2026-12-15T10:00:00Z',
-                                    },
-                                ],
-                            },
-                            error: null,
-                        },
-                    ],
-                    crm_resolve_activity_recommendation: [
-                        {
-                            data: {
-                                success: true,
-                                id: SUGGESTION_ID,
-                                status: 'accepted',
-                                activity_id: ACTIVITY_ID,
-                                replayed: false,
-                            },
-                            error: null,
-                        },
-                        {
-                            data: {
-                                success: true,
-                                id: SUGGESTION_ID,
-                                status: 'dismissed',
-                                activity_id: null,
-                                replayed: false,
-                            },
-                            error: null,
-                        },
-                    ],
-                },
-            });
-
-            const ws = await ActivityRecommendationsService.workspace(USER, ORG, DEAL_ID, true);
-            expect(ws.source).toBe('commercial_rules_v1');
-            expect(ws.canManage).toBe(true);
-            expect(ws.suggestions).toHaveLength(1);
-            expect(ws.suggestions[0].dealId).toBe(DEAL_ID);
-
-            const accepted = await ActivityRecommendationsService.acceptSuggestion(USER, ORG, SUGGESTION_ID);
-            expect(accepted).toEqual({
-                success: true,
-                id: SUGGESTION_ID,
-                status: 'accepted',
-                activityId: ACTIVITY_ID,
-                replayed: false,
-            });
-
-            const dismissed = await ActivityRecommendationsService.dismissSuggestion(USER, ORG, SUGGESTION_ID);
-            expect(dismissed.status).toBe('dismissed');
         });
     });
 

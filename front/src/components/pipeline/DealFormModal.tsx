@@ -8,6 +8,8 @@ import { Dialog } from '@/components/ui/dialog';
 import { FormDialogContent, FormDialogHeader, FormDialogForm, FormDialogFields, FormDialogFooter } from '@/components/layout/FormDialogComposition';
 import { ThemeInput, ThemeLabel, ThemeSelect } from '@/components/ui/theme/ThemeComponents';
 import { Button } from '@/components/ui/button';
+import { PermissionGate } from '@/components/auth/PermissionGate';
+import { DealActivitiesSection } from './DealActivitiesSection';
 
 interface Props {
     open: boolean;
@@ -70,6 +72,9 @@ export function DealFormModal({ open, onOpenChange, deal, stages, onSaved }: Pro
                 </FormDialogFields>
                 <FormDialogFooter><Button type="button" variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>Cancelar</Button><Button type="submit" disabled={busy}>{busy ? 'Salvando...' : 'Salvar oportunidade'}</Button></FormDialogFooter>
             </FormDialogForm>
+            {open && deal && <PermissionGate permission="activities:read">
+                <DealActivitiesSection key={deal.id} dealId={deal.id} />
+            </PermissionGate>}
         </FormDialogContent>
     </Dialog>;
 }
