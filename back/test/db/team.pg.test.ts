@@ -34,6 +34,18 @@ describe.skipIf(!pgDsn)('team lifecycle and portfolio transactions (Story 4.4)',
     async function events(id: string, action: string) {
         return (await fixtures.query(`SELECT * FROM public.audit_events WHERE entity_id = $1 AND action = $2`, [id, action])).rows;
     }
+    async function seedMailAccounts(identity: ActorIdentity) {
+        await ops.query(`INSERT INTO auth."user" (id, name, email) VALUES ($1, 'Synthetic member', $2)`,
+            [identity.authUserId, identity.email]);
+        await ops.query(`INSERT INTO auth.account (id, account_id, provider_id, user_id)
+            VALUES ($1, $3, 'microsoft', $4), ($2, $3, 'microsoft-mail', $4)`,
+            [randomUUID(), randomUUID(), identity.msOid, identity.authUserId]);
+    }
+    async function accountProviders(identity: ActorIdentity) {
+        const { rows } = await ops.query<{ provider_id: string }>(
+            `SELECT provider_id FROM auth.account WHERE user_id = $1 ORDER BY provider_id`, [identity.authUserId]);
+        return rows.map((row) => row.provider_id);
+    }
     const inputFor = async (actor: Actor) => {
         const member = await profile(actor.userId);
         return { id: member.id as string, name: member.name as string, email: member.email as string, role: 'vendedor' as const };
@@ -112,7 +124,12 @@ describe.skipIf(!pgDsn)('team lifecycle and portfolio transactions (Story 4.4)',
 
     it('archives with the registered transfer steps and denies the next request and identity resolution of the archived actor', async () => {
         const target = await seedActor(org, 'admin');
+        const colleague = await seedActor(org, 'vendedor');
+        await seedMailAccounts(target.identity);
+        await seedMailAccounts(colleague.identity);
         const result = await service.archive(admin, { id: target.actor.userId, heirId: seller.userId });
+        expect(await accountProviders(target.identity)).toEqual(['microsoft']);
+        expect(await accountProviders(colleague.identity)).toEqual(['microsoft', 'microsoft-mail']);
         expect(result.member.status).toBe('archived'); expect(result.transfers).toEqual([{ domain: 'leads', count: 0 }, { domain: 'opportunities', count: 0 }]);
         await expect(app.resolveActor(target.identity)).rejects.toBeInstanceOf(ActorUnavailableError);
         const work = vi.fn(); await expect(app.withActor(target.actor, work)).rejects.toBeInstanceOf(ActorUnavailableError);
@@ -121,7 +138,11 @@ describe.skipIf(!pgDsn)('team lifecycle and portfolio transactions (Story 4.4)',
         expect(response.status).toBe(401);
         expect(await response.json()).toMatchObject({ ok: false, error: { code: 'CRM_UNAUTHENTICATED' } });
         const audit = await events(target.actor.userId, 'profile.archived');
-        expect(audit).toHaveLength(1); expect(audit[0].after.details.heir_id).toBe(seller.userId);
+        expect(audit).toHaveLength(1);
+        expect(audit[0]).toMatchObject({
+            actor_id: admin.userId,
+            after: { details: { heir_id: seller.userId, mail_disconnected: true } },
+        });
     });
 
     it('prevents self-archive and demoting the only active admin', async () => {
@@ -174,12 +195,15 @@ describe.skipIf(!pgDsn)('team lifecycle and portfolio transactions (Story 4.4)',
     });
 
     it('rolls back profile, portfolio and audit when the real audit insert fails', async () => {
-        const target = (await seedActor(org, 'vendedor')).actor; const ids = await seedPortfolio(target);
+        const { actor: target, identity } = await seedActor(org, 'vendedor');
+        const ids = await seedPortfolio(target);
+        await seedMailAccounts(identity);
         const ported = createTeamService({ runWithActor: app.withActor, transferPortfolio: transfer });
         await fixtures.query(`ALTER TABLE public.audit_events ADD CONSTRAINT synthetic_team_audit_failure CHECK (action <> 'profile.archived') NOT VALID`);
         try {
             await expect(ported.archive(admin, { id: target.userId, heirId: seller.userId })).rejects.toMatchObject({ cause: { code: '23514' } });
             expect((await profile(target.userId)).status).toBe('active');
+            expect(await accountProviders(identity)).toEqual(['microsoft', 'microsoft-mail']);
             expect(await events(target.userId, 'profile.archived')).toEqual([]);
             expect((await fixtures.query(`SELECT DISTINCT owner_id FROM public.synthetic_portfolio WHERE id = ANY($1)`, [ids])).rows)
                 .toEqual([{ owner_id: target.userId }]);
