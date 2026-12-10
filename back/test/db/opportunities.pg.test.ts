@@ -6,6 +6,7 @@ import { createActorDatabase, type Actor } from '../../src/db/actor';
 import { createPipelineApi } from '../../src/api/pipeline';
 import { createOpportunitiesService } from '../../src/services/DealService';
 import { createTeamService } from '../../src/services/TeamService';
+import type { OpportunityItemInput } from '../../src/contracts/opportunity-item';
 import { canAccessPermission } from '../../src/domain/permission-matrix';
 import { pgDsn, useFoundationDatabase } from './pg-harness';
 
@@ -90,7 +91,7 @@ describe.skipIf(!pgDsn)('opportunities: strict API, RLS parity, revision, audit 
         const moved = await service.update(seller, deal.id, { revision: renamed.revision, stage: 'proposal' });
         expect(moved).toMatchObject({ revision: 3, probability: 50, stage_changed_at: clock.toISOString(), is_stagnant: false });
         await expect(service.update(seller, deal.id, { revision: 1, title: 'Stale' })).rejects.toMatchObject({ code: 'CRM_CONFLICT' });
-        await ops.query(`UPDATE deals SET stage='lost',lost_at=now() WHERE id=$1`, [deal.id]);
+        await ops.query(`UPDATE deals SET stage='lost',lost_at=now(),loss_reason='other' WHERE id=$1`, [deal.id]);
         await expect(service.update(seller, deal.id, { revision: 3, stage: 'qualification' })).rejects.toMatchObject({ code: 'CRM_CONFLICT' });
         await expect(service.delete(admin, deal.id, 3)).rejects.toMatchObject({ code: 'CRM_CONFLICT' });
     });
@@ -103,6 +104,102 @@ describe.skipIf(!pgDsn)('opportunities: strict API, RLS parity, revision, audit 
         // PostgreSQL 18 reports ON DELETE RESTRICT as restrict_violation.
         await expect(ops.query(`DELETE FROM accounts WHERE id=$1`, [account])).rejects.toMatchObject({ code: '23001' });
     });
+    describe('opportunity items', () => {
+        const item: OpportunityItemInput = {
+            name: 'Synthetic item', quantity: 2, cost_cents: 40_000, margin_bps: 2_000,
+            explicit_price_cents: null, parent_id: null, distributor_id: null,
+            is_optional: false, pricing_model: 'monthly', is_bid: false, is_usd: false, present_in_usd: false,
+            usd_cost_cents: null, exchange_rate: null,
+        };
+
+        it('serializes item mutations by deal revision, audits price, and unlocks manual value when empty', async () => {
+            const deal = await create(seller);
+            const add = { action: 'add', revision: deal.revision, item };
+            const results = await Promise.allSettled([service.mutateItems(seller, deal.id, add), service.mutateItems(seller, deal.id, add)]);
+            expect(results).toEqual(expect.arrayContaining([
+                expect.objectContaining({ status: 'fulfilled' }),
+                expect.objectContaining({ status: 'rejected', reason: expect.objectContaining({ code: 'CRM_CONFLICT' }) }),
+            ]));
+            const current = await service.listItems(seller, deal.id);
+            expect(current).toMatchObject({ revision: 2, value_cents: 1_200_000, items: [{ unit_price_cents: 50_000 }] });
+            expect(current.items).toHaveLength(1);
+            const [root] = current.items;
+            const funnel = await service.list(seller);
+            expect(funnel.deals.find(row => row.id === deal.id)).toMatchObject({ has_items: true, value_cents: 1_200_000 });
+            await expect(service.update(seller, deal.id, { revision: 2, estimated_value: '20' })).rejects.toMatchObject({ code: 'CRM_CONFLICT' });
+            await expect(service.update(seller, deal.id, { revision: 2, currency: 'USD' })).rejects.toMatchObject({ code: 'CRM_CONFLICT' });
+
+            const edited = await service.mutateItems(seller, deal.id, { action: 'edit', revision: 2, id: root.id,
+                item: { ...item, pricing_model: 'one_time', margin_bps: null, explicit_price_cents: 42_000 } });
+            expect(edited).toMatchObject({ revision: 3, value_cents: 84_000 });
+            const removed = await service.mutateItems(seller, deal.id, { action: 'remove', revision: 3, id: root.id });
+            expect(removed).toMatchObject({ revision: 4, value_cents: 0, items: [] });
+            expect(await service.update(seller, deal.id, { revision: 4, estimated_value: '20' }))
+                .toMatchObject({ has_items: false, value_cents: 2000, revision: 5 });
+
+            const audit = (await fixtures.query("SELECT action FROM audit_events WHERE entity_id = $1 AND entity = 'opportunity_items'", [root.id])).rows;
+            expect(audit.map(row => row.action).sort()).toEqual(['opportunity_item.created', 'opportunity_item.deleted', 'opportunity_item.updated']);
+        });
+
+        it('enforces the API inputs, role, tenant and distributor scope', async () => {
+            const deal = await create(seller);
+            const distributor = randomUUID();
+            const foreignDistributor = randomUUID();
+            await ops.query("INSERT INTO accounts (id, organization_id, name, relationship_type) VALUES ($1, $2, 'Synthetic distributor', 'Distribuidor'), ($3, $4, 'Synthetic foreign distributor', 'Distribuidor')",
+                [distributor, org, foreignDistributor, foreignOrg]);
+            const add = { action: 'add', revision: 1, item };
+            await expect(service.mutateItems(otherSeller, deal.id, add)).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });
+            await expect(service.mutateItems(operations, deal.id, add)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+            await expect(service.mutateItems(foreign, deal.id, add)).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });
+            await expect(service.mutateItems(seller, deal.id, { ...add, item: { ...item, distributor_id: foreignDistributor } }))
+                .rejects.toMatchObject({ code: 'CRM_VALIDATION' });
+
+            vi.stubEnv('SITE_URL', 'http://localhost');
+            try {
+                const api = createPipelineApi({ requestActor: async () => seller, service });
+                const request = (args: unknown[]) => api(new Request('http://localhost/api/crm/pipeline', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'http://localhost' },
+                    body: JSON.stringify({ op: 'mutateOpportunityItems', args }),
+                }));
+                expect((await request([deal.id, { ...add, item: { ...item, unit_price_cents: 1 } }])).status).toBe(400);
+                expect((await request([deal.id, { ...add, item: { ...item, margin_bps: 10_000 } }])).status).toBe(400);
+                const saved = await request([deal.id, { ...add, item: { ...item, distributor_id: distributor } }]);
+                expect(saved.status).toBe(200);
+                expect(await saved.json()).toMatchObject({ data: { items: [{ distributor_id: distributor }] } });
+            } finally { vi.unstubAllEnvs(); }
+            const hidden = await app.withActor(otherSeller, tx => tx.execute(sql`SELECT id FROM opportunity_items WHERE deal_id = ${deal.id}`));
+            expect(hidden.rows).toHaveLength(0);
+            await expect(service.listItems(operations, deal.id)).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });
+            await ops.query("UPDATE deals SET stage='won', won_at=now() WHERE id=$1", [deal.id]);
+            expect(await service.listItems(operations, deal.id)).toMatchObject({ items: [{ distributor_id: distributor }] });
+            await expect(service.mutateItems(seller, deal.id, { ...add, revision: 2 })).rejects.toMatchObject({ code: 'CRM_CONFLICT' });
+        });
+
+        it('rejects cycles atomically, detaches children of a removed package and rolls back on audit failure', async () => {
+            const deal = await create(seller);
+            const oneTime = { ...item, quantity: 1, pricing_model: 'one_time' };
+            const first = await service.mutateItems(seller, deal.id, { action: 'add', revision: 1, item: oneTime });
+            const [parent] = first.items;
+            const second = await service.mutateItems(seller, deal.id, { action: 'add', revision: 2,
+                item: { ...oneTime, name: 'Child', parent_id: parent.id, is_optional: true } });
+            const child = second.items.find(row => row.parent_id === parent.id)!;
+            expect(second.value_cents).toBe(100_000);
+            await expect(service.mutateItems(seller, deal.id, { action: 'edit', revision: 3, id: parent.id,
+                item: { ...oneTime, parent_id: child.id } })).rejects.toMatchObject({ code: 'CRM_VALIDATION' });
+            expect(await service.listItems(seller, deal.id)).toEqual(second);
+            await fixtures.query("ALTER TABLE audit_events ADD CONSTRAINT synthetic_items_audit_fail CHECK(action <> 'opportunity.updated') NOT VALID");
+            try {
+                await expect(service.mutateItems(seller, deal.id, { action: 'remove', revision: 3, id: parent.id }))
+                    .rejects.toMatchObject({ cause: { code: '23514' } });
+                expect(await service.listItems(seller, deal.id)).toEqual(second);
+            } finally {
+                await fixtures.query('ALTER TABLE audit_events DROP CONSTRAINT synthetic_items_audit_fail');
+            }
+            const removed = await service.mutateItems(seller, deal.id, { action: 'remove', revision: 3, id: parent.id });
+            expect(removed).toMatchObject({ revision: 4, value_cents: 50_000, items: [{ id: child.id, parent_id: null }] });
+        });
+    });
+
     it('rolls back data and audit together if the audit write fails', async () => {
         const deal = await create(seller);
         await fixtures.query(`ALTER TABLE audit_events ADD CONSTRAINT synthetic_opportunity_audit_fail CHECK(action <> 'opportunity.updated') NOT VALID`);
@@ -116,7 +213,7 @@ describe.skipIf(!pgDsn)('opportunities: strict API, RLS parity, revision, audit 
         const leaving = await seedActor(org, 'vendedor'); const heir = await seedActor(org, 'vendedor');
         const open = await create(leaving); const won = await create(leaving); const lost = await create(leaving);
         await ops.query(`UPDATE deals SET stage='won',won_at=now() WHERE id=$1`, [won.id]);
-        await ops.query(`UPDATE deals SET stage='lost',lost_at=now() WHERE id=$1`, [lost.id]);
+        await ops.query(`UPDATE deals SET stage='lost',lost_at=now(),loss_reason='other' WHERE id=$1`, [lost.id]);
         const team = createTeamService({ runWithActor: app.withActor });
         const result = await team.archive(admin, { id: leaving.userId, heirId: heir.userId });
         expect(result.transfers).toContainEqual({ domain: 'opportunities', count: 1 });

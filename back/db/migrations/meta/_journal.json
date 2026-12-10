@@ -131,15 +131,29 @@
     {
       "idx": 18,
       "version": "7",
-      "when": 1796927386665,
-      "tag": "0018_campaigns",
+      "when": 1796927196262,
+      "tag": "0018_opportunity_loss",
       "breakpoints": true
     },
     {
       "idx": 19,
       "version": "7",
-      "when": 1796927912195,
-      "tag": "0019_planning_scenarios",
+      "when": 1796927693265,
+      "tag": "0019_opportunity_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796928121886,
+      "tag": "0020_campaigns",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796928143107,
+      "tag": "0021_planning_scenarios",
       "breakpoints": true
     }
   ]

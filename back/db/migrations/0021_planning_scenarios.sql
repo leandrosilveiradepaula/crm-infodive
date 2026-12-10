@@ -20,6 +20,7 @@ CREATE POLICY "planning_scenarios_owner_insert" ON "planning_scenarios" AS PERMI
     AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin'));--> statement-breakpoint
 CREATE POLICY "planning_scenarios_owner_delete" ON "planning_scenarios" AS PERMISSIVE FOR DELETE TO "crm_app" USING ("planning_scenarios"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND "planning_scenarios"."owner_id" = NULLIF(current_setting('app.user_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles AS actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid
     AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin'));
+
 --> statement-breakpoint
 ALTER TABLE public.planning_scenarios FORCE ROW LEVEL SECURITY;
 --> statement-breakpoint
