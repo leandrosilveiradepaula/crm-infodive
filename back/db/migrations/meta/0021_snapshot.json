@@ -1,5 +1,5 @@
 {
-  "id": "b9717452-e250-481a-b500-168317ff8796",
+  "id": "22136a60-4190-4c16-adf4-83d921e0cb2f",
   "prevId": "c18d5a68-4d06-4b13-97cc-ea47674d8a7c",
   "version": "7",
   "dialect": "postgresql",
@@ -916,12 +916,6 @@
           "notNull": true,
           "default": "'manual'"
         },
-        "dedup_key": {
-          "name": "dedup_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "completed_at": {
           "name": "completed_at",
           "type": "timestamp with time zone",
@@ -1057,16 +1051,7 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "activities_dedup_key_unique": {
-          "name": "activities_dedup_key_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "dedup_key"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {
         "activities_read": {
           "name": "activities_read",
@@ -1129,7 +1114,7 @@
         },
         "activities_source": {
           "name": "activities_source",
-          "value": "\"activities\".\"source\" IN ('manual', 'reminder', 'automation')"
+          "value": "\"activities\".\"source\" IN ('manual', 'reminder')"
         }
       },
       "isRLSEnabled": false
@@ -1949,6 +1934,197 @@
       },
       "checkConstraints": {},
       "isRLSEnabled": false
+    },
+    "public.campaigns": {
+      "name": "campaigns",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "NULLIF(current_setting('app.organization_id', true), '')::uuid"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "start_date": {
+          "name": "start_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "end_date": {
+          "name": "end_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target": {
+          "name": "target",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "active": {
+          "name": "active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "campaigns_org_period_idx": {
+          "name": "campaigns_org_period_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "start_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "campaigns_organization_id_organizations_id_fk": {
+          "name": "campaigns_organization_id_organizations_id_fk",
+          "tableFrom": "campaigns",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "campaigns_read": {
+          "name": "campaigns_read",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"campaigns\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND (EXISTS (SELECT 1 FROM public.profiles AS actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin') OR (EXISTS (SELECT 1 FROM public.profiles AS actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'vendedor') AND \"campaigns\".\"active\"))"
+        },
+        "campaigns_admin_insert": {
+          "name": "campaigns_admin_insert",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "crm_app"
+          ],
+          "withCheck": "\"campaigns\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles AS actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin')"
+        },
+        "campaigns_admin_update": {
+          "name": "campaigns_admin_update",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"campaigns\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles AS actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin')",
+          "withCheck": "\"campaigns\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles AS actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin')"
+        },
+        "campaigns_admin_delete": {
+          "name": "campaigns_admin_delete",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"campaigns\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles AS actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin')"
+        }
+      },
+      "checkConstraints": {
+        "campaigns_name_check": {
+          "name": "campaigns_name_check",
+          "value": "length(btrim(\"campaigns\".\"name\")) BETWEEN 1 AND 200"
+        },
+        "campaigns_description_check": {
+          "name": "campaigns_description_check",
+          "value": "length(\"campaigns\".\"description\") <= 2000"
+        },
+        "campaigns_period_check": {
+          "name": "campaigns_period_check",
+          "value": "\"campaigns\".\"end_date\" >= \"campaigns\".\"start_date\""
+        },
+        "campaigns_target_check": {
+          "name": "campaigns_target_check",
+          "value": "\"campaigns\".\"target\" > 0"
+        },
+        "campaigns_currency_check": {
+          "name": "campaigns_currency_check",
+          "value": "\"campaigns\".\"currency\" IN ('BRL', 'USD')"
+        },
+        "campaigns_revision_check": {
+          "name": "campaigns_revision_check",
+          "value": "\"campaigns\".\"revision\" >= 0"
+        }
+      },
+      "isRLSEnabled": true
     },
     "public.commission_rules": {
       "name": "commission_rules",

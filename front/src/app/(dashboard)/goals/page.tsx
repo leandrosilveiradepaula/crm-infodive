@@ -3,15 +3,14 @@ import { requireSessionContext } from '@crm/back/lib/auth-server';
 import { logOperationalError } from '@crm/back/lib/operational-telemetry';
 import { runWithNextContext } from '@/lib/next-request-adapter';
 import { GoalsClientPage, type LegacyGoalsData } from './client-page';
-import { getUsersWithGoals, getCampaigns, getScenarios, getCommissionDeals } from '@crm/back/api/goals';
+import { getUsersWithGoals, getScenarios, getCommissionDeals } from '@crm/back/api/goals';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import type { Deal } from '@/types/deal';
 import type { UserGoalData } from '@/types/goal';
 
 async function loadLegacyData(userId: string): Promise<LegacyGoalsData> {
-    const [rawUsers, campaigns, scenarios, deals] = await Promise.all([
+    const [rawUsers, scenarios, deals] = await Promise.all([
         getUsersWithGoals(),
-        getCampaigns(),
         getScenarios(userId),
         getCommissionDeals()
     ]);
@@ -34,7 +33,7 @@ async function loadLegacyData(userId: string): Promise<LegacyGoalsData> {
         deal_products: d.deal_products || [] // Ensure array
     }));
 
-    return { userData, campaigns, scenarios, statementDeals };
+    return { userData, scenarios, statementDeals };
 }
 
 export default async function GoalsPage() {
@@ -43,7 +42,7 @@ export default async function GoalsPage() {
         try {
             return { userId, legacy: await loadLegacyData(userId) };
         } catch (error) {
-            // As Metas vêm do banco novo; uma falha no legado não pode derrubar essa aba.
+            // Metas e Campanhas vêm do banco novo; uma falha no legado não pode derrubar essas abas.
             logOperationalError('goals.page.legacy_data', error);
             return { userId, legacy: null };
         }

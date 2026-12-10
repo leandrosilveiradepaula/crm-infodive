@@ -30,3 +30,4 @@ export { products, costPriceLists, costPriceListItems, type CatalogProductRow } 
 export { contacts, type ContactRow } from './contacts';
 export { activities, activityReminders, type ActivityRow, type ActivityReminderRow } from "./activities";
 export { opportunityItems, type OpportunityItemRow } from './opportunity-items';
+export { campaigns, type CampaignRow } from './campaigns';

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseInvoiceXml, parseInvoicePdfText, validInvoiceDate } from '../src/lib/invoice-extraction';
-import { validateGoalMutation, validateCampaignMutation, validateDistributionWeights } from '../src/contracts/goal-mutation-validation';
+import { validateGoalMutation, validateDistributionWeights } from '../src/contracts/goal-mutation-validation';
 import { roleAllowsPermission } from '../src/domain/permission-matrix';
 import { frozenCommissionValue } from '../src/contracts/commissionCalculator';
 
@@ -77,10 +77,8 @@ describe('fiscal evidence extraction',()=>{
 });
 describe('management payload and automation truthfulness',()=>{
     it.each([{role:'admin'},{organization_id:ORG},{monthly_goal:-1},{yearly_goal:Infinity},{quarterly_goals:{q1:1}},{commission_rules:{hardware:{base:101,new:0}}}])('rejects unsafe profile mutation (%#)',payload=>expect(validateGoalMutation(payload)).toBeNull());
-    it('accepts explicit complete goal fields and refuses hostile campaign fields',()=>{
+    it('accepts explicit complete goal fields',()=>{
         expect(validateGoalMutation({quarterly_goals:{q1:1,q2:2,q3:3,q4:4}})).not.toBeNull();
-        expect(validateCampaignMutation({name:'Campaign',organization_id:ORG})).toBeNull();
-        expect(validateCampaignMutation({commission_percent:101})).toBeNull();
     });
     it('requires an authorized management role for goals',()=>{
         expect(roleAllowsPermission('admin','goals:manage')).toBe(true);

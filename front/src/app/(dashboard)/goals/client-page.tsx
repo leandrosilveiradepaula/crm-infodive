@@ -7,15 +7,14 @@ import { CommissionsTab } from '@/components/goals/tabs/CommissionsTab';
 import { CampaignsTab } from '@/components/goals/tabs/CampaignsTab';
 import { PlanningTab } from '@/components/goals/tabs/PlanningTab';
 import { StatementTab } from '@/components/goals/tabs/StatementTab';
-import { UserGoalData, Campaign, Scenario } from '@/types/goal';
+import { UserGoalData, Scenario } from '@/types/goal';
 import { Deal } from '@/types/deal';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-/** Dados das abas que ainda leem o banco antigo; a aba de Metas busca os próprios na API nova. */
+/** Dados das abas que ainda leem o banco antigo; as abas de Metas e Campanhas buscam os próprios na API nova. */
 export interface LegacyGoalsData {
     userData: UserGoalData[]; // All users relevant data
-    campaigns: Campaign[];
     scenarios: Scenario[];
     statementDeals: Deal[];
 }
@@ -80,7 +79,7 @@ export function GoalsClientPage({ legacy, currentUserId }: GoalsClientPageProps)
                         <LegacyTab legacy={legacy}>{({ userData }) => <CommissionsTab users={userData} />}</LegacyTab>
                     </TabsContent>
                     <TabsContent value="campaigns" className="mt-0 outline-none">
-                        <LegacyTab legacy={legacy}>{({ campaigns }) => <CampaignsTab campaigns={campaigns} />}</LegacyTab>
+                        <CampaignsTab />
                     </TabsContent>
                     <TabsContent value="planning" className="mt-0 outline-none">
                         <LegacyTab legacy={legacy}>
