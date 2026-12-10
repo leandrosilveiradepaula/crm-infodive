@@ -1,5 +1,6 @@
 'use client';
 
+import { PermissionGate } from '@/components/auth/PermissionGate';
 import { useState, useMemo } from 'react';
 import type { DashboardRecentDeal } from '@crm/back/contracts/deal';
 import { reorderVisibleDashboardWidgets } from '@/lib/dashboard-layout';
@@ -89,11 +90,11 @@ export const DashboardClientPage = ({ initialRecentDeals, initialDeals }: Dashbo
     const renderWidget = (id: string) => {
         switch (id) {
             case 'ai_suggestions': return <ContactSuggestionsWidget showEmptyState />;
-            case 'ai_actions': return <AiActionsWidget />;
+            case 'ai_actions': return <PermissionGate permission="activities:read"><AiActionsWidget /></PermissionGate>;
             case 'stats': return <StatsWidget metrics={filteredMetrics} />;
             case 'chart': return <SalesChartWidget data={filteredMetrics.monthlyRevenue || []} />;
             case 'recent_deals': return <RecentDealsWidget deals={recentDeals} />;
-            case 'tasks': return <TasksWidget />;
+            case 'tasks': return <PermissionGate permission="activities:read"><TasksWidget /></PermissionGate>;
             case 'performers': return <TopPerformersWidget data={filteredMetrics.dealsByOwner || []} />;
             case 'funnel': return <FunnelWidget data={filteredMetrics.dealsByStage || []} />;
             case 'health': return <HealthWidget metrics={filteredMetrics} />;

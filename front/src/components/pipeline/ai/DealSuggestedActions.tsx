@@ -1,6 +1,6 @@
 'use client';
 
-import { AiSuggestionsPanel } from '@/components/activities/AiSuggestionsPanel';
+import { ActivityRemindersPanel } from '@/components/activities/ActivityRemindersPanel';
 
 interface DealSuggestedActionsProps {
     dealId: string;
@@ -9,7 +9,7 @@ interface DealSuggestedActionsProps {
 
 export function DealSuggestedActions({ dealId, onAccepted }: DealSuggestedActionsProps) {
     return (
-        <AiSuggestionsPanel
+        <ActivityRemindersPanel
             dealId={dealId}
             onAccepted={onAccepted}
             compact

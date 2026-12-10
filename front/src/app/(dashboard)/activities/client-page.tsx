@@ -17,7 +17,7 @@ import {
     Plus,
     Trash2,
 } from 'lucide-react';
-import type { Activity, ActivityStatus, ActivityType } from '@crm/back/contracts/activity';
+import type { Activity, ActivityStatus, ActivityType, CreateActivityInput, UpdateActivityInput } from '@crm/back/contracts/activity';
 import { getActivities, createActivity, updateActivity, deleteActivity } from '@/api-clients/activities';
 import { CalendarView } from './components/CalendarView';
 import { ActivityModal } from './components/ActivityModal';
@@ -29,13 +29,14 @@ import {
     filterActivitiesList,
     groupActivitiesByDate,
 } from './components/activity-helpers';
-import { AiSuggestionsPanel } from '@/components/activities/AiSuggestionsPanel';
+import { ActivityRemindersPanel } from '@/components/activities/ActivityRemindersPanel';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { FilterBar, FilterSearch, FilterControls, FilterSelect } from '@/components/layout/FilterBar';
 import { WorkspaceFrame } from '@/components/layout/WorkspaceComposition';
 import { ViewToggleGroup, ViewToggleButton } from '@/components/ui/ViewToggle';
 import { StatsGrid, type StatItem } from '@/components/layout/StatsGrid';
 import { Button } from '@/components/ui/button';
+import { toast } from 'sonner';
 
 type ViewMode = 'list' | 'calendar';
 
@@ -58,7 +59,7 @@ export function ActivitiesClientPage() {
             setActivities(data);
             setError(null);
         } catch {
-            setError('Failed to load activities');
+            setError('Não foi possível carregar as atividades.');
         } finally {
             setLoading(false);
         }
@@ -74,7 +75,7 @@ export function ActivitiesClientPage() {
             })
             .catch(() => {
                 if (!active) return;
-                setError('Failed to load activities');
+                setError('Não foi possível carregar as atividades.');
             })
             .finally(() => {
                 if (active) setLoading(false);
@@ -84,12 +85,12 @@ export function ActivitiesClientPage() {
         };
     }, []);
 
-    const handleAddActivity = async (data: Partial<Activity>) => {
+    const handleAddActivity = async (data: CreateActivityInput) => {
         await createActivity(data);
         await fetchData();
     };
 
-    const handleUpdateActivity = async (id: string, data: Partial<Activity>) => {
+    const handleUpdateActivity = async (id: string, data: UpdateActivityInput) => {
         await updateActivity(id, data);
         await fetchData();
     };
@@ -103,11 +104,11 @@ export function ActivitiesClientPage() {
         const activity = activities.find((a) => a.id === id);
         if (!activity) return;
 
-        await updateActivity(id, {
-            status: activity.status === 'completed' ? 'pending' : 'completed',
-            completedAt: activity.status === 'completed' ? undefined : new Date().toISOString(),
-        });
-        await fetchData();
+        try {
+            await handleUpdateActivity(id, { status: activity.status === 'completed' ? 'pending' : 'completed' });
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Não foi possível atualizar a atividade.');
+        }
     };
 
     const stats = useMemo(() => computeActivityStats(activities), [activities]);
@@ -122,7 +123,7 @@ export function ActivitiesClientPage() {
         [filteredActivities],
     );
 
-    const handleSaveActivity = async (data: Partial<Activity>) => {
+    const handleSaveActivity = async (data: CreateActivityInput) => {
         if (editingActivity) {
             await handleUpdateActivity(editingActivity.id, data);
         } else {
@@ -134,7 +135,11 @@ export function ActivitiesClientPage() {
 
     const handleDelete = async (id: string) => {
         if (confirm('Tem certeza que deseja excluir esta atividade?')) {
-            await handleDeleteActivity(id);
+            try {
+                await handleDeleteActivity(id);
+            } catch (error) {
+                toast.error(error instanceof Error ? error.message : 'Não foi possível excluir a atividade.');
+            }
         }
     };
 
@@ -204,7 +209,7 @@ export function ActivitiesClientPage() {
                 </Button>
             </PageHeader>
 
-            <AiSuggestionsPanel onAccepted={fetchData} />
+            <ActivityRemindersPanel onAccepted={fetchData} />
 
             <StatsGrid items={statItems} />
 
@@ -277,11 +282,7 @@ export function ActivitiesClientPage() {
                                         return (
                                             <div
                                                 key={activity.id}
-                                                className={`glass-card p-5 rounded-[var(--radius-panel)] bg-card border border-border hover:border-primary/50 hover:shadow-card-ui hover:shadow-primary/10 cursor-pointer group transition-all duration-300 relative overflow-hidden ${activity.status === 'completed' ? 'opacity-40 hover:opacity-60' : ''} ${isOverdue ? 'border-l-4 border-l-destructive' : ''}`}
-                                                onClick={() => {
-                                                    setEditingActivity(activity);
-                                                    setShowNewModal(true);
-                                                }}
+                                                className={`glass-card p-5 rounded-[var(--radius-panel)] bg-card border border-border hover:border-primary/50 hover:shadow-card-ui hover:shadow-primary/10 group transition-all duration-300 relative overflow-hidden ${activity.status === 'completed' ? 'opacity-40 hover:opacity-60' : ''} ${isOverdue ? 'border-l-4 border-l-destructive' : ''}`}
                                             >
                                                 <div className="absolute top-0 right-0 w-24 h-24 bg-surface-subtle opacity-0 group-hover:opacity-100 transition-opacity rounded-full -mr-10 -mt-10" />
 

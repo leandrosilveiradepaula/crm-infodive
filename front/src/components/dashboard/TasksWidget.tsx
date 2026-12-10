@@ -8,12 +8,12 @@ import { useActivities } from '../../hooks/useActivities';
 
 export const TasksWidget = () => {
     const router = useRouter();
-    const { activities } = useActivities();
+    const { activities, loading, error } = useActivities();
 
     // Filter relevant tasks: Overdue or Due Today
     const relevantTasks = activities
         .filter(a => {
-            if (a.status === 'completed') return false;
+            if (a.status === 'completed' || a.status === 'cancelled') return false;
             const today = new Date().toISOString().split('T')[0];
             return a.dueDate && a.dueDate <= today;
         })
@@ -45,7 +45,9 @@ export const TasksWidget = () => {
                 <span className="text-muted-foreground">{relevantTasks.length - overdueCount} para hoje</span>
             </div>}
             <div data-slot="dashboard-task-list" className="divide-y divide-border min-w-0">
-                {relevantTasks.length === 0 ? (
+                {error ? <p role="alert" className="text-destructive-readable">Não foi possível carregar as tarefas.</p>
+                    : loading && relevantTasks.length === 0 ? <p role="status">Carregando tarefas…</p>
+                    : relevantTasks.length === 0 ? (
                     <div className="ds-dashboard-empty flex items-center gap-2 text-left">
                         <CheckCircle2 className="h-5 w-5 shrink-0 text-success-readable" aria-hidden="true" />
                         <p className="text-muted-foreground ds-type-body">Tudo em dia! Nenhuma tarefa vencida ou prevista para hoje.</p>

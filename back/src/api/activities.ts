@@ -1,70 +1,33 @@
-import { createDomainRpcHandler } from './rpc-handler';
-import type { Activity } from '../contracts/activity';
-import { requireSessionContext } from '../lib/auth-server';
-import { ActivityService } from '../services/ActivityService';
-import { ActivityRecommendationsService } from '../services/ActivityRecommendationsService';
+import type { Actor } from "../db/actor";
+import { activityDropdownArgsSchema, activityIdArgsSchema, activityListArgsSchema, createActivityArgsSchema, updateActivityArgsSchema,
+    type CreateActivityInput, type UpdateActivityInput } from "../contracts/activity";
+import { requireRequestActor } from "../lib/request-actor";
+import { createActivityService } from "../services/ActivityService";
+import { createDomainRpcHandler, declareRpcOperation } from "./rpc-handler";
 
-export async function getActivities() {
-    const { userId, organizationId } = await requireSessionContext();
-    return await ActivityService.getActivities(userId, organizationId);
+export function createActivitiesApi(deps: { requestActor?: () => Promise<Actor>; service?: ReturnType<typeof createActivityService> } = {}) {
+    const requestActor = deps.requestActor ?? requireRequestActor;
+    const service = deps.service ?? createActivityService();
+    return createDomainRpcHandler("activities", {
+        getActivities: declareRpcOperation({ kind: "read", schema: activityListArgsSchema,
+            handler: async (dealId?: string) => service.list(await requestActor(), { dealId }) }),
+        getActivityLinks: declareRpcOperation({ kind: "read", schema: activityDropdownArgsSchema,
+            handler: async () => service.links(await requestActor()) }),
+        createActivity: declareRpcOperation({ kind: "write", schema: createActivityArgsSchema,
+            handler: async (input: CreateActivityInput) => service.create(await requestActor(), input) }),
+        updateActivity: declareRpcOperation({ kind: "write", schema: updateActivityArgsSchema,
+            handler: async (id: string, input: UpdateActivityInput) => service.update(await requestActor(), id, input) }),
+        deleteActivity: declareRpcOperation({ kind: "write", schema: activityIdArgsSchema,
+            handler: async (id: string) => service.remove(await requestActor(), id) }),
+        getSuggestions: declareRpcOperation({ kind: "read", schema: activityListArgsSchema,
+            handler: async (dealId?: string) => service.reminders(await requestActor(), dealId) }),
+        refreshSuggestions: declareRpcOperation({ kind: "write", schema: activityListArgsSchema,
+            handler: async (dealId?: string) => service.reminders(await requestActor(), dealId, true) }),
+        acceptSuggestion: declareRpcOperation({ kind: "write", schema: activityIdArgsSchema,
+            handler: async (id: string) => service.decide(await requestActor(), id, "accepted") }),
+        dismissSuggestion: declareRpcOperation({ kind: "write", schema: activityIdArgsSchema,
+            handler: async (id: string) => service.decide(await requestActor(), id, "dismissed") }),
+    });
 }
 
-export async function getDealsDropdown() {
-    const { userId, organizationId } = await requireSessionContext();
-    return await ActivityService.getDealsDropdown(userId, organizationId);
-}
-
-export async function getAccountsDropdown() {
-    const { userId, organizationId } = await requireSessionContext();
-    return await ActivityService.getAccountsDropdown(userId, organizationId);
-}
-
-export async function createActivity(activity: Partial<Activity>) {
-    const { userId, organizationId } = await requireSessionContext();
-    return await ActivityService.createActivity(userId, organizationId, activity);
-}
-
-export async function updateActivity(id: string, updates: Partial<Activity>) {
-    const { userId, organizationId } = await requireSessionContext();
-    await ActivityService.updateActivity(userId, id, organizationId, updates);
-}
-
-export async function deleteActivity(id: string) {
-    const { userId, organizationId } = await requireSessionContext();
-    await ActivityService.deleteActivity(userId, id, organizationId);
-}
-
-export async function getSuggestions(dealId?: string) {
-    const { userId, organizationId } = await requireSessionContext();
-    return ActivityRecommendationsService.workspace(userId, organizationId, dealId);
-}
-
-export async function refreshSuggestions(dealId?: string) {
-    const { userId, organizationId } = await requireSessionContext();
-    return ActivityRecommendationsService.workspace(userId, organizationId, dealId, true);
-}
-
-export async function acceptSuggestion(suggestionId: string) {
-    const { userId, organizationId } = await requireSessionContext();
-    return await ActivityRecommendationsService.acceptSuggestion(userId, organizationId, suggestionId);
-}
-
-export async function dismissSuggestion(suggestionId: string) {
-    const { userId, organizationId } = await requireSessionContext();
-    return await ActivityRecommendationsService.dismissSuggestion(userId, organizationId, suggestionId);
-}
-
-// Automatic activity creation belongs exclusively to the persisted deal runtime.
-
-export const handleActivitiesApi = createDomainRpcHandler('activities', {
-    getActivities,
-    getDealsDropdown,
-    getAccountsDropdown,
-    createActivity,
-    updateActivity,
-    deleteActivity,
-    getSuggestions,
-    refreshSuggestions,
-    acceptSuggestion,
-    dismissSuggestion,
-});
+export const handleActivitiesApi = createActivitiesApi();

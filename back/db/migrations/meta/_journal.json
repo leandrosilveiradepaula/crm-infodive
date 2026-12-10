@@ -145,15 +145,22 @@
     {
       "idx": 20,
       "version": "7",
-      "when": 1796928121886,
-      "tag": "0020_campaigns",
+      "when": 1796928088408,
+      "tag": "0020_create_activities_and_reminders",
       "breakpoints": true
     },
     {
       "idx": 21,
       "version": "7",
-      "when": 1796928143107,
-      "tag": "0021_planning_scenarios",
+      "when": 1796928568325,
+      "tag": "0021_campaigns",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796928894161,
+      "tag": "0022_planning_scenarios",
       "breakpoints": true
     }
   ]
