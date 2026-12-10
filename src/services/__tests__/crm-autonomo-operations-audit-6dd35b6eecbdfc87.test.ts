@@ -103,3 +103,26 @@ describe('contract PDF read boundaries', () => {
         expect(mocks.fetch).not.toHaveBeenCalled();
     });
 });
+
+// ContractService imports the real admin module by its relative path.
+vi.mock('../../lib/supabase/admin', () => ({ createAdminClient: () => ({ rpc: mocks.rpc }) }));
+
+describe('contract PDF renderer failures', () => {
+    it('returns a sanitized server failure and correlated telemetry without provider calls', async () => {
+        mocks.rpc.mockResolvedValueOnce({ data: { success: true, contract: row }, error: null });
+        mocks.render.mockRejectedValueOnce(new Error('private synthetic renderer detail'));
+        const response = await GET(request(), params());
+        const body = await response.text();
+        const requestId = response.headers.get('X-CRM-Request-Id');
+        const events = vi.mocked(console.error).mock.calls.map(([line]) => String(line));
+        expect(response.status).toBe(500);
+        expect(JSON.parse(body)).toEqual({ error: 'Não foi possível gerar o PDF.' });
+        expect(requestId).toBeTruthy();
+        expect(events).toContainEqual(expect.stringContaining(`"requestId":"${requestId}"`));
+        expect(events).toContainEqual(expect.stringContaining('"status":500'));
+        expect(body + JSON.stringify(events)).not.toContain('private synthetic renderer detail');
+        expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('crm_read_contracts', { p_org: org, p_actor: actor, p_id: id });
+        expect(mocks.render).toHaveBeenCalledOnce();
+        expect(mocks.fetch).not.toHaveBeenCalled();
+    });
+});

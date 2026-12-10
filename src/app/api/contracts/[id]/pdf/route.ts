@@ -1,9 +1,9 @@
-import { observeApi } from '@/lib/operational-telemetry';
+import { observeApi } from '../../../../../lib/operational-telemetry';
 import React from 'react';
 import { NextResponse } from 'next/server';
 import { renderToBuffer } from '@react-pdf/renderer';
 import { requireSessionContext } from '@/lib/auth-server';
-import { ContractService, ContractServiceError } from '@/services/ContractService';
+import { ContractService, ContractServiceError } from '../../../../../services/ContractService';
 import { ContractPdfDocument } from '@/components/contracts/ContractPdfDocument';
 
 export const dynamic='force-dynamic';
