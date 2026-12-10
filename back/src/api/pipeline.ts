@@ -9,8 +9,6 @@ import { createOpportunityArgsSchema, deleteOpportunityArgsSchema, listOpportuni
 import type { CreateOpportunityInput, UpdateOpportunityInput } from '../contracts/opportunity';
 import { requireSessionContext } from '../lib/auth-server';
 import { requirePermission } from '../lib/server-authorization';
-import { createAdminClient } from '../lib/supabase/admin';
-import { logOperationalError } from '../lib/operational-telemetry';
 import { createOpportunitiesService, DealService } from '../services/DealService';
 import { AccountService } from '../services/AccountService';
 import { ContactService } from '../services/ContactService';
@@ -18,7 +16,7 @@ import { createProductService } from '../services/ProductService';
 import { DocumentService } from '../services/DocumentService';
 import { HandoverService } from '../services/HandoverService';
 import type { DocumentCategory } from '../contracts/document';
-import type { Deal, DealProduct } from '../contracts/deal';
+import type { DealProduct } from '../contracts/deal';
 import type { Contact } from '../contracts/contact';
 import type { Handover } from '../contracts/handover';
 
