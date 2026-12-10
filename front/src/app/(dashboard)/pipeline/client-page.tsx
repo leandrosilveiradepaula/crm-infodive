@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DragDropContext, Droppable, type DropResult } from '@hello-pangea/dnd';
-import { CalendarDays, ChevronDown, Loader2, Pencil, Plus, Sparkles, Trash2, TrendingUp } from 'lucide-react';
+import { CalendarDays, ChevronDown, List, Loader2, Pencil, Plus, Sparkles, Trash2, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 import type { OpenOpportunityStage, OpportunityRecord, OpportunitySnapshot, OpportunityStage, OpportunityTotals } from '@crm/back/contracts/opportunity';
 import { deleteOpportunity, getOpportunities, updateOpportunity } from '@/api-clients/opportunities';
 import { usePermissions } from '@/hooks/usePermissions';
 import { DealCard } from '@/components/pipeline/DealCard';
 import { DealFormModal } from '@/components/pipeline/DealFormModal';
+import { OpportunityItemsDialog } from '@/components/pipeline/OpportunityItemsDialog';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatsGrid } from '@/components/layout/StatsGrid';
 import { WorkspaceFrame } from '@/components/layout/WorkspaceComposition';
@@ -55,6 +56,7 @@ function PipelineWorkspace() {
     const [view, setView] = useState<ViewMode>('cards');
     const [formOpen, setFormOpen] = useState(false);
     const [editing, setEditing] = useState<OpportunityRecord | null>(null);
+    const [itemsDeal, setItemsDeal] = useState<OpportunityRecord | null>(null);
     const [mutating, setMutating] = useState<string | null>(null);
     const version = useRef(0);
 
@@ -110,6 +112,7 @@ function PipelineWorkspace() {
 
     const actions = (deal: OpportunityRecord) => {
         const entries = [
+            can('items:read') && { label: 'Itens', icon: List, onAction: () => setItemsDeal(deal) },
             canEdit && isOpen(deal.stage) && { label: 'Editar', icon: Pencil, onAction: () => edit(deal) },
             can('deals:delete') && isOpen(deal.stage) && { label: 'Excluir', destructive: true, icon: Trash2, onAction: () => void remove(deal) },
         ].filter((entry) => !!entry);
@@ -254,7 +257,9 @@ function PipelineWorkspace() {
                 </DragDropContext>
             )}
 
-            <p className="ds-type-metadata text-muted-foreground">Itens, propostas, fechamento (ganho ou perda), comissão e duplicação serão disponibilizados nas próximas atualizações.</p>
+            <p className="ds-type-metadata text-muted-foreground">Propostas, fechamento (ganho ou perda), comissão e duplicação serão disponibilizados nas próximas atualizações.</p>
+            {itemsDeal && <OpportunityItemsDialog key={itemsDeal.id} deal={itemsDeal}
+                editable={canEdit && isOpen(itemsDeal.stage)} onClose={() => setItemsDeal(null)} onSaved={refresh} />}
             <DealFormModal open={formOpen} onOpenChange={setFormOpen} deal={editing} stages={snapshot.stages} onSaved={refresh} />
         </WorkspaceFrame>
     );

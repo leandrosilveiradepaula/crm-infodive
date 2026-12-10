@@ -46,6 +46,7 @@ export interface OpportunityRecord {
     stage: OpportunityStage;
     probability: number;
     value_cents: number;
+    has_items: boolean;
     currency: 'BRL' | 'USD';
     expected_close_date: string | null;
     won_at: string | null;

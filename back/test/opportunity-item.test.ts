@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+import type { OpportunityItemInput, OpportunityItemRecord } from '../src/contracts/opportunity-item';
+import { priceOpportunityItem, totalOpportunityItems } from '../src/domain/opportunity-item';
+import fixture from '../../test/fixtures/characterization/deal-value/deal-value-cases.json';
+
+const baseItem: OpportunityItemInput = {
+    name: 'Item sintético', quantity: 1, pricing_model: 'one_time', is_optional: false,
+    parent_id: null, distributor_id: null, is_bid: false, is_usd: false, present_in_usd: false,
+    cost_cents: 10_000, usd_cost_cents: null, exchange_rate: null, margin_bps: 2_000, explicit_price_cents: null,
+};
+
+describe('server opportunity pricing', () => {
+    it.each([
+        [50_000, 0, 50_000],
+        [40_000, 2_000, 50_000],
+        [10_000, 3_000, 14_286],
+        [10_000, 9_980, 5_000_000],
+        [10_000, 9_990, 10_000_000],
+        [12_000, -2_000, 10_000],
+    ])('prices cost %i cents with margin %i bps as %i cents', (cost_cents, margin_bps, expected) => {
+        expect(priceOpportunityItem({ ...baseItem, cost_cents, margin_bps }).unit_price_cents).toBe(expected);
+    });
+
+    it('requires an explicit price without a margin and rejects margins from 100% and conflicting inputs', () => {
+        expect(() => priceOpportunityItem({ ...baseItem, margin_bps: null })).toThrow('Informe o preço unitário');
+        expect(() => priceOpportunityItem({ ...baseItem, margin_bps: 10_000, cost_cents: 0 })).toThrow('menor que 100%');
+        expect(() => priceOpportunityItem({ ...baseItem, margin_bps: 12_000 })).toThrow('menor que 100%');
+        expect(() => priceOpportunityItem({ ...baseItem, explicit_price_cents: 15_000 })).toThrow('margem ou o preço');
+        expect(priceOpportunityItem({ ...baseItem, margin_bps: null, explicit_price_cents: 13_700 }).unit_price_cents).toBe(13_700);
+    });
+
+    it('preserves the BRL snapshot without FX and rounds converted cost before pricing', () => {
+        const initial: OpportunityItemRecord = { id: 'item', ...priceOpportunityItem({
+            ...baseItem, cost_cents: 50_000, margin_bps: 2_500, is_usd: true, usd_cost_cents: 12_050, exchange_rate: '5.45',
+            present_in_usd: true,
+        }) };
+        expect(initial).toMatchObject({ effective_cost_cents: 65_673, unit_price_cents: 87_564, present_in_usd: true });
+        const { id, ...fields } = initial;
+        const withoutRate = priceOpportunityItem({ ...fields, exchange_rate: null }, initial);
+        expect(withoutRate).toMatchObject({ effective_cost_cents: 65_673, unit_price_cents: 87_564, present_in_usd: false });
+        expect(totalOpportunityItems([{ id, ...withoutRate }], 'BRL')).toBe(87_564);
+        expect(totalOpportunityItems([initial], 'USD')).toBe(16_067);
+        expect(() => totalOpportunityItems([{ id, ...withoutRate }], 'USD')).toThrow('câmbio por Item');
+    });
+
+    it('derives the USD cost on activation using supplied FX, and retains explicit BRL pricing for BID', () => {
+        expect(priceOpportunityItem({ ...baseItem, is_usd: true, cost_cents: 50_000, exchange_rate: '5.37' }))
+            .toMatchObject({ usd_cost_cents: 9_311, effective_cost_cents: 50_000, unit_price_cents: 62_500 });
+        expect(priceOpportunityItem({ ...baseItem, is_usd: true, is_bid: true, cost_cents: 40_000,
+            usd_cost_cents: 8_000, exchange_rate: '6.5', margin_bps: null, explicit_price_cents: 50_000 }))
+            .toMatchObject({ effective_cost_cents: 40_000, unit_price_cents: 50_000 });
+    });
+
+    // The legacy fixture also covers orphan rows and subcentavo prices that the new schema cannot store.
+    const validStoredCases = fixture.cases.filter(({ id }) => id !== 'orphan-child-is-ignored' && id !== 'decimal-rounding-to-fixed-2');
+    it.each(validStoredCases)('preserves the characterized funnel total for $id', testCase => {
+        const items = testCase.products.map((product): OpportunityItemRecord => ({
+            ...baseItem, id: product.id, quantity: product.quantity,
+            parent_id: ('parent_id' in product ? product.parent_id : null) ?? null,
+            is_optional: ('is_optional' in product && product.is_optional) || false,
+            pricing_model: ('pricing_model' in product ? product.pricing_model : 'one_time') as OpportunityItemInput['pricing_model'],
+            effective_cost_cents: Math.round((product.cost ?? 0) * 100),
+            unit_price_cents: Math.round(product.unit_price * 100),
+        }));
+        expect(totalOpportunityItems(items, 'BRL')).toBe(Math.round(testCase.expectedDealValue * 100));
+    });
+
+    it('rejects item hierarchies with cycles', () => {
+        const root = priceOpportunityItem(baseItem);
+        expect(() => totalOpportunityItems([
+            { ...root, id: 'parent', parent_id: 'child' },
+            { ...root, id: 'child', parent_id: 'parent' },
+        ], 'BRL')).toThrow('conter a si mesmo');
+    });
+});
