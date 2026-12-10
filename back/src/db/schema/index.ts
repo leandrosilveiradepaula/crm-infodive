@@ -6,6 +6,14 @@ export { rateLimitCounters } from './rate-limit-counters';
 export { storedFiles, type StoredFileRow } from './stored-files';
 export { leads, type LeadRow } from './leads';
 export {
+    accounts,
+    accountBranches,
+    accountDocuments,
+    type AccountRow,
+    type AccountBranchRow,
+    type AccountDocumentRow,
+} from './accounts';
+export {
     authSchema,
     authUser,
     authSession,

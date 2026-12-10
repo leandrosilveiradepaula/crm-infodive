@@ -1,4 +1,4 @@
-import type { Account, AccountBranch, AccountContact } from '@/types/account';
+import type { Account, AccountBranch } from '@/types/account';
 
 export const CUSTOMER_SEGMENTS = [
     { value: 'Geral', label: 'Geral' },
@@ -26,6 +26,7 @@ export function createEmptyCustomerFormData(): Partial<Account> {
         name: '',
         cnpj: '',
         ie: '',
+        phone: '',
         segment: 'Geral',
         status: 'Ativo',
         zip: '',
@@ -40,18 +41,7 @@ export function createEmptyCustomerFormData(): Partial<Account> {
         tags: [],
         relationship_type: 'Cliente',
         payment_terms: '',
-    };
-}
-
-export function createEmptyContact(isPrimary: boolean): AccountContact {
-    return {
-        id: Math.random().toString(36).slice(2, 11),
-        name: '',
-        email: '',
-        mobile_phone: '',
-        landline_phone: '',
-        role: 'Colaborador',
-        is_primary: isPrimary,
+        description: '',
     };
 }
 
@@ -68,5 +58,7 @@ export function createEmptyBranch(): AccountBranch {
         state: '',
         cnpj: '',
         ie: '',
+        phone: '',
+        payment_terms: '',
     };
 }

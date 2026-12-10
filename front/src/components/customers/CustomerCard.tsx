@@ -7,8 +7,8 @@ import { Badge } from '@/components/ui/badge';
 
 interface CustomerCardProps {
     customer: Account;
-    onEdit: (customer: Account) => void;
-    onDelete: (id: string) => void;
+    onEdit?: (customer: Account) => void;
+    onDelete?: (id: string) => void;
     onView?: (customer: Account) => void;
 }
 
@@ -28,8 +28,8 @@ export function CustomerCard({ customer, onEdit, onDelete, onView }: CustomerCar
 
                 <RowActionsMenu label={`Ações da empresa ${customer.name}`} actions={[
                     onView && {label:'Abrir detalhes',onAction:()=>onView(customer)},
-                    {label:'Editar',icon:Edit,onAction:()=>onEdit(customer)},
-                    {label:'Excluir',icon:Trash2,destructive:true,onAction:()=>onDelete(customer.id)}
+                    onEdit && {label:'Editar',icon:Edit,onAction:()=>onEdit(customer)},
+                    onDelete && {label:'Excluir',icon:Trash2,destructive:true,onAction:()=>onDelete(customer.id)},
                 ]} />
             </div>
 
