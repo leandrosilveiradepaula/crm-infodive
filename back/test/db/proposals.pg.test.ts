@@ -146,7 +146,7 @@ describe.skipIf(!pgDsn)('proposals: versions, numbering, ownership and the froze
         const dealId = await dealWithItem();
         const terms = createAcceptanceTermService({ runWithActor: app.withActor });
         const sources = await terms.load(seller, dealId);
-        expect(sources).toMatchObject({ dealTitle: 'Synthetic project', customerName: 'Synthetic company', items: [{ name: 'Synthetic server', quantity: 2 }] });
+        expect(sources).toMatchObject({ dealTitle: 'Synthetic Project', customerName: 'Synthetic Company', items: [{ name: 'Synthetic server', quantity: 2 }] });
         expect(sources.technicalLeadName).toMatch(/@example\.invalid$/);
         await expect(terms.load(otherSeller, dealId)).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });
         await expect(terms.load(operations, dealId)).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });
