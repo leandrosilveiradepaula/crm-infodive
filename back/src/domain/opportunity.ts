@@ -13,11 +13,11 @@ export const OPEN_OPPORTUNITY_STAGES = ['qualification', 'proposal', 'negotiatio
 export function isOpenOpportunity(stage: OpportunityStage): boolean {
     return (OPEN_OPPORTUNITY_STAGES as readonly string[]).includes(stage);
 }
-/** AD-18: closed stages are final. Winning joins this table with its own operation (Story 6.5). */
+/** AD-18: closed stages are final. Winning and losing each have their own operation. */
 const OPPORTUNITY_TRANSITIONS: Readonly<Record<OpportunityStage, readonly OpportunityStage[]>> = {
-    qualification: ['proposal', 'negotiation', 'lost'],
-    proposal: ['qualification', 'negotiation', 'lost'],
-    negotiation: ['qualification', 'proposal', 'lost'],
+    qualification: ['proposal', 'negotiation', 'won', 'lost'],
+    proposal: ['qualification', 'negotiation', 'won', 'lost'],
+    negotiation: ['qualification', 'proposal', 'won', 'lost'],
     won: [],
     lost: [],
 };

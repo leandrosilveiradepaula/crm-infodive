@@ -9,6 +9,8 @@ export type OrderStatus =
     | 'distribuidor_pagou'
     | 'comissao_paga';
 
+export type OrderBillingEntity = 'infodive' | 'distributor';
+
 export type CommissionStatus = 'pending' | 'paid';
 
 export interface SalesOrderItem {
