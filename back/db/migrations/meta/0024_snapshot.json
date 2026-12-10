@@ -1,6 +1,6 @@
 {
-  "id": "50f43632-55d7-467c-b7b4-439409901c75",
-  "prevId": "e32ac44a-92eb-4a58-a889-00dd6693c782",
+  "id": "1bc31f76-aef1-4320-a4b4-5b5360d4843b",
+  "prevId": "4a2d3fa7-2e74-4804-a837-4c6debdb67b3",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -916,6 +916,12 @@
           "notNull": true,
           "default": "'manual'"
         },
+        "dedup_key": {
+          "name": "dedup_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "completed_at": {
           "name": "completed_at",
           "type": "timestamp with time zone",
@@ -1051,7 +1057,16 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "activities_dedup_key_unique": {
+          "name": "activities_dedup_key_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id",
+            "dedup_key"
+          ]
+        }
+      },
       "policies": {
         "activities_read": {
           "name": "activities_read",
@@ -1114,7 +1129,7 @@
         },
         "activities_source": {
           "name": "activities_source",
-          "value": "\"activities\".\"source\" IN ('manual', 'reminder')"
+          "value": "\"activities\".\"source\" IN ('manual', 'reminder', 'automation')"
         }
       },
       "isRLSEnabled": false

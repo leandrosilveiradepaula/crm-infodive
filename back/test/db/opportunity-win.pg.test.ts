@@ -1,0 +1,228 @@
+import { randomUUID } from 'node:crypto';
+import { sql } from 'drizzle-orm';
+import type { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createPipelineApi } from '../../src/api/pipeline';
+import type { OpportunityItemInput } from '../../src/contracts/opportunity-item';
+import { createActorDatabase, type Actor } from '../../src/db/actor';
+import type { StorageBucketPort } from '../../src/repositories/storage-bucket-repository';
+import { createClosingEvidenceService } from '../../src/services/ClosingEvidenceService';
+import { createOpportunitiesService } from '../../src/services/DealService';
+import fixture from '../../../test/fixtures/characterization/closing/deal-closing-cases.json';
+import { pgDsn, useFoundationDatabase } from './pg-harness';
+
+const item: OpportunityItemInput = {
+    name: 'Synthetic item', quantity: 1, pricing_model: 'one_time', is_optional: false, parent_id: null,
+    distributor_id: null, is_bid: false, is_usd: false, present_in_usd: false, cost_cents: 5_000,
+    usd_cost_cents: null, exchange_rate: null, margin_bps: null, explicit_price_cents: 10_000,
+};
+
+describe.skipIf(!pgDsn)('winning an opportunity: evidence, orders per distributor, idempotency and RLS (Story 6.5)', () => {
+    const database = useFoundationDatabase();
+    let ops: Pool;
+    let fixtures: Pool;
+    let app: ReturnType<typeof createActorDatabase>;
+    let service: ReturnType<typeof createOpportunitiesService>;
+    let org: string;
+    let admin: Actor;
+    let seller: Actor;
+    let otherSeller: Actor;
+    let operations: Actor;
+    const distributors = new Map<string, string>();
+    const clock = new Date('2026-12-10T12:00:00Z');
+
+    async function seedActor(role: Actor['role']) {
+        const id = randomUUID();
+        const email = `${id}@example.invalid`;
+        await ops.query(`INSERT INTO profiles (id, organization_id, name, email, role) VALUES ($1,$2,'Synthetic actor',$3,$4)`, [id, org, email, role]);
+        return app.resolveActor({ authUserId: randomUUID(), msOid: randomUUID(), email });
+    }
+    const create = (actor: Actor) => service.create(actor, { title: 'Synthetic project', company: 'Synthetic company' });
+    async function withItem(actor: Actor = seller) {
+        const deal = await create(actor);
+        const { revision } = await service.mutateItems(actor, deal.id, { action: 'add', revision: 1, item });
+        return { id: deal.id, revision };
+    }
+    async function addEvidence(dealId: string, change: { category?: string; status?: string } = {}) {
+        const id = randomUUID();
+        await ops.query(`INSERT INTO stored_files (id, organization_id, uploaded_by, entity_type, entity_id, category,
+            file_name, object_key, content_type, size_bytes, status)
+            VALUES ($1,$2,$3,'deal',$4,$5,'synthetic-po.pdf',$6,'application/pdf',10,$7)`,
+            [id, org, seller.userId, dealId, change.category ?? 'ordem_compra', `${org}/deal/${dealId}/${id}-synthetic-po.pdf`, change.status ?? 'active']);
+        return id;
+    }
+    async function win(actor: Actor, id: string, input: object, key: string = randomUUID()) {
+        const api = createPipelineApi({ requestActor: async () => actor, service, runWithActor: app.withActor });
+        const response = await api(new Request('http://localhost/api/crm/pipeline', { method: 'POST',
+            headers: { 'Content-Type': 'application/json', Origin: 'http://localhost', 'Idempotency-Key': key },
+            body: JSON.stringify({ op: 'winOpportunity', args: [id, input] }) }));
+        return { status: response.status, body: await response.json() };
+    }
+    const stored = async (id: string) => (await ops.query(
+        'SELECT stage, won_at, owner_id, billing_type, closing_evidence_file_id, revision, value FROM deals WHERE id=$1', [id])).rows[0];
+    const orderCount = async (id: string) => (await ops.query('SELECT count(*)::int AS total FROM sales_orders WHERE deal_id=$1', [id])).rows[0].total;
+
+    beforeAll(async () => {
+        vi.stubEnv('SITE_URL', 'http://localhost');
+        vi.stubEnv('CRM_REQUEST_HASH_SECRET', 'synthetic-win-request-hash-secret-for-tests');
+        ops = database.rolePool('crm_ops');
+        fixtures = database.rolePool();
+        app = createActorDatabase({ env: { DATABASE_URL: database.roleDsn('crm_app') } });
+        database.onCleanup(() => app.close());
+        org = randomUUID();
+        await ops.query(`INSERT INTO organizations(id,name,slug) VALUES ($1,'Synthetic wins',$2)`, [org, org]);
+        admin = await seedActor('admin');
+        seller = await seedActor('vendedor');
+        otherSeller = await seedActor('vendedor');
+        operations = await seedActor('operacoes');
+        for (const distributor of fixture.distributors) {
+            const id = randomUUID();
+            distributors.set(distributor.key, id);
+            await ops.query(`INSERT INTO accounts (id, organization_id, name, relationship_type) VALUES ($1,$2,$3,'Distribuidor')`, [id, org, distributor.name]);
+        }
+        service = createOpportunitiesService({ runWithActor: app.withActor, now: () => clock });
+    });
+    afterAll(() => vi.unstubAllEnvs());
+
+    // The expectations are the ones Story 1.2 froze for crm_close_deal_atomic.
+    it.each(fixture.cases)('creates the characterized orders for $id', async testCase => {
+        const deal = await create(seller);
+        let revision = deal.revision;
+        const created = new Map<string, string>();
+        for (const product of testCase.products) {
+            const snapshot = await service.mutateItems(seller, deal.id, { action: 'add', revision, item: {
+                ...item, name: product.name, quantity: product.quantity, is_optional: product.is_optional,
+                pricing_model: product.pricing_model as OpportunityItemInput['pricing_model'],
+                cost_cents: Math.round(product.cost * 100), explicit_price_cents: Math.round(product.unit_price * 100),
+                parent_id: product.parent_key ? created.get(product.parent_key)! : null,
+                distributor_id: product.distributor_key ? distributors.get(product.distributor_key)! : null,
+            } });
+            revision = snapshot.revision;
+            created.set(product.key, snapshot.items.find(row => row.name === product.name)!.id);
+        }
+        const result = await win(seller, deal.id, { revision, billing_type: testCase.billingType, evidence_file_id: await addEvidence(deal.id) });
+        expect(result).toMatchObject({ status: 200, body: { data: { opportunity: { stage: 'won', probability: 100 } } } });
+
+        const rows = (await ops.query(`SELECT o.distributor_id, o.billing_entity, o.status, o.total::float8 AS total,
+            (SELECT count(*)::int FROM sales_order_items i WHERE i.sales_order_id = o.id) AS items,
+            (SELECT sum(i.quantity * i.unit_price)::float8 FROM sales_order_items i WHERE i.sales_order_id = o.id) AS items_total
+            FROM sales_orders o WHERE o.deal_id = $1`, [deal.id])).rows;
+        const actual = rows.map(row => ({
+            distributorKey: [...distributors].find(([, id]) => id === row.distributor_id)?.[0] ?? null,
+            billingEntity: row.billing_entity, status: row.status, totalValue: row.total, itemCount: row.items,
+        }));
+        const byDistributor = (a: { distributorKey: string | null }, b: { distributorKey: string | null }) =>
+            (a.distributorKey ?? '').localeCompare(b.distributorKey ?? '');
+        expect(actual.sort(byDistributor)).toEqual([...testCase.expectedOrders].sort(byDistributor));
+        for (const row of rows) expect(row.items_total).toBe(row.total);
+        // Winning does not change the funnel value (P2 still open).
+        expect(Number((await stored(deal.id)).value)).toBe(testCase.expectedFunnelValue);
+    });
+
+    it('says everything that is missing and writes nothing', async () => {
+        const deal = await create(seller);
+        const result = await win(seller, deal.id, { revision: 1, billing_type: 'direct' });
+        expect(result).toMatchObject({ status: 400, body: { error: { code: 'CRM_VALIDATION' } } });
+        expect(result.body.error.message).toContain('Evidência de fechamento');
+        expect(result.body.error.message).toContain('ao menos um Item');
+        expect(await stored(deal.id)).toMatchObject({ stage: 'qualification', won_at: null, revision: 1 });
+        expect(await orderCount(deal.id)).toBe(0);
+    });
+
+    it('refuses evidence that is pending, of another category or of another opportunity', async () => {
+        const deal = await withItem();
+        const other = await create(seller);
+        for (const evidence of [
+            await addEvidence(deal.id, { status: 'pending' }),
+            await addEvidence(deal.id, { category: 'outro' }),
+            await addEvidence(other.id),
+            randomUUID(),
+        ]) {
+            const result = await win(seller, deal.id, { revision: deal.revision, billing_type: 'direct', evidence_file_id: evidence });
+            expect(result.status).toBe(400);
+            expect(result.body.error.message).toContain('Evidência de fechamento');
+        }
+        expect(await orderCount(deal.id)).toBe(0);
+    });
+
+    it('replays the same key without new orders, audits once and never returns to the funnel', async () => {
+        const deal = await withItem();
+        const input = { revision: deal.revision, billing_type: 'indirect', evidence_file_id: await addEvidence(deal.id) };
+        const key = randomUUID();
+        const first = await win(seller, deal.id, input, key);
+        expect(first.status).toBe(200);
+        expect(await win(seller, deal.id, input, key)).toEqual(first);
+        expect(await orderCount(deal.id)).toBe(1);
+        expect(await stored(deal.id)).toMatchObject({ stage: 'won', won_at: clock, owner_id: seller.userId,
+            billing_type: 'indirect', closing_evidence_file_id: input.evidence_file_id });
+        const next = deal.revision + 1;
+        expect(await win(seller, deal.id, { ...input, revision: next })).toMatchObject({ status: 409 });
+        await expect(service.update(seller, deal.id, { revision: next, stage: 'negotiation' })).rejects.toMatchObject({ code: 'CRM_CONFLICT' });
+        const audit = (await fixtures.query(`SELECT action FROM audit_events WHERE entity_id = $1 AND action = 'opportunity.won'
+            UNION ALL SELECT action FROM audit_events WHERE action = 'order.created' AND "after"->>'deal_id' = $1::text`, [deal.id])).rows;
+        expect(audit.map(row => row.action).sort()).toEqual(['opportunity.won', 'order.created']);
+    });
+
+    it('lets only the owner or the Admin win, keeping the owner', async () => {
+        const deal = await withItem();
+        const input = { revision: deal.revision, billing_type: 'direct', evidence_file_id: await addEvidence(deal.id) };
+        expect(await win(otherSeller, deal.id, input)).toMatchObject({ status: 404 });
+        expect(await win(operations, deal.id, input)).toMatchObject({ status: 403 });
+        expect(await win(admin, deal.id, input)).toMatchObject({ status: 200 });
+        expect(await stored(deal.id)).toMatchObject({ owner_id: seller.userId });
+    });
+
+    it('shows orders to the owner, Admin and Operations only, and keeps them read-only for the app', async () => {
+        const deal = await withItem();
+        await win(seller, deal.id, { revision: deal.revision, billing_type: 'direct', evidence_file_id: await addEvidence(deal.id) });
+        const visible = async (actor: Actor) => (await app.withActor(actor, tx => tx.execute(sql`
+            SELECT i.id FROM sales_orders o JOIN sales_order_items i ON i.sales_order_id = o.id WHERE o.deal_id = ${deal.id}`))).rows.length;
+        expect(await visible(seller)).toBe(1);
+        expect(await visible(admin)).toBe(1);
+        expect(await visible(operations)).toBe(1);
+        expect(await visible(otherSeller)).toBe(0);
+        await expect(app.withActor(admin, tx => tx.execute(sql`UPDATE sales_orders SET total = 0 WHERE deal_id = ${deal.id}`)))
+            .rejects.toMatchObject({ cause: { code: '42501' } });
+        await expect(app.withActor(admin, tx => tx.execute(sql`DELETE FROM sales_orders WHERE deal_id = ${deal.id}`)))
+            .rejects.toMatchObject({ cause: { code: '42501' } });
+    });
+
+    it('does not let the app mark an opportunity as won without the closing data', async () => {
+        const deal = await withItem();
+        await expect(app.withActor(seller, tx => tx.execute(sql`UPDATE deals SET stage = 'won', won_at = now() WHERE id = ${deal.id}`)))
+            .rejects.toMatchObject({ cause: { code: '42501' } });
+    });
+
+    it('rolls the whole closing back if an order cannot be audited', async () => {
+        const deal = await withItem();
+        const input = { revision: deal.revision, billing_type: 'direct', evidence_file_id: await addEvidence(deal.id) };
+        await fixtures.query(`ALTER TABLE audit_events ADD CONSTRAINT synthetic_order_audit_fail CHECK(action <> 'order.created') NOT VALID`);
+        try {
+            expect((await win(seller, deal.id, input)).status).toBe(500);
+        } finally {
+            await fixtures.query('ALTER TABLE audit_events DROP CONSTRAINT synthetic_order_audit_fail');
+        }
+        expect(await stored(deal.id)).toMatchObject({ stage: 'qualification', revision: deal.revision });
+        expect(await orderCount(deal.id)).toBe(0);
+    });
+
+    it('uploads the evidence only for an open opportunity the actor may edit, and accepts it on winning', async () => {
+        const bucket = {
+            createPresignedUploadUrl: async () => ({ url: 'http://localhost/synthetic-upload', method: 'PUT' as const,
+                expiresInSeconds: 300 as const, requiredHeaders: { 'content-type': 'application/pdf' as const, 'content-length': '10' } }),
+            headObject: async () => ({ contentType: 'application/pdf', sizeBytes: 10 }),
+        } as unknown as StorageBucketPort;
+        const evidence = createClosingEvidenceService({ runWithActor: app.withActor, bucket });
+        const file = { category: 'proposta_assinada', file_name: 'synthetic.pdf', content_type: 'application/pdf', size_bytes: 10 };
+        const deal = await withItem();
+        await expect(evidence.requestUpload(otherSeller, deal.id, file)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        await expect(evidence.requestUpload(operations, deal.id, file)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        const grant = await evidence.requestUpload(seller, deal.id, file);
+        const other = await create(seller);
+        await expect(evidence.confirmUpload(seller, other.id, grant.file.id)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        expect(await evidence.confirmUpload(seller, deal.id, grant.file.id)).toEqual({ id: grant.file.id });
+        expect(await win(seller, deal.id, { revision: deal.revision, billing_type: 'direct', evidence_file_id: grant.file.id }))
+            .toMatchObject({ status: 200 });
+        await expect(evidence.requestUpload(seller, deal.id, file)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+    });
+});
