@@ -1,8 +1,9 @@
 import { createDomainRpcHandler, declareRpcOperation } from './rpc-handler';
 import { getSalesAlertsArgsSchema } from '../contracts/sales-alerts';
 import {
-    createManualOrderArgsSchema, deleteDraftOrderArgsSchema, listOrdersArgsSchema, updateOrderStatusArgsSchema,
-    type ManualOrderInput, type OrderStatusChange,
+    createManualOrderArgsSchema, deleteDraftOrderArgsSchema, listOrdersArgsSchema, registerInstallmentPaymentArgsSchema,
+    reverseInstallmentPaymentArgsSchema, updateOrderStatusArgsSchema,
+    type InstallmentPayment, type ManualOrderInput, type OrderStatusChange,
 } from '../contracts/order';
 import { CrmApiError } from '../contracts/api-rpc';
 import {
@@ -11,6 +12,7 @@ import {
 } from '../contracts/invoice';
 import type { Actor, ActorTransaction, withActor } from '../db/actor';
 import { canCreateManualOrder } from '../domain/order';
+import { permissionScope } from '../domain/permission-matrix';
 import { requireRequestActor } from '../lib/request-actor';
 import { createInvoiceService } from '../services/InvoiceService';
 import { createOrdersService } from '../services/OrderService';
@@ -27,19 +29,6 @@ import type { DocumentCategory } from '../contracts/document';
 import { createAdminClient } from '../lib/supabase/admin';
 import { readCommercialScope } from '../lib/commercial-read-scope';
 import { logOperationalError } from '../lib/operational-telemetry';
-
-export async function updateInstallmentStatusAction(installmentId: string, status: string) {
-    try {
-        const { userId, organizationId } = await requirePermission('deals:edit');
-        if (!userId || !organizationId) throw new Error('Unauthorized');
-
-        await SalesService.updateInstallmentStatus(organizationId, installmentId, status, userId);
-        return { success: true as const };
-    } catch (error) {
-        logOperationalError('sales.installments.update', error);
-        return { success: false as const, error: 'Não foi possível processar a operação de vendas.' };
-    }
-}
 
 export async function convertDealToSalesOrdersAction(
     dealId: string,
@@ -127,17 +116,6 @@ export async function downloadDistributorOrderAction(
     }
 }
 
-export async function getAllInstallmentsAction() {
-    try {
-        const { organizationId, userId } = await requireSessionContext();
-        const data = await SalesService.getAllInstallments(userId, organizationId);
-        return { success: true as const, data };
-    } catch (error) {
-        logOperationalError('sales.installments.fetch', error);
-        return { success: false as const, error: 'Não foi possível processar a operação de vendas.' };
-    }
-}
-
 // Sales Order Documents (via deal entity — multitenant safe)
 
 export async function getSalesOrderDocuments(dealId: string) {
@@ -208,10 +186,18 @@ export function createSalesApi(deps: {
             handler: async (orderId: string, input: AttachInvoiceInput) => invoices.attach(await requestActor(), orderId, input) }),
         getInvoiceDownloadUrl: declareRpcOperation({ kind: 'read', schema: invoiceDownloadArgsSchema,
             handler: async (orderId: string) => invoices.downloadUrl(await requestActor(), orderId) }),
-        updateInstallmentStatusAction,
+        registerInstallmentPayment: declareRpcOperation({ kind: 'write', schema: registerInstallmentPaymentArgsSchema,
+            idempotency: { authorize: async () => {
+                const actor = await requestActor();
+                if (!permissionScope(actor.role, 'installments:edit')) throw new CrmApiError('CRM_FORBIDDEN');
+                return actor;
+            } },
+            handler: async (tx: ActorTransaction, id: string, payment: InstallmentPayment) =>
+                service.registerPayment(await requestActor(), tx, id, payment) }),
+        reverseInstallmentPayment: declareRpcOperation({ kind: 'write', schema: reverseInstallmentPaymentArgsSchema,
+            handler: async (id: string) => service.reversePayment(await requestActor(), id) }),
         convertDealToSalesOrdersAction,
         downloadDistributorOrderAction,
-        getAllInstallmentsAction,
         getSalesOrderDocuments,
         uploadSalesOrderDocument,
         getSalesDocumentSignedUrl,
