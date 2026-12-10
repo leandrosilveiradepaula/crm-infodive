@@ -19,7 +19,8 @@ async function readBody(request:NextRequest){
             size+=value.byteLength;
         }
     }finally{reader.releaseLock();}
-    return new TextDecoder().decode(bytes.subarray(0,size));
+    try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,size));}
+    catch{throw new MailError(400,'Mensagem inválida.');}
 }
 
 async function handlePOST(request:NextRequest){
