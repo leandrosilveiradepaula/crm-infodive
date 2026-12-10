@@ -7,6 +7,8 @@ import { ContactSuggestionsWidget } from './ContactSuggestionsWidget';
 import { ComposeEmailModal } from './ComposeEmailModal';
 import { cn } from '@/lib/utils';
 import { ConnectEmailButton } from '@/components/settings/ConnectEmailButton';
+import { MailRevocationLink } from './MailRevocationLink';
+import { disconnectMailbox as requestDisconnect } from '@/api-clients/mail';
 import { Button } from '@/components/ui/button';
 import { WorkspacePanel, WorkspacePanelHeader } from '@/components/layout/WorkspaceComposition';
 import { ThemeSelect } from '@/components/ui/theme/ThemeComponents';
@@ -18,7 +20,7 @@ export function EmailConnectionRequired(){
     return <WorkspacePanel className="ds-mail-connection space-y-3">
         <div className="grid size-12 place-items-center rounded-[var(--radius-control)] bg-info-subtle"><AlertCircle className="size-6 text-foreground" aria-hidden="true"/></div>
         <WorkspacePanelHeader title="Conecte sua conta Office 365" />
-        <p className="ds-type-body text-muted-foreground max-w-md">Conecte a identidade Microsoft vinculada ao seu usuário do CRM. Conexões anteriores precisam ser renovadas.</p>
+        <p className="ds-type-body text-muted-foreground max-w-md">O CRM só acessa seu e-mail se você conectar. A Microsoft vai pedir permissão para ler e enviar mensagens da mesma conta que você usa para entrar.</p>
         <ConnectEmailButton />
     </WorkspacePanel>;
 }
@@ -101,15 +103,13 @@ export function EmailClient(){
         if(disconnecting)return;
         setDisconnecting(true);
         try{
-            const res=await fetch('/api/email/disconnect',{method:'POST',cache:'no-store'});
-            const data=await res.json();
-            if(!res.ok||data.success!==true||data.disconnected!==true||data.providerRevoked!==false)throw new Error('Desconexão não confirmada.');
+            await requestDisconnect();
             setCompose(null);setMessage(null);setEmails([]);setProfile(null);
             // A full navigation removes any stale in-memory mailbox state.
-            window.location.assign('/inbox');
+            window.location.assign('/inbox?mail_disconnected=1');
         }catch{toast.error('Não foi possível desconectar a conta.');setDisconnecting(false);}
     }
-    if(error==='needs_auth')return <div className="space-y-3"><EmailConnectionRequired/><Button variant="outline" disabled={disconnecting} onClick={disconnectMailbox}>Remover conexão deste navegador</Button></div>;
+    if(error==='needs_auth')return <div className="space-y-3"><EmailConnectionRequired/><Button variant="outline" disabled={disconnecting} onClick={disconnectMailbox}>Desconectar conta</Button></div>;
     return <div className="space-y-3">
         <WorkspacePanel className="ds-mail-account flex flex-wrap items-center justify-between gap-[var(--ds-card-gap)]">
             <div className="min-w-0 break-words">
@@ -117,7 +117,7 @@ export function EmailClient(){
                 {profile?<><p className="text-body-ui">{profile.displayName}{profile.email?' · '+profile.email:''}</p>
                     {!profile.email&&profile.userPrincipalName&&<p className="text-metadata-ui text-muted-foreground">Identidade: {profile.userPrincipalName}</p>}</>:
                     <p className="text-body-ui text-muted-foreground">Identidade ainda não confirmada nesta consulta.</p>}
-                <p className="text-metadata-ui text-muted-foreground">Desconectar remove a conexão deste navegador, sem revogar a autorização na Microsoft.</p>
+                <p className="text-metadata-ui text-muted-foreground">Desconectar apaga o acesso guardado no CRM. A autorização na Microsoft você revoga em <MailRevocationLink/>.</p>
             </div>
             <Button variant="outline" disabled={disconnecting} onClick={disconnectMailbox}>{disconnecting?'Desconectando...':'Desconectar conta'}</Button>
         </WorkspacePanel>

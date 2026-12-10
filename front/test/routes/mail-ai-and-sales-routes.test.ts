@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-import { bindMailTokens, MAIL_COOKIES, newMailConnectionId } from '@crm/back/lib/mail-binding';
 import type { ScopedOrderRow } from '@crm/back/lib/commercial-read-scope';
 
 interface MockCookieEntry {
@@ -41,7 +40,8 @@ const mocks = vi.hoisted(() => ({
     requireSessionContext: vi.fn<() => Promise<{ userId: string; organizationId: string }>>(),
     requirePermission: vi.fn<(permission: string) => Promise<{ userId: string; organizationId: string }>>(),
     createAdminClient: vi.fn<() => MockAdminClient>(),
-    beginMailboxConnection: vi.fn<() => Promise<string>>(),
+    requireRequestActor: vi.fn<() => Promise<{ userId: string; organizationId: string; role: string }>>(),
+    getMailAccess: vi.fn<() => Promise<{ accessToken: string; connectionId: string; account: { displayName: string; email: string | null; userPrincipalName: string | null } }>>(),
     readCommercialScope: vi.fn<
         (db: unknown, ctx: { userId: string; organizationId: string }) => Promise<{
             userId: string;
@@ -81,8 +81,13 @@ vi.mock('@crm/back/lib/supabase/admin', () => ({
     createAdminClient: mocks.createAdminClient,
 }));
 
-vi.mock('@crm/back/lib/mail-connect', () => ({
-    beginMailboxConnection: mocks.beginMailboxConnection,
+vi.mock('@crm/back/lib/request-actor', () => ({
+    requireRequestActor: mocks.requireRequestActor,
+}));
+
+vi.mock('@crm/back/services/MailConnectionService', () => ({
+    createMailConnectionService: () => ({ getAccess: mocks.getMailAccess }),
+    MailReconnectRequiredError: class MailReconnectRequiredError extends Error {},
 }));
 
 vi.mock('@crm/back/lib/commercial-read-scope', () => ({
@@ -103,12 +108,10 @@ vi.mock('@crm/back/lib/operational-telemetry', () => ({
     logOperationalError: mocks.logOperationalError,
 }));
 
-import { POST as emailDisconnectPost } from '@/app/api/email/disconnect/route';
 import { GET as emailMessageGet } from '@/app/api/email/message/route';
 import { POST as emailPagePost } from '@/app/api/email/page/route';
 import { POST as emailSendPost } from '@/app/api/email/send/route';
 import { GET as emailSyncGet, POST as emailSyncPost } from '@/app/api/email/sync/route';
-import { GET as emailsConnectGet } from '@/app/api/emails/connect/route';
 import { GET as salesAlertsGet } from '@/app/api/sales/alerts/route';
 import { POST as saveDraftPost } from '@/app/api/proposals/save-draft/route';
 import { POST as proposalSignPost } from '@/app/api/proposals/sign/route';
@@ -125,19 +128,6 @@ const TEST_ACCOUNT_ID = '55555555-5555-4555-8555-555555555555';
 const TEST_PROPOSAL_ID = '66666666-6666-4666-8666-666666666666';
 const TEST_CTX = { userId: TEST_USER_ID, organizationId: TEST_ORG_ID };
 
-function buildMailCookieHeader(): string {
-    const connectionId = newMailConnectionId();
-    const access = 'ms-graph-access-token';
-    const refresh = 'ms-graph-refresh-token';
-    const binding = bindMailTokens(TEST_CTX, access, refresh, connectionId);
-    return [
-        `${MAIL_COOKIES.access}=${encodeURIComponent(access)}`,
-        `${MAIL_COOKIES.refresh}=${encodeURIComponent(refresh)}`,
-        `${MAIL_COOKIES.binding}=${encodeURIComponent(binding)}`,
-        `${MAIL_COOKIES.connection}=${encodeURIComponent(connectionId)}`,
-    ].join('; ');
-}
-
 function makeNextRequest(
     path: string,
     options?: {
@@ -145,7 +135,6 @@ function makeNextRequest(
         body?: string;
         headers?: Record<string, string>;
         sameOrigin?: boolean;
-        withMailCookies?: boolean;
     },
 ): NextRequest {
     const url = `http://localhost:3000${path}`;
@@ -153,9 +142,6 @@ function makeNextRequest(
     if (options?.sameOrigin) {
         headers.set('origin', 'http://localhost:3000');
         headers.set('sec-fetch-site', 'same-origin');
-    }
-    if (options?.withMailCookies) {
-        headers.set('cookie', buildMailCookieHeader());
     }
     return new NextRequest(url, {
         method: options?.method ?? 'GET',
@@ -197,6 +183,12 @@ describe('mail, sales, and proposals API routes', () => {
         mocks.headerGet.mockReturnValue(null);
         mocks.requireSessionContext.mockResolvedValue(TEST_CTX);
         mocks.requirePermission.mockResolvedValue(TEST_CTX);
+        mocks.requireRequestActor.mockResolvedValue({ ...TEST_CTX, role: 'vendedor' });
+        mocks.getMailAccess.mockResolvedValue({
+            accessToken: 'ms-graph-access-token',
+            connectionId: 'a'.repeat(64),
+            account: { displayName: 'Vendedor CRM', email: 'vendedor@example.invalid', userPrincipalName: null },
+        });
     });
 
     afterEach(() => {
@@ -204,41 +196,14 @@ describe('mail, sales, and proposals API routes', () => {
         vi.unstubAllEnvs();
     });
 
-    describe('Microsoft mail routes (/api/email/* and /api/emails/connect)', () => {
-        it('POST /api/email/disconnect blocks cross-origin (403), unauthenticated (401), and clears cookies on success', async () => {
-            const crossOrigin = await emailDisconnectPost(
-                makeNextRequest('/api/email/disconnect', { method: 'POST' }),
-            );
-            expect(crossOrigin.status).toBe(403);
-
-            mocks.requireSessionContext.mockRejectedValueOnce(new Error('Unauthorized'));
-            const unauth = await emailDisconnectPost(
-                makeNextRequest('/api/email/disconnect', { method: 'POST', sameOrigin: true }),
-            );
-            expect(unauth.status).toBe(401);
-
-            const ok = await emailDisconnectPost(
-                makeNextRequest('/api/email/disconnect', { method: 'POST', sameOrigin: true }),
-            );
-            expect(ok.status).toBe(200);
-            expect(await ok.json()).toEqual({
-                success: true,
-                disconnected: true,
-                providerRevoked: false,
-            });
-            const setCookies = ok.headers.getSetCookie();
-            for (const name of Object.values(MAIL_COOKIES)) {
-                expect(setCookies.some((c) => c.startsWith(`${name}=`) && c.includes('Max-Age=0'))).toBe(true);
-            }
-        });
-
+    describe('Microsoft mail routes (/api/email/*)', () => {
         it('GET /api/email/message enforces session/mailbox auth (401), validates id (400), and returns text message', async () => {
-            mocks.requireSessionContext.mockRejectedValueOnce(new Error('Unauthorized'));
+            mocks.requireRequestActor.mockRejectedValueOnce(new Error('Unauthorized'));
             const unauth = await emailMessageGet(makeNextRequest('/api/email/message?id=msg-1'));
             expect(unauth.status).toBe(401);
 
             const invalidId = await emailMessageGet(
-                makeNextRequest('/api/email/message?id=../../secret', { withMailCookies: true }),
+                makeNextRequest('/api/email/message?id=../../secret'),
             );
             expect(invalidId.status).toBe(400);
 
@@ -256,7 +221,7 @@ describe('mail, sales, and proposals API routes', () => {
                 }),
             );
             const ok = await emailMessageGet(
-                makeNextRequest('/api/email/message?id=msg-123', { withMailCookies: true }),
+                makeNextRequest('/api/email/message?id=msg-123'),
             );
             expect(ok.status).toBe(200);
             const body = (await ok.json()) as { message: { id: string; body: string } };
@@ -273,7 +238,7 @@ describe('mail, sales, and proposals API routes', () => {
             );
             expect(crossOrigin.status).toBe(403);
 
-            mocks.requireSessionContext.mockRejectedValueOnce(new Error('Unauthorized'));
+            mocks.requireRequestActor.mockRejectedValueOnce(new Error('Unauthorized'));
             const unauth = await emailPagePost(
                 makeNextRequest('/api/email/page', {
                     method: 'POST',
@@ -287,7 +252,6 @@ describe('mail, sales, and proposals API routes', () => {
                 makeNextRequest('/api/email/page', {
                     method: 'POST',
                     sameOrigin: true,
-                    withMailCookies: true,
                     headers: { 'content-length': '20000' },
                     body: '{}',
                 }),
@@ -298,7 +262,6 @@ describe('mail, sales, and proposals API routes', () => {
                 makeNextRequest('/api/email/page', {
                     method: 'POST',
                     sameOrigin: true,
-                    withMailCookies: true,
                     body: JSON.stringify({ folder: 'unknown-folder', cursor: 'abc' }),
                 }),
             );
@@ -306,7 +269,7 @@ describe('mail, sales, and proposals API routes', () => {
         });
 
         it('POST /api/email/send enforces auth (401), validates fields (400), and accepts valid send (202)', async () => {
-            mocks.requireSessionContext.mockRejectedValueOnce(new Error('Unauthorized'));
+            mocks.requireRequestActor.mockRejectedValueOnce(new Error('Unauthorized'));
             const unauth = await emailSendPost(
                 makeNextRequest('/api/email/send', {
                     method: 'POST',
@@ -320,7 +283,6 @@ describe('mail, sales, and proposals API routes', () => {
                 makeNextRequest('/api/email/send', {
                     method: 'POST',
                     sameOrigin: true,
-                    withMailCookies: true,
                     body: JSON.stringify({ to: 'not-an-email', subject: '', body: '' }),
                 }),
             );
@@ -331,7 +293,6 @@ describe('mail, sales, and proposals API routes', () => {
                 makeNextRequest('/api/email/send', {
                     method: 'POST',
                     sameOrigin: true,
-                    withMailCookies: true,
                     body: JSON.stringify({
                         to: 'buyer@client.com',
                         subject: 'Proposta Comercial',
@@ -348,12 +309,12 @@ describe('mail, sales, and proposals API routes', () => {
         });
 
         it('GET and POST /api/email/sync enforce auth/folder validation and ingest sender metadata', async () => {
-            mocks.requireSessionContext.mockRejectedValueOnce(new Error('Unauthorized'));
+            mocks.requireRequestActor.mockRejectedValueOnce(new Error('Unauthorized'));
             const unauthGet = await emailSyncGet(makeNextRequest('/api/email/sync?folder=inbox'));
             expect(unauthGet.status).toBe(401);
 
             const badFolder = await emailSyncGet(
-                makeNextRequest('/api/email/sync?folder=notafolder', { withMailCookies: true }),
+                makeNextRequest('/api/email/sync?folder=notafolder'),
             );
             expect(badFolder.status).toBe(400);
 
@@ -373,18 +334,10 @@ describe('mail, sales, and proposals API routes', () => {
                             },
                         ],
                     }),
-                )
-                .mockResolvedValueOnce(
-                    Response.json({
-                        id: 'ms-user-1',
-                        displayName: 'Vendedor CRM',
-                        mail: 'vendedor@infodive.com.br',
-                        userPrincipalName: 'vendedor@infodive.com.br',
-                    }),
                 );
 
             const syncRead = await emailSyncGet(
-                makeNextRequest('/api/email/sync?folder=inbox', { withMailCookies: true }),
+                makeNextRequest('/api/email/sync?folder=inbox'),
             );
             expect(syncRead.status).toBe(200);
             const readJson = (await syncRead.json()) as {
@@ -417,7 +370,6 @@ describe('mail, sales, and proposals API routes', () => {
                 makeNextRequest('/api/email/sync', {
                     method: 'POST',
                     sameOrigin: true,
-                    withMailCookies: true,
                 }),
             );
             expect(syncContacts.status).toBe(200);
@@ -434,22 +386,6 @@ describe('mail, sales, and proposals API routes', () => {
             });
         });
 
-        it('GET /api/emails/connect enforces auth (401), returns OAuth URL (200), and handles failure (400)', async () => {
-            mocks.requireSessionContext.mockRejectedValueOnce(new Error('Unauthorized'));
-            const unauth = await emailsConnectGet();
-            expect(unauth.status).toBe(401);
-            expect(await unauth.json()).toEqual({ error: 'Unauthorized' });
-
-            mocks.beginMailboxConnection.mockResolvedValueOnce('https://login.microsoftonline.com/oauth');
-            const ok = await emailsConnectGet();
-            expect(ok.status).toBe(200);
-            expect(ok.headers.get('Cache-Control')).toBe('private, no-store');
-            expect(await ok.json()).toEqual({ url: 'https://login.microsoftonline.com/oauth' });
-
-            mocks.beginMailboxConnection.mockRejectedValueOnce(new Error('config missing'));
-            const fail = await emailsConnectGet();
-            expect(fail.status).toBe(400);
-        });
     });
 
     describe('sales alerts route (/api/sales/alerts)', () => {
