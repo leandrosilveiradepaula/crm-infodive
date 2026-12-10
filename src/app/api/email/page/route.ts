@@ -1,4 +1,4 @@
-import { observeApi } from '@/lib/operational-telemetry';
+import { observeApi } from '../../../../lib/operational-telemetry';
 import {NextRequest} from 'next/server';
 import {requireMailbox,loadMailboxFolder,isMailFolder,mailboxResponse,mailboxFailure,requireSameOriginMailRequest,MailError,type MailConnection} from '../../../../lib/mail-graph';
 

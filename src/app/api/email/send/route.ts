@@ -1,6 +1,6 @@
-import { observeApi } from '@/lib/operational-telemetry';
+import { observeApi } from '../../../../lib/operational-telemetry';
 import { NextRequest } from 'next/server';
-import { requireMailbox,graphRequest,mailboxResponse,mailboxFailure,MailError,requireSameOriginMailRequest,type MailConnection } from '@/lib/mail-graph';
+import { requireMailbox,graphRequest,mailboxResponse,mailboxFailure,MailError,requireSameOriginMailRequest,type MailConnection } from '../../../../lib/mail-graph';
 // Enforce the same byte limit even when Content-Length is absent or incorrect.
 async function readBody(request:NextRequest){
     const reader=request.body?.getReader();

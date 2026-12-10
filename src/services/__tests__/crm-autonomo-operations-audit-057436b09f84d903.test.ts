@@ -9,6 +9,13 @@ vi.mock('@/lib/mail-graph', async (importOriginal) => {
     return { ...actual, requireMailbox: mocks.mailbox, graphRequest: mocks.graph, loadMailboxFolder: mocks.folder };
 });
 
+// Both routes load the same real module by relative path. Keep its guards and
+// response helpers while replacing only the provider-facing operations.
+vi.mock('../../lib/mail-graph', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../lib/mail-graph')>();
+    return { ...actual, requireMailbox: mocks.mailbox, graphRequest: mocks.graph, loadMailboxFolder: mocks.folder };
+});
+
 const cases = [
     { name: 'send', post: send, limit: 500000, operation: 'mail.send', body: { to: 'person@example.com', subject: 'Olá', body: 'Mensagem' } },
     { name: 'page', post: page, limit: 18000, operation: 'mail.page', body: { folder: 'inbox', cursor: 'cursor' } },
@@ -109,6 +116,24 @@ describe.each(cases)('$name mailbox request body limit', ({ post, limit, body, o
             expect(await response.json()).toEqual({ emails: [], nextCursor: null });
             expect(mocks.folder).toHaveBeenCalledWith(expect.anything(), 'inbox', 'cursor');
         }
+    });
+
+    it('returns a sanitized provider failure and records the actual HTTP status', async () => {
+        const privateDetail = 'synthetic-provider-detail';
+        if (operation === 'mail.send') mocks.graph.mockRejectedValueOnce(new Error(privateDetail));
+        else mocks.folder.mockRejectedValueOnce(new Error(privateDetail));
+        const input = chunks([new TextEncoder().encode(JSON.stringify(body))]);
+        const response = await post(makeRequest(input.stream));
+        expect(response.status).toBe(502);
+        expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+        expect(await response.text()).not.toContain(privateDetail);
+        const id = response.headers.get('X-CRM-Request-Id');
+        expect(id).toBeTruthy();
+        expect(console.error).toHaveBeenCalledTimes(1);
+        const event = JSON.parse(vi.mocked(console.error).mock.calls[0][0] as string);
+        expect(event).toMatchObject({ operation, requestId: id, status: 502, outcome: 'response' });
+        expect(JSON.stringify(event)).not.toContain(privateDetail);
+        expect(operation === 'mail.send' ? mocks.graph : mocks.folder).toHaveBeenCalledTimes(1);
     });
 
     it('retains origin and mailbox guards before reading the body', async () => {
