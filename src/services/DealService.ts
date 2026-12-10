@@ -237,7 +237,10 @@ export class DealService {
         };
 
         const { data, error } = await supabase.from('deals').insert([payload]).select().single();
-        if (error) throw new Error('Não foi possível salvar a oportunidade.');
+        if (error || typeof data?.id !== 'string' || !data.id.trim() ||
+            data.organization_id !== organizationId.toLowerCase()) {
+            throw new Error('Não foi possível confirmar a criação da oportunidade.');
+        }
         return data as Deal;
     }
 
@@ -280,8 +283,11 @@ export class DealService {
         const { data, error } = await createAdminClient().rpc('crm_duplicate_deal_atomic', {
             p_org: organizationId, p_actor: userId, p_deal: dealId,
         });
-        if (error || data?.success !== true || !data.deal?.id) {
-            throw new Error(commercialRpcError(error, 'Não foi possível duplicar a oportunidade.'));
+        if (error || data?.success !== true || typeof data.deal?.id !== 'string' || !data.deal.id.trim() ||
+            data.deal.id.toLowerCase() === dealId.toLowerCase() ||
+            data.deal.organization_id !== organizationId.toLowerCase() ||
+            !Number.isInteger(data.products) || data.products < 0) {
+            throw new Error(commercialRpcError(error, 'Não foi possível confirmar a duplicação da oportunidade.'));
         }
         return data.deal as Deal;
     }

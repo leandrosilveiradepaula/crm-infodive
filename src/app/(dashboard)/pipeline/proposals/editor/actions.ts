@@ -55,10 +55,10 @@ export async function fetchDistributorsForEditor() {
         .eq('relationship_type', 'Distribuidor')
         .order('name');
 
-    if (error) {
+    if (error || !Array.isArray(data)) {
         console.error('[ProposalEditorActions] distributors fetch failed');
-        return [];
+        throw new Error('Não foi possível carregar os distribuidores para a proposta.');
     }
 
-    return data || [];
+    return data;
 }
