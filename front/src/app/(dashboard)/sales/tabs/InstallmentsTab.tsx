@@ -2,7 +2,7 @@
 
 import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import React from 'react';
-import { SalesOrder } from '@/hooks/useSalesOrders';
+import type { OrderRecord } from '@/hooks/useSalesOrders';
 import { formatCurrency } from '@/utils/format';
 import { toast } from 'sonner';
 import {
@@ -40,7 +40,7 @@ interface InstallmentItem {
 }
 
 interface InstallmentsTabProps {
-    orders: SalesOrder[];
+    orders: OrderRecord[];
     onUpdateStatus: (installmentId: string, status: string) => Promise<boolean>;
 }
 
@@ -54,6 +54,7 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
     const allInstallments: InstallmentItem[] = React.useMemo(() =>
         orders.flatMap(o => (o.installments || []).map(i => ({
             ...i,
+            amount: i.amount_cents / 100,
             orderId: o.id,
             customerName: o.deal?.customer?.name || 'Cliente Desconhecido',
             dealTitle: o.deal?.title

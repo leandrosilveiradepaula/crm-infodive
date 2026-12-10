@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { useSalesOrders, type CommissionStatus, type SalesOrder } from '@/hooks/useSalesOrders';
+import { usePermissions } from '@/hooks/usePermissions';
+import { useSalesOrders, type OrderRecord, type OrderStatus } from '@/hooks/useSalesOrders';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { DashboardTab } from './tabs/DashboardTab';
@@ -11,8 +12,9 @@ import { CommissionsTab } from './tabs/CommissionsTab';
 import { Activity, LayoutDashboard, Package, CreditCard, Coins } from 'lucide-react';
 
 export default function SalesList({ initialTab = 'dashboard' }: { initialTab?: 'dashboard' | 'orders' }) {
-    const { fetchSalesOrders, updateSalesOrder, updateInstallment, loading, readError } = useSalesOrders();
-    const [orders, setOrders] = useState<SalesOrder[]>([]);
+    const { fetchSalesOrders, updateOrderStatus, updateInstallment, loading, readError } = useSalesOrders();
+    const { can } = usePermissions();
+    const [orders, setOrders] = useState<OrderRecord[]>([]);
     const [activeTab, setActiveTab] = useState<string>(initialTab);
     const [ordersFilter, setOrdersFilter] = useState<string | null>(null);
 
@@ -32,23 +34,17 @@ export default function SalesList({ initialTab = 'dashboard' }: { initialTab?: '
         };
     }, [fetchSalesOrders]);
 
-    const handleStatusUpdate = async (id: string, newStatus: SalesOrder['status']) => {
-        const updated = await updateSalesOrder(id, { status: newStatus });
+    const handleStatusUpdate = async (order: OrderRecord, status: OrderStatus) => {
+        const updated = await updateOrderStatus(order, status);
         if (updated) {
-            setOrders(prev => prev.map(o => o.id === id ? { ...o, status: newStatus } : o));
+            setOrders(prev => prev.map(o => o.id === updated.id ? updated : o));
+        } else {
+            await loadOrders();
         }
     };
 
     const handleInstallmentUpdate = async (id: string, status: string) => {
         return await updateInstallment(id, status);
-    };
-
-    const handleCommissionUpdate = async (id: string, status: CommissionStatus) => {
-        const updated = await updateSalesOrder(id, { commission_status: status });
-        if (updated) {
-            setOrders(prev => prev.map(o => o.id === id ? { ...o, commission_status: status } : o));
-        }
-        return !!updated;
     };
 
     const navigateToOrders = (filter?: string) => {
@@ -104,6 +100,7 @@ export default function SalesList({ initialTab = 'dashboard' }: { initialTab?: '
             <TabsContent value="orders">
                 <OrdersTab
                     orders={orders}
+                    canEdit={can('orders:edit')}
                     onStatusUpdate={handleStatusUpdate}
                     onInstallmentUpdate={handleInstallmentUpdate}
                     onReload={loadOrders}
@@ -119,10 +116,7 @@ export default function SalesList({ initialTab = 'dashboard' }: { initialTab?: '
             </TabsContent>
 
             <TabsContent value="commissions">
-                <CommissionsTab
-                    orders={orders}
-                    onUpdateStatus={handleCommissionUpdate}
-                />
+                <CommissionsTab orders={orders} />
             </TabsContent>
         </Tabs>
     );

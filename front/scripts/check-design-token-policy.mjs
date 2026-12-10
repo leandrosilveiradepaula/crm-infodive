@@ -106,7 +106,6 @@ export const fullyMigratedModules = Object.freeze([
   'front/src/components/email/ContactSuggestionsWidget.tsx',
   'front/src/components/email/EmailClient.tsx',
   'front/src/components/email/EmailDetail.tsx',
-  'front/src/components/sales/SalesOrderDetails.tsx',
   'front/src/app/(dashboard)/sales/SalesList.tsx',
   'front/src/app/(dashboard)/sales/tabs/CommissionsTab.tsx',
   'front/src/app/(dashboard)/products/client-page.tsx',

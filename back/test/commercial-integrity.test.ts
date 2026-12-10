@@ -29,15 +29,6 @@ describe('commercial transaction RPC boundaries', () => {
         await expect(SalesService.convertDealToSalesOrders(USER,ORG,'deal','evidence')).rejects.toThrow();
         expect(from).not.toHaveBeenCalled();
     });
-    it('passes a stable manual request id through the atomic RPC',async()=>{
-        const rpc=vi.fn().mockResolvedValue({data:{id:'order'},error:null});
-        mock.createAdminClient.mockReturnValue({rpc});
-        const order={deal_id:'deal',total_value:20};
-        const items=[{product_name:'Product',quantity:2,unit_price:10}];
-        await SalesService.createSalesOrder(ORG,order,items,USER,'request');
-        expect(rpc).toHaveBeenCalledTimes(1);
-        expect(rpc).toHaveBeenCalledWith('crm_create_order_atomic',{p_org:ORG,p_actor:USER,p_request:'request',p_order:order,p_items:items});
-    });
     it('propagates failed database reads instead of inventing zero dashboard metrics', async () => {
         const rpc=vi.fn().mockResolvedValue({data:null,error:{message:'unavailable'}});
         mock.createAdminClient.mockReturnValue({rpc});

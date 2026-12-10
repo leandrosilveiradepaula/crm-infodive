@@ -93,7 +93,6 @@ vi.mock('@crm/back/lib/operational-telemetry', () => ({
     logOperationalError: mocks.logOperationalError,
 }));
 
-import { GET as salesAlertsGet } from '@/app/api/sales/alerts/route';
 import { POST as proposalSignPost } from '@/app/api/proposals/sign/route';
 import { GET as publicProposalGet } from '@/app/api/proposals/public/[token]/route';
 
@@ -166,62 +165,6 @@ describe('sales and proposals API routes', () => {
     afterEach(() => {
         vi.unstubAllGlobals();
         vi.unstubAllEnvs();
-    });
-
-    describe('sales alerts route (/api/sales/alerts)', () => {
-        it('GET /api/sales/alerts generates overdue and stale order alerts from scoped rows', async () => {
-            makeAdminMock();
-            mocks.readCommercialScope.mockResolvedValue({ ...TEST_CTX, viewAll: true });
-            const oldDate = new Date(Date.now() - 12 * 24 * 60 * 60 * 1000).toISOString();
-            const pastDue = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
-            mocks.readScopedOrderRows.mockResolvedValue([
-                {
-                    id: TEST_ORDER_ID,
-                    organization_id: TEST_ORG_ID,
-                    deal_id: TEST_DEAL_ID,
-                    status: 'pedido_gerado',
-                    total_value: 15000,
-                    billing_entity: 'infodive',
-                    created_by: TEST_USER_ID,
-                    created_at: oldDate,
-                    updated_at: oldDate,
-                    items: [],
-                    installments: [
-                        {
-                            id: TEST_INSTALLMENT_ID,
-                            organization_id: TEST_ORG_ID,
-                            sales_order_id: TEST_ORDER_ID,
-                            due_date: pastDue,
-                            status: 'overdue',
-                        },
-                    ],
-                    deal: {
-                        id: TEST_DEAL_ID,
-                        organization_id: TEST_ORG_ID,
-                        title: 'Firewall Enterprise',
-                        customer: {
-                            id: TEST_ACCOUNT_ID,
-                            organization_id: TEST_ORG_ID,
-                            name: 'Empresa Alpha',
-                        },
-                    },
-                },
-            ]);
-
-            const response = await salesAlertsGet(makeNextRequest('/api/sales/alerts'));
-
-            expect(response.status).toBe(200);
-            const payload = (await response.json()) as {
-                success: boolean;
-                alerts: Array<{ type: string; severity: string }>;
-            };
-            expect(payload.success).toBe(true);
-            expect(payload.alerts.map((a) => a.type)).toEqual([
-                'faturamento_atrasado',
-                'pagamento_atrasado',
-                'inatividade',
-            ]);
-        });
     });
 
     describe('proposals and contract PDF routes', () => {

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { type OrderStatus, type SalesOrder } from '@/hooks/useSalesOrders';
+import { type OrderRecord, type OrderStatus } from '@/hooks/useSalesOrders';
 import { formatCurrency } from '@/utils/format';
 import {
     CheckCircle2,
@@ -50,15 +50,6 @@ const STATUS_CONFIG: Record<OrderStatus, StatusVisualConfig> = {
     comissao_paga: { label: 'Comissão Paga', color: 'bg-success-subtle text-success-readable', icon: CheckCircle2 },
 };
 
-const LEGACY_STATUS_MAPPER: Record<string, OrderStatus> = {
-    pending: 'pedido_gerado',
-    approved: 'pedido_gerado',
-    billed: 'nf_emitida',
-    in_transit: 'entregue',
-    delivered: 'entregue',
-    cancelled: 'pedido_gerado',
-};
-
 type OrderFilterStatus = OrderStatus | 'active' | null;
 
 function isOrderStatus(value: string): value is OrderStatus {
@@ -72,8 +63,9 @@ function parseInitialFilter(value?: string | null): OrderFilterStatus {
 }
 
 interface OrdersTabProps {
-    orders: SalesOrder[];
-    onStatusUpdate: (id: string, status: SalesOrder['status']) => Promise<void>;
+    orders: OrderRecord[];
+    canEdit: boolean;
+    onStatusUpdate: (order: OrderRecord, status: OrderStatus) => Promise<void>;
     onInstallmentUpdate: (id: string, status: string) => Promise<boolean>;
     onReload: () => Promise<void>;
     initialFilter?: string | null;
@@ -81,6 +73,7 @@ interface OrdersTabProps {
 
 export function OrdersTab({
     orders,
+    canEdit,
     onStatusUpdate,
     onInstallmentUpdate,
     onReload,
@@ -175,15 +168,8 @@ export function OrdersTab({
                     <tbody className="divide-y divide-border">
                         {filteredOrders.length > 0 ? (
                             filteredOrders.map((order) => {
-                                const mappedStatus = LEGACY_STATUS_MAPPER[order.status];
-                                const currentStatus: OrderStatus = mappedStatus
-                                    ? mappedStatus
-                                    : isOrderStatus(order.status)
-                                      ? order.status
-                                      : 'pedido_gerado';
-                                const config = STATUS_CONFIG[currentStatus];
-                                const currentIndex = ORDER_STATUS_SEQUENCE.indexOf(currentStatus);
-                                const nextStatus = ORDER_STATUS_SEQUENCE[currentIndex + 1];
+                                const config = STATUS_CONFIG[order.status];
+                                const nextStatus = canEdit ? order.next_statuses[0] : undefined;
 
                                 return (
                                     <React.Fragment key={order.id}>
@@ -222,7 +208,7 @@ export function OrdersTab({
                                                 </Badge>
                                             </td>
                                             <td className="px-5 py-3 font-semibold text-body-ui tracking-normal">
-                                                {formatCurrency(order.total_value)}
+                                                {formatCurrency(order.total_cents / 100)}
                                             </td>
                                             <td className="px-5 py-3">
                                                 <div className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[var(--radius-panel)] text-metadata-ui font-semibold ds-case-default border border-border/50 shadow-control-ui ${config.color}`}>
@@ -240,7 +226,7 @@ export function OrdersTab({
                                                             if (nextStatus === 'nf_emitida') {
                                                                 openInvoiceUpload(order.id);
                                                             } else {
-                                                                onStatusUpdate(order.id, nextStatus);
+                                                                onStatusUpdate(order, nextStatus);
                                                             }
                                                         }}
                                                         className="text-metadata-ui h-8 bg-primary/5 hover:bg-primary/10 text-primary ds-case-default font-semibold tracking-normal gap-1.5 rounded-[var(--radius-panel)] border border-primary/10"
@@ -248,9 +234,9 @@ export function OrdersTab({
                                                         Mudar para {STATUS_CONFIG[nextStatus].label}
                                                         <ChevronRight className="w-3 h-3" />
                                                     </Button>
-                                                ) : (
+                                                ) : order.status === 'comissao_paga' ? (
                                                     <span className="text-metadata-ui text-muted-foreground ds-case-default font-semibold tracking-normal">Finalizado</span>
-                                                )}
+                                                ) : null}
                                             </td>
                                             <td className="px-5 py-3 text-right">
                                                 <RowActionsMenu
@@ -261,20 +247,21 @@ export function OrdersTab({
                                                             icon: Eye,
                                                             onAction: () => setExpandedOrderId((prev) => (prev === order.id ? null : order.id)),
                                                         },
-                                                        {
-                                                            label: 'Upload de NF',
-                                                            icon: FileCheck,
-                                                            onAction: () => openInvoiceUpload(order.id),
-                                                        },
-                                                        ...ORDER_STATUS_SEQUENCE.map((statusOption, index) => {
-                                                            const cfg = STATUS_CONFIG[statusOption];
-                                                            return {
-                                                                label: cfg.label,
-                                                                icon: cfg.icon,
-                                                                separatorBefore: index === 0,
-                                                                onAction: () => void onStatusUpdate(order.id, statusOption),
-                                                            };
-                                                        }),
+                                                        ...(canEdit
+                                                            ? [
+                                                                  {
+                                                                      label: 'Upload de NF',
+                                                                      icon: FileCheck,
+                                                                      onAction: () => openInvoiceUpload(order.id),
+                                                                  },
+                                                                  ...order.next_statuses.map((statusOption, index) => ({
+                                                                      label: STATUS_CONFIG[statusOption].label,
+                                                                      icon: STATUS_CONFIG[statusOption].icon,
+                                                                      separatorBefore: index === 0,
+                                                                      onAction: () => void onStatusUpdate(order, statusOption),
+                                                                  })),
+                                                              ]
+                                                            : []),
                                                     ]}
                                                 />
                                             </td>

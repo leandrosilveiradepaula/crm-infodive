@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { SalesOrder } from '@/hooks/useSalesOrders';
+import type { OrderRecord } from '@/hooks/useSalesOrders';
 import { formatCurrency } from '@/utils/format';
 import { Clock, FileText, ShoppingBag, TrendingUp } from 'lucide-react';
 import {
@@ -27,7 +27,7 @@ import {
 } from './dashboard-metrics';
 
 interface DashboardTabProps {
-    orders: SalesOrder[];
+    orders: OrderRecord[];
     onNavigateToOrders: (filter?: string) => void;
 }
 

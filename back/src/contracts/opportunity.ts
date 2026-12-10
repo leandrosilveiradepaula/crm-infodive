@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { OrderBillingEntity, OrderStatus } from './sales';
+import type { OrderBillingEntity, OrderStatus } from './order';
 import { authorizeFileUploadInputSchema } from './stored-file';
 
 export const opportunityStageSchema = z.enum(['qualification', 'proposal', 'negotiation', 'won', 'lost']);

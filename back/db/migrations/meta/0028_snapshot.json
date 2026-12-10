@@ -1,5 +1,5 @@
 {
-  "id": "555b2f84-1d1c-4825-8d60-a01ae267e155",
+  "id": "84407134-df34-4eba-a7b5-d30a90c6838c",
   "prevId": "e10b3daf-c5c0-46d6-b6db-8bbe8b8db121",
   "version": "7",
   "dialect": "postgresql",
@@ -1474,15 +1474,6 @@
             "crm_migrator"
           ],
           "withCheck": "\"audit_events\".\"action\" = 'profile.identity_linked' AND \"audit_events\".\"entity\" = 'profiles'\n            AND \"audit_events\".\"entity_id\" = \"audit_events\".\"actor_id\"\n            AND \"audit_events\".\"before\" = '{\"auth_linked\":false,\"microsoft_linked\":false}'::jsonb\n            AND \"audit_events\".\"after\" = '{\"auth_linked\":true,\"microsoft_linked\":true}'::jsonb\n            AND EXISTS (SELECT 1 FROM public.profiles AS linked WHERE linked.id = \"audit_events\".\"actor_id\"\n                AND linked.organization_id = \"audit_events\".\"organization_id\" AND linked.status = 'active'\n                AND linked.auth_user_id IS NOT NULL AND linked.ms_oid IS NOT NULL)"
-        },
-        "audit_events_public_link_insert": {
-          "name": "audit_events_public_link_insert",
-          "as": "PERMISSIVE",
-          "for": "INSERT",
-          "to": [
-            "crm_migrator"
-          ],
-          "withCheck": "action = 'proposal.viewed' AND entity = 'proposals' AND EXISTS (\n        SELECT 1 FROM public.proposal_links link WHERE link.token_hash = NULLIF(current_setting('app.public_link_hash', true), '') AND link.proposal_id = audit_events.entity_id\n          AND link.organization_id = audit_events.organization_id AND link.created_by = audit_events.actor_id)"
         }
       },
       "checkConstraints": {
@@ -4080,15 +4071,6 @@
             "crm_app"
           ],
           "using": "\"deals\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin') AND \"deals\".\"stage\" IN ('qualification','proposal','negotiation')"
-        },
-        "deals_public_read": {
-          "name": "deals_public_read",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "crm_migrator"
-          ],
-          "using": "EXISTS (SELECT 1 FROM public.proposals proposal\n        JOIN public.proposal_links link ON link.proposal_id = proposal.id AND link.organization_id = proposal.organization_id\n        WHERE link.token_hash = NULLIF(current_setting('app.public_link_hash', true), '') AND proposal.deal_id = deals.id AND proposal.organization_id = deals.organization_id)"
         }
       },
       "checkConstraints": {
@@ -5252,190 +5234,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.proposal_links": {
-      "name": "proposal_links",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "NULLIF(current_setting('app.organization_id', true), '')::uuid"
-        },
-        "proposal_id": {
-          "name": "proposal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "token_hash": {
-          "name": "token_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "delivery_forecast": {
-          "name": "delivery_forecast",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now() + interval '30 days'"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "NULLIF(current_setting('app.user_id', true), '')::uuid"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "proposal_links_org_proposal_idx": {
-          "name": "proposal_links_org_proposal_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "proposal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "proposal_links_organization_id_organizations_id_fk": {
-          "name": "proposal_links_organization_id_organizations_id_fk",
-          "tableFrom": "proposal_links",
-          "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "proposal_links_created_by_profiles_id_fk": {
-          "name": "proposal_links_created_by_profiles_id_fk",
-          "tableFrom": "proposal_links",
-          "tableTo": "profiles",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "proposal_links_proposal_fk": {
-          "name": "proposal_links_proposal_fk",
-          "tableFrom": "proposal_links",
-          "tableTo": "proposals",
-          "columnsFrom": [
-            "organization_id",
-            "proposal_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "proposal_links_token_hash_unique": {
-          "name": "proposal_links_token_hash_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "token_hash"
-          ]
-        }
-      },
-      "policies": {
-        "proposal_links_read": {
-          "name": "proposal_links_read",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "crm_app"
-          ],
-          "using": "\"proposal_links\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (\n            SELECT 1 FROM public.proposals proposal WHERE proposal.id = \"proposal_links\".\"proposal_id\" AND proposal.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)"
-        },
-        "proposal_links_insert": {
-          "name": "proposal_links_insert",
-          "as": "PERMISSIVE",
-          "for": "INSERT",
-          "to": [
-            "crm_app"
-          ],
-          "withCheck": "\"proposal_links\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"proposal_links\".\"created_by\" = NULLIF(current_setting('app.user_id', true), '')::uuid\n            AND EXISTS (SELECT 1 FROM public.profiles profile WHERE profile.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n                AND profile.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND profile.status = 'active' AND profile.role IN ('admin','vendedor'))\n            AND EXISTS (SELECT 1 FROM public.proposals proposal WHERE proposal.id = \"proposal_links\".\"proposal_id\"\n                AND proposal.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND proposal.current_version = \"proposal_links\".\"version\"\n                AND proposal.status IN ('sent','viewed','signed'))"
-        },
-        "proposal_links_public_read": {
-          "name": "proposal_links_public_read",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "crm_migrator"
-          ],
-          "using": "token_hash = NULLIF(current_setting('app.public_link_hash', true), '')"
-        }
-      },
-      "checkConstraints": {
-        "proposal_links_hash_check": {
-          "name": "proposal_links_hash_check",
-          "value": "\"proposal_links\".\"token_hash\" ~ '^[a-f0-9]{64}$'"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.proposal_number_counters": {
       "name": "proposal_number_counters",
       "schema": "",
@@ -5712,15 +5510,6 @@
             "crm_app"
           ],
           "withCheck": "\"proposal_versions\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"proposal_versions\".\"created_by\" = NULLIF(current_setting('app.user_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles profile WHERE profile.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND profile.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND profile.status = 'active' AND profile.role IN ('admin','vendedor'))\n            AND EXISTS (SELECT 1 FROM public.proposals proposal JOIN public.deals deal ON deal.id = proposal.deal_id\n                WHERE proposal.id = \"proposal_versions\".\"proposal_id\" AND proposal.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND proposal.status = 'draft'\n                  AND proposal.current_version = \"proposal_versions\".\"version\" AND deal.stage IN ('qualification','proposal','negotiation'))"
-        },
-        "proposal_versions_public_read": {
-          "name": "proposal_versions_public_read",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "crm_migrator"
-          ],
-          "using": "EXISTS (SELECT 1 FROM public.proposal_links link WHERE link.token_hash = NULLIF(current_setting('app.public_link_hash', true), '')\n        AND link.proposal_id = proposal_versions.proposal_id AND link.version = proposal_versions.version\n        AND link.organization_id = proposal_versions.organization_id)"
         }
       },
       "checkConstraints": {
@@ -5982,25 +5771,6 @@
             "crm_app"
           ],
           "using": "\"proposals\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles profile WHERE profile.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND profile.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND profile.status = 'active' AND profile.role = 'admin') AND \"proposals\".\"status\" = 'draft' AND \"proposals\".\"sent_at\" IS NULL"
-        },
-        "proposals_public_viewed": {
-          "name": "proposals_public_viewed",
-          "as": "PERMISSIVE",
-          "for": "UPDATE",
-          "to": [
-            "crm_migrator"
-          ],
-          "using": "status = 'sent' AND EXISTS (SELECT 1 FROM public.proposal_links link WHERE link.token_hash = NULLIF(current_setting('app.public_link_hash', true), '')\n    AND link.proposal_id = proposals.id AND link.organization_id = proposals.organization_id)",
-          "withCheck": "status = 'viewed' AND EXISTS (SELECT 1 FROM public.proposal_links link WHERE link.token_hash = NULLIF(current_setting('app.public_link_hash', true), '')\n    AND link.proposal_id = proposals.id AND link.organization_id = proposals.organization_id)"
-        },
-        "proposals_public_read": {
-          "name": "proposals_public_read",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "crm_migrator"
-          ],
-          "using": "EXISTS (SELECT 1 FROM public.proposal_links link WHERE link.token_hash = NULLIF(current_setting('app.public_link_hash', true), '')\n    AND link.proposal_id = proposals.id AND link.organization_id = proposals.organization_id)"
         }
       },
       "checkConstraints": {
@@ -6167,34 +5937,6 @@
             "crm_app"
           ],
           "using": "scope = NULLIF(current_setting('app.rate_limit_scope', true), '')\n    AND key_hash = NULLIF(current_setting('app.rate_limit_key', true), '') AND expires_at <= statement_timestamp()"
-        },
-        "rate_limit_counters_public_link_insert": {
-          "name": "rate_limit_counters_public_link_insert",
-          "as": "PERMISSIVE",
-          "for": "INSERT",
-          "to": [
-            "crm_migrator"
-          ],
-          "withCheck": "scope = 'proposal_link' AND key_hash = NULLIF(current_setting('app.public_link_hash', true), '')"
-        },
-        "rate_limit_counters_public_link_update": {
-          "name": "rate_limit_counters_public_link_update",
-          "as": "PERMISSIVE",
-          "for": "UPDATE",
-          "to": [
-            "crm_migrator"
-          ],
-          "using": "scope = 'proposal_link' AND key_hash = NULLIF(current_setting('app.public_link_hash', true), '')",
-          "withCheck": "scope = 'proposal_link' AND key_hash = NULLIF(current_setting('app.public_link_hash', true), '')"
-        },
-        "rate_limit_counters_public_link_read": {
-          "name": "rate_limit_counters_public_link_read",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "crm_migrator"
-          ],
-          "using": "scope = 'proposal_link' AND key_hash = NULLIF(current_setting('app.public_link_hash', true), '')"
         }
       },
       "checkConstraints": {
@@ -6432,6 +6174,24 @@
             "crm_app"
           ],
           "withCheck": "\"sales_order_items\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.sales_orders parent\n        JOIN public.deals deal ON deal.id = parent.deal_id AND deal.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n        WHERE parent.id = \"sales_order_items\".\"sales_order_id\" AND parent.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND parent.created_by = NULLIF(current_setting('app.user_id', true), '')::uuid\n        AND deal.stage = 'won' AND (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('admin')) OR (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('vendedor')) AND deal.owner_id = NULLIF(current_setting('app.user_id', true), '')::uuid)))"
+        },
+        "sales_order_items_manual_insert": {
+          "name": "sales_order_items_manual_insert",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "crm_app"
+          ],
+          "withCheck": "\"sales_order_items\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.sales_orders parent WHERE parent.id = \"sales_order_items\".\"sales_order_id\"\n        AND parent.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND parent.is_manual AND parent.status = 'pedido_gerado') AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('admin'))"
+        },
+        "sales_order_items_draft_delete": {
+          "name": "sales_order_items_draft_delete",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"sales_order_items\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.sales_orders parent WHERE parent.id = \"sales_order_items\".\"sales_order_id\"\n        AND parent.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND parent.is_manual AND parent.status = 'pedido_gerado') AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('admin'))"
         }
       },
       "checkConstraints": {
@@ -6510,6 +6270,32 @@
           "notNull": true,
           "default": "NULLIF(current_setting('app.user_id', true), '')::uuid"
         },
+        "is_manual": {
+          "name": "is_manual",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "billed_at": {
+          "name": "billed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "delivered_at": {
+          "name": "delivered_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -6543,7 +6329,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"sales_orders\".\"deal_id\" IS NOT NULL AND \"sales_orders\".\"distributor_id\" IS NOT NULL",
+          "where": "\"sales_orders\".\"deal_id\" IS NOT NULL AND \"sales_orders\".\"distributor_id\" IS NOT NULL AND NOT \"sales_orders\".\"is_manual\"",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -6559,7 +6345,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"sales_orders\".\"deal_id\" IS NOT NULL AND \"sales_orders\".\"distributor_id\" IS NULL",
+          "where": "\"sales_orders\".\"deal_id\" IS NOT NULL AND \"sales_orders\".\"distributor_id\" IS NULL AND NOT \"sales_orders\".\"is_manual\"",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -6674,7 +6460,35 @@
           "to": [
             "crm_app"
           ],
-          "withCheck": "\"sales_orders\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"sales_orders\".\"created_by\" = NULLIF(current_setting('app.user_id', true), '')::uuid AND \"sales_orders\".\"status\" = 'pedido_gerado' AND EXISTS (SELECT 1 FROM public.deals deal WHERE deal.id = \"sales_orders\".\"deal_id\"\n        AND deal.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND deal.stage = 'won'\n        AND (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('admin')) OR (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('vendedor')) AND deal.owner_id = NULLIF(current_setting('app.user_id', true), '')::uuid))) AND (\"sales_orders\".\"distributor_id\" IS NULL OR EXISTS (\n        SELECT 1 FROM public.accounts account WHERE account.id = \"sales_orders\".\"distributor_id\" AND account.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid))"
+          "withCheck": "\"sales_orders\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"sales_orders\".\"created_by\" = NULLIF(current_setting('app.user_id', true), '')::uuid AND \"sales_orders\".\"status\" = 'pedido_gerado' AND NOT \"sales_orders\".\"is_manual\"\n                AND EXISTS (SELECT 1 FROM public.deals deal WHERE deal.id = \"sales_orders\".\"deal_id\"\n        AND deal.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND deal.stage = 'won'\n        AND (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('admin')) OR (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('vendedor')) AND deal.owner_id = NULLIF(current_setting('app.user_id', true), '')::uuid))) AND (\"sales_orders\".\"distributor_id\" IS NULL OR EXISTS (\n        SELECT 1 FROM public.accounts account WHERE account.id = \"sales_orders\".\"distributor_id\" AND account.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid))"
+        },
+        "sales_orders_manual_insert": {
+          "name": "sales_orders_manual_insert",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "crm_app"
+          ],
+          "withCheck": "\"sales_orders\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"sales_orders\".\"created_by\" = NULLIF(current_setting('app.user_id', true), '')::uuid AND \"sales_orders\".\"status\" = 'pedido_gerado' AND \"sales_orders\".\"is_manual\"\n                AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('admin')) AND (\"sales_orders\".\"deal_id\" IS NULL OR EXISTS (\n        SELECT 1 FROM public.deals deal WHERE deal.id = \"sales_orders\".\"deal_id\" AND deal.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)) AND (\"sales_orders\".\"distributor_id\" IS NULL OR EXISTS (\n        SELECT 1 FROM public.accounts account WHERE account.id = \"sales_orders\".\"distributor_id\" AND account.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid))"
+        },
+        "sales_orders_lifecycle_update": {
+          "name": "sales_orders_lifecycle_update",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"sales_orders\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('admin', 'operacoes'))",
+          "withCheck": "\"sales_orders\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('admin', 'operacoes'))"
+        },
+        "sales_orders_draft_delete": {
+          "name": "sales_orders_draft_delete",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"sales_orders\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('admin')) AND \"sales_orders\".\"is_manual\" AND \"sales_orders\".\"status\" = 'pedido_gerado'"
         }
       },
       "checkConstraints": {
@@ -6689,6 +6503,10 @@
         "sales_orders_total_check": {
           "name": "sales_orders_total_check",
           "value": "\"sales_orders\".\"total\" >= 0"
+        },
+        "sales_orders_revision_check": {
+          "name": "sales_orders_revision_check",
+          "value": "\"sales_orders\".\"revision\" > 0"
         }
       },
       "isRLSEnabled": false
@@ -7147,15 +6965,6 @@
           ],
           "using": "\"stored_files\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid\n                AND EXISTS (\n                    SELECT 1 FROM public.profiles AS actor\n                    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n                      AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n                      AND actor.status = 'active'\n                )",
           "withCheck": "\"stored_files\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid\n                AND (\"stored_files\".\"deleted_by\" IS NULL OR \"stored_files\".\"deleted_by\" = NULLIF(current_setting('app.user_id', true), '')::uuid)\n                AND (\"stored_files\".\"status\" <> 'deleted' OR EXISTS (\n                    SELECT 1 FROM public.profiles AS actor\n                    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n                      AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n                      AND actor.status = 'active' AND actor.role = 'admin'\n                ))\n                AND EXISTS (\n                    SELECT 1 FROM public.profiles AS actor\n                    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n                      AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n                      AND actor.status = 'active'\n                )"
-        },
-        "stored_files_public_logo_read": {
-          "name": "stored_files_public_logo_read",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "crm_migrator"
-          ],
-          "using": "entity_type = 'organization' AND status = 'active' AND EXISTS (\n        SELECT 1 FROM public.proposal_versions version\n        JOIN public.proposal_links link ON link.proposal_id = version.proposal_id AND link.version = version.version\n        WHERE link.token_hash = NULLIF(current_setting('app.public_link_hash', true), '') AND version.organization_id = stored_files.organization_id\n          AND version.brand ->> 'logo_file_id' = stored_files.id::text)"
         }
       },
       "checkConstraints": {

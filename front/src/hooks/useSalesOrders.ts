@@ -1,68 +1,35 @@
 import { useState, useCallback } from 'react';
-import { getSalesOrders, createSalesOrder as createSalesOrderAction, updateSalesOrder as updateSalesOrderAction } from '@/api-clients/sales';
+import { getSalesOrders, updateSalesOrderStatus } from '@/api-clients/sales';
 import { toast } from 'sonner';
-import type {
-    SalesOrder,
-    SalesOrderItem,
-    SalesOrderInstallment,
-    OrderStatus,
-    CommissionStatus,
-} from '@crm/back/contracts/sales';
+import type { OrderRecord, OrderStatus } from '@crm/back/contracts/order';
 
-export type {
-    SalesOrder,
-    SalesOrderItem,
-    SalesOrderInstallment,
-    OrderStatus,
-    CommissionStatus,
-};
+export type { OrderRecord, OrderStatus };
+
+const messageOf = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
 
 export const useSalesOrders = () => {
     const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    const [readError,setReadError]=useState<string|null>(null);
+    const [readError, setReadError] = useState<string | null>(null);
 
     const fetchSalesOrders = useCallback(async (dealId?: string) => {
         setLoading(true);
         setReadError(null);
         try {
-            const result = await getSalesOrders(dealId);
-            if (!result.success) throw new Error(result.error);
-            return result.data as SalesOrder[];
-        } catch {
-            setReadError('Não foi possível confirmar a lista de vendas.');
+            return await getSalesOrders(dealId);
+        } catch (error) {
+            setReadError(messageOf(error, 'Não foi possível carregar os pedidos.'));
             return null;
         } finally {
             setLoading(false);
         }
     }, []);
 
-    const createSalesOrder = async (order: Partial<SalesOrder>, items: Partial<SalesOrderItem>[]) => {
+    const updateOrderStatus = async (order: OrderRecord, status: OrderStatus) => {
         setLoading(true);
         try {
-            const result = await createSalesOrderAction(order, items);
-            if (!result.success) throw new Error(result.error);
-            return result.data;
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Erro ao criar pedido';
-            setError(message);
-            toast.error(message);
-            return null;
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const updateSalesOrder = async (id: string, updates: Partial<SalesOrder>) => {
-        setLoading(true);
-        try {
-            const result = await updateSalesOrderAction(id, updates);
-            if (!result.success) throw new Error(result.error);
-            return result.data;
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Erro ao atualizar pedido';
-            setError(message);
-            toast.error(message);
+            return await updateSalesOrderStatus(order.id, { revision: order.revision, status });
+        } catch (error) {
+            toast.error(messageOf(error, 'Não foi possível atualizar o pedido.'));
             return null;
         } finally {
             setLoading(false);
@@ -76,23 +43,13 @@ export const useSalesOrders = () => {
             const result = await updateInstallmentStatusAction(installmentId, status);
             if (!result.success) throw new Error(result.error);
             return true;
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Erro ao atualizar parcela';
-            setError(message);
-            toast.error(message);
+        } catch (error) {
+            toast.error(messageOf(error, 'Erro ao atualizar parcela'));
             return false;
         } finally {
             setLoading(false);
         }
     };
 
-    return {
-        fetchSalesOrders,
-        createSalesOrder,
-        updateSalesOrder,
-        updateInstallment,
-        loading,
-        readError,
-        error
-    };
+    return { fetchSalesOrders, updateOrderStatus, updateInstallment, loading, readError };
 };
