@@ -3,10 +3,10 @@
 import React from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PROPOSAL_STATUS } from '@/lib/constants';
-import { Zap, Download, Send, ExternalLink, FileText, Loader2 } from 'lucide-react';
+import { Zap, Download, Send, FileText, Loader2 } from 'lucide-react';
 import type { Proposal } from '@/types/proposal';
+import type { ChangeProposalStatusInput } from '@crm/back/contracts/proposal-document';
 
 interface StatusInfo {
     label: string;
@@ -18,12 +18,12 @@ interface ViewProposalActionsTabProps {
     generatingPdf: boolean;
     generatingPpt: boolean;
     generatingDocx: boolean;
-    onCopyLink: () => void;
+    onNewVersion: () => void;
     onSend: () => void;
     onDownloadPdf: () => void;
     onDownloadDocx: () => void;
     onDownloadPpt: () => void;
-    onUpdateStatus: (id: string, updates: Partial<Proposal> & Record<string, unknown>) => Promise<void>;
+    onUpdateStatus: (id: string, change: ChangeProposalStatusInput) => Promise<void>;
     getStatusInfo: (status: string) => StatusInfo;
 }
 
@@ -32,7 +32,7 @@ export const ViewProposalActionsTab: React.FC<ViewProposalActionsTabProps> = ({
     generatingPdf,
     generatingPpt,
     generatingDocx,
-    onCopyLink,
+    onNewVersion,
     onSend,
     onDownloadPdf,
     onDownloadDocx,
@@ -41,49 +41,44 @@ export const ViewProposalActionsTab: React.FC<ViewProposalActionsTabProps> = ({
     getStatusInfo,
 }) => {
     const isExporting = generatingPdf || generatingPpt || generatingDocx;
+    const isSigned = proposal.status === PROPOSAL_STATUS.SIGNED;
+    const wasSent = proposal.status === PROPOSAL_STATUS.SENT || proposal.status === PROPOSAL_STATUS.VIEWED;
+    const acceptance = proposal.signed_source === 'manual' ? 'Aceite manual' : 'Assinada';
+
+    const changeStatus = async (status: 'rejected' | 'signed') => {
+        try {
+            await onUpdateStatus(proposal.id, { status, revision: proposal.revision ?? 0 });
+            toast.success(status === 'signed' ? 'Aceite manual registrado.' : 'Proposta marcada como recusada.');
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Erro ao atualizar proposta');
+        }
+    };
 
     return (
         <div className="max-w-2xl mx-auto space-y-6">
-            {/* Link de Apresentação */}
-            <div className="bg-white p-6 rounded-[var(--radius-panel)] border border-border shadow-control-ui">
+            {/* Release to the client */}
+            <div className="bg-card p-6 rounded-[var(--radius-panel)] border border-border shadow-control-ui">
                 <div className="flex items-start gap-4 mb-4">
                     <div className="h-10 w-10 shrink-0 rounded-[var(--radius-panel)] bg-primary/10 text-primary flex items-center justify-center">
-                        <ExternalLink className="h-5 w-5" />
+                        <Send aria-hidden="true" className="h-5 w-5" />
                     </div>
                     <div>
-                        <h3 className="text-body-ui font-bold text-foreground ds-case-default tracking-normal">Apresentação Pública</h3>
-                        <p className="text-body-ui text-muted-foreground mt-1">Gerencie o acesso do cliente à proposta digital.</p>
+                        <h3 className="text-body-ui font-bold text-foreground">Envio ao cliente</h3>
+                        <p className="text-body-ui text-muted-foreground mt-1">O link público para o cliente ainda não está disponível. Envie o documento exportado.</p>
                     </div>
                 </div>
-
-                {proposal.public_token ? (
-                    <div className="bg-muted inline-flex items-center h-10 px-3 rounded-[var(--radius-panel)] w-full mb-4 focus-within:ring-2 focus-within:ring-primary/20 border border-border">
-                        <span className="text-muted-foreground truncate flex-1 text-body-ui font-mono mr-3">
-                            {window.location.origin}/proposals/public/{proposal.public_token}
-                        </span>
-                        <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={onCopyLink}
-                            className="shrink-0 h-7 text-metadata-ui font-bold ds-case-default tracking-normal text-primary hover:bg-primary/10 hover:text-primary"
-                        >
-                            Copiar Link
+                <div className="flex flex-col md:flex-row gap-2">
+                    <Button onClick={onSend} className="flex-1" disabled={proposal.status !== PROPOSAL_STATUS.DRAFT}>
+                        <Send aria-hidden="true" className="w-4 h-4 mr-2" />
+                        Liberar para o Cliente
+                    </Button>
+                    {!isSigned && (
+                        <Button onClick={onNewVersion} variant="outline" className="flex-1">
+                            <FileText aria-hidden="true" className="w-4 h-4 mr-2" />
+                            Editar (nova versão)
                         </Button>
-                    </div>
-                ) : (
-                    <div className="bg-primary/10 border border-primary/20 p-4 rounded-[var(--radius-panel)] mb-4 text-body-ui text-primary font-medium">
-                        A proposta não possui um link de apresentação pública ativo. Ela deve ser marcada como enviada para gerar o link.
-                    </div>
-                )}
-
-                <Button
-                    onClick={onSend}
-                    className="w-full bg-primary hover:bg-primary/90 text-white font-bold tracking-normal h-12 shadow-overlay-ui shadow-primary/20"
-                    disabled={proposal.status === PROPOSAL_STATUS.SENT || proposal.status === PROPOSAL_STATUS.SIGNED}
-                >
-                    <Send className="w-4 h-4 mr-2" />
-                    Liberar para o Cliente
-                </Button>
+                    )}
+                </div>
             </div>
 
             {/* Download Actions */}
@@ -129,48 +124,21 @@ export const ViewProposalActionsTab: React.FC<ViewProposalActionsTabProps> = ({
             </div>
 
             {/* Status Control */}
-            <div className="bg-white p-6 rounded-[var(--radius-panel)] border border-border shadow-control-ui">
-                <div className="space-y-3">
-                    <label className="text-metadata-ui ds-case-default font-bold text-muted-foreground tracking-normal px-1 flex items-center gap-2">
-                        <div className="h-1 w-1 bg-muted rounded-full" />
-                        Controle de Status
-                    </label>
-                    <Select
-                        value={proposal.status}
-                        onValueChange={async (newStatus) => {
-                            try {
-                                await onUpdateStatus(proposal.id, { status: newStatus as Proposal['status'] });
-                                toast.success(`Status atualizado para ${getStatusInfo(newStatus).label}`);
-                            } catch (error) {
-                                toast.error(error instanceof Error ? error.message : 'Erro ao atualizar proposta');
-                            }
-                        }}
-                    >
-                        <SelectTrigger
-                            className={`w-full h-12 rounded-[var(--radius-panel)] transition-all duration-300 border shadow-control-ui hover:shadow-card-ui ${proposal.status === PROPOSAL_STATUS.SIGNED ? 'bg-success/5 border-success/20 text-success font-bold' :
-                                proposal.status === PROPOSAL_STATUS.REJECTED ? 'bg-destructive/5 border-destructive/20 text-destructive font-bold' :
-                                    proposal.status === PROPOSAL_STATUS.SENT ? 'bg-primary/5 border-primary/20 text-primary font-bold' :
-                                        'bg-card border-border text-foreground hover:bg-muted font-bold'
-                                }`}
-                        >
-                            <div className="flex items-center gap-3">
-                                <div className={`h-2.5 w-2.5 rounded-full ring-2 ring-white shadow-control-ui ${proposal.status === PROPOSAL_STATUS.SIGNED ? 'bg-success' :
-                                    proposal.status === PROPOSAL_STATUS.REJECTED ? 'bg-destructive' :
-                                        proposal.status === PROPOSAL_STATUS.SENT ? 'bg-primary' :
-                                            'bg-muted'
-                                    }`} />
-                                <SelectValue placeholder="Selecione o Status" />
-                            </div>
-                        </SelectTrigger>
-                        <SelectContent className="font-bold">
-                            <SelectItem value={PROPOSAL_STATUS.DRAFT} className="text-muted-foreground ds-case-default text-metadata-ui">Draft (Rascunho)</SelectItem>
-                            <SelectItem value={PROPOSAL_STATUS.SENT} className="text-primary ds-case-default text-metadata-ui">Enviada</SelectItem>
-                            <SelectItem value={PROPOSAL_STATUS.VIEWED} className="text-stage-proposal ds-case-default text-metadata-ui">Visualizada</SelectItem>
-                            <SelectItem value={PROPOSAL_STATUS.SIGNED} className="text-success ds-case-default text-metadata-ui">Assinada (Aceite Manual)</SelectItem>
-                            <SelectItem value={PROPOSAL_STATUS.REJECTED} className="text-destructive ds-case-default text-metadata-ui">Rejeitada</SelectItem>
-                        </SelectContent>
-                    </Select>
-                </div>
+            <div className="bg-card p-6 rounded-[var(--radius-panel)] border border-border shadow-control-ui space-y-3">
+                <h3 className="text-body-ui font-bold text-foreground">Situação: {isSigned ? acceptance : getStatusInfo(proposal.status).label}</h3>
+                {isSigned ? (
+                    <p className="text-body-ui text-muted-foreground">Proposta assinada não pode ser alterada. Para renegociar, crie uma nova proposta.</p>
+                ) : proposal.status !== PROPOSAL_STATUS.REJECTED && (
+                    <>
+                        <p className="text-body-ui text-muted-foreground">O aceite manual registra seu usuário e bloqueia novas alterações.</p>
+                        <div className="flex flex-col md:flex-row gap-2">
+                            <Button onClick={() => changeStatus('signed')} variant="outline" className="flex-1">Registrar aceite manual</Button>
+                            {wasSent && (
+                                <Button onClick={() => changeStatus('rejected')} variant="outline" className="flex-1">Marcar como recusada</Button>
+                            )}
+                        </div>
+                    </>
+                )}
             </div>
         </div>
     );

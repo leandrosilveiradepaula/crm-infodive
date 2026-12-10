@@ -10,9 +10,10 @@ import {
     updateDealStage,
     getAccounts,
     getAccountContacts,
-    deleteProposal,
-    updateProposal,
 } from '@/api-clients/pipeline';
+import { changeProposalStatus, deleteProposal } from '@/api-clients/proposals';
+import type { ChangeProposalStatusInput } from '@crm/back/contracts/proposal-document';
+import { toProposalView } from '@crm/back/contracts/proposal-view';
 import { useDeals } from '@/hooks/useDeals';
 
 export const DEAL_STAGE_OPTIONS = [
@@ -283,19 +284,18 @@ export function useDealModalController({
 
     const handleDeleteProposal = async (id: string) => {
         try {
-            await deleteProposal(id);
+            await deleteProposal(id, focusedProposal?.revision ?? 0);
             toast.success('Proposta excluída com sucesso');
             setShowViewProposalModal(false);
             setFocusedProposal(null);
             setProposalsRefreshKey((prev) => prev + 1);
-        } catch {
-            toast.error('Erro ao excluir proposta');
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Erro ao excluir proposta');
         }
     };
 
-    const handleUpdateProposalStatus = async (id: string, updates: Partial<Proposal> & Record<string, unknown>) => {
-        const confirmed = await updateProposal(id, updates);
-        if (!confirmed || confirmed.id !== id) throw new Error('Atualização não confirmada.');
+    const handleUpdateProposalStatus = async (id: string, change: ChangeProposalStatusInput) => {
+        const confirmed = toProposalView(await changeProposalStatus(id, change));
         setFocusedProposal((prev) => (prev?.id === id ? { ...prev, ...confirmed } : prev));
         setProposalsRefreshKey((prev) => prev + 1);
     };

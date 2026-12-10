@@ -1,14 +1,15 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import type React from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import type { Deal } from '@/types/deal';
 import type { ProposalEditorState, SectionDef } from '@/hooks/useProposalEditorState';
+import type { ProposalContent } from '@crm/back/contracts/proposal-document';
+import { downloadProposalPdf, saveProposal } from '@/api-clients/proposals';
 import { useProposalPpt } from '@/hooks/useProposalPpt';
 import { useProposalDocx } from '@/hooks/useProposalDocx';
-import { getOrganizationTheme } from '@/api-clients/theme';
 
 interface ExportRefs {
     coverRef: React.RefObject<HTMLDivElement | null>;
@@ -21,93 +22,79 @@ interface ExportRefs {
     customNotesRef: React.RefObject<HTMLDivElement | null>;
 }
 
+export interface EditedProposal {
+    id: string;
+    revision: number;
+}
+
 interface UseProposalSaveParams {
     deal: Deal;
+    proposal: EditedProposal | null;
     state: ProposalEditorState;
     activeSections: SectionDef[];
     setGenerating: (value: boolean) => void;
     exportRefs: ExportRefs;
 }
 
-export function useProposalSave({
-    deal,
-    state,
-    activeSections,
-    setGenerating,
-    exportRefs,
-}: UseProposalSaveParams) {
-    const router = useRouter();
-    const [orgTheme, setOrgTheme] = useState<{ theme_primary: string | null; theme_accent: string | null }>({
-        theme_primary: null,
-        theme_accent: null,
-    });
-    const [isSaving, setIsSaving] = useState(false);
+function toContent(state: ProposalEditorState, activeSections: SectionDef[]): ProposalContent {
+    return {
+        activeSections: activeSections.map((section) => section.id),
+        editableTexts: state.editableTexts,
+        config: state.config,
+        aiSummary: state.aiSummary || undefined,
+        objectives: state.objectives.length ? state.objectives : undefined,
+        simplifiedProductNames: Object.keys(state.simplifiedProductNames).length ? state.simplifiedProductNames : undefined,
+        softwareHighlights: state.softwareHighlights.length ? state.softwareHighlights : undefined,
+        benefitTiles: state.benefitTiles.length ? state.benefitTiles : undefined,
+    };
+}
 
-    useEffect(() => {
-        getOrganizationTheme().then(setOrgTheme);
-    }, []);
+export function useProposalSave({ deal, proposal, state, activeSections, setGenerating, exportRefs }: UseProposalSaveParams) {
+    const router = useRouter();
+    const [isSaving, setIsSaving] = useState(false);
+    // After the first save, the following ones are new versions of the same Proposal.
+    const edited = useRef<EditedProposal | null>(proposal);
 
     const { generatingPpt, handleDownloadPpt } = useProposalPpt();
     const { generatingDocx, handleDownloadDocx } = useProposalDocx();
 
+    const persist = useCallback(async () => {
+        const content = toContent(state, activeSections);
+        const saved = await saveProposal(edited.current
+            ? { mode: 'new_version', proposal_id: edited.current.id, revision: edited.current.revision, content }
+            : { mode: 'create', deal_id: deal.id, content });
+        edited.current = { id: saved.id, revision: saved.revision };
+        return saved;
+    }, [deal.id, state, activeSections]);
+
     const handleSave = useCallback(async () => {
         setIsSaving(true);
         try {
-            const response = await fetch('/api/proposals/save-draft', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    dealId: deal.id,
-                    activeSections: activeSections.map((s) => s.id),
-                    editableTexts: state.editableTexts,
-                    config: state.config,
-                    aiSummary: state.aiSummary || undefined,
-                }),
-            });
-            if (!response.ok) {
-                const errorData = await response.json();
-                throw new Error(errorData.details || errorData.error || 'Erro ao salvar');
-            }
-            toast.success('Rascunho salvo!');
+            const saved = await persist();
+            toast.success(`${saved.number} salva (versão ${saved.current_version}).`);
         } catch (error) {
             toast.error(error instanceof Error ? error.message : 'Erro ao salvar rascunho');
         } finally {
             setIsSaving(false);
         }
-    }, [deal.id, activeSections, state]);
+    }, [persist]);
 
     const handleGenerate = useCallback(async () => {
         setGenerating(true);
+        let savedNumber: string | null = null;
         try {
-            const response = await fetch('/api/proposals/generate-pdf', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    dealId: deal.id,
-                    activeSections: activeSections.map((s) => s.id),
-                    editableTexts: state.editableTexts,
-                    config: state.config,
-                    aiSummary: state.aiSummary || undefined,
-                }),
-            });
-            if (!response.ok) throw new Error((await response.json()).error || 'Erro ao gerar PDF');
-            const blob = await response.blob();
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `proposta-${response.headers.get('X-Proposal-Number') || 'draft'}.pdf`;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            window.URL.revokeObjectURL(url);
+            const saved = await persist();
+            savedNumber = saved.number;
+            await downloadProposalPdf(saved.id, saved.current_version, `proposta-${saved.number}.pdf`);
             toast.success('PDF gerado com sucesso!');
             setTimeout(() => router.push(`/pipeline?dealId=${deal.id}&tab=proposals`), 1500);
         } catch (error) {
-            toast.error(error instanceof Error ? error.message : 'Erro ao gerar proposta');
+            const reason = error instanceof Error ? error.message : 'Erro ao gerar proposta';
+            toast.error(savedNumber ? `${savedNumber} foi salva, mas o PDF falhou: ${reason}` : reason);
         } finally {
             setGenerating(false);
         }
-    }, [deal.id, activeSections, state, setGenerating, router]);
+    }, [deal.id, persist, setGenerating, router]);
 
     const handleGeneratePpt = useCallback(async () => {
         handleDownloadPpt(
@@ -147,7 +134,6 @@ export function useProposalSave({
     }, [deal, state, activeSections, handleDownloadDocx]);
 
     return {
-        orgTheme,
         isSaving,
         generatingPpt,
         generatingDocx,
