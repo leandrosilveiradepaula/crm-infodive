@@ -84,6 +84,8 @@ Para verificar: `supabase migration list --linked` ou `select version from supab
 
 > **História 6.3 — Itens da Oportunidade:** `0019_opportunity_items` cria `public.opportunity_items` com FORCE RLS pelo escopo da Oportunidade, grants por coluna e gatilho de ator. A API bloqueia a Oportunidade, verifica a revisão, calcula preço e total e grava auditoria na mesma transação. Cada Item guarda o câmbio informado no cadastro. A migração dos Itens legados fica para o cutover do Épico 11.
 
+> **História 10.3 — Atividades e lembretes:** a migration de Atividades cria `activities` e `activity_reminders` com RLS para `crm_app`. Uma atividade pode ser avulsa ou ter um Lead ou uma Oportunidade, com exclusão do registro pai bloqueada enquanto houver atividade vinculada. O dono original é preservado no arquivamento. Lembretes são avaliados em TypeScript e expiram em 24 horas. A aplicação usa a base nova e deixa de chamar `crm_activity_recommendations` e `crm_resolve_activity_recommendation`.
+
 Só um humano faz isso, numa janela combinada:
 
 1. Backup: `supabase db dump`. Ele não inclui `auth` nem `storage`, e não há PITR no plano atual.

@@ -39,7 +39,7 @@ type OperationDefinition<TSchema extends z.ZodType<unknown[]>> = {
 /** Temporary compatibility owned by the indicated domain stories. Remove each
  * entry when that domain declares its contracts; new domains require schemas. */
 const legacyDomainOwners: Readonly<Record<string, string>> = {
-    activities: 'Story 10.3', contacts: 'Story 5.2', theme: 'Story 4.5',
+    contacts: 'Story 5.2', theme: 'Story 4.5',
     goals: 'Epic 9',
     dashboard: 'Story 10.1', pipeline: 'Epic 6',
     settings: 'Stories 4.4/4.5', reports: 'Story 10.2', customers: 'Story 5.1',

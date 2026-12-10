@@ -1,0 +1,126 @@
+import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
+import type { ActorTransaction } from "../db/actor";
+import { activities, activityReminders, leads, opportunities, profiles } from "../db/schema";
+import { OPEN_OPPORTUNITY_STAGES } from "../domain/opportunity";
+
+const organization = sql`NULLIF(current_setting('app.organization_id', true), '')::uuid`;
+const openStatuses = ["pending", "in_progress"] as const;
+
+export function listActivities(tx: ActorTransaction, options: { dealId?: string; upcoming?: boolean }) {
+    const query = tx.select({ activity: activities, dealTitle: opportunities.title, leadName: leads.company, ownerName: profiles.name })
+        .from(activities)
+        .leftJoin(opportunities, and(eq(activities.deal_id, opportunities.id), eq(opportunities.organization_id, organization)))
+        .leftJoin(leads, and(eq(activities.lead_id, leads.id), eq(leads.organization_id, organization)))
+        .innerJoin(profiles, and(eq(activities.owner_id, profiles.id), eq(profiles.organization_id, organization)))
+        .where(and(eq(activities.organization_id, organization),
+            options.dealId ? eq(activities.deal_id, options.dealId) : undefined,
+            options.upcoming ? inArray(activities.status, openStatuses) : undefined))
+        .orderBy(asc(activities.due_date), asc(activities.due_time), asc(activities.id));
+    return options.upcoming ? query.limit(10) : query;
+}
+
+export function listLinks(tx: ActorTransaction) {
+    return Promise.all([
+        tx.select({ id: leads.id, title: leads.company }).from(leads).where(eq(leads.organization_id, organization)).orderBy(leads.company, leads.id),
+        tx.select({ id: opportunities.id, title: opportunities.title }).from(opportunities)
+            .where(eq(opportunities.organization_id, organization)).orderBy(opportunities.title, opportunities.id),
+    ]);
+}
+
+export async function linkExists(tx: ActorTransaction, leadId: string | null, dealId: string | null) {
+    if (leadId) return (await tx.select({ id: leads.id }).from(leads)
+        .where(and(eq(leads.id, leadId), eq(leads.organization_id, organization)))).length === 1;
+    if (dealId) return (await tx.select({ id: opportunities.id }).from(opportunities)
+        .where(and(eq(opportunities.id, dealId), eq(opportunities.organization_id, organization)))).length === 1;
+    return true;
+}
+
+function activityById(id: string) {
+    return and(eq(activities.id, id), eq(activities.organization_id, organization));
+}
+
+export async function lockActivity(tx: ActorTransaction, id: string) {
+    const [row] = await tx.select().from(activities).where(activityById(id)).for("no key update");
+    return row;
+}
+
+type NewActivity = Pick<typeof activities.$inferInsert, 'owner_id' | 'lead_id' | 'deal_id'
+    | 'title' | 'description' | 'type' | 'priority' | 'status' | 'due_date' | 'due_time' | 'location' | 'source' | 'completed_at'>;
+
+export async function insertActivity(tx: ActorTransaction, values: NewActivity) {
+    // Drizzle includes every column with DEFAULT. Explicit columns keep the INSERT within the app grants.
+    const result = await tx.execute<{ id: string }>(sql`INSERT INTO ${activities}
+        (owner_id, lead_id, deal_id, title, description, type, priority, status, due_date, due_time, location, source, completed_at)
+        VALUES (
+            COALESCE(${values.owner_id ?? null}::uuid, NULLIF(current_setting('app.user_id', true), '')::uuid),
+            ${values.lead_id ?? null}, ${values.deal_id ?? null}, ${values.title}, ${values.description ?? ''}, ${values.type},
+            ${values.priority ?? 'medium'}, ${values.status ?? 'pending'}, ${values.due_date ?? null},
+            ${values.due_time ?? null}, ${values.location ?? ''}, ${values.source ?? 'manual'},
+            ${values.completed_at?.toISOString() ?? null}
+        ) RETURNING id`);
+    const [row] = await tx.select().from(activities).where(activityById(result.rows[0].id));
+    return row;
+}
+
+export async function updateActivity(tx: ActorTransaction, id: string, values: Partial<typeof activities.$inferInsert>) {
+    const [row] = await tx.update(activities).set(values).where(activityById(id)).returning();
+    return row;
+}
+
+export async function deleteActivity(tx: ActorTransaction, id: string) {
+    const [row] = await tx.delete(activities).where(activityById(id)).returning({ id: activities.id });
+    return row;
+}
+
+export function reminderOpportunities(tx: ActorTransaction, dealId: string | undefined, lock: boolean) {
+    const query = tx.select({ deal: opportunities, ownerStatus: profiles.status, ownerRole: profiles.role }).from(opportunities)
+        .innerJoin(profiles, and(eq(profiles.id, opportunities.owner_id), eq(profiles.organization_id, organization)))
+        .where(and(eq(opportunities.organization_id, organization),
+            dealId ? eq(opportunities.id, dealId) : inArray(opportunities.stage, OPEN_OPPORTUNITY_STAGES)))
+        .orderBy(opportunities.id);
+    if (!lock) return query;
+    return query.limit(dealId ? 1 : 501).for("no key update", { of: opportunities });
+}
+
+export function pendingReminders(tx: ActorTransaction, now: Date, dealId?: string) {
+    return tx.select().from(activityReminders).where(and(
+        eq(activityReminders.organization_id, organization), eq(activityReminders.status, "pending"),
+        gt(activityReminders.expires_at, now), dealId ? eq(activityReminders.deal_id, dealId) : undefined,
+    )).orderBy(activityReminders.expires_at, activityReminders.id);
+}
+
+export function openReminderActivities(tx: ActorTransaction, dealId?: string) {
+    return tx.select({ dealId: activities.deal_id, ownerId: activities.owner_id }).from(activities)
+        .where(and(eq(activities.organization_id, organization), eq(activities.source, "reminder"),
+            inArray(activities.status, openStatuses), dealId ? eq(activities.deal_id, dealId) : undefined));
+}
+
+type NewReminder = Pick<typeof activityReminders.$inferInsert, 'owner_id' | 'deal_id' | 'rule' | 'rule_day' | 'expires_at'>;
+
+export async function insertReminders(tx: ActorTransaction, rows: NewReminder[]) {
+    if (!rows.length) return [];
+    const values = rows.map((row) => sql`(${row.owner_id}, ${row.deal_id}, ${row.rule},
+        ${row.rule_day}, ${row.expires_at.toISOString()})`);
+    const result = await tx.execute<{ id: string }>(sql`INSERT INTO ${activityReminders}
+        (owner_id, deal_id, rule, rule_day, expires_at) VALUES ${sql.join(values, sql`, `)}
+        ON CONFLICT (organization_id, deal_id, owner_id, rule_day, rule) DO NOTHING RETURNING id`);
+    if (!result.rows.length) return [];
+    return tx.select().from(activityReminders).where(and(eq(activityReminders.organization_id, organization),
+        inArray(activityReminders.id, result.rows.map(({ id }) => id))));
+}
+
+function reminderById(id: string) {
+    return and(eq(activityReminders.id, id), eq(activityReminders.organization_id, organization));
+}
+
+export async function findReminder(tx: ActorTransaction, id: string) {
+    const [reminder] = await tx.select().from(activityReminders).where(reminderById(id));
+    return reminder;
+}
+
+export async function decideReminder(tx: ActorTransaction, id: string, status: "accepted" | "dismissed", activityId: string | null, now: Date) {
+    const [row] = await tx.update(activityReminders).set({ status, activity_id: activityId, updated_at: now })
+        .where(and(reminderById(id), eq(activityReminders.status, "pending")))
+        .returning({ id: activityReminders.id });
+    return row;
+}

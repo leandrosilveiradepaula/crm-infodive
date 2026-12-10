@@ -1,3 +1,4 @@
+import { PermissionGate } from '@/components/auth/PermissionGate';
 import { ActivitiesClientPage } from './client-page';
 
 export const metadata = {
@@ -5,5 +6,9 @@ export const metadata = {
 };
 
 export default function ActivitiesPage() {
-    return <ActivitiesClientPage />;
+    return (
+        <PermissionGate permission="activities:read" fallback={<p>Atividades indisponíveis para seu perfil.</p>}>
+            <ActivitiesClientPage />
+        </PermissionGate>
+    );
 }
