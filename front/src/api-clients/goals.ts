@@ -1,5 +1,4 @@
 import type {
-    Campaign,
     CommissionRules,
     QuarterlyGoals,
     Scenario,
@@ -36,29 +35,6 @@ export async function updateUserGoals(
     data: Partial<UserGoalData>,
 ): Promise<{ success: boolean; error?: string }> {
     return callDomainApi(ENDPOINT, 'updateUserGoals', [userId, data]);
-}
-
-export async function getCampaigns(): Promise<Campaign[]> {
-    return callDomainApi<Campaign[]>(ENDPOINT, 'getCampaigns', []);
-}
-
-export async function createCampaign(
-    campaign: Partial<Campaign>,
-): Promise<{ success: boolean; error?: string }> {
-    return callDomainApi(ENDPOINT, 'createCampaign', [campaign]);
-}
-
-export async function updateCampaign(
-    id: string,
-    updates: Partial<Campaign>,
-): Promise<{ success: boolean; error?: string }> {
-    return callDomainApi(ENDPOINT, 'updateCampaign', [id, updates]);
-}
-
-export async function deleteCampaign(
-    id: string,
-): Promise<{ success: boolean; error?: string }> {
-    return callDomainApi(ENDPOINT, 'deleteCampaign', [id]);
 }
 
 export async function getScenarios(userId: string): Promise<Scenario[]> {

@@ -1,8 +1,8 @@
 import { createAdminClient } from '../lib/supabase/admin';
 import { requireSessionContext } from '../lib/auth-server';
 import { requirePermission } from '../lib/server-authorization';
-import { validateGoalMutation, validateCampaignMutation } from '../contracts/goal-mutation-validation';
-import type { Campaign, Scenario, UserGoalData } from '../contracts/goal';
+import { validateGoalMutation } from '../contracts/goal-mutation-validation';
+import type { Scenario, UserGoalData } from '../contracts/goal';
 import type { CommissionRules, QuarterlyGoals } from '../contracts/user';
 import type { Database } from '../contracts/database';
 import type { Deal } from '../contracts/deal';
@@ -62,65 +62,6 @@ export async function updateUserGoals(userId: string, data: Partial<UserGoalData
         .select('id')
         .maybeSingle();
     if (error || !saved) return { success: false, error: 'Não foi possível processar a meta.' };
-    return { success: true };
-}
-
-export async function getCampaigns(): Promise<Campaign[]> {
-    const { organizationId } = await requireSessionContext();
-    const supabase = createAdminClient();
-    const { data, error } = await supabase
-        .from('campaigns')
-        .select('*')
-        .eq('organization_id', organizationId)
-        .order('created_at', { ascending: false });
-
-    if (error || !data) return [];
-    return data.map((c) => ({
-        ...(c as Campaign),
-        start_date: c.start_date,
-        end_date: c.end_date,
-    }));
-}
-
-export async function createCampaign(campaign: Partial<Campaign>) {
-    const { organizationId } = await requirePermission('goals:manage');
-    const supabase = createAdminClient();
-    const payload = validateCampaignMutation(campaign);
-    if (!payload?.name) return { success: false, error: 'Campos da campanha inválidos.' };
-    const { error } = await supabase
-        .from('campaigns')
-        .insert([{ ...payload, organization_id: organizationId }]);
-    if (error) return { success: false, error: 'Não foi possível processar a meta.' };
-    return { success: true };
-}
-
-export async function updateCampaign(id: string, updates: Partial<Campaign>) {
-    const { organizationId } = await requirePermission('goals:manage');
-    const supabase = createAdminClient();
-    const payload = validateCampaignMutation(updates);
-    if (!payload) return { success: false, error: 'Campos da campanha inválidos.' };
-    const { data: saved, error } = await supabase
-        .from('campaigns')
-        .update(payload)
-        .eq('id', id)
-        .eq('organization_id', organizationId)
-        .select('id')
-        .maybeSingle();
-    if (error || !saved) return { success: false, error: 'Não foi possível processar a meta.' };
-    return { success: true };
-}
-
-export async function deleteCampaign(id: string) {
-    const { organizationId } = await requirePermission('goals:manage');
-    const supabase = createAdminClient();
-    const { data: deleted, error } = await supabase
-        .from('campaigns')
-        .delete()
-        .eq('id', id)
-        .eq('organization_id', organizationId)
-        .select('id')
-        .maybeSingle();
-    if (error || !deleted) return { success: false, error: 'Não foi possível processar a meta.' };
     return { success: true };
 }
 
