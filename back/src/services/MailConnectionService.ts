@@ -177,10 +177,14 @@ export function createMailConnectionService(deps: MailConnectionServiceDependenc
                 : { connected: false, account: null };
         },
 
-        /** Returns a usable access token, renewing it outside of any database transaction. */
-        async getAccess(actor: Actor, options: { forceRefresh?: boolean } = {}): Promise<MailAccess> {
+        /** Returns a usable access token, renewing it when it is about to expire. */
+        async getAccess(actor: Actor, options: { forceRefresh?: boolean; tx?: ActorTransaction } = {}): Promise<MailAccess> {
             requireMailPermission(actor);
-            const account = await run(actor, (tx) => repository.findMailAccount(tx));
+            // A caller that already holds a transaction (the idempotent send) must not take a
+            // second connection from the pool while it waits.
+            const runHere = <T>(work: (tx: ActorTransaction) => Promise<T>) =>
+                options.tx ? work(options.tx) : run(actor, work);
+            const account = await runHere((tx) => repository.findMailAccount(tx));
             if (!account?.refreshToken) throw new MailReconnectRequiredError();
             const base = {
                 connectionId: createHash('sha256').update(account.id).digest('hex'),
@@ -204,7 +208,7 @@ export function createMailConnectionService(deps: MailConnectionServiceDependenc
                 ...(tokens.refreshToken ? { refreshToken: await encrypt(tokens.refreshToken) } : {}),
                 ...(tokens.idToken ? { idToken: tokens.idToken } : {}),
             };
-            if (!await run(actor, (tx) => repository.updateMailTokens(tx, account.id, renewed))) {
+            if (!await runHere((tx) => repository.updateMailTokens(tx, account.id, renewed))) {
                 throw new MailReconnectRequiredError();
             }
             return { ...base, accessToken: tokens.accessToken };

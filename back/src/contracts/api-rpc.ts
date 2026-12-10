@@ -11,6 +11,9 @@ export const CRM_ERRORS = {
     CRM_CONFLICT: { status: 409, message: 'Os dados foram alterados. Atualize e tente novamente.' },
     CRM_RATE_LIMITED: { status: 429, message: 'Limite de solicitações atingido. Tente novamente mais tarde.' },
     CRM_INTERNAL: { status: 500, message: 'Erro interno ao processar a solicitação.' },
+    CRM_MAIL_NOT_CONNECTED: { status: 409, message: 'Reconecte sua conta Office 365.' },
+    CRM_MAIL_SEND_UNCONFIRMED: { status: 409, message: 'A Microsoft não confirmou o envio. Confira a pasta Enviados antes de tentar novamente.' },
+    CRM_MAIL_UNAVAILABLE: { status: 502, message: 'Não foi possível falar com a Microsoft. Tente novamente.' },
 } as const;
 
 export type CrmErrorCode = keyof typeof CRM_ERRORS;

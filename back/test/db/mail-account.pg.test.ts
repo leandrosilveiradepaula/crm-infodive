@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMailApi } from '../../src/api/mail';
 import { createActorDatabase, type Actor, type ActorIdentity } from '../../src/db/actor';
 import { createMailConnectionService } from '../../src/services/MailConnectionService';
+import { createMailService } from '../../src/services/MailService';
 import { pgDsn, useFoundationDatabase } from './pg-harness';
 
 const TENANT_ID = '11111111-2222-4333-8444-555555555555';
@@ -81,7 +83,10 @@ describe.skipIf(!pgDsn)('mail tokens in auth.account (PostgreSQL, Story 10.4)', 
         await ops.query(`DELETE FROM auth.account WHERE provider_id = 'microsoft-mail'`);
     });
 
-    afterEach(() => vi.unstubAllGlobals());
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.unstubAllEnvs();
+    });
 
     it('stores encrypted tokens in a row of its own, audited, without touching the login account', async () => {
         await connect(ana);
@@ -112,6 +117,50 @@ describe.skipIf(!pgDsn)('mail tokens in auth.account (PostgreSQL, Story 10.4)', 
         await expect(service.getStatus(bia.actor)).resolves.toEqual({ connected: false, account: null });
         await service.disconnect(bia.actor);
         expect(await accountsOf(ana)).toHaveLength(2);
+    });
+
+    it('sends once per Idempotency-Key on a single database connection, without storing content', async () => {
+        await connect(ana);
+        vi.stubEnv('SITE_URL', ENV.BETTER_AUTH_URL);
+        vi.stubEnv('CRM_REQUEST_HASH_SECRET', 'synthetic-request-hash-secret-for-pg-tests-32-chars');
+        // One connection: the send would hang if it asked for a second one inside its transaction.
+        const single = createActorDatabase({ env: { DATABASE_URL: database.roleDsn('crm_app') }, maxConnections: 1 });
+        database.onCleanup(() => single.close());
+        const sender = await single.resolveActor({ authUserId: ana.authUserId, msOid: ana.oid, email: null });
+        const connection = createMailConnectionService({ env: ENV, runWithActor: single.withActor });
+        const api = createMailApi({
+            requestActor: async () => sender, connection,
+            mailbox: createMailService({ connection }), withActor: single.withActor,
+        });
+        const send = (key: string) => api(new Request(`${ENV.BETTER_AUTH_URL}/api/crm/mail`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Origin: ENV.BETTER_AUTH_URL, 'Idempotency-Key': key },
+            body: JSON.stringify({
+                op: 'sendMessage',
+                args: [{ to: 'destino@example.invalid', subject: 'Assunto reservado', body: 'Corpo reservado' }],
+            }),
+        }));
+        const sentEvents = async () => (await fixtures.query(
+            `SELECT * FROM public.audit_events WHERE entity_id = $1 AND action = 'mail.sent'`, [ana.actor.userId],
+        )).rows;
+
+        const graph = vi.fn(async () => new Response(null, { status: 202 }));
+        vi.stubGlobal('fetch', graph);
+        expect((await send('pg-send-1')).status).toBe(200);
+        expect((await send('pg-send-1')).status).toBe(200);
+        expect(graph).toHaveBeenCalledTimes(1);
+        expect(await sentEvents()).toHaveLength(1);
+
+        const failing = vi.fn(async () => new Response(null, { status: 500 }));
+        vi.stubGlobal('fetch', failing);
+        expect((await send('pg-send-2')).status).toBe(409);
+        expect((await send('pg-send-2')).status).toBe(409);
+        expect(failing).toHaveBeenCalledTimes(1);
+        expect(await sentEvents()).toHaveLength(1);
+
+        const stored = await fixtures.query(`SELECT * FROM public.idempotency_keys WHERE operation = 'mail.sendMessage'`);
+        expect(stored.rows).toHaveLength(2);
+        expect(JSON.stringify([stored.rows, await sentEvents()])).not.toMatch(/reservado|destino@/);
     });
 
     it('renews in place and disconnect deletes only the mail token', async () => {
