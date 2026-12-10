@@ -2,7 +2,7 @@ import { createAdminClient } from '../lib/supabase/admin';
 import { requireSessionContext } from '../lib/auth-server';
 import { requirePermission } from '../lib/server-authorization';
 import { validateGoalMutation } from '../contracts/goal-mutation-validation';
-import type { Scenario, UserGoalData } from '../contracts/goal';
+import type { UserGoalData } from '../contracts/goal';
 import type { CommissionRules, QuarterlyGoals } from '../contracts/user';
 import type { Database } from '../contracts/database';
 import type { Deal } from '../contracts/deal';
@@ -62,81 +62,6 @@ export async function updateUserGoals(userId: string, data: Partial<UserGoalData
         .select('id')
         .maybeSingle();
     if (error || !saved) return { success: false, error: 'Não foi possível processar a meta.' };
-    return { success: true };
-}
-
-export async function getScenarios(userId: string): Promise<Scenario[]> {
-    const { userId: actorId } = await requireSessionContext();
-    if (actorId !== userId) throw new Error('Acesso negado ao cenário.');
-    const { data, error } = await createAdminClient()
-        .from('scenarios')
-        .select('*')
-        .eq('user_id', actorId)
-        .order('created_at', { ascending: false });
-    if (error) throw new Error('Não foi possível carregar os cenários.');
-    return data as Scenario[];
-}
-
-export async function saveScenario(scenario: Partial<Scenario>) {
-    const { userId, organizationId } = await requireSessionContext();
-    if (!scenario || typeof scenario !== 'object' || Array.isArray(scenario) || !scenario.name?.trim()) {
-        return { success: false, error: 'Cenário inválido.' };
-    }
-    const fields = [
-        'name',
-        'fixed_costs',
-        'variable_costs',
-        'desired_margin',
-        'headcount',
-        'staff',
-        'quarterly_percentages',
-        'payroll_tax',
-        'revenue_goal',
-        'input_goal_value',
-        'goal_mode',
-    ];
-    const payload = Object.fromEntries(
-        Object.entries(scenario).filter(([key, value]) => fields.includes(key) && value !== undefined),
-    );
-    const { data, error } = await createAdminClient().rpc('crm_save_personal_scenario', {
-        p_org: organizationId,
-        p_actor: userId,
-        p_fields: payload,
-    });
-    if (error || !data?.id) return { success: false, error: 'Não foi possível salvar o cenário.' };
-    return { success: true };
-}
-
-export async function deleteScenario(id: string) {
-    const { userId } = await requireSessionContext();
-    const { data: deleted, error } = await createAdminClient()
-        .from('scenarios')
-        .delete()
-        .eq('id', id)
-        .eq('user_id', userId)
-        .select('id')
-        .maybeSingle();
-    if (error || !deleted) return { success: false, error: 'Não foi possível excluir o cenário.' };
-    return { success: true };
-}
-
-export async function applyScenarioToGoals(
-    scenarioId: string,
-    customWeights?: { user_id: string; weight: number }[],
-) {
-    const { organizationId, userId } = await requirePermission('goals:manage');
-    const { data, error } = await createAdminClient().rpc('crm_apply_goals_atomic', {
-        p_org: organizationId,
-        p_actor: userId,
-        p_scenario: scenarioId,
-        p_weights: customWeights ?? null,
-    });
-    if (error || data?.success !== true || typeof data.updated !== 'number' || !Number.isInteger(data.updated) || data.updated <= 0) {
-        return {
-            success: false,
-            error: commercialRpcError(error, 'Distribuição não confirmada. Recarregue e revise as metas.'),
-        };
-    }
     return { success: true };
 }
 

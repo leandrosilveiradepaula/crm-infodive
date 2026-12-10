@@ -3,15 +3,14 @@ import { requireSessionContext } from '@crm/back/lib/auth-server';
 import { logOperationalError } from '@crm/back/lib/operational-telemetry';
 import { runWithNextContext } from '@/lib/next-request-adapter';
 import { GoalsClientPage, type LegacyGoalsData } from './client-page';
-import { getUsersWithGoals, getScenarios, getCommissionDeals } from '@crm/back/api/goals';
+import { getUsersWithGoals, getCommissionDeals } from '@crm/back/api/goals';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import type { Deal } from '@/types/deal';
 import type { UserGoalData } from '@/types/goal';
 
-async function loadLegacyData(userId: string): Promise<LegacyGoalsData> {
-    const [rawUsers, scenarios, deals] = await Promise.all([
+async function loadLegacyData(): Promise<LegacyGoalsData> {
+    const [rawUsers, deals] = await Promise.all([
         getUsersWithGoals(),
-        getScenarios(userId),
         getCommissionDeals()
     ]);
 
@@ -33,24 +32,24 @@ async function loadLegacyData(userId: string): Promise<LegacyGoalsData> {
         deal_products: d.deal_products || [] // Ensure array
     }));
 
-    return { userData, scenarios, statementDeals };
+    return { userData, statementDeals };
 }
 
 export default async function GoalsPage() {
-    const { userId, legacy } = await runWithNextContext(async () => {
-        const { userId } = await requireSessionContext();
+    const legacy = await runWithNextContext(async () => {
+        await requireSessionContext();
         try {
-            return { userId, legacy: await loadLegacyData(userId) };
+            return await loadLegacyData();
         } catch (error) {
-            // Metas e Campanhas vêm do banco novo; uma falha no legado não pode derrubar essas abas.
+            // Metas, Campanhas e Planejamento vêm do banco novo; uma falha no legado não pode derrubar essas abas.
             logOperationalError('goals.page.legacy_data', error);
-            return { userId, legacy: null };
+            return null;
         }
     });
 
     return (
         <Suspense fallback={<div className="flex h-screen items-center justify-center"><LoadingSpinner /></div>}>
-            <GoalsClientPage legacy={legacy} currentUserId={userId} />
+            <GoalsClientPage legacy={legacy} />
         </Suspense>
     );
 }

@@ -173,8 +173,15 @@
     {
       "idx": 24,
       "version": "7",
-      "when": 1796930058434,
-      "tag": "0024_proposals",
+      "when": 1796929839429,
+      "tag": "0024_planning_scenarios",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796930387330,
+      "tag": "0025_proposals",
       "breakpoints": true
     }
   ]

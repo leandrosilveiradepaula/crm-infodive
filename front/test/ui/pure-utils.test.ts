@@ -9,7 +9,6 @@ import {
     getSmartProductDescription,
     renderSpecList,
 } from '@crm/back/contracts/formatProductDescription';
-import type { Scenario } from '@crm/back/contracts/goal';
 import {
     getClassificationLabel,
     isHardware,
@@ -26,16 +25,6 @@ import {
     parseExcel,
     validateMapping,
 } from '@/utils/excelParser';
-import {
-    calculateComparisonData,
-    calculatePlanningMetrics,
-    DEFAULT_FIXED_COSTS,
-    DEFAULT_QUARTERLY_PERCENTAGES,
-    DEFAULT_STAFF,
-    DEFAULT_VARIABLE_COSTS,
-    hydrateScenarioIntoPlanningState,
-    sumQuarterlyPercentages,
-} from '@/utils/planningCalculations';
 import {
     applyDealProductFieldUpdate,
     buildDistributorCnpjOptions,
@@ -588,148 +577,6 @@ describe('utils/xmlParser', () => {
 
         const nonNfeDoc = new DOMParser().parseFromString('<catalog><item /></catalog>', 'text/xml');
         expect(isValidNFeXML(nonNfeDoc)).toBe(false);
-    });
-});
-
-describe('utils/planningCalculations', () => {
-    it('computes revenue-mode DRE, ramp-up loss, reverse funnel, and break-even point', () => {
-        expect(sumQuarterlyPercentages(DEFAULT_QUARTERLY_PERCENTAGES)).toBe(100);
-        expect(sumQuarterlyPercentages({ q1: 20, q2: 25, q3: 25, q4: 30 })).toBe(100);
-
-        const result = calculatePlanningMetrics({
-            staff: [
-                { id: '1', role: 'Closer', salary: 5000, count: 2, rampUp: 2 },
-                { id: '2', role: 'Manager', salary: 10000, count: 1, rampUp: 0 },
-            ],
-            payrollTax: 50,
-            fixedCostItems: [{ id: 'f1', name: 'Office', value: 10000 }],
-            variableCostItems: [
-                { id: 'v1', name: 'Tax', value: 15 },
-                { id: 'v2', name: 'Commission', value: 5 },
-            ],
-            goalMode: 'revenue',
-            goalValue: 120000,
-            avgTicket: 25000,
-            conversionRate: 25,
-        });
-
-        expect(result.totalPayroll).toBe(20000);
-        expect(result.totalPayrollWithTaxes).toBe(30000);
-        expect(result.totalOpEx).toBe(10000);
-        expect(result.effectiveFixedCosts).toBe(40000);
-        expect(result.totalVariablePercent).toBe(20);
-        expect(result.monthlyRevenueGoal).toBe(120000);
-        expect(result.totalHeadcount).toBe(3);
-        expect(result.avgMonthlyQuotaPerSeller).toBe(40000);
-        expect(result.totalRampUpLostMonths).toBe(2);
-        expect(result.annualRampUpLoss).toBe(80000);
-        expect(result.monthlyRampUpLoss).toBeCloseTo(6666.6667, 3);
-        expect(result.projectedGrossRevenue).toBeCloseTo(113333.3333, 3);
-        expect(result.variableCostsValue).toBeCloseTo(22666.6667, 3);
-        expect(result.grossMargin).toBeCloseTo(90666.6667, 3);
-        expect(result.netProfit).toBeCloseTo(50666.6667, 3);
-        expect(result.netMargin).toBeCloseTo((50666.6667 / 113333.3333) * 100, 3);
-        expect(result.requiredDeals).toBe(5);
-        expect(result.requiredOpportunities).toBe(20);
-        expect(result.breakEvenPoint).toBe(50000);
-    });
-
-    it('computes profit_absolute and profit_percent goal modes and guards impossible margins', () => {
-        const profitAbs = calculatePlanningMetrics({
-            staff: [{ id: '1', role: 'Closer', salary: 5000, count: 2, rampUp: 0 }],
-            payrollTax: 0,
-            fixedCostItems: [{ id: 'f1', name: 'OpEx', value: 10000 }],
-            variableCostItems: [{ id: 'v1', name: 'Var', value: 20 }],
-            goalMode: 'profit_absolute',
-            goalValue: 20000,
-            avgTicket: 10000,
-            conversionRate: 20,
-        });
-        // (20000 fixed + 20000 profit) / 0.8 = 50000
-        expect(profitAbs.monthlyRevenueGoal).toBe(50000);
-        expect(profitAbs.netProfit).toBe(20000);
-
-        const profitPct = calculatePlanningMetrics({
-            staff: [{ id: '1', role: 'Closer', salary: 5000, count: 2, rampUp: 0 }],
-            payrollTax: 0,
-            fixedCostItems: [{ id: 'f1', name: 'OpEx', value: 10000 }],
-            variableCostItems: [{ id: 'v1', name: 'Var', value: 20 }],
-            goalMode: 'profit_percent',
-            goalValue: 30,
-            avgTicket: 10000,
-            conversionRate: 50,
-        });
-        // 20000 / (1 - 0.2 - 0.3) = 40000
-        expect(profitPct.monthlyRevenueGoal).toBe(40000);
-        expect(profitPct.netMargin).toBeCloseTo(30, 5);
-
-        const impossible = calculatePlanningMetrics({
-            staff: [],
-            payrollTax: 0,
-            fixedCostItems: [{ id: 'f1', name: 'OpEx', value: 10000 }],
-            variableCostItems: [{ id: 'v1', name: 'Var', value: 80 }],
-            goalMode: 'profit_percent',
-            goalValue: 25,
-            avgTicket: 0,
-            conversionRate: 0,
-        });
-        expect(impossible.monthlyRevenueGoal).toBe(0);
-        expect(impossible.totalHeadcount).toBe(0);
-        expect(impossible.avgMonthlyQuotaPerSeller).toBe(0);
-        expect(impossible.netMargin).toBe(0);
-    });
-
-    it('calculates scenario comparison data and hydrates planning scenarios', () => {
-        const scenario: Scenario = {
-            id: 'scen-1',
-            organization_id: 'org-1',
-            user_id: 'user-1',
-            name: 'Base 2026',
-            fixed_costs: DEFAULT_FIXED_COSTS,
-            variable_costs: DEFAULT_VARIABLE_COSTS,
-            desired_margin: 25,
-            headcount: 6,
-            staff: DEFAULT_STAFF.map(({ role, salary, count, rampUp }) => ({
-                role,
-                salary,
-                count,
-                rampUp,
-            })),
-            quarterly_percentages: { q1: 20, q2: 30, q3: 25, q4: 25 },
-            revenue_goal: 200000,
-            goal_mode: 'revenue',
-            created_at: '2026-01-01T00:00:00Z',
-        };
-
-        expect(calculateComparisonData([scenario], null)).toBeUndefined();
-        expect(calculateComparisonData([scenario], 'missing')).toBeUndefined();
-
-        const comparison = calculateComparisonData([scenario], 'scen-1');
-        // Payroll = 2*3500 + 3*6000 + 1*12000 = 37000; default tax 70% => 62900; OpEx = 14500 => 77400/mo
-        expect(comparison).toEqual({
-            name: 'Base 2026',
-            fixedCosts: 77400 * 12,
-            variableCostPercent: 19,
-            targetRevenue: 200000 * 12,
-        });
-
-        const hydrated = hydrateScenarioIntoPlanningState(scenario);
-        expect(hydrated.staff).toHaveLength(3);
-        expect(hydrated.goalValue).toBe(200000);
-        expect(hydrated.qPct).toEqual({ q1: 20, q2: 30, q3: 25, q4: 25 });
-
-        const legacyScenario: Scenario = {
-            ...scenario,
-            id: 'scen-2',
-            staff: [],
-            headcount: 4,
-            input_goal_value: 35000,
-        };
-        const legacyHydrated = hydrateScenarioIntoPlanningState(legacyScenario);
-        expect(legacyHydrated.staff).toEqual([
-            { id: '1', role: 'Vendedores (Misto)', salary: 5000, count: 4, rampUp: 0 },
-        ]);
-        expect(legacyHydrated.goalValue).toBe(35000);
     });
 });
 
