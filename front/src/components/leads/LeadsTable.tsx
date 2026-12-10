@@ -8,6 +8,8 @@ import { cn } from '@/lib/utils';
 
 interface LeadsTableProps {
     leads: Lead[];
+    canEdit?: boolean;
+    canDelete?: boolean;
     onEdit: (lead: Lead) => void;
     onDelete: (lead: Lead) => void;
     onConvert: (lead: Lead) => void;
@@ -20,7 +22,7 @@ const statusColors: Record<string, string> = {
     Perdido: 'bg-destructive-subtle text-foreground border-border',
 };
 
-export function LeadsTable({ leads, onEdit, onDelete, onConvert }: LeadsTableProps) {
+export function LeadsTable({ leads, canEdit = true, canDelete = true, onEdit, onDelete, onConvert }: LeadsTableProps) {
     return (
         <div role="region" aria-label="Tabela de leads" tabIndex={0} data-qa-region="directory-table" className="min-w-0 max-w-full overflow-x-auto focus-ring bg-card border border-border rounded-[var(--radius-panel)]">
             <table aria-label="Leads" className="w-full md:min-w-[var(--ds-directory-table-min-width)] ds-directory-data ds-type-table ds-directory-responsive">
@@ -77,9 +79,10 @@ export function LeadsTable({ leads, onEdit, onDelete, onConvert }: LeadsTablePro
                                 </td>
                                 <td>
                                     <div className="flex justify-end"><RowActionsMenu label={`Ações do lead ${lead.contact_name || lead.company || ''}`} actions={[
-                                        {label:'Converter', ariaLabel:`Converter lead ${lead.contact_name || lead.company || ''}`, icon:ArrowRightLeft, onAction:()=>onConvert(lead)},
-                                        {label:'Editar', ariaLabel:`Editar lead ${lead.contact_name || lead.company || ''}`, icon:Pencil, onAction:()=>onEdit(lead)},
-                                        {label:'Excluir', ariaLabel:`Excluir lead ${lead.contact_name || lead.company || ''}`, icon:Trash2, destructive:true, onAction:()=>onDelete(lead)}
+                                        // Story 6.2 will enable conversion against the new database.
+                                        canEdit && {label:'Converter', ariaLabel:`Converter lead ${lead.contact_name || lead.company || ''}`, icon:ArrowRightLeft, disabled:true, onAction:()=>onConvert(lead)},
+                                        canEdit && {label:'Editar', ariaLabel:`Editar lead ${lead.contact_name || lead.company || ''}`, icon:Pencil, disabled:lead.status === 'Convertido', onAction:()=>onEdit(lead)},
+                                        canDelete && {label:'Excluir', ariaLabel:`Excluir lead ${lead.contact_name || lead.company || ''}`, icon:Trash2, destructive:true, disabled:lead.status === 'Convertido', onAction:()=>onDelete(lead)}
                                     ]} /></div>
                                 </td>
                             </tr>

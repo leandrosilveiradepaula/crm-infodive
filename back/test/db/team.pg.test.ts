@@ -110,10 +110,10 @@ describe.skipIf(!pgDsn)('team lifecycle and portfolio transactions (Story 4.4)',
         expect(await events(target.userId, 'profile.archived')).toEqual([]);
     });
 
-    it('archives with the empty registry and denies the next request and identity resolution of the archived actor', async () => {
+    it('archives with the registered transfer steps and denies the next request and identity resolution of the archived actor', async () => {
         const target = await seedActor(org, 'admin');
         const result = await service.archive(admin, { id: target.actor.userId, heirId: seller.userId });
-        expect(result.member.status).toBe('archived'); expect(result.transfers).toEqual([]);
+        expect(result.member.status).toBe('archived'); expect(result.transfers).toEqual([{ domain: 'leads', count: 0 }]);
         await expect(app.resolveActor(target.identity)).rejects.toBeInstanceOf(ActorUnavailableError);
         const work = vi.fn(); await expect(app.withActor(target.actor, work)).rejects.toBeInstanceOf(ActorUnavailableError);
         expect(work).not.toHaveBeenCalled();

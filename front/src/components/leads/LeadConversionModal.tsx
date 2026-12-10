@@ -4,18 +4,20 @@ import { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { ThemeInput, ThemeLabel } from '@/components/ui/theme/ThemeComponents';
-import { Lead } from '@/types/lead';
+import type { Lead } from '@crm/back/contracts/lead';
 import { convertLeadToDeal } from '@/api-clients/leads';
 import { Loader2, CheckCircle } from 'lucide-react';
 
 interface LeadConversionModalProps {
     isOpen: boolean;
     onClose: () => void;
+    onConverted?: () => void;
     lead: Lead;
 }
 
-export function LeadConversionModal({ isOpen, onClose, lead }: LeadConversionModalProps) {
+export function LeadConversionModal({ isOpen, onClose, onConverted, lead }: LeadConversionModalProps) {
     const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
     const [formData, setFormData] = useState<Partial<Lead>>({
         company: lead.company,
         contact_name: lead.contact_name,
@@ -36,12 +38,13 @@ export function LeadConversionModal({ isOpen, onClose, lead }: LeadConversionMod
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setLoading(true);
+        setError(null);
         try {
             await convertLeadToDeal(lead.id, formData);
+            onConverted?.();
             onClose();
-            // Optional: trigger toast
-        } catch {
-            alert('Erro na conversão.');
+        } catch (reason: unknown) {
+            setError(reason instanceof Error && reason.message ? reason.message : 'Erro na conversão.');
         } finally {
             setLoading(false);
         }
@@ -59,6 +62,11 @@ export function LeadConversionModal({ isOpen, onClose, lead }: LeadConversionMod
 
                 <div className="flex-1 overflow-y-auto p-6">
                     <form id="conversion-form" onSubmit={handleSubmit} className="space-y-6">
+                        {error && (
+                            <p role="alert" className="ds-type-body text-destructive-readable">
+                                {error}
+                            </p>
+                        )}
                         {/* Company Data */}
                         <div className="space-y-4">
                             <h4 className="text-metadata-ui font-semibold text-success-readable dark:text-success-readable ds-case-default tracking-normal border-b border-border pb-2">

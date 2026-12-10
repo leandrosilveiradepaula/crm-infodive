@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-08-2026 12:00
-last_updated: 12-10-2026 23:44
+last_updated: 12-10-2026 11:42
 project: crm-infodive-leandro
 project_key: NOKEY
 tracking_system: file-system
@@ -73,8 +73,8 @@ development_status:
   5-1-contas-e-filiais-na-base-nova: in-progress
   5-2-contatos-dentro-da-conta: backlog
   5-3-importação-de-contas-por-planilha: backlog
-  5-4-leads-com-contrato-estrito: in-progress
-  5-5-catálogo-com-tabela-de-custo: backlog
+  5-4-leads-com-contrato-estrito: done
+  5-5-catálogo-com-tabela-de-custo: in-progress
   epic-5-retrospective: optional
 
   epic-6: backlog
@@ -95,17 +95,17 @@ development_status:
   7-4-assinatura-pelo-link-público: backlog
   epic-7-retrospective: optional
 
-  epic-8: backlog
+  epic-8: in-progress
   8-1-ciclo-do-pedido: backlog
   8-2-nota-fiscal: backlog
   8-3-parcelas-e-pagamentos: backlog
   8-4-formulário-ingram: backlog
-  8-5-alertas-de-pedido-no-back: backlog
+  8-5-alertas-de-pedido-no-back: in-progress
   8-6-checklist-de-entrega: backlog
   epic-8-retrospective: optional
 
-  epic-9: backlog
-  9-1-regras-de-comissão-e-cálculo-no-domain: backlog
+  epic-9: in-progress
+  9-1-regras-de-comissão-e-cálculo-no-domain: in-progress
   9-2-comissão-por-pedido-e-comissão-prevista: backlog
   9-3-marcar-comissão-como-paga: backlog
   9-4-extrato-de-comissões: backlog
