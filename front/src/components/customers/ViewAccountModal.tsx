@@ -29,6 +29,8 @@ interface ViewAccountModalProps {
     onOpenChange: (open: boolean) => void;
     account: Account | null;
     onEdit?: (account: Account) => void;
+    canUploadDocuments?: boolean;
+    canDeleteDocuments?: boolean;
 }
 
 const statusColors: Record<string, string> = {
@@ -44,7 +46,14 @@ const relationshipColors: Record<string, string> = {
     Outro: 'bg-muted text-muted-foreground',
 };
 
-export function ViewAccountModal({ open, onOpenChange, account, onEdit }: ViewAccountModalProps) {
+export function ViewAccountModal({
+    open,
+    onOpenChange,
+    account,
+    onEdit,
+    canUploadDocuments = true,
+    canDeleteDocuments = true,
+}: ViewAccountModalProps) {
     const [activeTab, setActiveTab] = useState('overview');
     const openerRef = useRef<HTMLElement | null>(null);
     useDialogBackgroundInert(open && !!account);
@@ -164,6 +173,7 @@ export function ViewAccountModal({ open, onOpenChange, account, onEdit }: ViewAc
                                     <InfoRow label="Razão Social" value={account.name} />
                                     <InfoRow label="CNPJ" value={account.cnpj} mono />
                                     <InfoRow label="Inscrição Estadual" value={account.ie} mono />
+                                    <InfoRow label="Telefone" value={account.phone} mono />
                                     <InfoRow label="Segmento" value={account.segment} />
                                     <InfoRow label="Tipo" value={account.relationship_type || 'Cliente'} />
                                     <InfoRow label="Cond. Pagamento" value={account.payment_terms} />
@@ -248,6 +258,8 @@ export function ViewAccountModal({ open, onOpenChange, account, onEdit }: ViewAc
                             uploadDocument={uploadAccountDocument}
                             getSignedUrl={getAccountDocumentSignedUrl}
                             deleteDocument={deleteAccountDocument}
+                            canUpload={canUploadDocuments}
+                            canDelete={canDeleteDocuments}
                         />
                     </TabsContent>
                 </Tabs>

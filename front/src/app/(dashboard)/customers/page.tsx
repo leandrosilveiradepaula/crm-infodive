@@ -1,9 +1,9 @@
-import { getAccounts } from '@crm/back/api/customers';
-import { runWithNextContext } from '@/lib/next-request-adapter';
 import CustomersClientPage from './client-page';
 
-export default async function CustomersPage() {
-    const accounts = await runWithNextContext(() => getAccounts());
+export const metadata = {
+    title: 'Empresas | Infodive CRM',
+};
 
-    return <CustomersClientPage initialAccounts={accounts} />;
+export default function CustomersPage() {
+    return <CustomersClientPage />;
 }

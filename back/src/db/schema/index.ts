@@ -5,6 +5,14 @@ export { idempotencyKeys } from './idempotency-keys';
 export { rateLimitCounters } from './rate-limit-counters';
 export { storedFiles, type StoredFileRow } from './stored-files';
 export {
+    accounts,
+    accountBranches,
+    accountDocuments,
+    type AccountRow,
+    type AccountBranchRow,
+    type AccountDocumentRow,
+} from './accounts';
+export {
     authSchema,
     authUser,
     authSession,

@@ -11,7 +11,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { ThemeInput, ThemeLabel, ThemeSectionHeader } from '@/components/ui/theme/ThemeComponents';
 
-import { CustomerContactsSection } from './CustomerContactsSection';
 import { CustomerBranchesSection } from './CustomerBranchesSection';
 import { CustomerFormSelect } from './CustomerFormSelect';
 import {
@@ -26,9 +25,17 @@ interface CustomerFormModalProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     customer?: Account | null;
+    billingOnly?: boolean;
+    onSaved?: (account: Account) => void;
 }
 
-export function CustomerFormModal({ open, onOpenChange, customer }: CustomerFormModalProps) {
+export function CustomerFormModal({
+    open,
+    onOpenChange,
+    customer,
+    billingOnly = false,
+    onSaved,
+}: CustomerFormModalProps) {
     const formId = useId();
     useDialogBackgroundInert(open);
 
@@ -44,23 +51,23 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
         setNewTag,
         handleCepSearch,
         handleSubmit,
-        addContact,
-        updateContact,
-        removeContact,
-        setPrimaryContact,
         addBranch,
         updateBranch,
         removeBranch,
         addTag,
         removeTag,
-    } = useCustomerFormState({ open, customer, onOpenChange });
+    } = useCustomerFormState({ open, customer, billingOnly, onOpenChange, onSaved });
 
     return (
         <Dialog open={open} onOpenChange={(next) => { if (!saveInFlight.current) onOpenChange(next); }}>
             <FormDialogContent width="wide">
                 <FormDialogHeader
-                    title={customer ? 'Editar Empresa' : 'Nova Empresa'}
-                    description="Gerenciar informações, contatos e endereço da empresa."
+                    title={customer ? (billingOnly ? 'Editar Faturamento da Empresa' : 'Editar Empresa') : 'Nova Empresa'}
+                    description={
+                        billingOnly
+                            ? 'Operações pode atualizar apenas CNPJ, inscrição estadual, endereço e condições de pagamento.'
+                            : 'Gerenciar informações cadastrais, endereço, faturamento e filiais da empresa.'
+                    }
                 />
 
                 <FormDialogForm onSubmit={handleSubmit}>
@@ -78,7 +85,8 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                                 <ThemeLabel htmlFor={`${formId}-name`}>Razão Social / Nome</ThemeLabel>
                                 <ThemeInput
                                     id={`${formId}-name`}
-                                    value={formData.name}
+                                    value={formData.name || ''}
+                                    disabled={billingOnly}
                                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                                     required
                                     placeholder="Ex: Minha Empresa Ltda"
@@ -106,84 +114,106 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-[var(--ds-form-dialog-field-gap)]">
+                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-[var(--ds-form-dialog-field-gap)]">
+                            <div className="space-y-1">
+                                <ThemeLabel htmlFor={`${formId}-phone`}>Telefone</ThemeLabel>
+                                <ThemeInput
+                                    id={`${formId}-phone`}
+                                    value={formData.phone || ''}
+                                    disabled={billingOnly}
+                                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                                    placeholder="(11) 99999-9999"
+                                />
+                            </div>
                             <div className="space-y-1">
                                 <ThemeLabel htmlFor={`${formId}-segment`}>Segmento</ThemeLabel>
-                                <CustomerFormSelect
-                                    id={`${formId}-segment`}
-                                    ariaLabel="Segmento"
-                                    value={formData.segment}
-                                    options={CUSTOMER_SEGMENTS}
-                                    onValueChange={(val) => setFormData({ ...formData, segment: val })}
-                                />
+                                {billingOnly ? (
+                                    <ThemeInput id={`${formId}-segment`} value={formData.segment || 'Geral'} disabled />
+                                ) : (
+                                    <CustomerFormSelect
+                                        id={`${formId}-segment`}
+                                        ariaLabel="Segmento"
+                                        value={formData.segment}
+                                        options={CUSTOMER_SEGMENTS}
+                                        onValueChange={(val) => setFormData({ ...formData, segment: val })}
+                                    />
+                                )}
                             </div>
                             <div className="space-y-1">
                                 <ThemeLabel htmlFor={`${formId}-type`}>Tipo</ThemeLabel>
-                                <CustomerFormSelect
-                                    id={`${formId}-type`}
-                                    ariaLabel="Tipo"
-                                    value={formData.relationship_type}
-                                    options={CUSTOMER_RELATIONSHIP_TYPES}
-                                    onValueChange={(val) => setFormData({ ...formData, relationship_type: val })}
-                                />
+                                {billingOnly ? (
+                                    <ThemeInput id={`${formId}-type`} value={formData.relationship_type || 'Cliente'} disabled />
+                                ) : (
+                                    <CustomerFormSelect
+                                        id={`${formId}-type`}
+                                        ariaLabel="Tipo"
+                                        value={formData.relationship_type}
+                                        options={CUSTOMER_RELATIONSHIP_TYPES}
+                                        onValueChange={(val) => setFormData({ ...formData, relationship_type: val })}
+                                    />
+                                )}
                             </div>
                             <div className="space-y-1">
                                 <ThemeLabel htmlFor={`${formId}-status`}>Status</ThemeLabel>
-                                <CustomerFormSelect
-                                    id={`${formId}-status`}
-                                    ariaLabel="Status"
-                                    value={formData.status}
-                                    options={CUSTOMER_STATUSES}
-                                    onValueChange={(val) => setFormData({ ...formData, status: val as Account['status'] })}
-                                />
+                                {billingOnly ? (
+                                    <ThemeInput id={`${formId}-status`} value={formData.status || 'Ativo'} disabled />
+                                ) : (
+                                    <CustomerFormSelect
+                                        id={`${formId}-status`}
+                                        ariaLabel="Status"
+                                        value={formData.status}
+                                        options={CUSTOMER_STATUSES}
+                                        onValueChange={(val) => setFormData({ ...formData, status: val as Account['status'] })}
+                                    />
+                                )}
                             </div>
                         </div>
 
-                        {formData.relationship_type === 'Distribuidor' && (
-                            <div className="space-y-1 pt-2 animate-in slide-in-from-top-2">
-                                <ThemeLabel htmlFor={`${formId}-payment`} className="flex items-center gap-2 text-success-readable">
-                                    <CreditCard className="h-3 w-3" /> Condições de Pagamento Padrão
-                                </ThemeLabel>
-                                <Textarea
-                                    id={`${formId}-payment`}
-                                    value={formData.payment_terms || ''}
-                                    onChange={(e) => setFormData({ ...formData, payment_terms: e.target.value })}
-                                    className="bg-background border-border text-foreground min-h-[80px] rounded-[var(--radius-panel)] text-metadata-ui font-medium focus:ring-1 focus:ring-success"
-                                    placeholder="Ex: 30/60/90 dias, Antecipado..."
-                                />
+                        <div className="space-y-1 pt-2">
+                            <ThemeLabel htmlFor={`${formId}-payment`} className="flex items-center gap-2 text-success-readable">
+                                <CreditCard className="h-3 w-3" /> Condições de Pagamento / Faturamento
+                            </ThemeLabel>
+                            <Textarea
+                                id={`${formId}-payment`}
+                                value={formData.payment_terms || ''}
+                                onChange={(e) => setFormData({ ...formData, payment_terms: e.target.value })}
+                                className="bg-background border-border text-foreground min-h-[72px] rounded-[var(--radius-panel)] text-metadata-ui font-medium focus:ring-1 focus:ring-success"
+                                placeholder="Ex: 30/60/90 dias, boleto, faturamento direto..."
+                            />
+                        </div>
+
+                        {!billingOnly && (
+                            <div className="space-y-2 pt-2">
+                                <ThemeLabel htmlFor={`${formId}-tags`}>Tags</ThemeLabel>
+                                <div className="flex gap-2">
+                                    <ThemeInput
+                                        id={`${formId}-tags`}
+                                        value={newTag}
+                                        onChange={(e) => setNewTag(e.target.value)}
+                                        placeholder="Digite uma tag..."
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                addTag();
+                                            }
+                                        }}
+                                    />
+                                    <Button type="button" onClick={addTag} aria-label="Adicionar tag" variant="secondary" className="h-[34px] bg-muted hover:bg-muted/80 text-foreground border border-border">
+                                        <Plus className="h-4 w-4" />
+                                    </Button>
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                    {formData.tags?.map((tag) => (
+                                        <Badge key={tag} variant="secondary" className="bg-primary/10 text-primary border border-primary/20 rounded-[var(--radius-control)] px-2 py-1 text-metadata-ui font-bold ds-case-default tracking-normal">
+                                            {tag}
+                                            <button type="button" aria-label={`Remover tag ${tag}`} onClick={() => removeTag(tag)} className="ml-1.5 hover:text-foreground transition-colors">
+                                                <X className="h-3 w-3" />
+                                            </button>
+                                        </Badge>
+                                    ))}
+                                </div>
                             </div>
                         )}
-
-                        <div className="space-y-2 pt-2">
-                            <ThemeLabel htmlFor={`${formId}-tags`}>Tags</ThemeLabel>
-                            <div className="flex gap-2">
-                                <ThemeInput
-                                    id={`${formId}-tags`}
-                                    value={newTag}
-                                    onChange={(e) => setNewTag(e.target.value)}
-                                    placeholder="Digite uma tag..."
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter') {
-                                            e.preventDefault();
-                                            addTag();
-                                        }
-                                    }}
-                                />
-                                <Button type="button" onClick={addTag} aria-label="Adicionar tag" variant="secondary" className="h-[34px] bg-muted hover:bg-muted/80 text-foreground border border-border">
-                                    <Plus className="h-4 w-4" />
-                                </Button>
-                            </div>
-                            <div className="flex flex-wrap gap-2">
-                                {formData.tags?.map((tag) => (
-                                    <Badge key={tag} variant="secondary" className="bg-primary/10 text-primary border border-primary/20 rounded-[var(--radius-control)] px-2 py-1 text-metadata-ui font-bold ds-case-default tracking-normal">
-                                        {tag}
-                                        <button type="button" aria-label={`Remover tag ${tag}`} onClick={() => removeTag(tag)} className="ml-1.5 hover:text-foreground transition-colors">
-                                            <X className="h-3 w-3" />
-                                        </button>
-                                    </Badge>
-                                ))}
-                            </div>
-                        </div>
                     </div>
 
                     {/* Address */}
@@ -222,7 +252,15 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                                 />
                             </div>
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-[var(--ds-form-dialog-field-gap)]">
+                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-[var(--ds-form-dialog-field-gap)]">
+                            <div className="space-y-1">
+                                <ThemeLabel htmlFor={`${formId}-complement`}>Complemento</ThemeLabel>
+                                <ThemeInput
+                                    id={`${formId}-complement`}
+                                    value={formData.complement || ''}
+                                    onChange={(e) => setFormData({ ...formData, complement: e.target.value })}
+                                />
+                            </div>
                             <div className="space-y-1">
                                 <ThemeLabel htmlFor={`${formId}-neighborhood`}>Bairro</ThemeLabel>
                                 <ThemeInput
@@ -251,16 +289,9 @@ export function CustomerFormModal({ open, onOpenChange, customer }: CustomerForm
                         </div>
                     </div>
 
-                    <CustomerContactsSection
-                        contacts={formData.contacts || []}
-                        onAddContact={addContact}
-                        onUpdateContact={updateContact}
-                        onRemoveContact={removeContact}
-                        onSetPrimary={setPrimaryContact}
-                    />
-
                     <CustomerBranchesSection
                         branches={formData.branches || []}
+                        billingOnly={billingOnly}
                         onAddBranch={addBranch}
                         onUpdateBranch={updateBranch}
                         onRemoveBranch={removeBranch}
