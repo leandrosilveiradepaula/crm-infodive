@@ -1,5 +1,5 @@
 {
-  "id": "5c7054cd-124b-4366-86d7-90853c174a8a",
+  "id": "5eb96309-8e21-4d6f-b0a4-c81d9df92829",
   "prevId": "75814a22-de39-4b01-9b25-09eb553f669b",
   "version": "7",
   "dialect": "postgresql",
@@ -1453,8 +1453,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.contacts": {
-      "name": "contacts",
+    "public.cost_price_list_items": {
+      "name": "cost_price_list_items",
       "schema": "",
       "columns": {
         "id": {
@@ -1471,9 +1471,27 @@
           "notNull": true,
           "default": "NULLIF(current_setting('app.organization_id', true), '')::uuid"
         },
-        "account_id": {
-          "name": "account_id",
+        "batch_id": {
+          "name": "batch_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "line_no": {
+          "name": "line_no",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sku": {
+          "name": "sku",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
@@ -1483,54 +1501,23 @@
           "primaryKey": false,
           "notNull": true
         },
-        "email": {
-          "name": "email",
+        "category": {
+          "name": "category",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
-          "default": "''"
+          "notNull": true
         },
-        "mobile_phone": {
-          "name": "mobile_phone",
+        "amount": {
+          "name": "amount",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "disposition": {
+          "name": "disposition",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "landline_phone": {
-          "name": "landline_phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "role": {
-          "name": "role",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "linkedin": {
-          "name": "linkedin",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "is_primary": {
-          "name": "is_primary",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
+          "notNull": true
         },
         "created_at": {
           "name": "created_at",
@@ -1548,8 +1535,8 @@
         }
       },
       "indexes": {
-        "contacts_org_account_name_idx": {
-          "name": "contacts_org_account_name_idx",
+        "cost_price_list_items_org_product_idx": {
+          "name": "cost_price_list_items_org_product_idx",
           "columns": [
             {
               "expression": "organization_id",
@@ -1558,13 +1545,13 @@
               "nulls": "last"
             },
             {
-              "expression": "account_id",
+              "expression": "product_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             },
             {
-              "expression": "name",
+              "expression": "batch_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1574,34 +1561,12 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "contacts_primary_per_account_unique": {
-          "name": "contacts_primary_per_account_unique",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "account_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"contacts\".\"is_primary\" = true",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
-        "contacts_organization_id_organizations_id_fk": {
-          "name": "contacts_organization_id_organizations_id_fk",
-          "tableFrom": "contacts",
+        "cost_price_list_items_organization_id_organizations_id_fk": {
+          "name": "cost_price_list_items_organization_id_organizations_id_fk",
+          "tableFrom": "cost_price_list_items",
           "tableTo": "organizations",
           "columnsFrom": [
             "organization_id"
@@ -1612,12 +1577,223 @@
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
-        "contacts_account_id_accounts_id_fk": {
-          "name": "contacts_account_id_accounts_id_fk",
-          "tableFrom": "contacts",
-          "tableTo": "accounts",
+        "cost_price_list_items_organization_id_batch_id_cost_price_lists_organization_id_id_fk": {
+          "name": "cost_price_list_items_organization_id_batch_id_cost_price_lists_organization_id_id_fk",
+          "tableFrom": "cost_price_list_items",
+          "tableTo": "cost_price_lists",
           "columnsFrom": [
-            "account_id"
+            "organization_id",
+            "batch_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "cost_price_list_items_organization_id_product_id_products_organization_id_id_fk": {
+          "name": "cost_price_list_items_organization_id_product_id_products_organization_id_id_fk",
+          "tableFrom": "cost_price_list_items",
+          "tableTo": "products",
+          "columnsFrom": [
+            "organization_id",
+            "product_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "cost_price_list_items_batch_line_unique": {
+          "name": "cost_price_list_items_batch_line_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "batch_id",
+            "line_no"
+          ]
+        },
+        "cost_price_list_items_batch_product_unique": {
+          "name": "cost_price_list_items_batch_product_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "batch_id",
+            "product_id"
+          ]
+        }
+      },
+      "policies": {
+        "cost_price_list_items_read": {
+          "name": "cost_price_list_items_read",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"cost_price_list_items\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('admin', 'vendedor', 'operacoes'))"
+        },
+        "cost_price_list_items_insert": {
+          "name": "cost_price_list_items_insert",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "crm_app"
+          ],
+          "withCheck": "\"cost_price_list_items\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin')"
+        }
+      },
+      "checkConstraints": {
+        "cost_price_list_items_amount_check": {
+          "name": "cost_price_list_items_amount_check",
+          "value": "\"cost_price_list_items\".\"amount\" IS NULL OR \"cost_price_list_items\".\"amount\" > 0"
+        },
+        "cost_price_list_items_line_check": {
+          "name": "cost_price_list_items_line_check",
+          "value": "\"cost_price_list_items\".\"line_no\" BETWEEN 1 AND 500"
+        },
+        "cost_price_list_items_disposition_check": {
+          "name": "cost_price_list_items_disposition_check",
+          "value": "\"cost_price_list_items\".\"disposition\" IN ('existing', 'create')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.cost_price_lists": {
+      "name": "cost_price_lists",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "NULLIF(current_setting('app.organization_id', true), '')::uuid"
+        },
+        "imported_by": {
+          "name": "imported_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "NULLIF(current_setting('app.user_id', true), '')::uuid"
+        },
+        "content_hash": {
+          "name": "content_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "manufacturer": {
+          "name": "manufacturer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "file_name": {
+          "name": "file_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "total_products": {
+          "name": "total_products",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_products": {
+          "name": "created_products",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "cost_price_lists_org_created_idx": {
+          "name": "cost_price_lists_org_created_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "cost_price_lists_organization_id_organizations_id_fk": {
+          "name": "cost_price_lists_organization_id_organizations_id_fk",
+          "tableFrom": "cost_price_lists",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "cost_price_lists_imported_by_profiles_id_fk": {
+          "name": "cost_price_lists_imported_by_profiles_id_fk",
+          "tableFrom": "cost_price_lists",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "imported_by"
           ],
           "columnsTo": [
             "id"
@@ -1627,54 +1803,56 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "cost_price_lists_org_id_unique": {
+          "name": "cost_price_lists_org_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id",
+            "id"
+          ]
+        },
+        "cost_price_lists_org_hash_unique": {
+          "name": "cost_price_lists_org_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id",
+            "content_hash"
+          ]
+        }
+      },
       "policies": {
-        "contacts_tenant_read": {
-          "name": "contacts_tenant_read",
+        "cost_price_lists_read": {
+          "name": "cost_price_lists_read",
           "as": "PERMISSIVE",
           "for": "SELECT",
           "to": [
             "crm_app"
           ],
-          "using": "\"contacts\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor\n    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n      AND actor.status = 'active' AND actor.role IN ('admin', 'vendedor', 'operacoes'))"
+          "using": "\"cost_price_lists\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('admin', 'vendedor', 'operacoes'))"
         },
-        "contacts_commercial_insert": {
-          "name": "contacts_commercial_insert",
+        "cost_price_lists_insert": {
+          "name": "cost_price_lists_insert",
           "as": "PERMISSIVE",
           "for": "INSERT",
           "to": [
             "crm_app"
           ],
-          "withCheck": "\"contacts\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor\n    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n      AND actor.status = 'active' AND actor.role IN ('admin', 'vendedor'))\n            AND EXISTS (SELECT 1 FROM public.accounts parent WHERE parent.id = \"contacts\".\"account_id\" AND parent.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)"
-        },
-        "contacts_commercial_update": {
-          "name": "contacts_commercial_update",
-          "as": "PERMISSIVE",
-          "for": "UPDATE",
-          "to": [
-            "crm_app"
-          ],
-          "using": "\"contacts\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor\n    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n      AND actor.status = 'active' AND actor.role IN ('admin', 'vendedor'))",
-          "withCheck": "\"contacts\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor\n    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n      AND actor.status = 'active' AND actor.role IN ('admin', 'vendedor'))"
-        },
-        "contacts_admin_delete": {
-          "name": "contacts_admin_delete",
-          "as": "PERMISSIVE",
-          "for": "DELETE",
-          "to": [
-            "crm_app"
-          ],
-          "using": "\"contacts\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor\n    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n      AND actor.status = 'active' AND actor.role IN ('admin'))"
+          "withCheck": "\"cost_price_lists\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"cost_price_lists\".\"imported_by\" = NULLIF(current_setting('app.user_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin')"
         }
       },
       "checkConstraints": {
-        "contacts_name_not_blank": {
-          "name": "contacts_name_not_blank",
-          "value": "length(btrim(\"contacts\".\"name\")) BETWEEN 1 AND 200"
+        "cost_price_lists_currency_check": {
+          "name": "cost_price_lists_currency_check",
+          "value": "\"cost_price_lists\".\"currency\" IS NULL OR \"cost_price_lists\".\"currency\" IN ('BRL', 'USD')"
         },
-        "contacts_revision_nonnegative": {
-          "name": "contacts_revision_nonnegative",
-          "value": "\"contacts\".\"revision\" >= 0"
+        "cost_price_lists_counts_check": {
+          "name": "cost_price_lists_counts_check",
+          "value": "\"cost_price_lists\".\"total_products\" BETWEEN 1 AND 500 AND \"cost_price_lists\".\"created_products\" BETWEEN 0 AND \"cost_price_lists\".\"total_products\""
+        },
+        "cost_price_lists_hash_check": {
+          "name": "cost_price_lists_hash_check",
+          "value": "\"cost_price_lists\".\"content_hash\" ~ '^[a-f0-9]{64}$'"
         }
       },
       "isRLSEnabled": false
@@ -2372,6 +2550,208 @@
         "organizations_secondary_color_check": {
           "name": "organizations_secondary_color_check",
           "value": "\"organizations\".\"secondary_color\" IS NULL OR \"organizations\".\"secondary_color\" ~ '^#[0-9a-fA-F]{6}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.products": {
+      "name": "products",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "NULLIF(current_setting('app.organization_id', true), '')::uuid"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sku": {
+          "name": "sku",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "brand": {
+          "name": "brand",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category": {
+          "name": "category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'Hardware'"
+        },
+        "subcategory": {
+          "name": "subcategory",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "icon": {
+          "name": "icon",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'Server'"
+        },
+        "show_sku_on_proposal": {
+          "name": "show_sku_on_proposal",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "products_org_sku_unique": {
+          "name": "products_org_sku_unique",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "lower(\"sku\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "products_org_name_idx": {
+          "name": "products_org_name_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "products_organization_id_organizations_id_fk": {
+          "name": "products_organization_id_organizations_id_fk",
+          "tableFrom": "products",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "products_org_id_unique": {
+          "name": "products_org_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {
+        "products_read": {
+          "name": "products_read",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"products\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('admin', 'vendedor', 'operacoes'))"
+        },
+        "products_insert": {
+          "name": "products_insert",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "crm_app"
+          ],
+          "withCheck": "\"products\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin')"
+        },
+        "products_update": {
+          "name": "products_update",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"products\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin')",
+          "withCheck": "\"products\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin')"
+        },
+        "products_delete": {
+          "name": "products_delete",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"products\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin')"
+        }
+      },
+      "checkConstraints": {
+        "products_fields_check": {
+          "name": "products_fields_check",
+          "value": "length(btrim(\"products\".\"name\")) BETWEEN 1 AND 500 AND length(btrim(\"products\".\"sku\")) BETWEEN 1 AND 300 AND length(btrim(\"products\".\"brand\")) BETWEEN 1 AND 200 AND length(btrim(\"products\".\"category\")) BETWEEN 1 AND 200"
         }
       },
       "isRLSEnabled": false

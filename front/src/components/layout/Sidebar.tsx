@@ -31,8 +31,7 @@ const navigationAreas: NavArea[] = [
     ] },
     { label: 'Receita', href: '/sales', icon: CircleDollarSign, items: [
         { permission: 'orders:read', href: '/sales', label: 'Vendas', icon: CircleDollarSign },
-        { permission: 'products:read', href: '/products', label: 'Produtos', icon: Package },
-        { permission: 'costs:read', href: '/price-lists', label: 'Tabelas de preço', icon: FileSpreadsheet },
+        { permission: 'products:read', href: '/products', label: 'Catálogo e custos', icon: Package },
     ] },
     { label: 'Operação', href: '/inbox', icon: Inbox, items: [
         { permission: 'mail:read', href: '/inbox', label: 'Inbox', icon: Inbox },
