@@ -14,7 +14,10 @@ async function handlePOST(request: Request) {
     try {
         const { products } = await readAiInput(request,100000);
 
-        if(!Array.isArray(products)||products.length>100||products.some((p:any)=>typeof p?.name!=='string'||p.name.length>2000||(p.description!=null&&(typeof p.description!=='string'||p.description.length>10000))))throw Error('Produtos inválidos.');
+        if(!Array.isArray(products)||products.length>100||products.some((p:any)=>typeof p?.name!=='string'||p.name.length>2000||(p.description!=null&&(typeof p.description!=='string'||p.description.length>10000))))
+            return NextResponse.json({ error: 'Produtos inválidos.' }, { status: 400 });
+        // No products means no specifications; never ask the provider to invent them.
+        if(products.length===0)return NextResponse.json({specs:[],requiresReview:true});
         // Prepare context for AI
         const productList = products.map((p: any) =>
             `Produto: ${p.name}\nDescrição Completa: ${p.description}`

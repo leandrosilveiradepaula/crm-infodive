@@ -26,7 +26,20 @@ async function handleGET(request: Request) {
         }
 
         const data = await readProviderJson(response,512000);
-        const models = data.models || [];
+        if (!data || typeof data !== 'object' || Array.isArray(data) ||
+            (data.models !== undefined && !Array.isArray(data.models))) throw new Error('Lista de modelos inválida.');
+        // The provider may omit an empty repeated field.
+        const models = data.models ?? [];
+        // Never relay unexpected provider objects as display metadata, or treat a
+        // malformed method string as a valid list of supported methods.
+        if (models.some((m: any) => !m || typeof m !== 'object' || Array.isArray(m) ||
+            ['name', 'displayName', 'description'].some(key => m[key] !== undefined && typeof m[key] !== 'string') ||
+            ['inputTokenLimit', 'outputTokenLimit'].some(key => m[key] !== undefined &&
+                (typeof m[key] !== 'number' || !Number.isSafeInteger(m[key]) || m[key] < 0)) ||
+            (m.supportedGenerationMethods !== undefined && (!Array.isArray(m.supportedGenerationMethods) ||
+                m.supportedGenerationMethods.some((method: unknown) => typeof method !== 'string'))))) {
+            throw new Error('Lista de modelos inválida.');
+        }
 
         // Filter only models that support generateContent
         const contentModels = models.filter((m: any) =>
