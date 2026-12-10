@@ -1,16 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { validateProductMutation, pickCatalogProductFields } from '../src/contracts/product-mutation-validation';
-import { roleAllowsPermission } from '../src/domain/permission-matrix';
-const m=vi.hoisted(()=>({permission:vi.fn(),session:vi.fn(),products:{createProduct:vi.fn(),updateProduct:vi.fn(),deleteProduct:vi.fn(),duplicateProduct:vi.fn(),getProducts:vi.fn()}}));
-vi.mock('../src/lib/server-authorization',()=>({requirePermission:m.permission}));
-vi.mock('../src/lib/auth-server',()=>({requireSessionContext:m.session}));
-vi.mock('../src/services/ProductService',()=>({ProductService:m.products}));
-vi.mock('../src/services/AccountService',()=>({AccountService:{getManufacturers:vi.fn()}}));
-import * as actions from '../src/api/products';
+import { createProductService } from '../src/services/ProductService';
+import type { Actor } from '../src/db/actor';
 const id='11111111-1111-4111-8111-111111111111',org='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const valid={name:'Produto',brand:'Marca',category:'Hardware',sku:'QA-CAT-001'};
 describe('catalog form and server permission boundary',()=>{
-    beforeEach(()=>vi.resetAllMocks());
     it.each(['id','organization_id','price','cost','created_at','pricing_model','duration','role'])('rejects forged field %s',key=>{
         expect(validateProductMutation({...valid,[key]:'forged'},false)).toBeNull();
         expect(validateProductMutation({...valid,[key]:'forged'},true)).toBeNull();
@@ -23,24 +17,12 @@ describe('catalog form and server permission boundary',()=>{
         expect(validateProductMutation({},false)).toBeNull();
         expect(pickCatalogProductFields({...valid,id,organization_id:org,price:500} as unknown as Parameters<typeof pickCatalogProductFields>[0])).toEqual(valid);
     });
-    it.each(['admin','manager','vendedor','support'])('uses the current catalog matrix for direct actions: %s',async role=>{
-        m.permission.mockImplementation(async permission=>{
-            if(!roleAllowsPermission(role,permission))throw Error('Forbidden');
-            return {userId:id,organizationId:org};
-        });
-        for(const [permission,call,service] of [
-            ['products:create',()=>actions.createProduct(valid),m.products.createProduct],
-            ['products:edit',()=>actions.updateProduct(id,valid),m.products.updateProduct],
-            ['products:delete',()=>actions.deleteProduct(id),m.products.deleteProduct],
-            ['products:create',()=>actions.duplicateProduct(id),m.products.duplicateProduct],
-        ] as const){
-            service.mockResolvedValue({success:true});
-            const allowed=roleAllowsPermission(role,permission);
-            if(allowed)expect(await call()).toMatchObject({success:true});
-            else await expect(call()).rejects.toThrow('Forbidden');
-            expect(m.permission).toHaveBeenLastCalledWith(permission);
-            expect(service).toHaveBeenCalledTimes(allowed?1:0);
-        }
-        expect(m.session).not.toHaveBeenCalled();
+    it.each(['vendedor','operacoes','manager','support'])('rejects every catalog write for %s',async role=>{
+        const run = vi.fn();
+        const service = createProductService({ runWithActor: run });
+        const actor = { userId: id, organizationId: org, role } as unknown as Actor;
+        for (const call of [() => service.create(actor, valid), () => service.update(actor, id, valid), () => service.remove(actor, id), () => service.duplicate(actor, id)])
+            await expect(call()).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        expect(run).not.toHaveBeenCalled();
     });
 });

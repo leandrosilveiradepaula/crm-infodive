@@ -11,7 +11,8 @@ import { createOpportunitiesService, DealService, type PipelineData } from '../s
 import { ProposalService } from '../services/ProposalService';
 import { AccountService } from '../services/AccountService';
 import { ContactService } from '../services/ContactService';
-import { ProductService } from '../services/ProductService';
+import { createProductService } from '../services/ProductService';
+import { requireRequestActor } from '../lib/request-actor';
 import { DocumentService } from '../services/DocumentService';
 import { HandoverService } from '../services/HandoverService';
 import type { DocumentCategory } from '../contracts/document';
@@ -73,8 +74,7 @@ export async function duplicateDealEntry(dealId: string) {
 }
 
 export async function fetchProducts() {
-    const { userId, organizationId } = await requireSessionContext();
-    return await ProductService.getProducts(userId, organizationId);
+    return createProductService().list(await requireRequestActor());
 }
 
 export async function getAccounts() {

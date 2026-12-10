@@ -51,7 +51,6 @@ CREATE POLICY "deals_commercial_update" ON "deals" AS PERMISSIVE FOR UPDATE TO "
         AND ("deals"."account_id" IS NULL OR EXISTS (SELECT 1 FROM public.accounts account WHERE account.id = "deals"."account_id" AND account.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)));--> statement-breakpoint
 CREATE POLICY "deals_admin_delete" ON "deals" AS PERMISSIVE FOR DELETE TO "crm_app" USING ("deals"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid
     AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin') AND "deals"."stage" IN ('qualification','proposal','negotiation'));
-
 --> statement-breakpoint
 ALTER TABLE public.deals FORCE ROW LEVEL SECURITY;
 --> statement-breakpoint

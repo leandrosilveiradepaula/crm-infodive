@@ -17,6 +17,7 @@ import { pickCatalogProductFields } from '@crm/back/contracts/product-mutation-v
 
 interface ProductFormModalProps {
     open: boolean;
+    onSaved?: () => void;
     onOpenChange: (open: boolean) => void;
     product?: Product | null;
     existingBrands: string[];
@@ -47,7 +48,7 @@ const defaultSubcategories: Record<string, string[]> = {
     'Suporte': ['Garantia', 'Manutenção', 'Consultoria', 'Assistência Técnica', 'Atualização'],
 };
 
-export function ProductFormModal({ open, onOpenChange, product, existingBrands, existingCategories, existingSubcategories = {}, registeredManufacturers = [] }: ProductFormModalProps) {
+export function ProductFormModal({ onSaved, open, onOpenChange, product, existingBrands, existingCategories, existingSubcategories = {}, registeredManufacturers = [] }: ProductFormModalProps) {
     const router = useRouter();
     const formId = useId();
     useDialogBackgroundInert(open);
@@ -112,6 +113,7 @@ export function ProductFormModal({ open, onOpenChange, product, existingBrands, 
             const result=product?await updateProduct(product.id,payload):await createProduct(payload);
             if(result.success!==true){setSaveError(result.error||'Gravação não confirmada.');return;}
             onOpenChange(false);
+            onSaved?.();
             router.refresh();
         } catch {
             setSaveError('Não foi possível salvar o produto. Revise os dados e sua permissão.');
