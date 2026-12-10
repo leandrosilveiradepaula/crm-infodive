@@ -3,7 +3,9 @@ import type { NextRequest } from 'next/server';
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ rpc: mocks.rpc }) }));
+vi.mock('@/lib/operational-telemetry', () => import('../../lib/operational-telemetry'));
 import { POST } from '../../app/api/proposals/sign/route';
+import { observeApi } from '../../lib/operational-telemetry';
 
 const payload = {
     token: 'synthetic-public-token', signatureData: 'data:image/png;base64,YWJj',
@@ -118,5 +120,42 @@ describe('public proposal signature transport and receipt', () => {
         expect(await res.json()).toEqual({ error: 'Assinatura não confirmada. Atualize a proposta antes de tentar novamente.' });
         expect(vi.mocked(console.error).mock.calls.map(call => String(call[0])).join(' ')).not.toContain('synthetic private failure');
         expect(mocks.rpc).toHaveBeenCalledOnce();
+    });
+});
+
+describe('failure telemetry when the final clock read fails', () => {
+    afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+    it('records a failed response without a duration or private response data', async () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const clock = vi.fn().mockReturnValueOnce(100).mockImplementation(() => { throw new Error('clock unavailable'); });
+        vi.stubGlobal('performance', { now: clock });
+        const original = new Response('synthetic private response', { status: 502 });
+        const handler = vi.fn(async () => original);
+
+        expect(await observeApi('proposal.sign', handler)).toBe(original);
+        expect(handler).toHaveBeenCalledOnce();
+        expect(log).toHaveBeenCalledOnce();
+        const event = JSON.parse(String(log.mock.calls[0][0]));
+        expect(event).toMatchObject({ operation: 'proposal.sign', status: 502, outcome: 'response' });
+        expect(event.requestId).toBe(original.headers.get('X-CRM-Request-Id'));
+        expect(event).not.toHaveProperty('durationMs');
+        expect(JSON.stringify(event)).not.toContain('synthetic private response');
+    });
+
+    it('records and rethrows the original exception without its private message', async () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const clock = vi.fn().mockReturnValueOnce(100).mockImplementation(() => { throw new Error('clock unavailable'); });
+        vi.stubGlobal('performance', { now: clock });
+        const failure = new Error('synthetic private exception');
+        const handler = vi.fn(async () => { throw failure; });
+
+        await expect(observeApi('proposal.sign', handler)).rejects.toBe(failure);
+        expect(handler).toHaveBeenCalledOnce();
+        expect(log).toHaveBeenCalledOnce();
+        const event = JSON.parse(String(log.mock.calls[0][0]));
+        expect(event).toMatchObject({ operation: 'proposal.sign', status: null, outcome: 'exception' });
+        expect(event).not.toHaveProperty('durationMs');
+        expect(JSON.stringify(event)).not.toContain(failure.message);
     });
 });

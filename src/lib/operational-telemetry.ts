@@ -21,8 +21,11 @@ export async function observeApi<T extends Response>(operation: OperationalName,
         if (requestId === undefined || start === undefined) return;
         // Telemetry must not turn a confirmed write into a failed response.
         try {
+            let durationMs: number | undefined;
+            try { durationMs = Math.max(0, Math.round(performance.now() - start)); }
+            catch { /* retain the outcome even when the clock is unavailable */ }
             const event = JSON.stringify({ event: 'crm.api', version: 1, operation,
-                requestId, status, outcome, durationMs: Math.max(0, Math.round(performance.now() - start)) });
+                requestId, status, outcome, durationMs });
             if (outcome === 'exception' || (status !== null && status >= 500)) console.error(event);
             else console.info(event);
         } catch { /* logging availability is not a business transaction */ }
