@@ -1,0 +1,59 @@
+import { sql } from 'drizzle-orm';
+import { check, date, index, integer, numeric, pgPolicy, pgRole, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import type { OpportunityStage } from '../../contracts/opportunity';
+import { organizations } from './organizations';
+import { profiles } from './profiles';
+import { accounts } from './accounts';
+
+const app = pgRole('crm_app').existing();
+const org = sql`NULLIF(current_setting('app.organization_id', true), '')::uuid`;
+const user = sql`NULLIF(current_setting('app.user_id', true), '')::uuid`;
+const actorRole = (role: string) => sql`EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = ${user}
+    AND actor.organization_id = ${org} AND actor.status = 'active' AND actor.role = ${sql.raw(`'${role}'`)})`;
+const admin = actorRole('admin');
+const seller = actorRole('vendedor');
+const operations = actorRole('operacoes');
+
+export const opportunities = pgTable('deals', {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organization_id: uuid('organization_id').notNull().default(org).references(() => organizations.id, { onDelete: 'restrict' }),
+    owner_id: uuid('owner_id').notNull().default(user).references(() => profiles.id, { onDelete: 'restrict' }),
+    account_id: uuid('account_id').references(() => accounts.id, { onDelete: 'restrict' }),
+    title: text('title').notNull(),
+    company: text('company').notNull(),
+    description: text('description').notNull().default(''),
+    stage: text('stage').$type<OpportunityStage>().notNull().default('qualification'),
+    value: numeric('value', { precision: 14, scale: 2 }).notNull().default('0'),
+    currency: text('currency').$type<'BRL' | 'USD'>().notNull().default('BRL'),
+    expected_close_date: date('expected_close_date'),
+    won_at: timestamp('won_at', { withTimezone: true }),
+    lost_at: timestamp('lost_at', { withTimezone: true }),
+    stage_changed_at: timestamp('stage_changed_at', { withTimezone: true }).notNull().defaultNow(),
+    revision: integer('revision').notNull().default(1),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => {
+    const commercial = sql`${table.organization_id} = ${org} AND (${admin} OR (${seller} AND ${table.owner_id} = ${user}))`;
+    const relations = sql`EXISTS (SELECT 1 FROM public.profiles owner WHERE owner.id = ${table.owner_id} AND owner.organization_id = ${org})
+        AND (${table.account_id} IS NULL OR EXISTS (SELECT 1 FROM public.accounts account WHERE account.id = ${table.account_id} AND account.organization_id = ${org}))`;
+    return [
+        index('deals_org_owner_stage_idx').on(table.organization_id, table.owner_id, table.stage),
+        index('deals_org_account_idx').on(table.organization_id, table.account_id),
+        index('deals_org_forecast_idx').on(table.organization_id, table.expected_close_date),
+        index('deals_org_closed_idx').on(table.organization_id, table.won_at, table.lost_at),
+        check('deals_title_check', sql`length(btrim(${table.title})) BETWEEN 1 AND 200`),
+        check('deals_company_check', sql`length(btrim(${table.company})) BETWEEN 1 AND 200`),
+        check('deals_value_check', sql`${table.value} >= 0`),
+        check('deals_revision_check', sql`${table.revision} > 0`),
+        check('deals_currency_check', sql`${table.currency} IN ('BRL', 'USD')`),
+        check('deals_stage_check', sql`${table.stage} IN ('qualification', 'proposal', 'negotiation', 'won', 'lost')`),
+        check('deals_close_date_check', sql`(${table.stage} = 'won' AND ${table.won_at} IS NOT NULL AND ${table.lost_at} IS NULL)
+            OR (${table.stage} = 'lost' AND ${table.lost_at} IS NOT NULL AND ${table.won_at} IS NULL)
+            OR (${table.stage} IN ('qualification','proposal','negotiation') AND ${table.won_at} IS NULL AND ${table.lost_at} IS NULL)`),
+        pgPolicy('deals_role_read', { for: 'select', to: app, using: sql`${commercial} OR (${table.organization_id} = ${org} AND ${operations} AND ${table.stage} = 'won')` }),
+        pgPolicy('deals_commercial_insert', { for: 'insert', to: app, withCheck: sql`${commercial} AND ${relations} AND ${table.stage} IN ('qualification','proposal','negotiation')` }),
+        pgPolicy('deals_commercial_update', { for: 'update', to: app, using: commercial, withCheck: sql`${commercial} AND ${relations}` }),
+        pgPolicy('deals_admin_delete', { for: 'delete', to: app, using: sql`${table.organization_id} = ${org} AND ${admin} AND ${table.stage} IN ('qualification','proposal','negotiation')` }),
+    ];
+});
+export type OpportunityRow = typeof opportunities.$inferSelect;

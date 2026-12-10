@@ -2,6 +2,7 @@ export interface FormatCurrencyOptions {
     compact?: boolean;
     significantDigits?: number;
     showSymbol?: boolean;
+    currency?: 'BRL' | 'USD';
 }
 
 export function formatCurrency(value: number | string | undefined | null, options: FormatCurrencyOptions = {}): string {
@@ -10,11 +11,11 @@ export function formatCurrency(value: number | string | undefined | null, option
     const num = typeof value === 'string' ? parseFloat(value) : value;
     if (isNaN(num)) return 'R$ 0,00';
 
-    const { compact = false, showSymbol = true } = options;
+    const { compact = false, showSymbol = true, currency = 'BRL' } = options;
 
     return new Intl.NumberFormat('pt-BR', {
         style: showSymbol ? 'currency' : 'decimal',
-        currency: 'BRL',
+        currency,
         notation: compact ? 'compact' : 'standard',
         maximumFractionDigits: compact ? 1 : 2,
         minimumFractionDigits: compact ? 0 : 2,

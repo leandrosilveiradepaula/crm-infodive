@@ -14,7 +14,6 @@ const mocked = vi.hoisted(() => ({
   },
   settingsService: {
     getOrgSettings:vi.fn(),
-    getPipelineStages:vi.fn(),savePipelineStages:vi.fn(),
   },
 }));
 
@@ -38,10 +37,6 @@ import { GET as authMe } from '../src/app/api/auth/me/route';
 const ID='11111111-1111-4111-8111-111111111111';
 const ORG='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
-const directWrites: Array<[string,()=>Promise<unknown>]> = [
-  ['savePipelineStages',()=>settings.savePipelineStages([])],
-];
-
 describe('direct Server Action RBAC, not UI hiding',()=>{
   beforeEach(()=>{
     vi.resetAllMocks();
@@ -49,12 +44,6 @@ describe('direct Server Action RBAC, not UI hiding',()=>{
     mocked.requireAuditedAdminAction.mockRejectedValue(new Error('Forbidden: server-side permission required'));
     mocked.requireSessionContext.mockRejectedValue(new Error('Unauthorized'));
     mocked.requireRequestActor.mockRejectedValue(new CrmApiError('CRM_UNAUTHENTICATED'));
-  });
-
-  it.each(directWrites)('denies %s before any service-role mutation',async (_name,execute)=>{
-    await expect(execute()).rejects.toThrow('Forbidden');
-    expect(mocked.createAdminClient).not.toHaveBeenCalled();
-    expect(mocked.settingsService.savePipelineStages).not.toHaveBeenCalled();
   });
 
   it('requires a new-database Actor for organization writes instead of using the legacy session', async () => {

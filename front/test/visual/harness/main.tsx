@@ -18,14 +18,16 @@ import { ViewToggle, type ViewMode } from '@/components/ui/ViewToggle';
 import { DealCard } from '@/components/pipeline/DealCard';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import type { Deal } from '@/types/deal';
+import type { OpportunityRecord } from '@crm/back/contracts/opportunity';
 
 function Fixture() {
     const [view, setView] = useState<ViewMode>('cards');
-    const sampleDeal: Deal = {
-        id: 'visual-deal', organization_id: 'visual-org', title: 'Renovação de contrato', company: 'Empresa Exemplo', value: 45000,
-        probability: 70, stage: 'proposal', owner: 'Ana Martins', tags: ['Prioridade'], days_in_stage: 3,
-        created_at: '2026-12-01T00:00:00.000Z', expected_close_date: '2026-12-20', next_step: 'Agendar apresentação', health_score: 90,
+    const sampleDeal: OpportunityRecord = {
+        id: 'visual-deal', organization_id: 'visual-org', owner_id: 'visual-owner', owner_name: 'Ana Martins', account_id: null,
+        title: 'Renovação de contrato', company: 'Empresa Exemplo', description: '', stage: 'proposal', probability: 50,
+        value_cents: 4_500_000, currency: 'BRL', expected_close_date: '2026-12-20', won_at: null, lost_at: null,
+        stage_changed_at: '2026-12-07T00:00:00.000Z', days_in_stage: 3, is_stagnant: false, revision: 1,
+        created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-07T00:00:00.000Z',
     };
 
     return (
@@ -76,7 +78,7 @@ function Fixture() {
                     <DragDropContext onDragEnd={() => undefined}>
                         <section className="w-80 rounded-[var(--radius-panel)] border border-primary/20 bg-primary/5 p-2" aria-label="Coluna Proposta">
                             <header className="mb-2 flex items-center justify-between rounded-[var(--radius-control)] border border-border bg-card p-3"><div><div className="flex items-center gap-2"><span className="size-2 rounded-full bg-primary" /><h3 className="text-sm font-semibold">Proposta</h3></div><p className="mt-1 text-xs text-muted-foreground">1 oportunidade</p></div><span className="text-sm font-semibold">R$ 45 mil</span></header>
-                            <Droppable droppableId="proposal">{(provided) => <div ref={provided.innerRef} {...provided.droppableProps}><DealCard deal={sampleDeal} index={0} onClick={() => undefined} />{provided.placeholder}</div>}</Droppable>
+                            <Droppable droppableId="proposal">{(provided) => <div ref={provided.innerRef} {...provided.droppableProps}><DealCard deal={sampleDeal} index={0} draggable onClick={() => undefined} />{provided.placeholder}</div>}</Droppable>
                         </section>
                     </DragDropContext>
                 </section>

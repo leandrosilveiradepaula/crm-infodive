@@ -74,6 +74,8 @@ Para verificar: `supabase migration list --linked` ou `select version from supab
 
 ## 4. Como aplicar uma migration em produção
 
+> **História 6.1 — Oportunidades na base nova:** `0015_create_opportunities` cria `public.deals` com `account_id` opcional, FK restritiva para Contas, dono em `profiles`, valor estimado `numeric(14,2)` + moeda, revisão e datas de entrada na etapa/fechamento. FORCE RLS aplica Admin/toda Organização, Vendedor/próprias e Operações/somente ganhas; grants mínimos e gatilho de ator protegem as escritas, com auditoria na transação do service. A etapa `opportunities` da carteira transfere apenas qualificação/proposta/negociação; ganhas e perdidas mantêm o dono. Etapas/probabilidades são fixas no domain; o período usa fechamento real para encerradas e previsão para abertas em America/Sao_Paulo. A API e a tela não permitem reordenação. O valor manual permanece até a 6.3 passar a calculá-lo por Itens; fechamento e demais fluxos aguardam seus portes, sem enviar registros novos às escritas legadas. Nenhum banco hospedado foi alterado.
+
 Só um humano faz isso, numa janela combinada:
 
 1. Backup: `supabase db dump`. Ele não inclui `auth` nem `storage`, e não há PITR no plano atual.

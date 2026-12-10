@@ -9,7 +9,8 @@ import {
 } from 'lucide-react';
 import { PermissionGate } from '@/components/auth/PermissionGate';
 import { usePermissions } from '@/hooks/usePermissions';
-import { useDeals } from '../../hooks/useDeals';
+import type { OpenOpportunityStage, OpportunityRecord, OpportunitySnapshot } from '@crm/back/contracts/opportunity';
+import { getOpportunities, updateOpportunity } from '@/api-clients/opportunities';
 import { searchGlobal, type GlobalSearchResult } from '@/api-clients/dashboard';
 import './CommandPalette.css';
 
@@ -25,7 +26,8 @@ export const CommandBar = ({ open, onOpenChange }: CommandBarProps) => {
     const activePage = pages[pages.length - 1];
 
     // Sub-command State
-    const [selectedDealId, setSelectedDealId] = useState<string | null>(null);
+    const [selectedDeal, setSelectedDeal] = useState<OpportunityRecord | null>(null);
+    const [pipeline, setPipeline] = useState<Pick<OpportunitySnapshot, 'deals' | 'stages'>>({ deals: [], stages: [] });
 
     // Search Results State
     const [isSearching, setIsSearching] = useState(false);
@@ -34,14 +36,22 @@ export const CommandBar = ({ open, onOpenChange }: CommandBarProps) => {
 
     const { can } = usePermissions();
     const router = useRouter(); // Next.js adaptation
-    const { deals, updateDealStage } = useDeals();
+
+    useEffect(() => {
+        if (activePage !== 'move-deal') return;
+        let active = true;
+        getOpportunities()
+            .then((snapshot) => { if (active) setPipeline(snapshot); })
+            .catch(() => { if (active) toast.error('Não foi possível carregar as oportunidades.'); });
+        return () => { active = false; };
+    }, [activePage]);
 
     // Reset state when closing
     useEffect(() => {
         if (!open) {
             setSearch('');
             setPages([]);
-            setSelectedDealId(null);
+            setSelectedDeal(null);
             setFoundDeals([]);
             setFoundCustomers([]);
         }
@@ -91,11 +101,17 @@ export const CommandBar = ({ open, onOpenChange }: CommandBarProps) => {
         setSearch('');
     };
 
-    const handleMoveDeal = async (stage: string) => {
-        if (selectedDealId) {
-            await updateDealStage(selectedDealId, stage);
-            // alert(`Oportunidade movida para ${stage.toUpperCase()}!`); // Removed alert for cleaner UX, or use toast
+    const openDeals = pipeline.deals.filter((deal) => deal.stage !== 'won' && deal.stage !== 'lost');
+    const openStages = pipeline.stages.filter((stage) => stage.id !== 'won' && stage.id !== 'lost');
+
+    const handleMoveDeal = async (stage: OpenOpportunityStage) => {
+        if (!selectedDeal) return;
+        try {
+            await updateOpportunity(selectedDeal.id, { stage, revision: selectedDeal.revision });
+            toast.success('Oportunidade movida.');
             onOpenChange(false);
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Não foi possível mover a oportunidade.');
         }
     };
 
@@ -226,11 +242,11 @@ export const CommandBar = ({ open, onOpenChange }: CommandBarProps) => {
                     {/* --- SUB-PAGE: MOVE DEAL --- */}
                     {can('deals:edit') && activePage === 'move-deal' && (
                         <Command.Group heading="Selecione uma oportunidade" className="command-group">
-                            {deals.slice(0, 20).map(deal => (
+                            {openDeals.slice(0, 20).map(deal => (
                                 <Command.Item
                                     key={deal.id}
                                     onSelect={() => {
-                                        setSelectedDealId(deal.id);
+                                        setSelectedDeal(deal);
                                         pushPage('pick-stage');
                                     }}
                                     className="command-item"
@@ -241,7 +257,7 @@ export const CommandBar = ({ open, onOpenChange }: CommandBarProps) => {
                                         <div className="text-metadata-ui text-muted-foreground">{deal.title}</div>
                                     </div>
                                     <span className="text-metadata-ui text-muted-foreground ml-auto">
-                                        {deal.stage}
+                                        {pipeline.stages.find((stage) => stage.id === deal.stage)?.label}
                                     </span>
                                 </Command.Item>
                             ))}
@@ -251,13 +267,10 @@ export const CommandBar = ({ open, onOpenChange }: CommandBarProps) => {
                     {/* --- SUB-PAGE: PICK STAGE --- */}
                     {can('deals:edit') && activePage === 'pick-stage' && (
                         <Command.Group heading="Selecione um estágio" className="command-group">
-                            {['qualification', 'proposal', 'negotiation', 'won', 'lost'].map(stage => (
-                                <Command.Item key={stage} onSelect={() => handleMoveDeal(stage)} className="command-item">
-                                    <div className={`h-2 w-2 rounded-full mr-2 ${stage === 'won' ? 'bg-success' :
-                                        stage === 'lost' ? 'bg-destructive' :
-                                            'bg-primary'
-                                        }`} />
-                                    <span className="capitalize">{stage}</span>
+                            {openStages.map(stage => (
+                                <Command.Item key={stage.id} onSelect={() => handleMoveDeal(stage.id as OpenOpportunityStage)} className="command-item">
+                                    <div className="h-2 w-2 rounded-full mr-2 bg-primary" />
+                                    <span>{stage.label}</span>
                                 </Command.Item>
                             ))}
                         </Command.Group>
