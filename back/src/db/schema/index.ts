@@ -24,3 +24,5 @@ export {
 } from './auth';
 
 export { products, costPriceLists, costPriceListItems, type CatalogProductRow } from './catalog';
+
+export { contacts, type ContactRow } from './contacts';

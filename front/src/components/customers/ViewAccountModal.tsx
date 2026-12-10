@@ -2,7 +2,7 @@
 
 import React, { useState, useRef } from 'react';
 import {
-    Building2, MapPin, Users, Phone, Mail, User, FolderOpen,
+    Building2, MapPin, Users, FolderOpen,
     Briefcase, GitBranch, Edit2, Tag,
     LayoutDashboard, X
 } from 'lucide-react';
@@ -15,7 +15,8 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 
-import type { Account, AccountContact, AccountBranch } from '@crm/back/contracts/account';
+import type { Account, AccountBranch } from '@crm/back/contracts/account';
+import { AccountContactsTab } from './AccountContactsTab';
 import { DocumentsTab } from '@/components/shared/DocumentsTab';
 import {
     getAccountDocuments,
@@ -29,6 +30,7 @@ interface ViewAccountModalProps {
     onOpenChange: (open: boolean) => void;
     account: Account | null;
     onEdit?: (account: Account) => void;
+    onContactsChanged?: (contacts: import('@crm/back/contracts/contact').ContactRecord[]) => void;
     canUploadDocuments?: boolean;
     canDeleteDocuments?: boolean;
 }
@@ -51,6 +53,7 @@ export function ViewAccountModal({
     onOpenChange,
     account,
     onEdit,
+    onContactsChanged,
     canUploadDocuments = true,
     canDeleteDocuments = true,
 }: ViewAccountModalProps) {
@@ -219,18 +222,7 @@ export function ViewAccountModal({
 
                     {/* Contacts Tab */}
                     <TabsContent value="contacts" className="ds-detail-record-body m-0 flex-1 custom-scrollbar">
-                        <div className="space-y-6">
-                            <WorkspacePanelHeader as="h3" title={`Contatos (${account.contacts?.length || 0})`} />
-                            {(!account.contacts || account.contacts.length === 0) ? (
-                                <PremiumEmptyState icon={Users} title="Nenhum contato cadastrado" description="Adicione contatos na edição da empresa." />
-                            ) : (
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    {account.contacts.map((contact) => (
-                                        <ContactCard key={contact.id} contact={contact} />
-                                    ))}
-                                </div>
-                            )}
-                        </div>
+                        <AccountContactsTab key={account.id} account={account} onContactsChanged={onContactsChanged} />
                     </TabsContent>
 
                     {/* Branches Tab */}
@@ -277,49 +269,6 @@ function InfoRow({ label, value, mono }: { label: string; value?: string | null;
             <dd className={`ds-type-body text-foreground ${mono ? 'font-mono' : ''}`}>
                 {value || '—'}
             </dd>
-        </div>
-    );
-}
-
-function ContactCard({ contact }: { contact: AccountContact }) {
-    return (
-        <div className="ds-workspace-panel min-w-0 group">
-            <div className="flex items-start justify-between mb-3">
-                <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
-                        <User className="w-5 h-5 text-primary" />
-                    </div>
-                    <div>
-                        <p className="text-body-ui font-bold text-foreground group-hover:text-primary transition-colors">{contact.name}</p>
-                        <p className="text-metadata-ui text-muted-foreground font-bold ds-case-default tracking-normal">{contact.role || 'Contato'}</p>
-                    </div>
-                </div>
-                {contact.is_primary && (
-                    <Badge variant="outline" className="bg-warning/10 text-warning-readable border-warning/20 text-metadata-ui font-semibold ds-case-default">
-                        Principal
-                    </Badge>
-                )}
-            </div>
-            <div className="space-y-2 pt-3 border-t border-border">
-                {contact.email && (
-                    <div className="flex items-center gap-2 text-metadata-ui text-muted-foreground">
-                        <Mail className="w-3.5 h-3.5 shrink-0" />
-                        <span className="min-w-0 [overflow-wrap:anywhere]">{contact.email}</span>
-                    </div>
-                )}
-                {contact.mobile_phone && (
-                    <div className="flex items-center gap-2 text-metadata-ui text-muted-foreground">
-                        <Phone className="w-3.5 h-3.5 shrink-0" />
-                        <span>{contact.mobile_phone}</span>
-                    </div>
-                )}
-                {contact.landline_phone && (
-                    <div className="flex items-center gap-2 text-metadata-ui text-muted-foreground">
-                        <Phone className="w-3.5 h-3.5 shrink-0" />
-                        <span>{contact.landline_phone}</span>
-                    </div>
-                )}
-            </div>
         </div>
     );
 }

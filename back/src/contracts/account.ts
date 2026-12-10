@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Contact } from './contact';
+import { Contact, contactRecordSchema } from './contact';
 import { STORED_FILE_ALLOWED_MIME_TYPES, STORED_FILE_MAX_BYTES } from './stored-file';
 
 export const ACCOUNT_STATUSES = ['Ativo', 'Inativo'] as const;
@@ -206,6 +206,7 @@ export const accountRecordSchema = z.strictObject({
     description: z.string(),
     revision: z.number().int().nonnegative(),
     branches: z.array(accountBranchRecordSchema),
+    contacts: z.array(contactRecordSchema).default([]),
     created_at: z.iso.datetime({ offset: true }),
     updated_at: z.iso.datetime({ offset: true }),
 });
