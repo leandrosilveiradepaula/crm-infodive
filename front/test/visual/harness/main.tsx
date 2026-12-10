@@ -25,7 +25,7 @@ function Fixture() {
     const sampleDeal: OpportunityRecord = {
         id: 'visual-deal', organization_id: 'visual-org', owner_id: 'visual-owner', owner_name: 'Ana Martins', account_id: null,
         title: 'Renovação de contrato', company: 'Empresa Exemplo', description: '', stage: 'proposal', probability: 50,
-        has_items: false, value_cents: 4_500_000, currency: 'BRL', expected_close_date: '2026-12-20', won_at: null, lost_at: null,
+        has_items: false, value_cents: 4_500_000, currency: 'BRL', expected_close_date: '2026-12-20', won_at: null, lost_at: null, loss_reason: null, loss_notes: "",
         stage_changed_at: '2026-12-07T00:00:00.000Z', days_in_stage: 3, is_stagnant: false, revision: 1,
         created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-07T00:00:00.000Z',
     };

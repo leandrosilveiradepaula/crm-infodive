@@ -91,7 +91,7 @@ describe.skipIf(!pgDsn)('opportunities: strict API, RLS parity, revision, audit 
         const moved = await service.update(seller, deal.id, { revision: renamed.revision, stage: 'proposal' });
         expect(moved).toMatchObject({ revision: 3, probability: 50, stage_changed_at: clock.toISOString(), is_stagnant: false });
         await expect(service.update(seller, deal.id, { revision: 1, title: 'Stale' })).rejects.toMatchObject({ code: 'CRM_CONFLICT' });
-        await ops.query(`UPDATE deals SET stage='lost',lost_at=now() WHERE id=$1`, [deal.id]);
+        await ops.query(`UPDATE deals SET stage='lost',lost_at=now(),loss_reason='other' WHERE id=$1`, [deal.id]);
         await expect(service.update(seller, deal.id, { revision: 3, stage: 'qualification' })).rejects.toMatchObject({ code: 'CRM_CONFLICT' });
         await expect(service.delete(admin, deal.id, 3)).rejects.toMatchObject({ code: 'CRM_CONFLICT' });
     });
@@ -213,7 +213,7 @@ describe.skipIf(!pgDsn)('opportunities: strict API, RLS parity, revision, audit 
         const leaving = await seedActor(org, 'vendedor'); const heir = await seedActor(org, 'vendedor');
         const open = await create(leaving); const won = await create(leaving); const lost = await create(leaving);
         await ops.query(`UPDATE deals SET stage='won',won_at=now() WHERE id=$1`, [won.id]);
-        await ops.query(`UPDATE deals SET stage='lost',lost_at=now() WHERE id=$1`, [lost.id]);
+        await ops.query(`UPDATE deals SET stage='lost',lost_at=now(),loss_reason='other' WHERE id=$1`, [lost.id]);
         const team = createTeamService({ runWithActor: app.withActor });
         const result = await team.archive(admin, { id: leaving.userId, heirId: heir.userId });
         expect(result.transfers).toContainEqual({ domain: 'opportunities', count: 1 });

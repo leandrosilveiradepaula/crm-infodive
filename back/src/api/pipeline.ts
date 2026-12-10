@@ -1,8 +1,10 @@
 import { listOpportunityItemsArgsSchema, mutateOpportunityItemsArgsSchema, type OpportunityItemMutation } from '../contracts/opportunity-item';
 import { createDomainRpcHandler, declareRpcOperation } from './rpc-handler';
 import { requireRequestActor } from '../lib/request-actor';
-import type { Actor } from '../db/actor';
-import { createOpportunityArgsSchema, deleteOpportunityArgsSchema, listOpportunitiesArgsSchema, opportunityStagesArgsSchema, updateOpportunityArgsSchema } from '../contracts/opportunity';
+import { withActor, type Actor, type ActorTransaction } from '../db/actor';
+import { CrmApiError } from '../contracts/api-rpc';
+import { roleAllowsPermission } from '../domain/permission-matrix';
+import { createOpportunityArgsSchema, deleteOpportunityArgsSchema, listOpportunitiesArgsSchema, loseOpportunityArgsSchema, opportunityStagesArgsSchema, updateOpportunityArgsSchema } from '../contracts/opportunity';
 import type { CreateOpportunityInput, UpdateOpportunityInput } from '../contracts/opportunity';
 import { requireSessionContext } from '../lib/auth-server';
 import { requirePermission } from '../lib/server-authorization';
@@ -210,7 +212,7 @@ export async function fetchDistributorsForEditor() {
     return data || [];
 }
 
-export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; service?: ReturnType<typeof createOpportunitiesService> } = {}) {
+export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; service?: ReturnType<typeof createOpportunitiesService>; runWithActor?: typeof withActor } = {}) {
     const requestActor = deps.requestActor ?? requireRequestActor;
     const service = deps.service ?? createOpportunitiesService();
     return createDomainRpcHandler('pipeline', {
@@ -222,6 +224,13 @@ export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; s
         handler: async (input: CreateOpportunityInput) => service.create(await requestActor(), input) }),
     updateOpportunity: declareRpcOperation({ kind: 'write', schema: updateOpportunityArgsSchema,
         handler: async (id: string, input: UpdateOpportunityInput) => service.update(await requestActor(), id, input) }),
+    loseOpportunity: declareRpcOperation({ kind: 'write', schema: loseOpportunityArgsSchema,
+        idempotency: { authorize: async () => {
+            const actor = await requestActor();
+            if (!roleAllowsPermission(actor.role, 'deals:close')) throw new CrmApiError('CRM_FORBIDDEN');
+            return actor;
+        } },
+        handler: async (tx: ActorTransaction, id: string, input: unknown) => service.lose(await requestActor(), tx, id, input) }),
     deleteOpportunity: declareRpcOperation({ kind: 'write', schema: deleteOpportunityArgsSchema,
         handler: async (id: string, revision: number) => service.delete(await requestActor(), id, revision) }),
     listOpportunityItems: declareRpcOperation({ kind: 'read', schema: listOpportunityItemsArgsSchema,
@@ -251,6 +260,6 @@ export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; s
     updateHandover,
     fetchDealForEditor,
     fetchDistributorsForEditor,
-    });
+    }, { withActor: deps.runWithActor });
 }
 export const handlePipelineApi = createPipelineApi();

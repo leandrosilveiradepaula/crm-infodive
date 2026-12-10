@@ -131,8 +131,15 @@
     {
       "idx": 18,
       "version": "7",
-      "when": 1796927323667,
-      "tag": "0018_opportunity_items",
+      "when": 1796927196262,
+      "tag": "0018_opportunity_loss",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796927693265,
+      "tag": "0019_opportunity_items",
       "breakpoints": true
     }
   ]
