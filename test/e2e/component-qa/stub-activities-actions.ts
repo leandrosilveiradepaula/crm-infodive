@@ -3,17 +3,14 @@ export async function getSuggestions(dealId?: string) {
     if (dealId !== 'synthetic-active') return {suggestions:[],canManage:true,created:0,source:'commercial_rules_v1' as const};
     return {canManage:true,created:0,source:'commercial_rules_v1' as const,suggestions:[{
         id: 'synthetic-suggestion-1',
-        organizationId: 'synthetic-organization',
         dealId: 'synthetic-deal',
         dealTitle: 'Oportunidade fictícia',
         companyName: 'Empresa fictícia',
-        type: 'call',
         title: 'Reativar oportunidade fictícia',
         description: 'Exemplo de teste não produtivo',
         priority: 'high',
+        suggestedDueDate: '2026-01-01',
         reasoning: 'Validar legibilidade do texto ao lado do gráfico.',
-        status: 'pending',
-        createdAt: '2026-01-01T00:00:00Z',
         expiresAt: '2030-01-01T00:00:00Z',
     }]};
 }

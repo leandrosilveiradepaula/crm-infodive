@@ -7,7 +7,7 @@ const actor = { userId: 'seller', organizationId: 'org', role: 'vendedor' };
 const own: PermissionTarget = { organizationId: 'org', ownerId: 'seller' };
 
 describe('FR-3 permissions and record scope', () => {
-    it.each(['leads:read', 'leads:create', 'leads:edit', 'deals:read', 'deals:create', 'deals:edit', 'deals:close', 'activities:read', 'activities:create', 'activities:edit', 'items:read', 'items:edit', 'proposals:read', 'proposals:edit', 'orders:read', 'invoices:read', 'installments:read', 'delivery:read', 'commissions:read', 'goals:read', 'dashboard:read', 'reports:export'] as const)('allows %s only for the seller owner', (permission) => {
+    it.each(['leads:read', 'leads:create', 'leads:edit', 'deals:read', 'deals:create', 'deals:edit', 'deals:close', 'activities:read', 'activities:create', 'activities:edit', 'activities:delete', 'items:read', 'items:edit', 'proposals:read', 'proposals:edit', 'orders:read', 'invoices:read', 'installments:read', 'delivery:read', 'commissions:read', 'goals:read', 'dashboard:read', 'reports:export'] as const)('allows %s only for the seller owner', (permission) => {
         expect(canAccessPermission(actor, permission, own)).toBe(true);
         expect(canAccessPermission(actor, permission, { ...own, ownerId: 'another-seller' })).toBe(false);
         expect(canAccessPermission(actor, permission, { organizationId: 'org' })).toBe(false);
@@ -45,9 +45,9 @@ describe('FR-3 permissions and record scope', () => {
         }
     });
 
-    it('requires no links for every record deletion and limits operations reports to orders/installments', () => {
+    it('requires no links for deletions governed by FR-3 and limits operations reports to orders/installments', () => {
         const admin = { ...actor, role: 'admin' };
-        for (const permission of permissionsForRole('admin').filter((value) => value.endsWith(':delete') && value !== 'files:delete')) {
+        for (const permission of permissionsForRole('admin').filter((value) => value.endsWith(':delete') && value !== 'files:delete' && value !== 'activities:delete')) {
             expect(canAccessPermission(admin, permission, { ...own, hasLinks: false })).toBe(true);
             expect(canAccessPermission(admin, permission, { ...own, hasLinks: true })).toBe(false);
             expect(canAccessPermission(admin, permission, own)).toBe(false);
@@ -58,6 +58,12 @@ describe('FR-3 permissions and record scope', () => {
                 expect(canAccessPermission({ ...actor, role: 'operacoes' }, permission, { ...own, area })).toBe(area !== 'commercial');
             }
         }
+    });
+
+    it("allows Admin to delete linked activities and denies Operations", () => {
+        const target = { ...own, ownerId: "another-seller", hasLinks: true };
+        expect(canAccessPermission({ ...actor, role: "admin" }, "activities:delete", target)).toBe(true);
+        expect(canAccessPermission({ ...actor, role: "operacoes" }, "activities:delete", target)).toBe(false);
     });
 
     it.each(['manager', 'support', 'sales', '__proto__', 'constructor', null])('fails closed for removed or unknown role %s', (role) => {

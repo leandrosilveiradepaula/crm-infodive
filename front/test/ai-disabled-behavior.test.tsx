@@ -68,7 +68,7 @@ vi.mock('sonner', () => ({
 }));
 
 import { Header } from '@/components/layout/Header';
-import { AiSuggestionsPanel } from '@/components/activities/AiSuggestionsPanel';
+import { ActivityRemindersPanel } from '@/components/activities/ActivityRemindersPanel';
 import { SalesRiskAlertsPanel } from '@/components/sales/SalesRiskAlertsPanel';
 import { InstallmentsTab } from '@/app/(dashboard)/sales/tabs/InstallmentsTab';
 import { ProposalEditorClient } from '@/components/proposals/editor/ProposalEditorClient';
@@ -203,7 +203,7 @@ describe('Story 2.1 — AI completely disabled (behavioral verification)', () =>
     });
 
     it('refreshes rule-based activity reminders through /api/crm/activities RPC instead of /api/gemini/suggest-activities', async () => {
-        render(<AiSuggestionsPanel dealId="22222222-2222-4222-8222-222222222222" />);
+        render(<ActivityRemindersPanel dealId="22222222-2222-4222-8222-222222222222" />);
 
         const generateBtn = await screen.findByRole('button', { name: 'Gerar' });
         fireEvent.click(generateBtn);

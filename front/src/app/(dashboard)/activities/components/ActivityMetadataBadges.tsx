@@ -71,7 +71,7 @@ export function ActivityMetadataBadges({ activity }: ActivityMetadataBadgesProps
             {/* Assignee */}
             <span className="bg-card/5 px-2.5 py-1 rounded-[var(--radius-control)] border border-border/50 text-metadata-ui font-semibold text-muted-foreground ds-case-default tracking-normal flex items-center gap-1">
                 <Users className="h-3 w-3" />
-                {activity.assignedTo || 'Unassigned'}
+                {activity.ownerName || 'Responsável não identificado'}
             </span>
 
             {/* Linked Deal */}
@@ -82,11 +82,11 @@ export function ActivityMetadataBadges({ activity }: ActivityMetadataBadgesProps
                 </span>
             )}
 
-            {/* Linked Account */}
-            {activity.customerName && (
+            {/* Linked Lead */}
+            {activity.leadName && (
                 <span className="bg-success-subtle px-2.5 py-1 rounded-[var(--radius-control)] border border-border text-metadata-ui font-semibold text-foreground ds-case-default tracking-normal flex items-center gap-1">
                     <Users className="h-3 w-3" />
-                    {activity.customerName}
+                    {activity.leadName}
                 </span>
             )}
         </div>

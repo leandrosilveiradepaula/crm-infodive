@@ -1,7 +1,10 @@
 import { DashboardService } from '../services/DashboardService';
-import { ActivityService } from '../services/ActivityService';
+import { createActivityService } from "../services/ActivityService";
+import { requireRequestActor } from "../lib/request-actor";
+import { roleAllowsPermission } from "../domain/permission-matrix";
+import { activityDropdownArgsSchema } from "../contracts/activity";
 import { requireSessionContext } from '../lib/auth-server';
-import { createDomainRpcHandler } from './rpc-handler';
+import { createDomainRpcHandler, declareRpcOperation } from './rpc-handler';
 
 export async function getDashboardMetrics() {
     const { userId, organizationId } = await requireSessionContext();
@@ -24,8 +27,10 @@ export async function getRecentDeals() {
 }
 
 export async function getUpcomingTasks() {
-    const { userId, organizationId } = await requireSessionContext();
-    return await ActivityService.getUpcomingTasks(userId, organizationId);
+    const actor = await requireRequestActor();
+    if (!roleAllowsPermission(actor.role, "activities:read")) return [];
+    const tasks = await createActivityService().list(actor, { upcoming: true });
+    return tasks.map(({ id, title, dueDate, priority, status }) => ({ id, title, dueDate: dueDate ?? null, priority, status }));
 }
 
 export async function searchGlobal(query: string) {
@@ -38,6 +43,6 @@ export const handleDashboardApi = createDomainRpcHandler('dashboard', {
     getDashboardDeals,
     getDashboardWorkspace,
     getRecentDeals,
-    getUpcomingTasks,
+    getUpcomingTasks: declareRpcOperation({ kind: "read", schema: activityDropdownArgsSchema, handler: getUpcomingTasks }),
     searchGlobal,
 });
