@@ -180,8 +180,15 @@
     {
       "idx": 25,
       "version": "7",
-      "when": 1796930387330,
-      "tag": "0025_proposals",
+      "when": 1796930238524,
+      "tag": "0025_opportunity_win",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796932149246,
+      "tag": "0026_proposals",
       "breakpoints": true
     }
   ]

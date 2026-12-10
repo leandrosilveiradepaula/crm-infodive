@@ -5,11 +5,12 @@ import { requireRequestActor } from '../lib/request-actor';
 import { withActor, type Actor, type ActorTransaction } from '../db/actor';
 import { CrmApiError } from '../contracts/api-rpc';
 import { roleAllowsPermission } from '../domain/permission-matrix';
-import { createOpportunityArgsSchema, deleteOpportunityArgsSchema, listOpportunitiesArgsSchema, loseOpportunityArgsSchema, opportunityStagesArgsSchema, updateOpportunityArgsSchema } from '../contracts/opportunity';
-import type { CreateOpportunityInput, UpdateOpportunityInput } from '../contracts/opportunity';
+import { createOpportunityArgsSchema, deleteOpportunityArgsSchema, listOpportunitiesArgsSchema, loseOpportunityArgsSchema, opportunityStagesArgsSchema, updateOpportunityArgsSchema, winOpportunityArgsSchema, requestClosingEvidenceUploadArgsSchema, confirmClosingEvidenceUploadArgsSchema } from '../contracts/opportunity';
+import type { ClosingEvidenceUploadInput, CreateOpportunityInput, UpdateOpportunityInput } from '../contracts/opportunity';
 import { requireSessionContext } from '../lib/auth-server';
 import { requirePermission } from '../lib/server-authorization';
 import { createOpportunitiesService, DealService } from '../services/DealService';
+import { createClosingEvidenceService } from '../services/ClosingEvidenceService';
 import { AccountService } from '../services/AccountService';
 import { ContactService } from '../services/ContactService';
 import { createProductService } from '../services/ProductService';
@@ -133,9 +134,10 @@ export async function updateHandover(id: string, updates: Partial<Handover>) {
     return await HandoverService.updateHandover(userId, id, organizationId, updates);
 }
 
-export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; service?: ReturnType<typeof createOpportunitiesService>; runWithActor?: typeof withActor } = {}) {
+export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; service?: ReturnType<typeof createOpportunitiesService>; evidence?: ReturnType<typeof createClosingEvidenceService>; runWithActor?: typeof withActor } = {}) {
     const requestActor = deps.requestActor ?? requireRequestActor;
     const service = deps.service ?? createOpportunitiesService();
+    const evidence = deps.evidence ?? createClosingEvidenceService();
     return createDomainRpcHandler('pipeline', {
     getOpportunities: declareRpcOperation({ kind: 'read', schema: listOpportunitiesArgsSchema,
         handler: async (input) => service.list(await requestActor(), input) }),
@@ -152,6 +154,17 @@ export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; s
             return actor;
         } },
         handler: async (tx: ActorTransaction, id: string, input: unknown) => service.lose(await requestActor(), tx, id, input) }),
+    winOpportunity: declareRpcOperation({ kind: 'write', schema: winOpportunityArgsSchema,
+        idempotency: { authorize: async () => {
+            const actor = await requestActor();
+            if (!roleAllowsPermission(actor.role, 'deals:close')) throw new CrmApiError('CRM_FORBIDDEN');
+            return actor;
+        } },
+        handler: async (tx: ActorTransaction, id: string, input: unknown) => service.win(await requestActor(), tx, id, input) }),
+    requestClosingEvidenceUpload: declareRpcOperation({ kind: 'write', schema: requestClosingEvidenceUploadArgsSchema,
+        handler: async (id: string, input: ClosingEvidenceUploadInput) => evidence.requestUpload(await requestActor(), id, input) }),
+    confirmClosingEvidenceUpload: declareRpcOperation({ kind: 'write', schema: confirmClosingEvidenceUploadArgsSchema,
+        handler: async (id: string, fileId: string) => evidence.confirmUpload(await requestActor(), id, fileId) }),
     deleteOpportunity: declareRpcOperation({ kind: 'write', schema: deleteOpportunityArgsSchema,
         handler: async (id: string, revision: number) => service.delete(await requestActor(), id, revision) }),
     importOpportunityItems: declareRpcOperation({ kind: 'write', schema: importOpportunityItemsArgsSchema,
