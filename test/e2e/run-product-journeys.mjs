@@ -1055,8 +1055,8 @@ try {
         const disconnect={headers:{origin:base},data:{op:'disconnect',args:[]}};
         const foreign=await page.request.post(base+'/api/crm/mail',{...disconnect,headers:{origin:'https://untrusted.invalid'}});
         check(foreign.status()===403,'MAIL_DISCONNECT_ORIGIN');
-        const unbound=await page.request.post(base+'/api/email/page',{headers:{origin:base},data:{folder:'inbox',cursor:'unbound'}});
-        check(unbound.status()===401,'MAIL_CURSOR_UNBOUND');
+        const unbound=await page.request.post(base+'/api/crm/mail',{headers:{origin:base},data:{op:'listMessages',args:[{folder:'inbox',cursor:'unbound'}]}});
+        check(unbound.status()===409,'MAIL_CURSOR_UNBOUND');
         const response=await page.request.post(base+'/api/crm/mail',disconnect);
         check(response.ok(),'MAIL_LOCAL_DISCONNECT');
         const receipt=await response.json();

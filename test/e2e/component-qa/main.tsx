@@ -19,7 +19,6 @@ import { EnhancedProgressBar } from '@/components/goals/EnhancedProgressBar';
 import { StatsGrid } from '@/components/layout/StatsGrid';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 import { LeadCard } from '@/components/leads/LeadCard';
-import { ContactCard } from '@/components/contacts/ContactCard';
 import { EmailList } from '@/components/email/EmailList';
 import { EmailDetail } from '@/components/email/EmailDetail';
 import type { MailMessage } from '@/types/mail';
@@ -162,11 +161,6 @@ function App() {
                         status: 'Novo', interest: 'Software', created_at: '2026-01-01',
                     } as any} onEdit={() => { throw new Error('QA read-only'); }} onDelete={() => { throw new Error('QA read-only'); }}
                         onConvert={() => { throw new Error('QA read-only'); }} />
-                    <ContactCard contact={{
-                        id: 'fake-contact', name: 'Contato QA de teste', role: 'Gerente',
-                        email: 'contato@example.invalid', mobile_phone: '+55 11 0000-0000',
-                        account: { name: 'Empresa Sintética' }, is_primary: false,
-                    } as any} onEdit={() => { throw new Error('QA read-only'); }} onDelete={() => { throw new Error('QA read-only'); }} />
                 </section>
                 <section aria-label="Estados vazios dos módulos" className="min-w-0 lg:col-span-2">
                     <PremiumEmptyState icon={Users} title="Nenhum lead encontrado" description="Cadastre o primeiro lead para começar a qualificação." />

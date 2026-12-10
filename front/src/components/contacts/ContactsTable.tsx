@@ -8,8 +8,8 @@ import { cn } from '@/lib/utils';
 
 interface ContactsTableProps {
     contacts: Contact[];
-    onEdit: (contact: Contact) => void;
-    onDelete: (id: string) => void;
+    onEdit?: (contact: Contact) => void;
+    onDelete?: (id: string) => void;
 }
 
 export function ContactsTable({ contacts, onEdit, onDelete }: ContactsTableProps) {
@@ -81,8 +81,8 @@ export function ContactsTable({ contacts, onEdit, onDelete }: ContactsTableProps
                                 </td>
                                 <td>
                                     <div className="flex justify-end"><RowActionsMenu label={`Ações do contato ${contact.name}`} actions={[
-                                    {label:'Editar', ariaLabel:`Editar contato ${contact.name}`, icon:Pencil, onAction:()=>onEdit(contact)},
-                                    {label:'Excluir', ariaLabel:`Excluir contato ${contact.name}`, icon:Trash2, destructive:true, onAction:()=>onDelete(contact.id)}
+                                    onEdit && {label:'Editar', ariaLabel:`Editar contato ${contact.name}`, icon:Pencil, onAction:()=>onEdit(contact)},
+                                    onDelete && {label:'Excluir', ariaLabel:`Excluir contato ${contact.name}`, icon:Trash2, destructive:true, onAction:()=>onDelete(contact.id)}
                                 ]} /></div>
                                 </td>
                             </tr>

@@ -25,7 +25,6 @@ const navigationAreas: NavArea[] = [
         { permission: 'deals:read', href: '/pipeline', label: 'Pipeline', icon: Kanban, match: (path) => path.startsWith('/pipeline') },
         { permission: 'leads:read', href: '/leads', label: 'Leads', icon: Users },
         { permission: 'clients:read', href: '/customers', label: 'Empresas', icon: Building2 },
-        { permission: 'contacts:read', href: '/contacts', label: 'Contatos', icon: Users },
     ] },
     { label: 'Relacionamento', href: '/activities', icon: Calendar, items: [
         { permission: 'activities:read', href: '/activities', label: 'Atividades', icon: Calendar },
