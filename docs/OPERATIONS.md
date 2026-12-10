@@ -90,6 +90,8 @@ Para verificar: `supabase migration list --linked` ou `select version from supab
 
 > **História 6.4 — Importação de cotação:** `0023_quote_item_catalog_link` adiciona a `public.opportunity_items` o `sku` da cotação, a referência opcional `product_id` (FK restritiva, mesma Organização pela política de insert) e `position`, que preserva a ordem das linhas importadas. A operação `importOpportunityItems` aceita até 5.000 linhas com a `revision`, grava as válidas num único lote, devolve as inválidas com o número da linha e o motivo e recalcula o total uma vez. SKU sem correspondência no catálogo vira Item avulso; nenhum Produto é criado. Agentes não aplicam essa migration em banco hospedado.
 
+> **História 6.5 — Ganhar Oportunidade:** `0024_opportunity_win` cria `sales_orders` e `sales_order_items` (RLS forçado, `crm_app` só lê e insere; FKs restritivas) e adiciona a `deals` o `billing_type` e a `closing_evidence_file_id`. A operação `winOpportunity` (permissão `deals:close`, `Idempotency-Key`) exige Evidência de fechamento ativa no bucket privado (`email_confirmacao`, `ordem_compra` ou `proposta_assinada`) e ao menos um Item, marca a Oportunidade como ganha e gera um Pedido em BRL por Distribuidor, tudo na mesma transação. A política de update impede a aplicação de gravar `won` sem a evidência; o CHECK aceita Oportunidades ganhas sem esses campos para permitir a carga do histórico por `crm_ops`. Dados que o fechamento antigo usava só na planilha da Ingram (bid, condição de pagamento, revenda ou usuário final) ainda não são coletados. Agentes não aplicam essa migration em banco hospedado.
+
 Só um humano faz isso, numa janela combinada:
 
 1. Backup: `supabase db dump`. Ele não inclui `auth` nem `storage`, e não há PITR no plano atual.
