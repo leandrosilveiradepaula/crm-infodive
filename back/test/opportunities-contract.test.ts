@@ -4,7 +4,7 @@ import { createPipelineApi } from '../src/api/pipeline';
 import { handleSettingsApi } from '../src/api/settings';
 import { createOpportunitiesService } from '../src/services/DealService';
 import { createOpportunitySchema, updateOpportunitySchema } from '../src/contracts/opportunity';
-import { decimalInputToCents, matchesOpportunityPeriod, opportunityQuarter, opportunityStagnation, OPPORTUNITY_STAGES } from '../src/domain/opportunity';
+import { decimalInputToCents, matchesOpportunityPeriod, opportunityQuarter, opportunityStagnation, totalOpportunities, OPPORTUNITY_STAGES } from '../src/domain/opportunity';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const ORG = '22222222-2222-4222-8222-222222222222';
@@ -20,6 +20,17 @@ describe('opportunity domain: fixed stages, cents, stagnation and business perio
         expect(decimalInputToCents('1234,56')).toBe(123456);
         expect(decimalInputToCents('0.01')).toBe(1);
         expect(() => decimalInputToCents('12.345')).toThrow();
+    });
+    it('totals per currency in cents, weighting by stage probability with one half-up rounding of the sum', () => {
+        expect(totalOpportunities([
+            { stage: 'qualification', currency: 'BRL', value_cents: 5 },
+            { stage: 'proposal', currency: 'BRL', value_cents: 10 },
+            { stage: 'negotiation', currency: 'USD', value_cents: 1000 },
+        ])).toEqual([
+            { currency: 'BRL', total_cents: 15, weighted_cents: 7 },
+            { currency: 'USD', total_cents: 1000, weighted_cents: 750 },
+        ]);
+        expect(totalOpportunities([])).toEqual([]);
     });
     it('marks only open opportunities strictly above fourteen days in the same stage', () => {
         const start = new Date('2026-01-01T12:00:00Z');

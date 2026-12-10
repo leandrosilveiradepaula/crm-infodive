@@ -1,5 +1,4 @@
 import { requireSessionContext } from '../lib/auth-server';
-import { requireAuditedAdminAction } from '../lib/admin-audit';
 import { UserService } from '../services/UserService';
 import { SettingsService, createOrganizationSettingsService } from '../services/SettingsService';
 import { createDomainRpcHandler, declareRpcOperation } from './rpc-handler';
@@ -26,18 +25,6 @@ export async function saveOrgSettings(settings: unknown) {
     return createOrganizationSettingsService().saveOrganization(actor, settings);
 }
 
-// ─── PIPELINE STAGES ────────────────────────────────────────────────────────
-
-export async function getPipelineStages() {
-    const { organizationId, userId } = await requireSessionContext();
-    return await SettingsService.getPipelineStages(userId, organizationId);
-}
-
-export async function savePipelineStages(order: unknown, revision: unknown = null) {
-    const { organizationId, userId } = await requireAuditedAdminAction('pipeline.save');
-    return await SettingsService.savePipelineStages(userId, organizationId, order, revision);
-}
-
 export function createSettingsApi(deps: {
     requireActor?: typeof requireRequestActor;
     organizationService?: ReturnType<typeof createOrganizationSettingsService>;
@@ -57,7 +44,6 @@ export function createSettingsApi(deps: {
         handler: async (input: ConfirmFileUploadInput) => service.confirmLogoUpload(await requireActor(), input) }),
     getOrganizationLogo: declareRpcOperation({ schema: organizationReadArgsSchema, kind: 'read',
         handler: async () => service.getOrganizationLogo(await requireActor()) }),
-    getPipelineStages,
     });
 }
 

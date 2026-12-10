@@ -8,7 +8,6 @@ import { CommandBar } from '@/components/layout/CommandBar';
 
 const mocks = vi.hoisted(() => ({ pathname: '/pipeline' }));
 vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname, useRouter: () => ({ push: vi.fn() }) }));
-vi.mock('@/hooks/useDeals', () => ({ useDeals: () => ({ deals: [], updateDealStage: vi.fn() }) }));
 vi.mock('@/api-clients/dashboard', () => ({ searchGlobal: vi.fn() }));
 
 function session(role: Role, permissions: Permission[], loading = false): AuthContextType {

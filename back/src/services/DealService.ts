@@ -11,9 +11,9 @@ import { commercialRpcError } from '../lib/commercial-rpc-errors';
 import { logOperationalError } from '../lib/operational-telemetry';
 import { z } from 'zod';
 import { CrmApiError } from '../contracts/api-rpc';
-import { createOpportunitySchema, opportunityPeriodSchema, updateOpportunitySchema, type OpportunityRecord, type OpportunitySnapshot } from '../contracts/opportunity';
+import { createOpportunitySchema, opportunityPeriodSchema, updateOpportunitySchema, type OpportunityRecord, type OpportunitySnapshot, type OpportunityStage } from '../contracts/opportunity';
 import { ActorUnavailableError, withActor, type Actor } from '../db/actor';
-import { decimalInputToCents, isOpenOpportunity, matchesOpportunityPeriod, OPPORTUNITY_STAGES, opportunityProbability, opportunityStagnation } from '../domain/opportunity';
+import { decimalInputToCents, isOpenOpportunity, matchesOpportunityPeriod, OPPORTUNITY_STAGES, opportunityProbability, opportunityStagnation, totalOpportunities } from '../domain/opportunity';
 import { permissionScope } from '../domain/permission-matrix';
 import { requireActorPermission } from '../lib/server-authorization';
 import { hasDatabaseErrorCode } from '../lib/database-error';
@@ -49,11 +49,16 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
             const parsed = opportunityPeriodSchema.safeParse(input);
             if (!parsed.success) throw new CrmApiError('CRM_VALIDATION');
             const search = parsed.data.search.toLocaleLowerCase('pt-BR');
-            return run(actor, async (tx) => ({ stages: OPPORTUNITY_STAGES,
-                deals: (await opportunityRepository.listOpportunities(tx, { ownerId: scope === 'own' ? actor.userId : undefined, wonOnly: scope === 'won' }))
-                    .map(project).filter((row) => matchesOpportunityPeriod(row, parsed.data.quarters)
-                        && `${row.title} ${row.company}`.toLocaleLowerCase('pt-BR').includes(search)),
-            }));
+            return run(actor, async (tx) => {
+                const visible = (await opportunityRepository.listOpportunities(tx, { ownerId: scope === 'own' ? actor.userId : undefined, wonOnly: scope === 'won' })).map(project);
+                const deals = visible.filter((row) => matchesOpportunityPeriod(row, parsed.data.quarters)
+                    && `${row.title} ${row.company}`.toLocaleLowerCase('pt-BR').includes(search));
+                const inStage = (stage: OpportunityStage) => totalOpportunities(deals.filter((row) => row.stage === stage));
+                return { deals, stages: OPPORTUNITY_STAGES, total_count: visible.length,
+                    open_totals: totalOpportunities(deals.filter((row) => isOpenOpportunity(row.stage))),
+                    stage_totals: { qualification: inStage('qualification'), proposal: inStage('proposal'),
+                        negotiation: inStage('negotiation'), won: inStage('won'), lost: inStage('lost') } };
+            });
         },
         async create(actor: Actor, input: unknown): Promise<OpportunityRecord> {
             requireActorPermission(actor, 'deals:create', { organizationId: actor.organizationId, ownerId: actor.userId });

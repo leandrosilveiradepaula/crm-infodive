@@ -26,10 +26,9 @@ const mocks = vi.hoisted(() => ({
     goalsGetUsers: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
     goalsUpdateUser: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
     goalsUnused: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
-    dealGetPipelineData: vi.fn<(userId: string, orgId: string) => Promise<unknown>>(),
-    dealUpdateStage: vi.fn<
-        (userId: string, dealId: string, orgId: string, stage: string, probability?: number) => Promise<void>
-    >(),
+    opportunityList: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
+    opportunityUpdate: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
+    requireRequestActor: vi.fn<() => Promise<unknown>>(),
 }));
 
 vi.mock('next/headers', () => ({
@@ -88,10 +87,12 @@ vi.mock('@crm/back/services/GoalsCommissionsService', () => ({
 }));
 
 vi.mock('@crm/back/services/DealService', () => ({
-    DealService: {
-        getPipelineData: mocks.dealGetPipelineData,
-        updateDealStage: mocks.dealUpdateStage,
-    },
+    DealService: {},
+    createOpportunitiesService: () => ({ list: mocks.opportunityList, update: mocks.opportunityUpdate }),
+}));
+
+vi.mock('@crm/back/lib/request-actor', () => ({
+    requireRequestActor: mocks.requireRequestActor,
 }));
 
 import { GET as authCatchAllGet, POST as authCatchAllPost } from '@/app/api/auth/[...all]/route';
@@ -315,67 +316,58 @@ describe('CRM domain RPC routes', () => {
     });
 
     describe('/api/crm/pipeline', () => {
-        it('executes getPipelineData with authenticated session context', async () => {
-            const pipelineData = { deals: [{ id: 'deal-1', title: 'Storage Refresh' }], stages: [] };
-            mocks.dealGetPipelineData.mockResolvedValue(pipelineData);
+        const actor = { userId: TEST_USER_ID, organizationId: TEST_ORG_ID, role: 'vendedor' };
+        const dealId = '22222222-2222-4222-8222-222222222222';
+        beforeEach(() => { mocks.requireRequestActor.mockResolvedValue(actor); });
+
+        it('lists opportunities for the session actor', async () => {
+            const snapshot = { deals: [], total_count: 0 };
+            mocks.opportunityList.mockResolvedValue(snapshot);
 
             const response = await pipelinePost(
-                jsonRequest('http://localhost/api/crm/pipeline', { op: 'getPipelineData', args: [] }),
+                jsonRequest('http://localhost/api/crm/pipeline', { op: 'getOpportunities', args: [{}] }),
             );
 
             expect(response.status).toBe(200);
-            expect(mocks.requireSessionContext).toHaveBeenCalledTimes(1);
-            expect(mocks.dealGetPipelineData).toHaveBeenCalledWith(TEST_USER_ID, TEST_ORG_ID);
-            expect(await response.json()).toEqual({ ok: true, data: pipelineData });
+            expect(mocks.opportunityList).toHaveBeenCalledWith(actor, { quarters: [], search: '' });
+            expect(await response.json()).toEqual({ ok: true, data: snapshot });
         });
 
-        it('enforces deals:edit permission on updateDealStage and normalizes void result to null', async () => {
-            mocks.dealUpdateStage.mockResolvedValue(undefined);
+        it('forwards a validated stage change and refuses a closing stage', async () => {
+            mocks.opportunityUpdate.mockResolvedValue({ id: dealId });
 
-            const response = await pipelinePost(
-                jsonRequest('http://localhost/api/crm/pipeline', {
-                    op: 'updateDealStage',
-                    args: ['deal-1', 'negotiation', 75],
-                }),
+            const moved = await pipelinePost(
+                jsonRequest('http://localhost/api/crm/pipeline', { op: 'updateOpportunity', args: [dealId, { stage: 'negotiation', revision: 1 }] }),
+            );
+            const closed = await pipelinePost(
+                jsonRequest('http://localhost/api/crm/pipeline', { op: 'updateOpportunity', args: [dealId, { stage: 'won', revision: 1 }] }),
             );
 
-            expect(response.status).toBe(200);
-            expect(mocks.requirePermission).toHaveBeenCalledWith('deals:edit');
-            expect(mocks.dealUpdateStage).toHaveBeenCalledWith(
-                TEST_USER_ID,
-                'deal-1',
-                TEST_ORG_ID,
-                'negotiation',
-                75,
-            );
-            expect(await response.json()).toEqual({ ok: true, data: null });
+            expect(moved.status).toBe(200);
+            expect(closed.status).toBe(400);
+            expect(mocks.opportunityUpdate).toHaveBeenCalledExactlyOnceWith(actor, dealId, { stage: 'negotiation', revision: 1 });
         });
 
-        it('returns 404 on unknown op, 405 on GET, 401 when unauthenticated, and 403 when lacking permission', async () => {
-            const unknownRes = await pipelinePost(
-                jsonRequest('http://localhost/api/crm/pipeline', { op: 'doesNotExist' }),
-            );
-            expect(unknownRes.status).toBe(404);
+        it('returns 404 on unknown or retired op, 405 on GET, 401 when unauthenticated, and 403 when lacking permission', async () => {
+            for (const op of ['doesNotExist', 'getPipelineData', 'updateDealStage']) {
+                const response = await pipelinePost(jsonRequest('http://localhost/api/crm/pipeline', { op }));
+                expect(response.status).toBe(404);
+            }
 
             const methodRes = await pipelinePost(
                 new Request('http://localhost/api/crm/pipeline', { method: 'GET' }),
             );
             expect(methodRes.status).toBe(405);
 
-            mocks.requireSessionContext.mockRejectedValueOnce(new CrmApiError('CRM_UNAUTHENTICATED', 'Unauthorized: No active session'));
+            mocks.requireRequestActor.mockRejectedValueOnce(new CrmApiError('CRM_UNAUTHENTICATED', 'Unauthorized: No active session'));
             const unauthRes = await pipelinePost(
-                jsonRequest('http://localhost/api/crm/pipeline', { op: 'getPipelineData' }),
+                jsonRequest('http://localhost/api/crm/pipeline', { op: 'getOpportunities', args: [{}] }),
             );
             expect(unauthRes.status).toBe(401);
 
-            mocks.requirePermission.mockRejectedValueOnce(
-                new CrmApiError('CRM_FORBIDDEN', 'Forbidden: server-side permission required'),
-            );
+            mocks.opportunityUpdate.mockRejectedValueOnce(new CrmApiError('CRM_FORBIDDEN'));
             const forbiddenRes = await pipelinePost(
-                jsonRequest('http://localhost/api/crm/pipeline', {
-                    op: 'updateDealStage',
-                    args: ['deal-1', 'won'],
-                }),
+                jsonRequest('http://localhost/api/crm/pipeline', { op: 'updateOpportunity', args: [dealId, { title: 'Novo', revision: 1 }] }),
             );
             expect(forbiddenRes.status).toBe(403);
         });

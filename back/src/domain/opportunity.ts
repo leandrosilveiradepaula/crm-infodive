@@ -1,5 +1,6 @@
-import type { OpportunityRecord, OpportunityStage, OpportunityStageDefinition } from '../contracts/opportunity';
+import type { OpportunityRecord, OpportunityStage, OpportunityStageDefinition, OpportunityTotals } from '../contracts/opportunity';
 import { CrmApiError } from '../contracts/api-rpc';
+import { divideRoundHalfUp } from './money';
 
 export const OPPORTUNITY_STAGES: readonly OpportunityStageDefinition[] = Object.freeze([
     { id: 'qualification', label: 'Qualificação', probability: 30 },
@@ -47,4 +48,18 @@ export function matchesOpportunityPeriod(deal: OpportunityPeriodDates, quarters:
 export function opportunityStagnation(stage: OpportunityStage, changedAt: Date, now: Date) {
     const elapsed = Math.max(0, now.getTime() - changedAt.getTime());
     return { days_in_stage: Math.floor(elapsed / 86_400_000), is_stagnant: isOpenOpportunity(stage) && elapsed > 14 * 86_400_000 };
+}
+/** Gross and probability-weighted sums per currency. */
+export function totalOpportunities(deals: readonly Pick<OpportunityRecord, 'stage' | 'currency' | 'value_cents'>[]): OpportunityTotals[] {
+    return (['BRL', 'USD'] as const).flatMap((currency) => {
+        const rows = deals.filter((deal) => deal.currency === currency);
+        if (rows.length === 0) return [];
+        let total = BigInt(0);
+        let weighted = BigInt(0);
+        for (const row of rows) {
+            total += BigInt(row.value_cents);
+            weighted += BigInt(row.value_cents) * BigInt(opportunityProbability(row.stage));
+        }
+        return [{ currency, total_cents: Number(total), weighted_cents: Number(divideRoundHalfUp(weighted, BigInt(100))) }];
+    });
 }

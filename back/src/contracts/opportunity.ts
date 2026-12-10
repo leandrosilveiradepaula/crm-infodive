@@ -58,4 +58,13 @@ export interface OpportunityRecord {
     updated_at: string;
 }
 export interface OpportunityStageDefinition { id: OpportunityStage; label: string; probability: number }
-export interface OpportunitySnapshot { deals: OpportunityRecord[]; stages: readonly OpportunityStageDefinition[] }
+/** Amounts in different currencies are never added together. */
+export interface OpportunityTotals { currency: 'BRL' | 'USD'; total_cents: number; weighted_cents: number }
+export interface OpportunitySnapshot {
+    deals: OpportunityRecord[];
+    stages: readonly OpportunityStageDefinition[];
+    /** Records the actor can see before search and period filters. */
+    total_count: number;
+    open_totals: OpportunityTotals[];
+    stage_totals: Record<OpportunityStage, OpportunityTotals[]>;
+}

@@ -4,7 +4,6 @@ const mocked=vi.hoisted(()=>({ createAdminClient:vi.fn() }));
 vi.mock('../src/lib/supabase/admin',()=>({createAdminClient:mocked.createAdminClient}));
 
 import { UserService } from '../src/services/UserService';
-import { SettingsService } from '../src/services/SettingsService';
 
 const USER='11111111-1111-4111-8111-111111111111';
 const ORG='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -49,36 +48,5 @@ describe('self-service profile update cannot escalate through service_role',()=>
     expect(record.phone).toBe('123');
     expect(eq).toHaveBeenCalledWith('id',USER);
     expect(eq).toHaveBeenCalledWith('organization_id',ORG);
-  });
-});
-
-describe('server-side cross-tenant administrative writes',()=>{
-  beforeEach(()=>{vi.resetAllMocks();});
-
-  it('rejects foreign stage identifiers without opening a privileged client',async()=>{
-    const result=await SettingsService.savePipelineStages(USER,ORG,[OTHER],null);
-    expect(result.success).toBe(false);
-    expect(mocked.createAdminClient).not.toHaveBeenCalled();
-  });
-  it('passes trusted scope and revision to the atomic order RPC',async()=>{
-    const order=['proposal','qualification','negotiation','won','lost'];
-    const rpc=vi.fn().mockResolvedValue({data:{success:true,order,revision:OTHER,can_manage:true},error:null});
-    const from=vi.fn();
-    mocked.createAdminClient.mockReturnValue({rpc,from});
-    expect(await SettingsService.savePipelineStages(USER,ORG,order,null)).toEqual({success:true,data:{order,revision:OTHER,canManage:true}});
-    expect(rpc).toHaveBeenCalledExactlyOnceWith('crm_save_pipeline_order',{p_org:ORG,p_actor:USER,p_expected_revision:null,p_order:order});
-    expect(from).not.toHaveBeenCalled();
-  });
-  it('rejects a failed write and an unconfirmed receipt',async()=>{
-    const order=['proposal','qualification','negotiation','won','lost'];
-    const rpc=vi.fn().mockResolvedValueOnce({data:null,error:{message:'CRM_PIPELINE_CONFLICT'}})
-      .mockResolvedValueOnce({data:{success:true,order,revision:OTHER,can_manage:true},error:null});
-    mocked.createAdminClient.mockReturnValue({rpc});
-    expect((await SettingsService.savePipelineStages(USER,ORG,order,OTHER)).success).toBe(false);
-    expect((await SettingsService.savePipelineStages(USER,ORG,order,OTHER)).success).toBe(false);
-  });
-  it('does not fabricate persisted order when the database is unavailable',async()=>{
-    mocked.createAdminClient.mockReturnValue({rpc:vi.fn().mockResolvedValue({data:null,error:{message:'offline'}})});
-    await expect(SettingsService.getPipelineStages(USER,ORG)).rejects.toThrow();
   });
 });

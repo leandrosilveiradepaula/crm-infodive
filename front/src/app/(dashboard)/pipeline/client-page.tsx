@@ -1,103 +1,261 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { OpportunityRecord, OpportunitySnapshot, OpenOpportunityStage } from '@crm/back/contracts/opportunity';
-import { getOpportunities, updateOpportunity, deleteOpportunity } from '@/api-clients/opportunities';
+import { DragDropContext, Droppable, type DropResult } from '@hello-pangea/dnd';
+import { CalendarDays, ChevronDown, Loader2, Pencil, Plus, Sparkles, Trash2, TrendingUp } from 'lucide-react';
+import { toast } from 'sonner';
+import type { OpenOpportunityStage, OpportunityRecord, OpportunitySnapshot, OpportunityStage, OpportunityTotals } from '@crm/back/contracts/opportunity';
+import { deleteOpportunity, getOpportunities, updateOpportunity } from '@/api-clients/opportunities';
 import { usePermissions } from '@/hooks/usePermissions';
+import { DealCard } from '@/components/pipeline/DealCard';
 import { DealFormModal } from '@/components/pipeline/DealFormModal';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { StatsGrid } from '@/components/layout/StatsGrid';
 import { WorkspaceFrame } from '@/components/layout/WorkspaceComposition';
-import { FilterBar, FilterSearch, FilterSelect } from '@/components/layout/FilterBar';
+import { FilterBar, FilterSearch } from '@/components/layout/FilterBar';
+import { DirectoryResults } from '@/components/layout/DirectoryResults';
+import { Button } from '@/components/ui/button';
 import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { ViewToggle, type ViewMode } from '@/components/ui/ViewToggle';
-import { Button } from '@/components/ui/button';
-import { Pencil, Trash2 } from 'lucide-react';
+import { formatCurrency } from '@/utils/format';
+
+const STAGE_STYLES: Record<OpportunityStage, { accent: string; surface: string }> = {
+    qualification: { accent: 'bg-stage-qualification', surface: 'bg-surface-subtle border-stage-qualification/20' },
+    proposal: { accent: 'bg-stage-proposal', surface: 'bg-surface-subtle border-stage-proposal/20' },
+    negotiation: { accent: 'bg-stage-negotiation', surface: 'bg-surface-subtle border-stage-negotiation/20' },
+    won: { accent: 'bg-stage-won', surface: 'bg-surface-subtle border-stage-won/20' },
+    lost: { accent: 'bg-stage-lost', surface: 'bg-surface-subtle border-stage-lost/20' },
+};
+const QUARTERS = ['Q1', 'Q2', 'Q3', 'Q4'] as const;
+const CELL = 'px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]';
+const EMPTY: OpportunitySnapshot = {
+    deals: [], stages: [], total_count: 0, open_totals: [],
+    stage_totals: { qualification: [], proposal: [], negotiation: [], won: [], lost: [] },
+};
+
+const isOpen = (stage: OpportunityStage) => stage !== 'won' && stage !== 'lost';
+function formatTotals(totals: readonly OpportunityTotals[], field: 'total_cents' | 'weighted_cents') {
+    if (totals.length === 0) return formatCurrency(0, { compact: true });
+    return totals.map((total) => formatCurrency(total[field] / 100, { compact: true, currency: total.currency })).join(' + ');
+}
 
 export function PipelineClientPage() {
     const { can } = usePermissions();
     return can('deals:read') ? <PipelineWorkspace /> : <p role="alert" className="ds-type-body text-destructive-readable">Sem permissão para visualizar oportunidades.</p>;
 }
+
 function PipelineWorkspace() {
     const { can } = usePermissions();
-    const [snapshot, setSnapshot] = useState<OpportunitySnapshot>({ deals: [], stages: [] });
+    const [snapshot, setSnapshot] = useState<OpportunitySnapshot>(EMPTY);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [search, setSearch] = useState('');
-    const [quarter, setQuarter] = useState('');
+    const [selectedQuarters, setSelectedQuarters] = useState<string[]>([]);
+    const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
     const [view, setView] = useState<ViewMode>('cards');
     const [formOpen, setFormOpen] = useState(false);
     const [editing, setEditing] = useState<OpportunityRecord | null>(null);
     const [mutating, setMutating] = useState<string | null>(null);
     const version = useRef(0);
+
     const load = useCallback(async () => {
         const requestVersion = ++version.current;
-        setLoading(true); setError('');
         try {
-            const result = await getOpportunities({ search, quarters: quarter ? [quarter] : [] });
+            const result = await getOpportunities({ search, quarters: selectedQuarters });
             if (requestVersion === version.current) setSnapshot(result);
         } catch (reason) {
             if (requestVersion === version.current) setError(reason instanceof Error ? reason.message : 'Não foi possível carregar o funil.');
-        } finally { if (requestVersion === version.current) setLoading(false); }
-    }, [search, quarter]);
+        } finally {
+            if (requestVersion === version.current) setLoading(false);
+        }
+    }, [search, selectedQuarters]);
     const invalidateRequests = useCallback(() => { ++version.current; }, []);
     useEffect(() => { void load(); return invalidateRequests; }, [load, invalidateRequests]);
-    const open = (deal: OpportunityRecord) => deal.stage !== 'won' && deal.stage !== 'lost';
+
+    const canEdit = can('deals:edit');
+    const refresh = () => { setError(''); void load(); };
+    const edit = (deal: OpportunityRecord | null) => { setEditing(deal); setFormOpen(true); };
+
     const move = async (deal: OpportunityRecord, stage: OpenOpportunityStage) => {
         setMutating(deal.id); setError('');
-        try { await updateOpportunity(deal.id, { stage, revision: deal.revision }); await load(); }
-        catch (reason) { setError(reason instanceof Error ? reason.message : 'Não foi possível mover a oportunidade.'); }
-        finally { setMutating(null); }
+        setSnapshot((current) => ({ ...current, deals: current.deals.map((row) => row.id === deal.id ? { ...row, stage } : row) }));
+        try {
+            await updateOpportunity(deal.id, { stage, revision: deal.revision });
+            toast.success('Oportunidade atualizada!');
+        } catch (reason) {
+            setError(reason instanceof Error ? reason.message : 'Não foi possível mover a oportunidade.');
+        }
+        await load();
+        setMutating(null);
     };
     const remove = async (deal: OpportunityRecord) => {
-        if (!window.confirm('Excluir esta oportunidade sem vínculos?')) return;
+        if (!window.confirm(`Excluir a oportunidade "${deal.title}"?`)) return;
         setMutating(deal.id); setError('');
-        try { await deleteOpportunity(deal.id, deal.revision); await load(); }
-        catch (reason) { setError(reason instanceof Error ? reason.message : 'Não foi possível excluir a oportunidade.'); }
-        finally { setMutating(null); }
+        try {
+            await deleteOpportunity(deal.id, deal.revision);
+            await load();
+        } catch (reason) {
+            setError(reason instanceof Error ? reason.message : 'Não foi possível excluir a oportunidade.');
+        } finally {
+            setMutating(null);
+        }
     };
-    const actions = (deal: OpportunityRecord) => <RowActionsMenu label={'Ações da oportunidade ' + deal.title} actions={[
-        can('deals:edit') && open(deal) && { label: 'Editar', icon: Pencil, onAction: () => { setEditing(deal); setFormOpen(true); } },
-        can('deals:delete') && open(deal) && { label: 'Excluir', destructive: true, icon: Trash2, onAction: () => void remove(deal) },
-    ]} disabled={mutating === deal.id} />;
-    const stageControl = (deal: OpportunityRecord) => can('deals:edit') && open(deal) ? <FilterSelect aria-label={'Etapa de ' + deal.title} disabled={mutating === deal.id} value={deal.stage} onChange={(e) => void move(deal, e.target.value as OpenOpportunityStage)}>
-        {snapshot.stages.filter((stage) => stage.id !== 'won' && stage.id !== 'lost').map((stage) => <option key={stage.id} value={stage.id}>{stage.label}</option>)}
-    </FilterSelect> : <span>{snapshot.stages.find((stage) => stage.id === deal.stage)?.label}</span>;
-    const amount = (deal: OpportunityRecord) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: deal.currency }).format(deal.value_cents / 100);
-    const year = new Date().getFullYear();
-    return <WorkspaceFrame>
-        <PageHeader title="Funil de Vendas" description="Acompanhe as oportunidades e suas etapas.">
-            {can('deals:create') && <Button onClick={() => { setEditing(null); setFormOpen(true); }}>Nova Oportunidade</Button>}
-        </PageHeader>
-        <FilterBar>
-            <FilterSearch aria-label="Buscar oportunidades" placeholder="Oportunidade ou empresa" value={search} onChange={(e) => setSearch(e.target.value)} />
-            <FilterSelect aria-label="Período das oportunidades" value={quarter} onChange={(e) => setQuarter(e.target.value)}>
-                <option value="">Todos os períodos</option>
-                {[year - 1, year, year + 1].flatMap((y) => [1, 2, 3, 4].map((q) => <option key={y + '-Q' + q} value={y + '-Q' + q}>{y} — {q}º trimestre</option>))}
-            </FilterSelect>
-            <ViewToggle view={view} onViewChange={setView} />
-        </FilterBar>
-        {error && <div role="alert" className="ds-type-body text-destructive-readable">{error}<Button variant="outline" onClick={() => void load()}>Tentar novamente</Button></div>}
-        {loading ? <p role="status" className="ds-type-body text-muted-foreground">Carregando oportunidades...</p> : view === 'list' ? (
-            <div className="overflow-x-auto"><table aria-label="Oportunidades" className="w-full ds-type-table">
-                <thead><tr><th>Título</th><th>Empresa</th><th>Etapa</th><th>Probabilidade</th><th>Valor</th><th>Dono</th><th>Estagnação</th><th>Ações</th></tr></thead>
-                <tbody>{snapshot.deals.map((deal) => <tr key={deal.id}>
-                    <td>{deal.title}</td><td>{deal.company}</td><td>{stageControl(deal)}</td><td>{deal.probability}%</td><td>{amount(deal)}</td><td>{deal.owner_name}</td>
-                    <td>{deal.is_stagnant ? 'Estagnada' : '—'}</td><td>{actions(deal)}</td>
-                </tr>)}</tbody>
-            </table></div>
-        ) : (
-            <div className="grid gap-4 xl:grid-cols-5">{snapshot.stages.map((stage) => <section key={stage.id} aria-label={stage.label} className="rounded-[var(--radius-panel)] border border-border bg-card p-3 space-y-3">
-                <h2 className="ds-type-emphasis text-foreground">{stage.label} · {stage.probability}%</h2>
-                {snapshot.deals.filter((deal) => deal.stage === stage.id).map((deal) => <article key={deal.id} className="rounded-[var(--radius-panel)] border border-border p-3 space-y-2">
-                    <h3 className="ds-type-emphasis text-foreground">{deal.title}</h3><p className="ds-type-body">{deal.company}</p><p className="ds-type-body">{amount(deal)}</p>
-                    <p className="ds-type-metadata text-muted-foreground">{deal.owner_name}</p>
-                    {deal.is_stagnant && <p className="ds-type-body text-warning-readable">Estagnada · {deal.days_in_stage} dias na etapa</p>}
-                    {stageControl(deal)}{actions(deal)}
-                </article>)}
-            </section>)}</div>
-        )}
-        {!loading && snapshot.deals.length === 0 && !error && <p className="ds-type-body text-muted-foreground">Nenhuma oportunidade neste período.</p>}
-        <p className="ds-type-metadata text-muted-foreground">Fechamento, propostas e demais ações serão disponibilizados em uma próxima atualização.</p>
-        <DealFormModal open={formOpen} onOpenChange={setFormOpen} deal={editing} stages={snapshot.stages} onSaved={() => void load()} />
-    </WorkspaceFrame>;
+    const onDragEnd = ({ destination, source, draggableId }: DropResult) => {
+        if (!destination || destination.droppableId === source.droppableId) return;
+        const deal = snapshot.deals.find((row) => row.id === draggableId);
+        const stage = destination.droppableId as OpportunityStage;
+        if (!deal || !canEdit || !isOpen(deal.stage) || !isOpen(stage)) return;
+        void move(deal, stage as OpenOpportunityStage);
+    };
+
+    const actions = (deal: OpportunityRecord) => {
+        const entries = [
+            canEdit && isOpen(deal.stage) && { label: 'Editar', icon: Pencil, onAction: () => edit(deal) },
+            can('deals:delete') && isOpen(deal.stage) && { label: 'Excluir', destructive: true, icon: Trash2, onAction: () => void remove(deal) },
+        ].filter((entry) => !!entry);
+        return entries.length > 0
+            ? <RowActionsMenu label={`Ações da oportunidade ${deal.title}`} actions={entries} disabled={mutating === deal.id} />
+            : null;
+    };
+    const hasFilters = search !== '' || selectedQuarters.length > 0;
+
+    return (
+        <WorkspaceFrame className="min-h-full flex flex-col relative">
+            <PageHeader title="Funil de Vendas" description="Gestão de Pipeline estratégico e acompanhamento de metas.">
+                {can('deals:create') && <Button type="button" onClick={() => edit(null)}><Plus aria-hidden="true" /> Nova Oportunidade</Button>}
+            </PageHeader>
+
+            <div data-qa-region="pipeline-summary">
+                <StatsGrid density="compact" label="Resumo do pipeline" items={[
+                    { label: 'Total Pipeline', value: formatTotals(snapshot.open_totals, 'total_cents'), description: 'Valor bruto em aberto', icon: TrendingUp, tone: 'primary' },
+                    { label: 'Ponderado', value: formatTotals(snapshot.open_totals, 'weighted_cents'), description: 'Valor em aberto pela probabilidade', icon: Sparkles, tone: 'success' },
+                ]} />
+            </div>
+
+            <FilterBar>
+                <FilterSearch placeholder="Buscar por oportunidade ou empresa..." aria-label="Buscar oportunidades" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <div className="flex flex-col sm:flex-row gap-2 bg-surface-subtle p-1 rounded-[var(--radius-panel)] border border-border w-full sm:w-auto h-auto sm:h-[var(--ds-control-height-default)] items-center">
+                    <div className="flex items-center gap-1 px-3 border-r border-border shrink-0 h-full">
+                        <CalendarDays className="h-4 w-4 text-primary opacity-50" aria-hidden="true" />
+                        <select value={selectedYear} onChange={(e) => setSelectedYear(Number(e.target.value))} aria-label="Selecionar ano"
+                            className="min-h-9 cursor-pointer bg-transparent py-1 pl-1 pr-4 text-foreground outline-none ds-type-control ds-select-external-indicator">
+                            {[selectedYear - 1, selectedYear, selectedYear + 1].map((year) => <option key={year} value={year}>{year}</option>)}
+                        </select>
+                        <ChevronDown className="h-3 w-3 text-muted-foreground -ml-4 pointer-events-none" aria-hidden="true" />
+                    </div>
+                    <div role="group" aria-label="Período das oportunidades" className="flex flex-wrap gap-1 items-center px-1">
+                        <button type="button" aria-pressed={selectedQuarters.length === 0} onClick={() => setSelectedQuarters([])}
+                            className={`focus-ring min-h-9 whitespace-nowrap rounded-[var(--radius-control)] px-3 py-1 ds-type-label transition-colors ${selectedQuarters.length === 0 ? 'bg-primary text-primary-foreground shadow-control-ui' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}>
+                            Tempo Todo
+                        </button>
+                        {QUARTERS.map((quarter) => {
+                            const value = `${selectedYear}-${quarter}`;
+                            const selected = selectedQuarters.includes(value);
+                            return (
+                                <button key={quarter} type="button" aria-pressed={selected} aria-label={`Filtrar por ${quarter}`}
+                                    onClick={() => setSelectedQuarters((current) => current.includes(value) ? current.filter((entry) => entry !== value) : [...current, value].sort())}
+                                    className={`focus-ring relative min-h-9 whitespace-nowrap rounded-[var(--radius-control)] px-3 py-1 ds-type-label transition-colors ${selected ? 'bg-primary text-primary-foreground shadow-control-ui' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}>
+                                    {quarter}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+                <ViewToggle view={view} onViewChange={setView} gridLabel="Visualização em quadro" />
+            </FilterBar>
+
+            <DirectoryResults shown={snapshot.deals.length} total={snapshot.total_count} hasFilters={hasFilters}
+                onReset={() => { setSearch(''); setSelectedQuarters([]); }} resetLabel="Limpar filtros de oportunidades" />
+
+            {error && (
+                <div role="alert" className="flex flex-wrap items-center gap-2 ds-type-body text-destructive-readable">
+                    <span>{error}</span>
+                    <Button type="button" variant="outline" size="sm" onClick={refresh}>Tentar novamente</Button>
+                </div>
+            )}
+
+            {loading ? (
+                <p role="status" className="flex justify-center gap-2 p-10 ds-type-body text-muted-foreground"><Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" /> Carregando oportunidades...</p>
+            ) : view === 'list' ? (
+                <section aria-label="Lista de oportunidades" tabIndex={0} data-qa-region="pipeline-table" className="min-w-0 max-w-full overflow-x-auto focus-ring rounded-[var(--radius-panel)] border border-border bg-card shadow-[var(--shadow-card)]">
+                    <table aria-label="Oportunidades" className="min-w-[var(--ds-directory-table-min-width)] w-full text-left ds-type-table">
+                        <thead className="border-b border-border bg-muted/40 ds-type-label text-muted-foreground">
+                            <tr>
+                                <th scope="col" className={CELL}>Oportunidade</th>
+                                <th scope="col" className={CELL}>Empresa</th>
+                                <th scope="col" className={CELL}>Etapa</th>
+                                <th scope="col" className={CELL}>Probabilidade</th>
+                                <th scope="col" className={CELL}>Responsável</th>
+                                <th scope="col" className={`${CELL} text-right`}>Valor</th>
+                                <th scope="col" className={`${CELL} text-right`}>Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                            {snapshot.deals.map((deal) => (
+                                <tr key={deal.id} className="ds-type-body hover:bg-muted/40">
+                                    <td className={`${CELL} font-medium text-foreground`}>{deal.title}</td>
+                                    <td className={`${CELL} text-muted-foreground`}>{deal.company}</td>
+                                    <td className={CELL}>
+                                        <span className="inline-flex items-center gap-2 text-muted-foreground">
+                                            <span aria-hidden="true" className={`size-2 rounded-full ${STAGE_STYLES[deal.stage].accent}`} />
+                                            {snapshot.stages.find((stage) => stage.id === deal.stage)?.label}
+                                        </span>
+                                        {deal.is_stagnant && <span className="block ds-type-metadata-emphasis text-destructive-readable">Estagnada · {deal.days_in_stage} dias na etapa</span>}
+                                    </td>
+                                    <td className={`${CELL} text-muted-foreground`}>{deal.probability}%</td>
+                                    <td className={`${CELL} text-muted-foreground`}>{deal.owner_name}</td>
+                                    <td className={`${CELL} text-right font-medium text-foreground`}>{formatCurrency(deal.value_cents / 100, { currency: deal.currency })}</td>
+                                    <td className={`${CELL} text-right`}>{actions(deal)}</td>
+                                </tr>
+                            ))}
+                            {snapshot.deals.length === 0 && (
+                                <tr><td colSpan={7} className="px-4 py-12 text-center ds-type-body text-muted-foreground">Nenhuma oportunidade corresponde aos filtros atuais.</td></tr>
+                            )}
+                        </tbody>
+                    </table>
+                </section>
+            ) : (
+                <DragDropContext onDragEnd={onDragEnd}>
+                    <div role="region" aria-label="Quadro de oportunidades" tabIndex={0} className="min-w-0 flex-1 overflow-visible pb-4 focus-ring xl:overflow-x-auto">
+                        <div className="flex min-h-[var(--ds-kanban-board-min-height)] flex-col gap-[var(--ds-stat-gap)] xl:flex-row">
+                            {snapshot.stages.map((stage) => {
+                                const stageDeals = snapshot.deals.filter((deal) => deal.stage === stage.id);
+                                return (
+                                    <section key={stage.id} data-qa-stage={stage.id} aria-label={`${stage.label}: ${stageDeals.length} oportunidades`} className="flex w-full shrink-0 flex-col xl:w-auto xl:grow xl:shrink xl:basis-[var(--ds-kanban-column-width)] xl:min-w-[var(--ds-kanban-column-min-width)]">
+                                        <header className="mb-2 flex min-w-0 flex-wrap items-start justify-between gap-2 rounded-[var(--radius-control)] border-b border-border bg-surface-subtle p-2">
+                                            <div className="min-w-0">
+                                                <div className="flex items-center gap-2">
+                                                    <span aria-hidden="true" data-qa-stage-dot="" className={`size-2 rounded-full ${STAGE_STYLES[stage.id].accent}`} />
+                                                    <h3 className="ds-type-emphasis text-foreground">{stage.label}</h3>
+                                                </div>
+                                                <p className="mt-1 ds-type-label text-muted-foreground [overflow-wrap:anywhere]">{stageDeals.length} oportunidades</p>
+                                            </div>
+                                            <span className="ds-type-emphasis text-foreground">{formatTotals(snapshot.stage_totals[stage.id], 'total_cents')}</span>
+                                        </header>
+                                        <Droppable droppableId={stage.id} isDropDisabled={!canEdit || !isOpen(stage.id)}>
+                                            {(provided, state) => (
+                                                <div ref={provided.innerRef} {...provided.droppableProps}
+                                                    className={`min-h-[var(--ds-kanban-column-min-height)] flex-1 space-y-2 rounded-[var(--radius-panel)] border p-1.5 transition-colors ${STAGE_STYLES[stage.id].surface} ${state.isDraggingOver ? 'ring-2 ring-primary/30' : ''}`}>
+                                                    {stageDeals.map((deal, index) => (
+                                                        <DealCard key={deal.id} deal={deal} index={index}
+                                                            draggable={canEdit && isOpen(deal.stage) && mutating !== deal.id}
+                                                            onClick={canEdit && isOpen(deal.stage) ? () => edit(deal) : undefined}
+                                                            actions={actions(deal)} />
+                                                    ))}
+                                                    {provided.placeholder}
+                                                </div>
+                                            )}
+                                        </Droppable>
+                                    </section>
+                                );
+                            })}
+                        </div>
+                    </div>
+                </DragDropContext>
+            )}
+
+            <p className="ds-type-metadata text-muted-foreground">Itens, propostas, fechamento (ganho ou perda), comissão e duplicação serão disponibilizados nas próximas atualizações.</p>
+            <DealFormModal open={formOpen} onOpenChange={setFormOpen} deal={editing} stages={snapshot.stages} onSaved={refresh} />
+        </WorkspaceFrame>
+    );
 }

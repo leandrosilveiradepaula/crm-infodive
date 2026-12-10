@@ -56,6 +56,8 @@ describe.skipIf(!pgDsn)('opportunities: strict API, RLS parity, revision, audit 
         expect(own).toMatchObject({ owner_id: seller.userId, organization_id: org, account_id: null, value_cents: 123456, probability: 30, revision: 1 });
         const sellerIds = (await service.list(seller)).deals.map((row) => row.id);
         expect(sellerIds).toContain(own.id); expect(sellerIds).not.toContain(other.id); expect(sellerIds).not.toContain(outside.id);
+        const searched = await service.list(seller, { search: 'no synthetic match' });
+        expect(searched).toMatchObject({ deals: [], open_totals: [], total_count: sellerIds.length });
         const adminIds = (await service.list(admin)).deals.map((row) => row.id);
         expect(adminIds).toEqual(expect.arrayContaining([own.id, other.id])); expect(adminIds).not.toContain(outside.id);
         await expect(service.update(seller, other.id, { revision: 1, title: 'Denied' })).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });
