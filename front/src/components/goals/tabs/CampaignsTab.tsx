@@ -1,263 +1,304 @@
 'use client';
 
-import { RowActionsMenu } from '@/components/ui/row-actions-menu';
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { Campaign } from '@/types/goal';
-import { createCampaign, updateCampaign, deleteCampaign } from '@/api-clients/goals';
-import { Trash2, Plus, Save, Loader2, Megaphone } from 'lucide-react';
-import { ThemeCurrencyInput } from '@/components/ui/theme/ThemeComponents';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { FilterBar } from '@/components/layout/FilterBar';
+import type { Campaign, CampaignCreate, CampaignList } from '@crm/back/contracts/campaign';
+import { createCampaign, deleteCampaign, listCampaigns, updateCampaign } from '@/api-clients/campaigns';
+import { usePermissions } from '@/hooks/usePermissions';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { LoadingSpinner } from '@/components/ui/loading-spinner';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Progress } from '@/components/ui/progress';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
+import { Textarea } from '@/components/ui/textarea';
+import { ThemeCurrencyInput } from '@/components/ui/theme/ThemeComponents';
 
-interface CampaignsTabProps {
-    campaigns: Campaign[];
+type Currency = Campaign['currency'];
+type ListedCampaign = CampaignList['campaigns'][number];
+
+const formatCents = (cents: number, currency: Currency) =>
+    new Intl.NumberFormat('pt-BR', { style: 'currency', currency }).format(cents / 100);
+const formatDate = (date: string) => date.split('-').reverse().join('/');
+const formatPercent = (bps: number) => `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(bps / 100)}%`;
+const errorMessage = (error: unknown) =>
+    error instanceof Error && error.message ? error.message : 'Não foi possível concluir. Tente novamente.';
+
+const fieldsOf = ({ name, description, start_date, end_date, target_cents, currency, active }: Campaign): CampaignCreate =>
+    ({ name, description, start_date, end_date, target_cents, currency, active });
+
+export function CampaignsTab() {
+    const { can } = usePermissions();
+    if (!can('campaigns:read')) {
+        return <p role="alert" className="ds-type-body text-destructive-readable">Sem permissão para visualizar Campanhas.</p>;
+    }
+    return <CampaignsWorkspace />;
 }
 
-function CampaignRow({ campaign }: { campaign: Campaign }) {
-    const router = useRouter();
-    const [name, setName] = useState(campaign.name);
-    const [percent, setPercent] = useState<string | number>(campaign.commission_percent || 0);
-    const [absolute, setAbsolute] = useState<string | number>(campaign.commission_absolute || 0);
-    const [isSaving, setIsSaving] = useState(false);
+function CampaignsWorkspace() {
+    const { can } = usePermissions();
+    const canCreate = can('campaigns:create');
+    const canEdit = can('campaigns:edit');
+    const canDelete = can('campaigns:delete');
 
-    const hasChanges = name !== campaign.name ||
-        Number(percent) !== (campaign.commission_percent || 0) ||
-        Number(absolute) !== (campaign.commission_absolute || 0);
+    const [data, setData] = useState<CampaignList | null>(null);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    /** `new` opens an empty form; a Campaign id opens that Campaign for editing. */
+    const [editing, setEditing] = useState<string | null>(null);
+    const latestRequest = useRef(0);
 
-    const handleSave = async () => {
-        if (!name.trim()) {
-            toast.error('O nome da campanha não pode ser vazio');
-            return;
-        }
-
-        setIsSaving(true);
-        const result = await updateCampaign(campaign.id, {
-            name,
-            commission_percent: Number(percent),
-            commission_absolute: Number(absolute)
+    const load = useCallback(() => {
+        const request = ++latestRequest.current;
+        return listCampaigns().then((result) => {
+            if (request !== latestRequest.current) return;
+            setLoadError(null);
+            setData(result);
+        }, (error: unknown) => {
+            if (request !== latestRequest.current) return;
+            setData(null);
+            setLoadError(errorMessage(error));
         });
+    }, []);
 
-        setIsSaving(false);
+    useEffect(() => {
+        void load();
+    }, [load]);
 
-        if (result.success) {
-            toast.success('Campanha salva com sucesso!');
-            router.refresh();
-        } else {
-            toast.error('Erro ao salvar: ' + result.error);
+    /** Returns whether the server accepted the write, so a form only closes on success. */
+    const write = async (work: () => Promise<unknown>, success: string) => {
+        let saved = false;
+        try {
+            await work();
+            saved = true;
+            toast.success(success);
+        } catch (error) {
+            toast.error(errorMessage(error));
         }
+        await load();
+        return saved;
     };
 
-    const handleToggleStatus = async () => {
-        const newStatus = !campaign.active;
-        const result = await updateCampaign(campaign.id, { active: newStatus });
-        if (result.success) {
-            toast.success(`Campanha ${newStatus ? 'ativada' : 'desativada'}`);
-            router.refresh();
-        } else {
-            toast.error('Erro ao atualizar status');
-        }
-    };
-
-    const handleDelete = async () => {
-        if (confirm('Tem certeza que deseja excluir esta campanha?')) {
-            const result = await deleteCampaign(campaign.id);
-            if (result.success) {
-                toast.success('Campanha excluída');
-                router.refresh();
-            } else {
-                toast.error('Erro ao excluir: ' + result.error);
-            }
-        }
+    const remove = (campaign: Campaign) => {
+        if (!confirm(`Excluir a campanha ${campaign.name}?`)) return;
+        void write(() => deleteCampaign(campaign.id, campaign.revision), 'Campanha excluída.');
     };
 
     return (
-        <div className="grid min-w-[860px] grid-cols-12 gap-4 px-5 py-3 items-center hover:bg-muted/30 transition-all duration-300 group">
-            <div className="col-span-6">
-                <input
-                    type="text"
-                    aria-label={`Nome da campanha ${campaign.name}`}
-                    className={`bg-muted/30 border rounded-[var(--radius-panel)] px-4 h-11 text-foreground outline-none w-full transition-all ds-type-control ${hasChanges ? 'border-primary ring-1 ring-primary' : 'border-border focus:ring-1 focus:ring-primary'
-                        }`}
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                />
-            </div>
-            <div className="col-span-1">
-                <input
-                    type="number"
-                    aria-label={`Percentual de comissão de ${campaign.name}`}
-                    className={`bg-muted/30 border rounded-[var(--radius-panel)] px-3 h-11 text-center text-primary outline-none w-full transition-all ds-type-control ${hasChanges ? 'border-primary ring-1 ring-primary' : 'border-border focus:ring-1 focus:ring-primary'
-                        }`}
-                    value={percent}
-                    onChange={(e) => setPercent(e.target.value === '' ? '' : Number(e.target.value))}
-                    onFocus={(e) => e.target.select()}
-                />
-            </div>
-            <div className="col-span-1 lg:col-span-2">
-                <ThemeCurrencyInput
-                    aria-label={`Valor fixo de comissão de ${campaign.name}`}
-                    className={`h-11 w-full bg-muted/30 border rounded-[var(--radius-panel)] px-4 text-left ds-type-emphasis text-success-readable outline-none transition-all pl-9 ${hasChanges ? 'border-primary ring-1 ring-primary' : 'border-border focus:ring-1 focus:ring-primary'}`}
-                    value={absolute || 0}
-                    onChange={(e) => setAbsolute(Number(e.target.value))}
-                />
-            </div>
-            <div className="col-span-2 text-center">
-                <button
-                    onClick={handleToggleStatus}
-                    aria-pressed={campaign.active}
-                    className={`px-4 py-1.5 rounded-full ds-type-metadata-emphasis ds-case-default tracking-normal transition-all border shadow-control-ui ${campaign.active
-                        ? 'bg-success-subtle text-success-readable border-success/20 hover:bg-success-subtle'
-                        : 'bg-muted text-foreground border-border hover:bg-muted/80'
-                        }`}
-                >
-                    {campaign.active ? 'Ativa' : 'Inativa'}
-                </button>
-            </div>
-            <div className="col-span-1 text-right flex items-center justify-end gap-2">
-                {hasChanges ? (
-                    <>
-                        <button
-                            onClick={handleSave}
-                            disabled={isSaving}
-                            className="p-2.5 bg-primary text-primary-foreground rounded-[var(--radius-panel)] hover:bg-primary/90 transition-all shadow-card-ui"
-                            title="Salvar Alterações"
-                        >
-                            {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                        </button>
-                    </>
-                ) : (
-                    <RowActionsMenu label={`Ações da campanha ${campaign.name}`} actions={[
-                        {label:'Excluir campanha',ariaLabel:`Excluir campanha ${campaign.name}`,icon:Trash2,destructive:true,onAction:()=>void handleDelete()}
-                    ]} />
+        <div className="space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h2 className="ds-type-section-title text-foreground">Campanhas</h2>
+                    <p className="ds-type-metadata text-muted-foreground mt-1">
+                        {canCreate ? 'Crie Campanhas com período e objetivo e acompanhe o time.' : 'Campanhas ativas e a sua contribuição.'}
+                    </p>
+                </div>
+                {canCreate && editing !== 'new' && (
+                    <Button type="button" onClick={() => setEditing('new')}>
+                        <Plus aria-hidden="true" /> Nova campanha
+                    </Button>
                 )}
             </div>
+
+            <p className="rounded-[var(--radius-panel)] border border-border bg-surface-subtle p-3 ds-type-metadata text-muted-foreground">
+                O realizado soma as Oportunidades ganhas dentro do período, na moeda da Campanha. O realizado por Pedidos
+                (faturado e pago) está indisponível até os Pedidos serem portados. Campanhas não entram no cálculo da Comissão.
+                {data?.scope === 'own' && ' Você vê a sua contribuição; o total do time é visível ao Admin.'}
+            </p>
+
+            {editing === 'new' && (
+                <CampaignForm
+                    title="Nova campanha"
+                    onCancel={() => setEditing(null)}
+                    onSubmit={async (fields) => {
+                        if (await write(() => createCampaign(fields), 'Campanha criada.')) setEditing(null);
+                    }}
+                />
+            )}
+
+            {loadError ? (
+                <div className="flex flex-col items-start gap-2">
+                    <p role="alert" className="ds-type-body text-destructive-readable">{loadError}</p>
+                    <Button type="button" variant="outline" onClick={() => {
+                        setLoadError(null);
+                        void load();
+                    }}>Tentar novamente</Button>
+                </div>
+            ) : !data ? (
+                <LoadingSpinner />
+            ) : data.campaigns.length === 0 ? (
+                <p className="ds-type-body text-muted-foreground">
+                    {canCreate ? 'Nenhuma campanha cadastrada.' : 'Nenhuma campanha ativa.'}
+                </p>
+            ) : (
+                <ul className="space-y-3">
+                    {data.campaigns.map((campaign) => (
+                        <li key={campaign.id}>
+                            {editing === campaign.id ? (
+                                <CampaignForm
+                                    title={`Editar ${campaign.name}`}
+                                    initial={fieldsOf(campaign)}
+                                    onCancel={() => setEditing(null)}
+                                    onSubmit={async (fields) => {
+                                        const saved = await write(
+                                            () => updateCampaign(campaign.id, { ...fields, revision: campaign.revision }),
+                                            'Campanha salva.',
+                                        );
+                                        if (saved) setEditing(null);
+                                    }}
+                                />
+                            ) : (
+                                <CampaignCard
+                                    campaign={campaign}
+                                    scope={data.scope}
+                                    actions={[
+                                        canEdit && { label: 'Editar campanha', icon: Pencil, onAction: () => setEditing(campaign.id) },
+                                        canEdit && {
+                                            label: campaign.active ? 'Desativar campanha' : 'Ativar campanha',
+                                            icon: campaign.active ? Pause : Play,
+                                            onAction: () => void write(
+                                                () => updateCampaign(campaign.id, {
+                                                    ...fieldsOf(campaign), active: !campaign.active, revision: campaign.revision,
+                                                }),
+                                                campaign.active ? 'Campanha desativada.' : 'Campanha ativada.',
+                                            ),
+                                        },
+                                        canDelete && {
+                                            label: 'Excluir campanha', icon: Trash2, destructive: true,
+                                            onAction: () => remove(campaign),
+                                        },
+                                    ]}
+                                />
+                            )}
+                        </li>
+                    ))}
+                </ul>
+            )}
         </div>
     );
 }
 
-export function CampaignsTab({ campaigns }: CampaignsTabProps) {
-    const router = useRouter();
-    const [newCampaignName, setNewCampaignName] = useState('');
-    const [newCampaignPercent, setNewCampaignPercent] = useState<string | number>(0);
-    const [newCampaignAbsolute, setNewCampaignAbsolute] = useState<string | number>(0);
+function CampaignCard({ campaign, scope, actions }: {
+    campaign: ListedCampaign;
+    scope: CampaignList['scope'];
+    actions: Parameters<typeof RowActionsMenu>[0]['actions'];
+}) {
+    const { progress, currency } = campaign;
+    const achievedLabel = scope === 'team' ? 'Realizado do time' : 'Sua contribuição';
+    return (
+        <article aria-label={campaign.name} className="space-y-3 rounded-[var(--radius-panel)] border border-border bg-card p-4">
+            <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                    <h3 className="ds-type-record text-foreground">{campaign.name}</h3>
+                    <p className="ds-type-metadata text-muted-foreground">
+                        {formatDate(campaign.start_date)} a {formatDate(campaign.end_date)}
+                        {!campaign.active && ' · Inativa'}
+                    </p>
+                    {campaign.description && <p className="mt-1 ds-type-body text-muted-foreground">{campaign.description}</p>}
+                </div>
+                <RowActionsMenu label={`Ações da campanha ${campaign.name}`} actions={actions} />
+            </div>
+            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                    <dt className="ds-type-metadata text-muted-foreground">Objetivo do time</dt>
+                    <dd className="ds-type-record text-foreground tabular-nums">{formatCents(campaign.target_cents, currency)}</dd>
+                </div>
+                <div>
+                    <dt className="ds-type-metadata text-muted-foreground">{achievedLabel}</dt>
+                    <dd className="ds-type-record text-foreground tabular-nums">{formatCents(progress.achieved_cents, currency)}</dd>
+                    <dd className="ds-type-metadata text-muted-foreground">
+                        {progress.opportunity_count === 1 ? '1 Oportunidade ganha' : `${progress.opportunity_count} Oportunidades ganhas`}
+                    </dd>
+                </div>
+                <div>
+                    <dt className="ds-type-metadata text-muted-foreground">Do objetivo</dt>
+                    <dd className="ds-type-record text-foreground tabular-nums">{formatPercent(progress.percent_bps)}</dd>
+                </div>
+            </dl>
+            <Progress
+                role="progressbar"
+                aria-label={`${achievedLabel} em ${campaign.name}`}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.min(100, progress.percent_bps / 100)}
+                value={Math.min(100, progress.percent_bps / 100)}
+            />
+        </article>
+    );
+}
 
-    const [isCreating, setIsCreating] = useState(false);
+function CampaignForm({ title, initial, onSubmit, onCancel }: {
+    title: string;
+    initial?: CampaignCreate;
+    onSubmit: (fields: CampaignCreate) => Promise<void>;
+    onCancel: () => void;
+}) {
+    const [name, setName] = useState(initial?.name ?? '');
+    const [description, setDescription] = useState(initial?.description ?? '');
+    const [startDate, setStartDate] = useState(initial?.start_date ?? '');
+    const [endDate, setEndDate] = useState(initial?.end_date ?? '');
+    const [currency, setCurrency] = useState<Currency>(initial?.currency ?? 'BRL');
+    const [target, setTarget] = useState(initial ? initial.target_cents / 100 : 0);
+    const [saving, setSaving] = useState(false);
 
-    const handleCreate = async () => {
-        if (!newCampaignName.trim()) {
-            toast.error('O nome da campanha é obrigatório');
-            return;
-        }
+    const periodInvalid = Boolean(startDate && endDate && endDate < startDate);
+    const complete = Boolean(name.trim() && startDate && endDate && target > 0) && !periodInvalid;
 
-        setIsCreating(true);
-        try {
-            const result = await createCampaign({
-                name: newCampaignName,
-                description: '',
-                start_date: null,
-                end_date: null,
-                active: true,
-                commission_percent: newCampaignPercent === '' ? 0 : Number(newCampaignPercent),
-                commission_absolute: newCampaignAbsolute === '' ? 0 : Number(newCampaignAbsolute)
-            });
-
-            if (result.success) {
-                toast.success('Campanha criada com sucesso!');
-                setNewCampaignName('');
-                setNewCampaignPercent(0);
-                setNewCampaignAbsolute(0);
-                router.refresh();
-            } else {
-                toast.error('Erro ao criar campanha: ' + result.error);
-            }
-        } catch {
-            toast.error('Erro ao criar campanha');
-        } finally {
-            setIsCreating(false);
-        }
+    const submit = async (event: FormEvent) => {
+        event.preventDefault();
+        if (!complete) return;
+        setSaving(true);
+        await onSubmit({
+            name: name.trim(), description: description.trim(), start_date: startDate, end_date: endDate,
+            currency, target_cents: Math.round(target * 100), active: initial?.active ?? true,
+        });
+        setSaving(false);
     };
 
     return (
-        <div className="space-y-6">
-            <FilterBar>
-                <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
-                    <div className="col-span-1 lg:col-span-6 relative group">
-                        <Megaphone className="absolute left-3 top-[34px] h-3.5 w-3.5 text-muted-foreground group-focus-within:text-primary transition-colors" />
-                        <label className="block ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal mb-2 pl-1">
-                            Nova Campanha
-                        </label>
-                        <input
-                            type="text"
-                            aria-label="Nome da nova campanha"
-                            placeholder="Nome da campanha (ex: Black Friday)"
-                            className="w-full pl-9 h-11 bg-muted/30 border border-border rounded-[var(--radius-panel)] focus:ring-1 focus:ring-primary outline-none transition-all text-foreground placeholder-muted-foreground ds-type-control"
-                            value={newCampaignName}
-                            onChange={(e) => setNewCampaignName(e.target.value)}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter') handleCreate();
-                            }}
-                        />
-                    </div>
-                    <div className="col-span-1 lg:col-span-2">
-                        <label className="block ds-type-metadata-emphasis text-muted-foreground mb-2 ds-case-default tracking-normal pl-1">
-                            Percentual (%)
-                        </label>
-                        <input
-                            type="number"
-                            aria-label="Percentual da nova campanha"
-                            min="0"
-                            max="100"
-                            step="0.1"
-                            className="w-full px-4 h-11 bg-muted/30 border border-border rounded-[var(--radius-panel)] focus:ring-1 focus:ring-primary outline-none transition-all text-foreground text-center ds-type-control"
-                            value={newCampaignPercent}
-                            onChange={(e) => setNewCampaignPercent(e.target.value === '' ? '' : Number(e.target.value))}
-                            onFocus={(e) => e.target.select()}
-                        />
-                    </div>
-                    <div className="col-span-1 lg:col-span-2">
-                        <label className="block ds-type-metadata-emphasis text-muted-foreground mb-2 ds-case-default tracking-normal pl-1">
-                            Valor Fixo (R$)
-                        </label>
-                        <ThemeCurrencyInput
-                            aria-label="Valor fixo da nova campanha"
-                            className="w-full h-11 px-4 bg-muted/30 border border-border rounded-[var(--radius-panel)] pl-9 text-left focus:ring-1 focus:ring-primary outline-none transition-all text-foreground ds-type-emphasis"
-                            value={newCampaignAbsolute || 0}
-                            onChange={(e) => setNewCampaignAbsolute(Number(e.target.value))}
-                        />
-                    </div>
-                    <div className="col-span-1 lg:col-span-2 pb-0">
-                        <button
-                            onClick={handleCreate}
-                            disabled={!newCampaignName.trim() || isCreating}
-                            className="w-full h-11 bg-primary text-primary-foreground rounded-[var(--radius-panel)] hover:bg-primary/90 transition-all shadow-card-ui disabled:opacity-50 disabled:cursor-not-allowed ds-case-default ds-type-metadata-emphasis tracking-normal flex items-center justify-center gap-2"
-                        >
-                            {isCreating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-                            {isCreating ? 'CRIANDO...' : 'CRIAR'}
-                        </button>
-                    </div>
-                </div>
-            </FilterBar>
-
-            <div className="bg-card rounded-[var(--radius-panel)] border border-border overflow-x-auto shadow-control-ui">
-                <div className="grid min-w-[860px] grid-cols-12 gap-4 px-5 py-3 border-b border-border ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal bg-muted/10">
-                    <div className="col-span-6">Campanha</div>
-                    <div className="col-span-1 text-center">%</div>
-                    <div className="col-span-2 text-center">R$ Fixo</div>
-                    <div className="col-span-2 text-center">Status</div>
-                    <div className="col-span-1 text-right">Ações</div>
-                </div>
-                <div className="divide-y divide-border">
-                    {campaigns.map((campaign) => (
-                        <CampaignRow key={campaign.id} campaign={campaign} />
-                    ))}
-                    {campaigns.length === 0 && (
-                        <div className="p-8 text-center text-muted-foreground col-span-12 font-[var(--ds-type-label-weight)]">
-                            Nenhuma campanha cadastrada.
-                        </div>
-                    )}
-                </div>
+        <form aria-label={title} onSubmit={(event) => void submit(event)}
+            className="space-y-3 rounded-[var(--radius-panel)] border border-border bg-card p-4">
+            <h3 className="ds-type-record text-foreground">{title}</h3>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <label className="space-y-1 ds-type-metadata-emphasis text-muted-foreground sm:col-span-2 lg:col-span-4">
+                    Nome
+                    <Input required maxLength={200} value={name} onChange={(event) => setName(event.target.value)} />
+                </label>
+                <label className="space-y-1 ds-type-metadata-emphasis text-muted-foreground">
+                    Início
+                    <Input required type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} />
+                </label>
+                <label className="space-y-1 ds-type-metadata-emphasis text-muted-foreground">
+                    Fim
+                    <Input required type="date" min={startDate || undefined} value={endDate}
+                        aria-invalid={periodInvalid} onChange={(event) => setEndDate(event.target.value)} />
+                </label>
+                <label className="space-y-1 ds-type-metadata-emphasis text-muted-foreground">
+                    Moeda
+                    <NativeSelect value={currency} onChange={(event) => setCurrency(event.target.value as Currency)}>
+                        <option value="BRL">Real (BRL)</option>
+                        <option value="USD">Dólar (USD)</option>
+                    </NativeSelect>
+                </label>
+                <label className="space-y-1 ds-type-metadata-emphasis text-muted-foreground">
+                    Objetivo de vendas
+                    <ThemeCurrencyInput currency={currency === 'USD' ? 'US$' : 'R$'} className="pl-12 tabular-nums"
+                        value={target} onChange={(event) => setTarget(Number(event.target.value))} />
+                </label>
+                <label className="space-y-1 ds-type-metadata-emphasis text-muted-foreground sm:col-span-2 lg:col-span-4">
+                    Descrição (opcional)
+                    <Textarea maxLength={2000} value={description} onChange={(event) => setDescription(event.target.value)} />
+                </label>
             </div>
-        </div>
+            {periodInvalid && (
+                <p role="alert" className="ds-type-metadata-emphasis text-destructive-readable">
+                    A data final não pode ser anterior à inicial.
+                </p>
+            )}
+            <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={onCancel}>Cancelar</Button>
+                <Button type="submit" disabled={!complete || saving}>{saving ? 'Salvando…' : 'Salvar campanha'}</Button>
+            </div>
+        </form>
     );
 }

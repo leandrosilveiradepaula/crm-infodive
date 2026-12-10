@@ -14,7 +14,6 @@ vi.mock('@crm/back/lib/operational-telemetry', () => ({ logOperationalError: moc
 vi.mock('@/lib/next-request-adapter', () => ({ runWithNextContext: (work: () => unknown) => work() }));
 vi.mock('@crm/back/api/goals', () => ({
     getUsersWithGoals: mocks.getUsersWithGoals,
-    getCampaigns: async () => [],
     getScenarios: async () => [],
     getCommissionDeals: async () => [],
 }));
