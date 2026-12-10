@@ -6,6 +6,7 @@ import {
     MICROSOFT_SIGN_IN_PATH,
     microsoftSocialSignInSchema,
 } from '../contracts/auth';
+import { isMailOAuthState } from '../domain/mail-consent';
 import { logOperationalError } from '../lib/operational-telemetry';
 import {
     getMicrosoftAuth,
@@ -13,6 +14,7 @@ import {
     type MicrosoftAuthInstance,
 } from '../services/AuthService';
 import { enforceLoginRateLimit } from '../services/RateLimitService';
+import { createMailOAuthCallback } from './mail';
 
 const NO_STORE_HEADER = 'private, no-store';
 const AUTH_ERROR_PATH = '/api/auth/error';
@@ -21,6 +23,7 @@ export interface AuthApiDependencies {
     readonly getAuth?: () => MicrosoftAuthInstance;
     readonly enforceRateLimit?: (request: Request) => Promise<void>;
     readonly getLogoutUrl?: () => string;
+    readonly mailCallback?: (request: Request) => Promise<Response>;
 }
 
 function formatClearedCookieHeader(name: string, secure: boolean): string {
@@ -184,6 +187,10 @@ export async function handleAuthApi(
     }
 
     if (pathname === MICROSOFT_CALLBACK_PATH) {
+        // The mail consent (Story 10.4) returns to the same redirect URI registered in Entra.
+        if (request.method === 'GET' && isMailOAuthState(new URL(request.url).searchParams.get('state'))) {
+            return (deps.mailCallback ?? createMailOAuthCallback())(request);
+        }
         return handleMicrosoftCallback(request, getAuth);
     }
 

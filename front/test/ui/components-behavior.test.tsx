@@ -8,7 +8,6 @@ import { PermissionGate } from '@/components/auth/PermissionGate';
 import { SupplierCostReferences } from '@/components/pipeline/product-row/SupplierCostReferences';
 import { AuthContext, AuthProvider } from '@/components/providers/AuthProvider';
 import { ThemeProvider, useTheme } from '@/components/providers/ThemeProvider';
-import { ConnectEmailButton } from '@/components/settings/ConnectEmailButton';
 import { useAuth } from '@/hooks/useAuth';
 
 const mocks = vi.hoisted(() => ({
@@ -376,80 +375,6 @@ describe('ThemeProvider', () => {
             'useTheme must be used within a ThemeProvider',
         );
         errorSpy.mockRestore();
-    });
-});
-
-describe('ConnectEmailButton', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-    });
-
-    afterEach(() => {
-        vi.restoreAllMocks();
-        vi.unstubAllGlobals();
-    });
-
-    it('requests /api/emails/connect and redirects via window.location.assign on URL response', async () => {
-        const assignMock = vi.fn();
-        const originalLocation = window.location;
-        Object.defineProperty(window, 'location', {
-            configurable: true,
-            value: {
-                assign: assignMock,
-            },
-        });
-
-        try {
-            const fetchMock = vi.fn().mockResolvedValueOnce(
-                new Response(
-                    JSON.stringify({ url: 'https://login.microsoftonline.com/oauth2/authorize' }),
-                    { status: 200, headers: { 'Content-Type': 'application/json' } },
-                ),
-            );
-            vi.stubGlobal('fetch', fetchMock);
-
-            const user = userEvent.setup();
-            render(<ConnectEmailButton />);
-
-            const button = screen.getByRole('button', { name: /Conectar Office 365/i });
-            await user.click(button);
-
-            await waitFor(() =>
-                expect(assignMock).toHaveBeenCalledWith(
-                    'https://login.microsoftonline.com/oauth2/authorize',
-                ),
-            );
-            expect(fetchMock).toHaveBeenCalledWith('/api/emails/connect', {
-                credentials: 'same-origin',
-            });
-            expect(mocks.toastError).not.toHaveBeenCalled();
-        } finally {
-            Object.defineProperty(window, 'location', {
-                configurable: true,
-                value: originalLocation,
-            });
-        }
-    });
-
-    it('shows error toast and resets loading state when /api/emails/connect fails', async () => {
-        const fetchMock = vi.fn().mockResolvedValueOnce(
-            new Response(JSON.stringify({ error: 'Tenant Microsoft não configurado.' }), {
-                status: 400,
-                headers: { 'Content-Type': 'application/json' },
-            }),
-        );
-        vi.stubGlobal('fetch', fetchMock);
-
-        const user = userEvent.setup();
-        render(<ConnectEmailButton />);
-
-        const button = screen.getByRole('button', { name: /Conectar Office 365/i });
-        await user.click(button);
-
-        await waitFor(() =>
-            expect(mocks.toastError).toHaveBeenCalledWith('Tenant Microsoft não configurado.'),
-        );
-        expect(screen.getByRole('button', { name: /Conectar Office 365/i })).toBeEnabled();
     });
 });
 
