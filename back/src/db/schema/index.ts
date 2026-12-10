@@ -35,3 +35,8 @@ export { proposals, proposalVersions, proposalNumberCounters, type ProposalRow, 
 export { planningScenarios, type PlanningScenarioRow } from './planning-scenarios';
 export { contactSuggestions, contactSuggestionBlocks } from './contact-suggestions';
 export { salesOrders, salesOrderItems, type SalesOrderRow } from './sales-orders';
+export {
+    proposalLinks, publicLinkReadsLink, publicLinkReadsProposal, publicLinkMarksViewed, publicLinkReadsVersion,
+    publicLinkReadsOpportunity, publicLinkReadsLogo, publicLinkAuditsView, publicLinkReadsCounter,
+    publicLinkCreatesCounter, publicLinkIncrementsCounter,
+} from './proposal-links';

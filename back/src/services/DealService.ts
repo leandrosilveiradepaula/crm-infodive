@@ -2,7 +2,6 @@ import { createAdminClient } from '../lib/supabase/admin';
 import { sortProductsHierarchically } from '../contracts/productSorting';
 import { normalizeCasing } from '../contracts/string-utils';
 import { Deal, DealProduct } from '../contracts/deal';
-import type { Database } from '../contracts/database';
 import { Profile } from '../contracts/profile';
 import { Account } from '../contracts/account';
 import { normalizeDealProductCurrencyFields } from '../contracts/dealProductCurrencyPayload';
@@ -641,48 +640,4 @@ export class DealService {
         return await this.mutateProducts(userId, organizationId, dealId, 'add', payload);
     }
 
-    static async getOrCreateRoom(userId: string, dealId: string, organizationId: string): Promise<{ room?: Database['public']['Tables']['deal_rooms']['Row']; error?: string }> {
-        const supabase = createAdminClient();
-
-        // 1. Double check the deal belongs to the organization first (security)
-        const { data: deal, error: dealError } = await supabase
-            .from('deals')
-            .select('id')
-            .eq('id', dealId)
-            .eq('organization_id', organizationId)
-            .single();
-
-        if (dealError || !deal) {
-            logOperationalError('service.deal.room_deal_fetch', dealError);
-            return { error: 'Acesso negado ou oportunidade não encontrada' };
-        }
-
-        const { data: existing, error: fetchError } = await supabase
-            .from('deal_rooms')
-            .select('*')
-            .eq('deal_id', dealId)
-            .eq('organization_id', organizationId)
-            .maybeSingle();
-
-        if (fetchError) {
-            logOperationalError('service.deal.room_fetch', fetchError);
-            return { error: 'Não foi possível acessar a sala da oportunidade.' };
-        }
-
-        if (existing) return { room: existing };
-
-        // 3. Try to insert with organization_id
-        const { data: newRoom, error: insertError } = await supabase
-            .from('deal_rooms')
-            .insert([{ deal_id: dealId, organization_id: organizationId }])
-            .select()
-            .single();
-
-        if (insertError) {
-            logOperationalError('service.deal.room_create', insertError);
-            return { error: 'Não foi possível criar a sala da oportunidade.' };
-        }
-
-        return { room: newRoom };
-    }
 }

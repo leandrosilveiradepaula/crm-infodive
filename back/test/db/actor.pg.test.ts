@@ -259,7 +259,7 @@ describe.skipIf(!pgDsn)('profiles and actor isolation (PostgreSQL 18.7, Story 3.
         await expect(backupPool.query(`UPDATE public.profiles SET name = 'Forbidden'`)).rejects.toMatchObject({ code: '42501' });
     });
 
-    it('inventories the sole SECURITY DEFINER function and proves ownership, fixed search_path and no runtime ownership', async () => {
+    it('inventories every SECURITY DEFINER function and proves ownership, fixed search_path and no runtime ownership', async () => {
         const admin = database.rolePool();
         const tables = await admin.query(`SELECT c.relname, pg_get_userbyid(c.relowner) AS owner,
             c.relrowsecurity, c.relforcerowsecurity FROM pg_class c
@@ -275,6 +275,9 @@ describe.skipIf(!pgDsn)('profiles and actor isolation (PostgreSQL 18.7, Story 3.
             FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
             WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', 'information_schema') ORDER BY n.nspname, p.proname`);
         expect(functions.rows).toEqual([{
+            nspname: 'public', proname: 'read_proposal_link', owner: 'crm_migrator', proconfig: ['search_path=""'],
+            args: 'p_token text', app_execute: false, public_execute: true, everyone_execute: false,
+        }, {
             nspname: 'public', proname: 'resolve_actor', owner: 'crm_migrator', proconfig: ['search_path=""'],
             args: 'p_auth_user_id text, p_oid uuid, p_email text, p_record_login boolean', app_execute: true, public_execute: false, everyone_execute: false,
         }]);

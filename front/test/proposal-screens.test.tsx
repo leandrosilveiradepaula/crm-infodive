@@ -25,12 +25,17 @@ function renderActions(current: Proposal) {
 }
 
 describe('Proposal screens (Story 7.1)', () => {
-    it('records a manual acceptance with the current revision and offers no public link', async () => {
+    it('records a manual acceptance with the current revision and offers no public link for a draft', async () => {
         const { onUpdateStatus } = renderActions(proposal());
         expect(screen.queryByRole('button', { name: /Copiar Link/i })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Registrar aceite manual' }));
         await waitFor(() => expect(onUpdateStatus).toHaveBeenCalledWith('proposal-1', { status: 'signed', revision: 3 }));
         expect(screen.queryByRole('button', { name: 'Marcar como recusada' })).toBeNull();
+    });
+
+    it.each(['sent', 'viewed', 'signed'] as const)('offers the public link on a %s Proposal', (status) => {
+        renderActions(proposal({ status, signed_source: status === 'signed' ? 'manual' : null }));
+        expect(screen.getByRole('button', { name: 'Copiar link' })).toBeTruthy();
     });
 
     it('lets a sent Proposal be refused', async () => {

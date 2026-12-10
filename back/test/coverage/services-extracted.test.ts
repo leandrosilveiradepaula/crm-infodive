@@ -21,8 +21,6 @@ vi.mock('../../src/lib/admin-audit', () => ({
 }));
 
 import * as GoalsCommissionsService from '../../src/services/GoalsCommissionsService';
-import { getOrCreateDealRoom } from '../../src/services/DealRoomService';
-import { fetchPublicRoomData } from '../../src/services/PublicDealRoomService';
 import * as ThemeService from '../../src/services/ThemeService';
 import type { UserGoalData } from '../../src/contracts/goal';
 
@@ -295,61 +293,6 @@ describe('Extracted backend services coverage', () => {
             // grossMargin = (1000 - 500) * 2 = 1000; netMargin = 1000 * 0.8 = 800; rate = 10% => 80
             expect(db.rpcCalls[2].params.p_value).toBeCloseTo(80, 5);
             expect(db.rpcCalls[2].params.p_token).toBe('tok-valid');
-        });
-    });
-
-    describe('DealRoomService & PublicDealRoomService', () => {
-        it('gets or creates a deal room and never leaks raw DB error messages', async () => {
-            setupMockDb({
-                tables: {
-                    deal_rooms: [
-                        { data: { id: 'room-1', deal_id: DEAL_ID, organization_id: ORG }, error: null },
-                        { data: null, error: null },
-                        { data: { id: 'room-new', deal_id: DEAL_ID, organization_id: ORG }, error: null },
-                        { data: null, error: { code: '42P01', message: 'FATAL: relation deal_rooms host=10.9.9.9' } },
-                        { data: null, error: null },
-                        { data: null, error: { code: '23505', message: 'duplicate key constraint secret_idx_99' } },
-                    ],
-                },
-            });
-
-            const existing = await getOrCreateDealRoom(DEAL_ID);
-            expect(existing).toEqual({ success: true, data: { id: 'room-1', deal_id: DEAL_ID, organization_id: ORG } });
-
-            const created = await getOrCreateDealRoom(DEAL_ID);
-            expect(created).toEqual({ success: true, data: { id: 'room-new', deal_id: DEAL_ID, organization_id: ORG } });
-
-            const readErr = await getOrCreateDealRoom(DEAL_ID);
-            expect(readErr).toEqual({ success: false, error: 'Não foi possível consultar a sala da oportunidade.' });
-            expect(readErr.error).not.toContain('10.9.9.9');
-            expect(readErr.error).not.toContain('FATAL');
-
-            const createErr = await getOrCreateDealRoom(DEAL_ID);
-            expect(createErr).toEqual({ success: false, error: 'Não foi possível criar a sala da oportunidade.' });
-            expect(createErr.error).not.toContain('secret_idx_99');
-        });
-
-        it('fetches public room data by token and sanitizes both RPC errors and thrown exceptions', async () => {
-            setupMockDb({
-                rpc: {
-                    get_deal_room_by_token: [
-                        { data: { title: 'Sala Pública', items: [] }, error: null },
-                        { data: null, error: { code: 'P0001', message: 'DETAIL: pg_secret_token_mismatch internal' } },
-                        new Error('ECONNREFUSED postgres://internal-secret:5432'),
-                    ],
-                },
-            });
-
-            const ok = await fetchPublicRoomData('pub-token-1');
-            expect(ok).toEqual({ success: true, data: { title: 'Sala Pública', items: [] } });
-
-            const rpcErr = await fetchPublicRoomData('pub-token-2');
-            expect(rpcErr).toEqual({ success: false, error: 'Não foi possível recuperar os dados da sala.' });
-            expect(rpcErr.error).not.toContain('pg_secret_token_mismatch');
-
-            const thrownErr = await fetchPublicRoomData('pub-token-3');
-            expect(thrownErr).toEqual({ success: false, error: 'Erro interno ao recuperar dados da sala.' });
-            expect(thrownErr.error).not.toContain('internal-secret');
         });
     });
 

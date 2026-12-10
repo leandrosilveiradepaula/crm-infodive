@@ -1,10 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Calendar, AlertCircle, Globe } from 'lucide-react';
-import { toast } from 'sonner';
+import { Calendar, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { getOrCreateRoom } from '@/api-clients/pipeline';
 import type { Deal } from '@/types/deal';
 import type { DealModalFormData } from './useDealModalController';
 
@@ -93,52 +91,6 @@ export function DealLostFeedbackSection({ deal }: { deal: Deal }) {
                 )}
             </div>
         </section>
-    );
-}
-
-export function DealPortalAndTags({ deal }: { deal: Deal }) {
-    const handleCopyPortalLink = async () => {
-        try {
-            const result = await getOrCreateRoom(deal.id);
-            if (result && 'room' in result && result.room) {
-                const url = `${window.location.origin}/portal/${result.room.access_token}`;
-                navigator.clipboard.writeText(url);
-                toast.success('Link do Portal copiado!');
-            } else if (result && 'error' in result) {
-                toast.error(`Erro: ${result.error}`);
-            } else {
-                toast.error('Erro ao gerar link do portal.');
-            }
-        } catch {
-            toast.error('Erro crítico ao gerar link do portal');
-        }
-    };
-
-    return (
-        <>
-            <div className="absolute right-0 top-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
-                <Globe className="h-24 w-24 text-primary" />
-            </div>
-            <div className="relative z-10 space-y-4">
-                <div>
-                    <h3 className="text-body-ui font-bold text-foreground mb-1 flex items-center gap-2">
-                        <Globe className="h-4 w-4 text-primary" />
-                        Portal do Cliente
-                    </h3>
-                    <p className="ds-type-metadata text-muted-foreground">
-                        Compartilhe este link seguro para acompanhamento da proposta e status.
-                    </p>
-                </div>
-                <Button
-                    size="sm"
-                    variant="outline"
-                    className="w-full bg-primary border-primary hover:bg-primary/90 text-white font-bold"
-                    onClick={handleCopyPortalLink}
-                >
-                    Gerar &amp; Copiar Link
-                </Button>
-            </div>
-        </>
     );
 }
 

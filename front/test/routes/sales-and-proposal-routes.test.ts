@@ -104,7 +104,6 @@ const TEST_DEAL_ID = '22222222-2222-4222-8222-222222222222';
 const TEST_ORDER_ID = '33333333-3333-4333-8333-333333333333';
 const TEST_INSTALLMENT_ID = '44444444-4444-4444-8444-444444444444';
 const TEST_ACCOUNT_ID = '55555555-5555-4555-8555-555555555555';
-const TEST_PROPOSAL_ID = '66666666-6666-4666-8666-666666666666';
 const TEST_CTX = { userId: TEST_USER_ID, organizationId: TEST_ORG_ID };
 
 function makeNextRequest(
@@ -294,73 +293,14 @@ describe('sales and proposals API routes', () => {
             });
         });
 
-        it('GET /api/proposals/public/[token] rejects invalid/missing token (400), returns 404 when not found, and sanitizes public payload (200)', async () => {
-            makeAdminMock();
-
-            const missing = await publicProposalGet(
-                makeNextRequest('/api/proposals/public/'),
-                { params: Promise.resolve({ token: '' }) },
-            );
-            expect(missing.status).toBe(400);
-            expect(await missing.json()).toEqual({ error: 'Token não fornecido' });
-
-            const tooShort = await publicProposalGet(
-                makeNextRequest('/api/proposals/public/abc123'),
-                { params: Promise.resolve({ token: 'abc123' }) },
-            );
-            expect(tooShort.status).toBe(400);
-
-            makeAdminMock({ rpcResult: { data: null, error: null } });
-            const notFound = await publicProposalGet(
+        it('GET /api/proposals/public/[token] answers an old token as an unavailable link, without a session', async () => {
+            const response = await publicProposalGet(
                 makeNextRequest('/api/proposals/public/abcdef1234567890'),
                 { params: Promise.resolve({ token: 'abcdef1234567890' }) },
             );
-            expect(notFound.status).toBe(404);
-            expect(await notFound.json()).toEqual({
-                error: 'Proposta não encontrada ou não disponível',
-            });
-
-            makeAdminMock({
-                rpcResult: {
-                    error: null,
-                    data: {
-                        id: TEST_PROPOSAL_ID,
-                        title: 'Proposta Pública',
-                        number: '2026-042',
-                        status: 'sent',
-                        version: 1,
-                        company_name: 'Cliente Beta',
-                        subtotal: 10000,
-                        discount: 0,
-                        total: 10000,
-                        allow_signature: true,
-                        content_json: {
-                            activeSections: ['cover'],
-                            internalSecretNote: 'MUST_NOT_LEAK',
-                            config: { template: 'modern', privateFlag: true },
-                        },
-                        products_json: [
-                            { id: 'p1', name: 'Switch 48p', quantity: 1, unit_price: 10000, cost: 4000 },
-                        ],
-                    },
-                },
-            });
-
-            const found = await publicProposalGet(
-                makeNextRequest('/api/proposals/public/abcdef1234567890'),
-                { params: Promise.resolve({ token: 'abcdef1234567890' }) },
-            );
-            expect(found.status).toBe(200);
-            expect(found.headers.get('Cache-Control')).toBe('private, no-store');
-            expect(found.headers.get('Referrer-Policy')).toBe('no-referrer');
-            const mapped = (await found.json()) as {
-                id: string;
-                content: Record<string, unknown>;
-                products: Array<Record<string, unknown>>;
-            };
-            expect(mapped.id).toBe(TEST_PROPOSAL_ID);
-            expect(mapped.content).not.toHaveProperty('internalSecretNote');
-            expect(mapped.products[0]).not.toHaveProperty('cost');
+            expect(response.status).toBe(404);
+            expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+            expect(await response.json()).toMatchObject({ ok: false, error: { code: 'CRM_NOT_FOUND' } });
         });
     });
 });

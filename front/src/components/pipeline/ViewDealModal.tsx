@@ -30,7 +30,7 @@ import { formatCurrency } from '@/utils/format';
 import { calculateDealValue } from '@/utils/dealCalculations';
 import { DealActivityTimeline } from './DealActivityTimeline';
 import { DEAL_STAGE_OPTIONS, useDealModalController } from './useDealModalController';
-import { DealForecastFields, DealLostFeedbackSection, DealPortalAndTags, DealTagsSection } from './DealFinancialControls';
+import { DealForecastFields, DealLostFeedbackSection, DealTagsSection } from './DealFinancialControls';
 import { DealSubModals } from './DealSubModals';
 
 // All sections remain mounted under the same existing Radix Tabs instance.
@@ -365,10 +365,6 @@ export function ViewDealModal({
 
                             <div data-qa-region="deal-actions">
                                 <DealSuggestedActions dealId={deal.id} />
-                            </div>
-
-                            <div className="ds-panel-highlight p-4 border relative overflow-hidden group">
-                                <DealPortalAndTags deal={deal} />
                             </div>
 
                             <DealTagsSection tags={deal.tags} />

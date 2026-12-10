@@ -197,6 +197,13 @@
       "when": 1796932860257,
       "tag": "0027_contact_suggestions",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796933523475,
+      "tag": "0028_proposal_public_link",
+      "breakpoints": true
     }
   ]
 }

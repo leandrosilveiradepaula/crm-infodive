@@ -43,17 +43,17 @@ describe.skipIf(!pgDsn)('database catalog and migration guards (PostgreSQL 18.7,
             expect(await checkProfilesOrganizationIdNotNull(pool)).toEqual({ ok: true });
             expect(await findUninventoriedSecurityDefinerFunctions(pool)).toEqual([]);
 
-            // Sanity check: the sole inventoried SECURITY DEFINER function exists in the DB.
-            expect(SECURITY_DEFINER_INVENTORY.map((item) => item.name)).toEqual(['resolve_actor']);
-            const resolveActorCheck = await pool.query<{ proname: string }>(`
+            // Sanity check: the inventoried SECURITY DEFINER functions are exactly the ones in the DB.
+            expect(SECURITY_DEFINER_INVENTORY.map((item) => item.name)).toEqual(['resolve_actor', 'read_proposal_link']);
+            const definers = await pool.query<{ proname: string }>(`
                 SELECT p.proname
                 FROM pg_proc p
                 JOIN pg_namespace n ON n.oid = p.pronamespace
                 WHERE n.nspname = 'public'
-                  AND p.proname = 'resolve_actor'
                   AND p.prosecdef = true
+                ORDER BY p.proname
             `);
-            expect(resolveActorCheck.rows).toEqual([{ proname: 'resolve_actor' }]);
+            expect(definers.rows).toEqual([{ proname: 'read_proposal_link' }, { proname: 'resolve_actor' }]);
         } finally {
             await pool.end();
         }

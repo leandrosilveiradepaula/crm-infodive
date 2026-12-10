@@ -8,9 +8,10 @@ export const PUBLIC_PATHS = new Set([
 ]);
 
 export const PUBLIC_PATTERNS = [
-    /^\/proposals\/public\/[a-f0-9]{16,32}$/i,
+    // Tokens are 43 base64url characters; the hex ones are old links, which answer as expired.
+    /^\/proposals\/public\/(?:[a-fA-F0-9]{16,32}|[A-Za-z0-9_-]{43})$/,
     /^\/portal\/[a-f0-9]{32}$/i,
-    /^\/api\/proposals\/public\/[a-f0-9]{16,32}$/i,
+    /^\/api\/proposals\/public\/(?:[a-fA-F0-9]{16,32}|[A-Za-z0-9_-]{43})$/,
 ];
 
 export function isPublicRoute(pathname: string) {
