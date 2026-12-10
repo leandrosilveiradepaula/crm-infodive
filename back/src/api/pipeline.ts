@@ -1,14 +1,17 @@
-import { createDomainRpcHandler } from './rpc-handler';
+import { createDomainRpcHandler, declareRpcOperation } from './rpc-handler';
+import { requireRequestActor } from '../lib/request-actor';
+import type { Actor } from '../db/actor';
+import { createOpportunityArgsSchema, deleteOpportunityArgsSchema, listOpportunitiesArgsSchema, opportunityStagesArgsSchema, updateOpportunityArgsSchema } from '../contracts/opportunity';
+import type { CreateOpportunityInput, UpdateOpportunityInput } from '../contracts/opportunity';
 import { requireSessionContext } from '../lib/auth-server';
 import { requirePermission } from '../lib/server-authorization';
 import { createAdminClient } from '../lib/supabase/admin';
 import { logOperationalError } from '../lib/operational-telemetry';
-import { DealService, type PipelineData } from '../services/DealService';
+import { createOpportunitiesService, DealService } from '../services/DealService';
 import { ProposalService } from '../services/ProposalService';
 import { AccountService } from '../services/AccountService';
 import { ContactService } from '../services/ContactService';
 import { createProductService } from '../services/ProductService';
-import { requireRequestActor } from '../lib/request-actor';
 import { DocumentService } from '../services/DocumentService';
 import { HandoverService } from '../services/HandoverService';
 import type { DocumentCategory } from '../contracts/document';
@@ -17,56 +20,9 @@ import type { Contact } from '../contracts/contact';
 import type { Proposal } from '../contracts/proposal';
 import type { Handover } from '../contracts/handover';
 
-export type { PipelineData };
-
-export async function getPipelineData(): Promise<PipelineData> {
-    const { userId, organizationId } = await requireSessionContext();
-    return await DealService.getPipelineData(userId, organizationId);
-}
-
 export async function getAccountContacts(accountId?: string | null): Promise<Contact[]> {
     const { userId, organizationId } = await requireSessionContext();
     return await ContactService.getAccountContacts(userId, organizationId, accountId) as unknown as Contact[];
-}
-
-export async function updateDealStage(
-    dealId: string,
-    newStage: string,
-    probability?: number,
-    dealTitle?: string,
-) {
-    void dealTitle;
-    const { userId, organizationId } = await requirePermission('deals:edit');
-    await DealService.updateDealStage(userId, dealId, organizationId, newStage, probability);
-    // The persisted deal trigger is the sole automation dispatcher.
-}
-
-export async function createDeal(deal: Partial<Deal>): Promise<Deal> {
-    const { userId, organizationId } = await requirePermission('deals:create');
-    // The persisted deal trigger is the sole automation dispatcher.
-    return await DealService.createDeal(userId, organizationId, deal);
-}
-
-export async function getDealDetails(dealId: string): Promise<Deal | null> {
-    const { userId, organizationId } = await requireSessionContext();
-    return await DealService.getDealDetails(userId, dealId, organizationId);
-}
-
-export async function updateDeal(dealId: string, updates: Partial<Deal>): Promise<boolean> {
-    const { userId, organizationId } = await requirePermission('deals:edit');
-    await DealService.updateDeal(userId, dealId, organizationId, updates);
-    return true;
-}
-
-export async function deleteDealEntry(dealId: string) {
-    const { userId, organizationId } = await requirePermission('deals:delete');
-    await DealService.deleteDeal(userId, dealId, organizationId);
-    return true;
-}
-
-export async function duplicateDealEntry(dealId: string) {
-    const { userId, organizationId } = await requirePermission('deals:create');
-    return await DealService.duplicateDeal(userId, dealId, organizationId);
 }
 
 export async function fetchProducts() {
@@ -253,15 +209,21 @@ export async function fetchDistributorsForEditor() {
     return data || [];
 }
 
-export const handlePipelineApi = createDomainRpcHandler('pipeline', {
-    getPipelineData,
+export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; service?: ReturnType<typeof createOpportunitiesService> } = {}) {
+    const requestActor = deps.requestActor ?? requireRequestActor;
+    const service = deps.service ?? createOpportunitiesService();
+    return createDomainRpcHandler('pipeline', {
+    getOpportunities: declareRpcOperation({ kind: 'read', schema: listOpportunitiesArgsSchema,
+        handler: async (input) => service.list(await requestActor(), input) }),
+    getOpportunityStages: declareRpcOperation({ kind: 'read', schema: opportunityStagesArgsSchema,
+        handler: async () => service.stages(await requestActor()) }),
+    createOpportunity: declareRpcOperation({ kind: 'write', schema: createOpportunityArgsSchema,
+        handler: async (input: CreateOpportunityInput) => service.create(await requestActor(), input) }),
+    updateOpportunity: declareRpcOperation({ kind: 'write', schema: updateOpportunityArgsSchema,
+        handler: async (id: string, input: UpdateOpportunityInput) => service.update(await requestActor(), id, input) }),
+    deleteOpportunity: declareRpcOperation({ kind: 'write', schema: deleteOpportunityArgsSchema,
+        handler: async (id: string, revision: number) => service.delete(await requestActor(), id, revision) }),
     getAccountContacts,
-    updateDealStage,
-    createDeal,
-    getDealDetails,
-    updateDeal,
-    deleteDealEntry,
-    duplicateDealEntry,
     fetchProducts,
     getAccounts,
     addDealProduct,
@@ -284,4 +246,6 @@ export const handlePipelineApi = createDomainRpcHandler('pipeline', {
     updateHandover,
     fetchDealForEditor,
     fetchDistributorsForEditor,
-});
+    });
+}
+export const handlePipelineApi = createPipelineApi();

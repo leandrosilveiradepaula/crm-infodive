@@ -1,5 +1,4 @@
 import type { OrgSettings } from '@crm/back/contracts/settings';
-import type { PipelineOrderSnapshot } from '@crm/back/contracts/pipeline-order';
 import type { Organization, OrganizationSettingsInput } from '@crm/back/contracts/organization';
 import type { PresignedDownloadGrant, PresignedUploadGrant, StoredFileRecord } from '@crm/back/contracts/stored-file';
 import { callDomainApi, RpcClientError } from './rpc-client';
@@ -46,17 +45,4 @@ export async function uploadOrganizationLogo(file: File): Promise<StoredFileReco
     }
     if (!response.ok) throw new RpcClientError('CRM_INTERNAL', 'Não foi possível enviar o logo. Tente novamente.');
     return callDomainApi(ENDPOINT, 'confirmLogoUpload', [{ file_id: grant.file.id }]);
-}
-
-export async function getPipelineStages(): Promise<PipelineOrderSnapshot> {
-    return callDomainApi<PipelineOrderSnapshot>(ENDPOINT, 'getPipelineStages', []);
-}
-
-export async function savePipelineStages(
-    order: unknown,
-    revision: unknown = null,
-): Promise<
-    { success: true; data: PipelineOrderSnapshot } | { success: false; error: string }
-> {
-    return callDomainApi(ENDPOINT, 'savePipelineStages', [order, revision]);
 }

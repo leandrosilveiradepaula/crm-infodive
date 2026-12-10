@@ -7,6 +7,7 @@ export { idempotencyKeys } from './idempotency-keys';
 export { rateLimitCounters } from './rate-limit-counters';
 export { storedFiles, type StoredFileRow } from './stored-files';
 export { leads, type LeadRow } from './leads';
+export { opportunities, type OpportunityRow } from './opportunities';
 export {
     accounts,
     accountBranches,

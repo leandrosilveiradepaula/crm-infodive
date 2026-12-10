@@ -1,0 +1,79 @@
+import { and, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
+import type { ActorTransaction } from '../db/actor';
+import { accounts, opportunities, profiles, type OpportunityRow } from '../db/schema';
+import { OPEN_OPPORTUNITY_STAGES } from '../domain/opportunity';
+import { appendAuditEvent } from './audit-events-repository';
+
+const org = sql`NULLIF(current_setting('app.organization_id', true), '')::uuid`;
+export interface OpportunityWithOwner extends OpportunityRow { owner_name: string | null }
+export type OpportunityValues = Pick<OpportunityRow, 'title' | 'company' | 'account_id' | 'description' | 'stage' | 'currency' | 'expected_close_date'> & { value_cents: number };
+function centsToNumeric(cents: number): string {
+    return `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
+}
+export function numericToCents(value: string): number {
+    const [whole, fraction = ''] = value.split('.');
+    return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+}
+export async function listOpportunities(tx: ActorTransaction, scope: { ownerId?: string; wonOnly?: boolean }) {
+    return tx.select({ ...getTableColumns(opportunities), owner_name: profiles.name }).from(opportunities)
+        .leftJoin(profiles, eq(opportunities.owner_id, profiles.id))
+        .where(and(eq(opportunities.organization_id, org),
+            scope.ownerId ? eq(opportunities.owner_id, scope.ownerId) : undefined,
+            scope.wonOnly ? eq(opportunities.stage, 'won') : undefined))
+        .orderBy(desc(opportunities.created_at), desc(opportunities.id));
+}
+export async function lockOpportunity(tx: ActorTransaction, id: string) {
+    const [row] = await tx.select().from(opportunities)
+        .where(and(eq(opportunities.organization_id, org), eq(opportunities.id, id))).for('update');
+    return row;
+}
+export async function opportunityOwnerName(tx: ActorTransaction, ownerId: string) {
+    const [row] = await tx.select({ name: profiles.name }).from(profiles)
+        .where(and(eq(profiles.organization_id, org), eq(profiles.id, ownerId)));
+    return row?.name ?? '';
+}
+export async function opportunityAccount(tx: ActorTransaction, id: string) {
+    const [row] = await tx.select({ id: accounts.id, name: accounts.name }).from(accounts)
+        .where(and(eq(accounts.organization_id, org), eq(accounts.id, id)));
+    return row;
+}
+export async function insertOpportunity(tx: ActorTransaction, values: OpportunityValues): Promise<OpportunityRow> {
+    const result = await tx.execute<OpportunityRow>(sql`INSERT INTO ${opportunities}
+        (title, company, account_id, description, stage, value, currency, expected_close_date)
+        VALUES (${values.title}, ${values.company}, ${values.account_id}, ${values.description}, ${values.stage},
+            ${centsToNumeric(values.value_cents)}::numeric, ${values.currency}, ${values.expected_close_date}) RETURNING *`);
+    const row = result.rows[0];
+    await auditOpportunity(tx, 'opportunity.created', null, row);
+    return row;
+}
+export async function updateOpportunityRow(tx: ActorTransaction, previous: OpportunityRow, values: Partial<OpportunityValues>, now: Date) {
+    const { value_cents, ...fields } = values;
+    const [row] = await tx.update(opportunities).set({ ...fields,
+        ...(value_cents !== undefined ? { value: centsToNumeric(value_cents) } : {}),
+        ...(fields.stage && fields.stage !== previous.stage ? { stage_changed_at: now } : {}),
+        revision: previous.revision + 1, updated_at: now,
+    }).where(and(eq(opportunities.organization_id, org), eq(opportunities.id, previous.id),
+        eq(opportunities.revision, previous.revision), eq(opportunities.stage, previous.stage))).returning();
+    if (row) await auditOpportunity(tx, 'opportunity.updated', previous, row);
+    return row;
+}
+export async function deleteOpportunityRow(tx: ActorTransaction, previous: OpportunityRow) {
+    const [row] = await tx.delete(opportunities).where(and(eq(opportunities.organization_id, org),
+        eq(opportunities.id, previous.id), eq(opportunities.revision, previous.revision))).returning();
+    if (row) await auditOpportunity(tx, 'opportunity.deleted', previous, null);
+    return row;
+}
+async function auditOpportunity(tx: ActorTransaction, action: string, before: OpportunityRow | null, after: OpportunityRow | null) {
+    const snapshot = (row: OpportunityRow | null) => row ? {
+        stage: row.stage, owner_id: row.owner_id, account_id: row.account_id,
+        value_cents: numericToCents(row.value), currency: row.currency, revision: row.revision,
+    } : null;
+    await appendAuditEvent(tx, { action, entity: 'deals', entity_id: (after ?? before)!.id,
+        before: snapshot(before), after: snapshot(after) });
+}
+export async function transferOpenOpportunities(tx: ActorTransaction, owners: { fromProfileId: string; toProfileId: string }) {
+    const moved = await tx.update(opportunities).set({ owner_id: owners.toProfileId, updated_at: new Date(), revision: sql`${opportunities.revision} + 1` })
+        .where(and(eq(opportunities.organization_id, org), eq(opportunities.owner_id, owners.fromProfileId),
+            inArray(opportunities.stage, [...OPEN_OPPORTUNITY_STAGES]))).returning({ id: opportunities.id });
+    return moved.length;
+}

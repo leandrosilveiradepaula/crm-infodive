@@ -1,0 +1,70 @@
+import { z } from 'zod';
+
+export const opportunityStageSchema = z.enum(['qualification', 'proposal', 'negotiation', 'won', 'lost']);
+export const openOpportunityStageSchema = z.enum(['qualification', 'proposal', 'negotiation']);
+export type OpportunityStage = z.infer<typeof opportunityStageSchema>;
+export type OpenOpportunityStage = z.infer<typeof openOpportunityStageSchema>;
+export const opportunityPeriodSchema = z.strictObject({
+    quarters: z.array(z.string().regex(/^\d{4}-Q[1-4]$/)).max(40).default([]),
+    search: z.string().trim().max(200).default(''),
+});
+const fields = {
+    title: z.string().trim().min(1).max(200),
+    company: z.string().trim().max(200).optional(),
+    account_id: z.uuid().nullable().optional(),
+    description: z.string().trim().max(5000),
+    estimated_value: z.string().regex(/^\d{1,12}(?:[.,]\d{1,2})?$/),
+    currency: z.enum(['BRL', 'USD']),
+    expected_close_date: z.iso.date().nullable().optional(),
+    stage: openOpportunityStageSchema,
+};
+export const createOpportunitySchema = z.strictObject({ ...fields,
+    description: fields.description.default(''), estimated_value: fields.estimated_value.default('0'),
+    currency: fields.currency.default('BRL'), stage: fields.stage.default('qualification'),
+});
+export const updateOpportunitySchema = z.strictObject({ ...z.object(fields).partial().shape,
+    revision: z.number().int().positive(),
+}).refine((input) => Object.keys(input).length > 1, 'Informe um campo para alterar.');
+export const moveOpportunitySchema = z.strictObject({ stage: openOpportunityStageSchema, revision: z.number().int().positive() });
+export type CreateOpportunityInput = z.infer<typeof createOpportunitySchema>;
+export type UpdateOpportunityInput = z.infer<typeof updateOpportunitySchema>;
+export const listOpportunitiesArgsSchema = z.tuple([opportunityPeriodSchema]);
+export const opportunityStagesArgsSchema = z.tuple([]);
+export const createOpportunityArgsSchema = z.tuple([createOpportunitySchema]);
+export const updateOpportunityArgsSchema = z.tuple([z.uuid(), updateOpportunitySchema]);
+export const deleteOpportunityArgsSchema = z.tuple([z.uuid(), z.number().int().positive()]);
+
+export interface OpportunityRecord {
+    id: string;
+    organization_id: string;
+    owner_id: string;
+    owner_name: string;
+    account_id: string | null;
+    title: string;
+    company: string;
+    description: string;
+    stage: OpportunityStage;
+    probability: number;
+    value_cents: number;
+    currency: 'BRL' | 'USD';
+    expected_close_date: string | null;
+    won_at: string | null;
+    lost_at: string | null;
+    stage_changed_at: string;
+    days_in_stage: number;
+    is_stagnant: boolean;
+    revision: number;
+    created_at: string;
+    updated_at: string;
+}
+export interface OpportunityStageDefinition { id: OpportunityStage; label: string; probability: number }
+/** Amounts in different currencies are never added together. */
+export interface OpportunityTotals { currency: 'BRL' | 'USD'; total_cents: number; weighted_cents: number }
+export interface OpportunitySnapshot {
+    deals: OpportunityRecord[];
+    stages: readonly OpportunityStageDefinition[];
+    /** Records the actor can see before search and period filters. */
+    total_count: number;
+    open_totals: OpportunityTotals[];
+    stage_totals: Record<OpportunityStage, OpportunityTotals[]>;
+}

@@ -22,8 +22,11 @@ const actionLabels: Record<string, string> = {
     'lead.created': 'Lead cadastrado',
     'lead.updated': 'Lead atualizado',
     'lead.deleted': 'Lead excluído',
+    'opportunity.created': 'Oportunidade criada',
+    'opportunity.updated': 'Oportunidade atualizada',
+    'opportunity.deleted': 'Oportunidade excluída',
 };
-const entityLabels: Record<string, string> = { profiles: 'Usuário', organizations: 'Organização', stored_files: 'Arquivo', leads: 'Lead' };
+const entityLabels: Record<string, string> = { profiles: 'Usuário', organizations: 'Organização', stored_files: 'Arquivo', leads: 'Lead', deals: 'Oportunidade' };
 function displayLabel(labels: Readonly<Record<string, string>>, value: string) {
     return Object.hasOwn(labels, value) ? labels[value] : value;
 }

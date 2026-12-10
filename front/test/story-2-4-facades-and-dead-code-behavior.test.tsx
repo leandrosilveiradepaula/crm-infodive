@@ -58,13 +58,6 @@ vi.mock('@/hooks/useAuth', () => ({
     }),
 }));
 
-vi.mock('@/hooks/useDeals', () => ({
-    useDeals: () => ({
-        deals: [],
-        updateDealStage: vi.fn(),
-    }),
-}));
-
 vi.mock('@/api-clients/settings', () => ({
     saveOrgSettings: mocks.saveOrgSettings,
     getOrganization: mocks.getOrganization,
