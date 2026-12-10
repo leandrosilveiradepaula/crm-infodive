@@ -9,8 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ThemeInput, ThemeLabel } from '@/components/ui/theme/ThemeComponents';
 import { useDialogBackgroundInert } from '@/components/ui/useDialogBackgroundInert';
 import { Loader2, User, Mail, Linkedin, Phone } from 'lucide-react';
-import { getAccounts } from '@/api-clients/customers';
-import { createContact, updateContact } from '@/api-clients/contacts';
+import { createContact, getAccountsForSelect, updateContact } from '@/api-clients/contacts';
 import { toast } from 'sonner';
 import { type Account } from '@crm/back/contracts/account';
 import { type Contact } from '@crm/back/contracts/contact';
@@ -26,7 +25,7 @@ export function ContactFormModal({ isOpen, onClose, contact, onSuccess }: Contac
     const [loading, setLoading] = useState(false);
     const formId = useId();
     useDialogBackgroundInert(isOpen);
-    const [accounts, setAccounts] = useState<Account[]>([]);
+    const [accounts, setAccounts] = useState<Array<Pick<Account, 'id' | 'name'>>>([]);
 
     // In strict mode or complex apps, careful with controlled inputs initialized to undefined
     const [formData, setFormData] = useState<Partial<Contact>>({
@@ -68,7 +67,8 @@ export function ContactFormModal({ isOpen, onClose, contact, onSuccess }: Contac
 
     useEffect(() => {
         if (isOpen) {
-            getAccounts().then(setAccounts).catch(() => toast.error('Erro ao carregar clientes.'));
+            // Contatos permanece no Supabase até a 5.2; seus seletores usam IDs do mesmo banco.
+            getAccountsForSelect().then(setAccounts).catch(() => toast.error('Erro ao carregar clientes.'));
         }
     }, [isOpen]);
 
