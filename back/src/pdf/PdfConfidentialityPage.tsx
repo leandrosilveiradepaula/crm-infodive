@@ -1,15 +1,17 @@
+import type { PdfBrand } from './pdfBrand';
 import React from 'react';
 import { Page, View, Text, Image } from '@react-pdf/renderer';
 import { PdfColors, type PdfStyles } from './pdfStyles';
-import { getLogoBase64, getHandshakeBase64 } from './pdfAssetsLoader';
+import { getHandshakeBase64 } from './pdfAssetsLoader';
 
 interface PdfConfidentialityPageProps {
+    brand: PdfBrand;
     confidentialityText?: string;
     pdfColors: PdfColors;
     pdfStyles: PdfStyles;
 }
 
-export function PdfConfidentialityPage({ confidentialityText, pdfColors, pdfStyles }: PdfConfidentialityPageProps) {
+export function PdfConfidentialityPage({ brand, confidentialityText, pdfColors, pdfStyles }: PdfConfidentialityPageProps) {
     const text = confidentialityText || 'O conteúdo deste documento destina-se exclusivamente à avaliação interna da organização destinatária. As informações aqui contidas são proprietárias e não devem ser compartilhadas com terceiros sem autorização prévia. Qualquer alteração nas premissas técnicas ou comerciais descritas implicará na necessidade de uma revisão formal das condições propostas.';
 
     return (
@@ -22,7 +24,7 @@ export function PdfConfidentialityPage({ confidentialityText, pdfColors, pdfStyl
                 {/* Left Content (~60%) */}
                 <View style={{ width: '60%', padding: '60px 40px', flexDirection: 'column' }}>
                     <View style={pdfStyles.logoRow}>
-                        <Image src={getLogoBase64()} style={pdfStyles.logo} />
+                        <Image src={brand.logoSrc} style={pdfStyles.logo} />
                     </View>
 
                     {/* Title */}

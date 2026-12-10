@@ -1,20 +1,21 @@
+import type { PdfBrand } from './pdfBrand';
 import { proposalDocumentPrimitives } from '../contracts/proposal-document-colors';
 import React from 'react';
 import { Page, View, Text, Image } from '@react-pdf/renderer';
 import { PdfColors, type PdfStyles } from './pdfStyles';
-import { getLogoBase64 } from './pdfAssetsLoader';
 import { isHardware, isService, isSupport } from '../contracts/productClassification';
 import { getSmartProductDescription } from '../contracts/formatProductDescription';
 import type { DealProduct, ProductTechDetail } from '../contracts/deal';
 
 interface PdfHardwarePageProps {
+    brand: PdfBrand;
     products: DealProduct[];
     simplifiedProductNames?: Record<string, string>;
     pdfColors: PdfColors;
     pdfStyles: PdfStyles;
 }
 
-export function PdfHardwarePage({ products, simplifiedProductNames = {}, pdfColors, pdfStyles }: PdfHardwarePageProps) {
+export function PdfHardwarePage({ brand, products, simplifiedProductNames = {}, pdfColors, pdfStyles }: PdfHardwarePageProps) {
     const hardwareProducts = products.filter(p =>
         (isHardware(p) || isSupport(p) || isService(p)) && p.is_visible_on_proposal !== false
     );
@@ -198,7 +199,7 @@ export function PdfHardwarePage({ products, simplifiedProductNames = {}, pdfColo
                 {/* Header */}
                 <View style={{ marginBottom: 30 }}>
                     <View style={pdfStyles.logoRow}>
-                        <Image src={getLogoBase64()} style={pdfStyles.logo} />
+                        <Image src={brand.logoSrc} style={pdfStyles.logo} />
                     </View>
                     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
                         <Text style={pdfStyles.sectionTitle}>
@@ -227,7 +228,7 @@ export function PdfHardwarePage({ products, simplifiedProductNames = {}, pdfColo
                 borderTopColor: proposalDocumentPrimitives.slate100,
                 alignItems: 'center',
             }}>
-                <Text style={pdfStyles.footerText}>Infodive IT Solutions - Confidencial</Text>
+                <Text style={pdfStyles.footerText}>{brand.name} - Confidencial</Text>
             </View>
         </Page>
     );

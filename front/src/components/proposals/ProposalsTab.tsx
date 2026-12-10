@@ -3,7 +3,8 @@ import { FileText, Plus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
-import { fetchProposals } from '@/api-clients/pipeline';
+import { getProposal, listProposals } from '@/api-clients/proposals';
+import { toProposalView } from '@crm/back/contracts/proposal-view';
 import { ProposalRow } from './ProposalRow';
 import type { Proposal } from '@/types/proposal';
 import { PROPOSAL_STATUS } from '@/lib/constants';
@@ -26,8 +27,7 @@ export function ProposalsTab({ dealId, onGenerate, onView }: ProposalsTabProps) 
     const loadProposals = useCallback(async () => {
         try {
             setIsLoading(true);
-            const data = await fetchProposals(dealId);
-            setProposals(data as unknown as Proposal[]);
+            setProposals((await listProposals(dealId)).map(toProposalView));
         } catch {
             toast.error('Erro ao carregar propostas.');
         } finally {
@@ -39,6 +39,15 @@ export function ProposalsTab({ dealId, onGenerate, onView }: ProposalsTabProps) 
         loadProposals();
     }, [loadProposals]);
 
+
+    // The list carries only the summary; the modal needs the saved document.
+    const openProposal = async (proposal: Proposal) => {
+        try {
+            onView(toProposalView(await getProposal(proposal.id)));
+        } catch {
+            toast.error('Erro ao abrir a proposta.');
+        }
+    };
 
     // Calculate status counts
     const statusCounts = proposals.reduce((acc, p) => {
@@ -133,7 +142,7 @@ export function ProposalsTab({ dealId, onGenerate, onView }: ProposalsTabProps) 
                             <ProposalRow
                                 key={proposal.id}
                                 proposal={proposal}
-                                onView={onView}
+                                onView={openProposal}
                             />
                         ))}
                     </>

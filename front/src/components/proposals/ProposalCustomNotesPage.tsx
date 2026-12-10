@@ -1,3 +1,4 @@
+import { useProposalBrand } from './ProposalBrandContext';
 import { proposalDocumentPrimitives, proposalDocumentBand } from '@/design-system/proposal-document-colors';
 import React from 'react';
 
@@ -16,6 +17,7 @@ export function ProposalCustomNotesPage({
     themeAccent, 
     layout = 'portrait' 
 }: ProposalCustomNotesPageProps) {
+    const brand = useProposalBrand();
     const primaryColor = themePrimary || proposalDocumentPrimitives.defaultPrimary;
     const accentColor = themeAccent || proposalDocumentPrimitives.defaultAccent;
     
@@ -57,7 +59,7 @@ export function ProposalCustomNotesPage({
             {/* Standardized Header */}
             <div style={{ marginBottom: isLandscape ? '30px' : '50px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: isLandscape ? '15px' : '30px' }}>
-                    <img src="/assets/logo-infodive.png" alt="Infodive" style={{ height: '42px' }} />
+                    <img src={brand.logoUrl} alt={brand.name} style={{ height: '42px' }} />
                 </div>
                 <h1 style={{ fontSize: '32px', fontWeight: '800', color: primaryColor, marginBottom: '8px', letterSpacing: '-1px' }}>
                     {title || 'Notas Adicionais'}
@@ -88,7 +90,7 @@ export function ProposalCustomNotesPage({
                 alignItems: 'center',
                 gap: '8px'
             }}>
-                <img src="/assets/icon.png" alt="Infodive Icon" style={{ height: '32px', filter: 'grayscale(100%)' }} onError={(e) => e.currentTarget.style.display = 'none'} />
+                <img src="/assets/icon.png" alt="" style={{ height: '32px', filter: 'grayscale(100%)' }} onError={(e) => e.currentTarget.style.display = 'none'} />
             </div>
         </div>
     );

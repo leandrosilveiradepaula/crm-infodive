@@ -88,20 +88,14 @@ vi.mock('@react-pdf/renderer', () => ({
     renderToBuffer: mocks.renderToBuffer,
 }));
 
-vi.mock('@crm/back/pdf/ProposalPdfDocument', () => ({
-    ProposalPdfDocument: () => null,
-}));
-
 vi.mock('@crm/back/lib/operational-telemetry', () => ({
     observeApi: vi.fn(async (_name: string, handler: () => Promise<Response>) => handler()),
     logOperationalError: mocks.logOperationalError,
 }));
 
 import { GET as salesAlertsGet } from '@/app/api/sales/alerts/route';
-import { POST as saveDraftPost } from '@/app/api/proposals/save-draft/route';
 import { POST as proposalSignPost } from '@/app/api/proposals/sign/route';
 import { GET as publicProposalGet } from '@/app/api/proposals/public/[token]/route';
-import { POST as generatePdfPost } from '@/app/api/proposals/generate-pdf/route';
 
 const TEST_SESSION_SECRET = '0123456789abcdef0123456789abcdef0123456789abcdef';
 const TEST_USER_ID = '11111111-1111-4111-8111-111111111111';
@@ -232,66 +226,6 @@ describe('sales and proposals API routes', () => {
     });
 
     describe('proposals and contract PDF routes', () => {
-        const validDraftBody = {
-            dealId: TEST_DEAL_ID,
-            activeSections: ['cover', 'investment'],
-            editableTexts: { proposalTitle: 'Proposta Storage' },
-            config: { template: 'modern' },
-        };
-
-        it('POST /api/proposals/save-draft enforces auth (401), payload validation (400), and persists draft (200)', async () => {
-            mocks.requireSessionContext.mockRejectedValueOnce(new Error('Unauthorized'));
-            const unauth = await saveDraftPost(
-                new Request('http://localhost/api/proposals/save-draft', {
-                    method: 'POST',
-                    body: JSON.stringify(validDraftBody),
-                }),
-            );
-            expect(unauth.status).toBe(401);
-
-            const invalid = await saveDraftPost(
-                new Request('http://localhost/api/proposals/save-draft', {
-                    method: 'POST',
-                    body: JSON.stringify({ dealId: 'not-a-uuid' }),
-                }),
-            );
-            expect(invalid.status).toBe(400);
-
-            makeAdminMock({
-                rpcResult: {
-                    error: null,
-                    data: {
-                        id: TEST_PROPOSAL_ID,
-                        number: '2026-001',
-                        title: 'Proposta Storage',
-                        status: 'draft',
-                        version: 2,
-                        deal_id: TEST_DEAL_ID,
-                        organization_id: TEST_ORG_ID,
-                        products_json: [],
-                        content_json: {
-                            activeSections: ['cover', 'investment'],
-                            editableTexts: { proposalTitle: 'Proposta Storage' },
-                            config: { template: 'modern' },
-                        },
-                    },
-                },
-            });
-
-            const ok = await saveDraftPost(
-                new Request('http://localhost/api/proposals/save-draft', {
-                    method: 'POST',
-                    body: JSON.stringify(validDraftBody),
-                }),
-            );
-            expect(ok.status).toBe(200);
-            expect(await ok.json()).toEqual({
-                success: true,
-                proposalId: TEST_PROPOSAL_ID,
-                version: 2,
-            });
-        });
-
         it('POST /api/proposals/sign validates terms, token, signature format (400), and succeeds with certificate hash (200)', async () => {
             const missingTerms = await proposalSignPost(
                 makeNextRequest('/api/proposals/sign', {
@@ -427,60 +361,6 @@ describe('sales and proposals API routes', () => {
             expect(mapped.id).toBe(TEST_PROPOSAL_ID);
             expect(mapped.content).not.toHaveProperty('internalSecretNote');
             expect(mapped.products[0]).not.toHaveProperty('cost');
-        });
-
-        it('POST /api/proposals/generate-pdf enforces auth (401), validation (400), and streams PDF buffer (200)', async () => {
-            mocks.requireSessionContext.mockRejectedValueOnce(new Error('Unauthorized'));
-            const unauth = await generatePdfPost(
-                new Request('http://localhost/api/proposals/generate-pdf', {
-                    method: 'POST',
-                    body: JSON.stringify(validDraftBody),
-                }),
-            );
-            expect(unauth.status).toBe(401);
-
-            const invalid = await generatePdfPost(
-                new Request('http://localhost/api/proposals/generate-pdf', {
-                    method: 'POST',
-                    body: JSON.stringify({ dealId: 'bad-id' }),
-                }),
-            );
-            expect(invalid.status).toBe(400);
-
-            makeAdminMock({
-                rpcResult: {
-                    error: null,
-                    data: {
-                        id: TEST_PROPOSAL_ID,
-                        number: '2026-099',
-                        title: 'Proposta Storage',
-                        status: 'draft',
-                        deal_id: TEST_DEAL_ID,
-                        organization_id: TEST_ORG_ID,
-                        products_json: [],
-                        content_json: {
-                            activeSections: ['cover', 'investment'],
-                            editableTexts: { proposalTitle: 'Proposta Storage' },
-                            config: { template: 'modern' },
-                        },
-                    },
-                },
-                maybeSingleResult: { data: { value: { primary_color: '#112233' } }, error: null },
-            });
-            mocks.renderToBuffer.mockResolvedValueOnce(Buffer.from('%PDF-1.4-mock'));
-
-            const ok = await generatePdfPost(
-                new Request('http://localhost/api/proposals/generate-pdf', {
-                    method: 'POST',
-                    body: JSON.stringify(validDraftBody),
-                }),
-            );
-            expect(ok.status).toBe(200);
-            expect(ok.headers.get('Content-Type')).toBe('application/pdf');
-            expect(ok.headers.get('X-Proposal-Id')).toBe(TEST_PROPOSAL_ID);
-            expect(ok.headers.get('X-Proposal-Number')).toBe('2026-099');
-            const bytes = new Uint8Array(await ok.arrayBuffer());
-            expect(Buffer.from(bytes).toString('utf8')).toBe('%PDF-1.4-mock');
         });
     });
 });

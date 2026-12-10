@@ -1,3 +1,4 @@
+import { useProposalBrand } from './ProposalBrandContext';
 import { proposalDocumentPrimitives, proposalDocumentBand } from '@/design-system/proposal-document-colors';
 import React from 'react';
 import type { Deal } from '@/types/deal';
@@ -37,6 +38,7 @@ export function ProposalInvestmentPage({
     themeAccent,
     layout = 'portrait',
 }: ProposalInvestmentPageProps) {
+    const brand = useProposalBrand();
     const primaryColor = themePrimary || proposalDocumentPrimitives.defaultPrimary;
     const accentColor = themeAccent || proposalDocumentPrimitives.defaultAccent;
 
@@ -79,7 +81,7 @@ export function ProposalInvestmentPage({
 
                 <div style={{ padding: isLandscape ? '25px 80px 15px 80px' : '40px 80px 20px 80px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: isLandscape ? '15px' : '20px' }}>
-                        <img src="/assets/logo-infodive.png" alt="Infodive" style={{ height: '42px' }} />
+                        <img src={brand.logoUrl} alt={brand.name} style={{ height: '42px' }} />
                     </div>
                     <h1 style={{ fontSize: '32px', fontWeight: '800', color: primaryColor, marginBottom: '8px', letterSpacing: '-1px' }}>
                         Estrutura de <span style={{ color: accentColor }}>Investimento</span>
@@ -138,7 +140,7 @@ export function ProposalInvestmentPage({
                 )}
 
                 <div style={{ marginTop: 'auto', paddingTop: '20px', display: 'flex', justifyContent: 'center', borderTop: `1px solid ${proposalDocumentPrimitives.slate100}`, color: proposalDocumentPrimitives.gray400, fontSize: '11px', paddingBottom: '20px' }}>
-                    Infodive IT Solutions - Resumo de Investimento
+                    {brand.name} - Resumo de Investimento
                 </div>
             </div>
 
@@ -164,7 +166,7 @@ export function ProposalInvestmentPage({
                     <div style={{ position: 'absolute', top: 0, right: 0, width: '100%', height: '6px', background: proposalDocumentBand(accentColor, primaryColor) }} />
                     <div style={{ padding: isLandscape ? '25px 80px 10px 80px' : '40px 80px 10px 80px' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: isLandscape ? '15px' : '20px' }}>
-                            <img src="/assets/logo-infodive.png" alt="Infodive" style={{ height: '42px' }} />
+                            <img src={brand.logoUrl} alt={brand.name} style={{ height: '42px' }} />
                         </div>
                         <h2 style={{ fontSize: '24px', fontWeight: '800', color: primaryColor, marginBottom: '8px' }}>
                             Condições de <span style={{ color: accentColor }}>Pagamento</span>
@@ -205,7 +207,7 @@ export function ProposalInvestmentPage({
                     )}
 
                     <div style={{ marginTop: 'auto', paddingTop: '20px', display: 'flex', justifyContent: 'center', borderTop: `1px solid ${proposalDocumentPrimitives.slate100}`, color: proposalDocumentPrimitives.gray400, fontSize: '11px', paddingBottom: '40px' }}>
-                        Infodive IT Solutions - Condições Comerciais {totalOptionalPages > 1 ? `(${index + 1})` : ''}
+                        {brand.name} - Condições Comerciais {totalOptionalPages > 1 ? `(${index + 1})` : ''}
                     </div>
                 </div>
             ))}
@@ -230,7 +232,7 @@ export function ProposalInvestmentPage({
                     <div style={{ position: 'absolute', top: 0, right: 0, width: '100%', height: '6px', background: proposalDocumentBand(accentColor, primaryColor) }} />
                     <div style={{ padding: isLandscape ? '30px 80px 20px 80px' : '60px 80px 20px 80px' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: isLandscape ? '15px' : '30px' }}>
-                            <img src="/assets/logo-infodive.png" alt="Infodive" style={{ height: '42px' }} />
+                            <img src={brand.logoUrl} alt={brand.name} style={{ height: '42px' }} />
                         </div>
                         <h2 style={{ fontSize: '24px', fontWeight: '800', color: primaryColor, marginBottom: '8px' }}>Condições de <span style={{ color: accentColor }}>Pagamento</span></h2>
                         <div style={{ width: '30px', height: '3px', backgroundColor: accentColor, borderRadius: '2px', marginBottom: '16px' }} />
@@ -249,7 +251,7 @@ export function ProposalInvestmentPage({
                     )}
 
                     <div style={{ marginTop: 'auto', paddingTop: '20px', display: 'flex', justifyContent: 'center', borderTop: `1px solid ${proposalDocumentPrimitives.slate100}`, color: proposalDocumentPrimitives.gray400, fontSize: '11px', paddingBottom: '40px' }}>
-                        Infodive IT Solutions - Condições Comerciais
+                        {brand.name} - Condições Comerciais
                     </div>
                 </div>
             )}
@@ -276,6 +278,7 @@ function GroupBillingInfo({
     themeAccent,
     displayCnpjOverride,
 }: GroupBillingInfoProps) {
+    const brand = useProposalBrand();
     const primaryColor = themePrimary || proposalDocumentPrimitives.defaultPrimary;
     const accentColor = themeAccent || proposalDocumentPrimitives.defaultAccent;
     const deduplicatedNames = React.useMemo(() => deduplicateProductDisplayNames(productNames), [productNames]);
@@ -305,9 +308,9 @@ function GroupBillingInfo({
             }}>
                 <div style={{ position: 'absolute', top: 0, left: 0, height: '100%', width: '4px', backgroundColor: proposalDocumentPrimitives.slate500 }} />
                 <div style={{ fontSize: '10px', fontWeight: '800', color: proposalDocumentPrimitives.slate500, marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Faturamento Direto</div>
-                <div style={{ fontSize: '14px', color: primaryColor, fontWeight: '800' }}>Infodive Representações e Serviços Ltda</div>
+                <div style={{ fontSize: '14px', color: primaryColor, fontWeight: '800' }}>{brand.name}</div>
                 <div style={{ display: 'flex', gap: '20px', marginTop: '10px', fontSize: '11px', color: proposalDocumentPrimitives.slate600 }}>
-                    <div><span style={{ fontWeight: '700', color: primaryColor }}>CNPJ:</span> {formatInvestmentCnpj(displayCnpjOverride || '05.613.186/0001-78')}</div>
+                    <div><span style={{ fontWeight: '700', color: primaryColor }}>CNPJ:</span> {formatInvestmentCnpj(displayCnpjOverride || brand.cnpj)}</div>
                     <div><span style={{ fontWeight: '700', color: primaryColor }}>IE:</span> Isento</div>
                 </div>
                 {productList}

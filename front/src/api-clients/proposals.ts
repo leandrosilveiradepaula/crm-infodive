@@ -1,36 +1,52 @@
 import { callDomainApi } from './rpc-client';
-import type { Proposal } from '@crm/back/contracts/proposal';
+import type {
+    ChangeProposalStatusInput, ProposalDetail, ProposalEditorData, ProposalSummary, SaveProposalInput,
+} from '@crm/back/contracts/proposal-document';
 
 const ENDPOINT = '/api/crm/proposals';
 
-export type ProposalActionResult =
-    | { success: true; data: Proposal }
-    | { success: false; error: string };
-
-export async function getProposals(dealId: string): Promise<Proposal[]> {
-    return callDomainApi<Proposal[]>(ENDPOINT, 'getProposals', [dealId]);
+export function listProposals(dealId: string): Promise<ProposalSummary[]> {
+    return callDomainApi(ENDPOINT, 'listProposals', [dealId]);
 }
 
-export async function createProposalAction(
-    proposalData: Partial<Proposal>,
-): Promise<ProposalActionResult> {
-    return callDomainApi<ProposalActionResult>(ENDPOINT, 'createProposalAction', [proposalData]);
+export function getProposal(id: string, version?: number): Promise<ProposalDetail> {
+    return callDomainApi(ENDPOINT, 'getProposal', version ? [id, version] : [id]);
 }
 
-export async function updateProposalAction(
-    id: string,
-    updates: Partial<Proposal>,
-): Promise<ProposalActionResult> {
-    return callDomainApi<ProposalActionResult>(ENDPOINT, 'updateProposalAction', [id, updates]);
+export function getProposalEditor(input: { deal_id: string; proposal_id?: string; version?: number }): Promise<ProposalEditorData> {
+    return callDomainApi(ENDPOINT, 'getProposalEditor', [input]);
 }
 
-export async function deleteProposalAction(
-    id: string,
-    dealId?: string,
-): Promise<{ success: true } | { success: false; error: string }> {
-    return callDomainApi<{ success: true } | { success: false; error: string }>(
-        ENDPOINT,
-        'deleteProposalAction',
-        [id, dealId],
-    );
+export function saveProposal(input: SaveProposalInput): Promise<ProposalDetail> {
+    return callDomainApi(ENDPOINT, 'saveProposal', [input]);
+}
+
+export function changeProposalStatus(id: string, input: ChangeProposalStatusInput): Promise<ProposalDetail> {
+    return callDomainApi(ENDPOINT, 'changeProposalStatus', [id, input]);
+}
+
+export function deleteProposal(id: string, revision: number): Promise<{ id: string }> {
+    return callDomainApi(ENDPOINT, 'deleteProposal', [id, revision]);
+}
+
+/** Downloads the PDF the server renders from a saved version. */
+export async function downloadProposalPdf(proposalId: string, version: number, fileName: string): Promise<void> {
+    const response = await fetch('/api/proposals/generate-pdf', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ proposal_id: proposalId, version }),
+    });
+    if (!response.ok) {
+        const failure = await response.json().catch(() => null) as { error?: { message?: string } } | null;
+        throw new Error(failure?.error?.message ?? 'Não foi possível gerar o PDF.');
+    }
+    const url = window.URL.createObjectURL(await response.blob());
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
 }

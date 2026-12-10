@@ -1,3 +1,4 @@
+import { useProposalBrand } from './ProposalBrandContext';
 import { proposalDocumentPrimitives, proposalDocumentBand } from '@/design-system/proposal-document-colors';
 import React from 'react';
 import type { Deal, DealProduct } from '@/types/deal';
@@ -82,6 +83,7 @@ function TechnicalSummaryGrid({ specs, primaryColor }: { specs: Array<{ label: s
 type RenderItem = { type: 'header'; label: string } | { type: 'product'; product: DealProduct } | { type: 'grid'; specs: Array<{ label: string; value: string }> };
 
 export function ProposalHardwarePage({ deal, simplifiedProductNames = {}, themePrimary, themeAccent, layout = 'portrait' }: ProposalHardwarePageProps & { layout?: 'portrait' | 'landscape' }) {
+    const brand = useProposalBrand();
     const primaryColor = themePrimary || proposalDocumentPrimitives.defaultPrimary;
     const accentColor = themeAccent || proposalDocumentPrimitives.defaultAccent;
     
@@ -238,8 +240,8 @@ export function ProposalHardwarePage({ deal, simplifiedProductNames = {}, themeP
                     <div style={{ marginBottom: isLandscape ? '15px' : '25px', position: 'relative' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: isLandscape ? '10px' : '20px' }}>
                             <img
-                                src="/assets/logo-infodive.png"
-                                alt="Infodive"
+                                src={brand.logoUrl}
+                                alt={brand.name}
                                 style={{ height: '42px' }}
                             />
                         </div>
@@ -295,7 +297,7 @@ export function ProposalHardwarePage({ deal, simplifiedProductNames = {}, themeP
                         color: proposalDocumentPrimitives.gray400,
                         fontSize: '11px'
                     }}>
-                        Infodive IT Solutions - Pag {chunkIndex + 1} de {pages.length}
+                        {brand.name} - Pag {chunkIndex + 1} de {pages.length}
                     </div>
 
                     {/* Visual Flair */}
