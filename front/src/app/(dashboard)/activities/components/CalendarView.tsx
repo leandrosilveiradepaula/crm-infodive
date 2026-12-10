@@ -29,10 +29,21 @@ function buildCalendarDays(year: number, month: number): Date[] {
     return daysArray;
 }
 
+function dateKey(date: Date) {
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${date.getFullYear()}-${month}-${day}`;
+}
+
 export const CalendarView = ({ activities, onActivityClick }: CalendarViewProps) => {
     const [today] = useState(() => new Date());
-    const currentMonth = today.getMonth();
-    const currentYear = today.getFullYear();
+    const [displayMonth, setDisplayMonth] = useState(today);
+    const currentMonth = displayMonth.getMonth();
+    const currentYear = displayMonth.getFullYear();
+
+    function changeMonth(direction: number) {
+        setDisplayMonth((month) => new Date(month.getFullYear(), month.getMonth() + direction, 1));
+    }
 
     const daysInMonth = useMemo(
         () => buildCalendarDays(currentYear, currentMonth),
@@ -44,10 +55,7 @@ export const CalendarView = ({ activities, onActivityClick }: CalendarViewProps)
         const grouped: Record<string, Activity[]> = {};
 
         activities.forEach(activity => {
-            if (activity.dueDate) { // Changed from camelCase check to assuming type matches
-                // Note: The Activity type in src/types/activity.ts might be different. 
-                // I need to ensure the Activity type used here matches what client-page passes. 
-                // client-page will map DB snake_case to camelCase activity.
+            if (activity.dueDate) {
                 const dateKey = activity.dueDate;
                 if (!grouped[dateKey]) {
                     grouped[dateKey] = [];
@@ -58,16 +66,6 @@ export const CalendarView = ({ activities, onActivityClick }: CalendarViewProps)
 
         return grouped;
     }, [activities]);
-
-    const formatDateKey = (date: Date) => {
-        return date.toISOString().split('T')[0];
-    };
-
-    const isToday = (date: Date) => {
-        const todayStr = today.toISOString().split('T')[0];
-        const dateStr = date.toISOString().split('T')[0];
-        return todayStr === dateStr;
-    };
 
     const isCurrentMonth = (date: Date) => {
         return date.getMonth() === currentMonth;
@@ -84,13 +82,13 @@ export const CalendarView = ({ activities, onActivityClick }: CalendarViewProps)
                     {monthNames[currentMonth]} <span className="text-muted-foreground/60">{currentYear}</span>
                 </h2>
                 <div className="flex gap-2">
-                    <button className="p-2 hover:bg-accent rounded-[var(--radius-panel)] transition-colors text-muted-foreground hover:text-foreground border border-transparent hover:border-border/50">
+                    <button type="button" aria-label="Mês anterior" onClick={() => changeMonth(-1)} className="p-2 hover:bg-accent rounded-[var(--radius-panel)] transition-colors text-muted-foreground hover:text-foreground border border-transparent hover:border-border/50">
                         <ChevronLeft className="h-5 w-5" />
                     </button>
-                    <button className="px-4 py-2 bg-accent hover:bg-accent/80 rounded-[var(--radius-panel)] text-metadata-ui font-semibold ds-case-default tracking-normal transition-colors text-foreground border border-border/50">
+                    <button type="button" onClick={() => setDisplayMonth(today)} className="px-4 py-2 bg-accent hover:bg-accent/80 rounded-[var(--radius-panel)] text-metadata-ui font-semibold ds-case-default tracking-normal transition-colors text-foreground border border-border/50">
                         Hoje
                     </button>
-                    <button className="p-2 hover:bg-accent rounded-[var(--radius-panel)] transition-colors text-muted-foreground hover:text-foreground border border-transparent hover:border-border/50">
+                    <button type="button" aria-label="Próximo mês" onClick={() => changeMonth(1)} className="p-2 hover:bg-accent rounded-[var(--radius-panel)] transition-colors text-muted-foreground hover:text-foreground border border-transparent hover:border-border/50">
                         <ChevronRight className="h-5 w-5" />
                     </button>
                 </div>
@@ -107,15 +105,15 @@ export const CalendarView = ({ activities, onActivityClick }: CalendarViewProps)
 
             {/* Grid de dias */}
             <div className="grid grid-cols-7 gap-2">
-                {daysInMonth.map((date, index) => {
-                    const dateKey = formatDateKey(date);
-                    const dayActivities = activitiesByDate[dateKey] || [];
-                    const isCurrentDay = isToday(date);
+                {daysInMonth.map((date) => {
+                    const dayKey = dateKey(date);
+                    const dayActivities = activitiesByDate[dayKey] || [];
+                    const isCurrentDay = dayKey === dateKey(today);
                     const isOtherMonth = !isCurrentMonth(date);
 
                     return (
                         <div
-                            key={index}
+                            key={dayKey}
                             className={`
                                 min-h-24 p-2 rounded-[var(--radius-control)] border transition-all cursor-pointer
                                 ${isCurrentDay ? 'bg-primary/10 border-primary ring-1 ring-primary/50' : 'border-border/50 hover:border-border hover:bg-accent/50'}
@@ -127,13 +125,14 @@ export const CalendarView = ({ activities, onActivityClick }: CalendarViewProps)
                             </div>
 
                             {/* Atividades do dia */}
-                            <div className="space-y-1">
-                                {dayActivities.slice(0, 3).map(activity => (
-                                    <div
+                            <div className="max-h-32 space-y-1 overflow-y-auto">
+                                {dayActivities.map(activity => (
+                                    <button
+                                        type="button"
                                         key={activity.id}
                                         onClick={() => onActivityClick(activity)}
                                         className={`
-                                            text-metadata-ui px-2 py-1.5 rounded-[var(--radius-control)] truncate font-semibold ds-case-default tracking-normal cursor-pointer border transition-all hover:scale-[1.02] active:scale-95
+                                            focus-ring block w-full text-left text-metadata-ui px-2 py-1.5 rounded-[var(--radius-control)] truncate font-semibold ds-case-default tracking-normal cursor-pointer border transition-all hover:scale-[1.02] active:scale-95
                                             ${activity.type === 'meeting' ? 'bg-stage-proposal/10 text-stage-proposal border-stage-proposal/20 hover:bg-stage-proposal/20' : ''}
                                             ${activity.type === 'call' ? 'bg-success/10 text-success border-success/20 hover:bg-success/20' : ''}
                                             ${activity.type === 'task' ? 'bg-warning/10 text-warning border-warning/20 hover:bg-warning/20' : ''}
@@ -144,13 +143,8 @@ export const CalendarView = ({ activities, onActivityClick }: CalendarViewProps)
                                     >
                                         {activity.dueTime && `${activity.dueTime} `}
                                         {activity.title}
-                                    </div>
+                                    </button>
                                 ))}
-                                {dayActivities.length > 3 && (
-                                    <div className="text-metadata-ui text-muted-foreground font-semibold ds-case-default tracking-normal px-2 pt-1 opacity-60">
-                                        +{dayActivities.length - 3} mais
-                                    </div>
-                                )}
                             </div>
                         </div>
                     );

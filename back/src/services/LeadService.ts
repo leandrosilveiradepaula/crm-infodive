@@ -11,6 +11,7 @@ import { normalizeCasing } from '../contracts/string-utils';
 import { ActorUnavailableError, withActor, type Actor, type ActorTransaction } from '../db/actor';
 import { isOpenLeadStatus, leadHasLinks, normalizeLeadForCreate, normalizeLeadPatch } from '../domain/lead';
 import { permissionScope, roleAllowsPermission } from '../domain/permission-matrix';
+import { hasDatabaseErrorCode } from '../lib/database-error';
 import { requireActorPermission } from '../lib/server-authorization';
 import { insertOpportunity } from '../repositories/opportunities-repository';
 import { createAccountsService } from './AccountService';
@@ -49,6 +50,7 @@ export function createLeadsService(deps: { runWithActor?: typeof withActor } = {
             return await (deps.runWithActor ?? withActor)(actor, work);
         } catch (error) {
             if (error instanceof ActorUnavailableError) throw new CrmApiError('CRM_UNAUTHENTICATED');
+            if (hasDatabaseErrorCode(error, '23503') || hasDatabaseErrorCode(error, '23001')) throw new CrmApiError('CRM_CONFLICT', 'Existem vínculos que impedem esta operação.');
             throw error;
         }
     }

@@ -50,13 +50,13 @@ try {
             try {
                 await page.goto(base + '/?theme=' + theme, { waitUntil: 'networkidle' });
                 try {
-                    await page.waitForFunction(() => (document.body.textContent || '').includes('Nenhuma sugestão ativa') &&
+                    await page.waitForFunction(() => (document.body.textContent || '').includes('Nenhum lembrete ativo') &&
                         (document.body.textContent || '').includes('Reativar oportunidade fictícia') &&
                         (document.body.textContent || '').includes('Visão Geral de Metas') &&
                         (document.body.textContent || '').includes('Follow-up QA fictício'), null, { timeout: 15000 });
                 } catch {
                     const flags = await page.evaluate(() => ({
-                        suggestions: (document.body.textContent || '').includes('Nenhuma sugestão ativa'),
+                        suggestions: (document.body.textContent || '').includes('Nenhum lembrete ativo'),
                         active: (document.body.textContent || '').includes('Reativar oportunidade fictícia'),
                         goals: (document.body.textContent || '').includes('Visão Geral de Metas'),
                         automations: (document.body.textContent || '').includes('Follow-up QA fictício'),
@@ -148,7 +148,7 @@ try {
                         if (!element) return { resolved: false };
                         const region = element.closest('section[aria-label]')?.getAttribute('aria-label') || 'other';
                         const safeRegions = new Set([
-                            'Sugestões vazias', 'Sugestões presentes', 'Líderes de desempenho',
+                            'Lembretes vazios', 'Lembretes presentes', 'Líderes de desempenho',
                             'Campos em ambos os temas', 'Contrato tipográfico dos controles', 'Indicadores de desempenho sintéticos', 'Navegação de vendas responsiva',
                             'Resumo compartilhado dos módulos', 'Cards reais de leads e contatos fictícios',
                             'Estados vazios dos módulos', 'Abas de metas e comissões mobile',

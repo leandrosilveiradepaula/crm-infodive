@@ -5,7 +5,7 @@ import { CalendarClock, History } from 'lucide-react';
 import type { Deal } from '@/types/deal';
 import type { Activity } from '@/types/activity';
 
-type Props = { deal: Deal; compact?: boolean };
+type Props = { deal?: Deal; activities?: Activity[]; compact?: boolean };
 type PersistedActivity = Activity & { created_at?: string };
 const recordedDate = (activity: PersistedActivity) => activity.createdAt || activity.created_at;
 
@@ -24,11 +24,10 @@ function activityDate(value: string | undefined): string {
         : new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'UTC' }).format(date);
 }
 
-export function DealActivityTimeline({ deal, compact = false }: Props) {
+export function DealActivityTimeline({ deal, activities = deal?.deal_activities ?? [], compact = false }: Props) {
     // Never fabricate events. The view intentionally uses the deal's actual
     // related activities only; an absent array is a legitimate empty state.
-    const recorded = Array.isArray(deal.deal_activities) ? deal.deal_activities as PersistedActivity[] : [];
-    const sorted = [...recorded].filter(item => item && typeof item.title === 'string')
+    const sorted = [...activities].filter(item => item && typeof item.title === 'string')
         .sort((a, b) => {
             const left = new Date(recordedDate(a) || '').getTime();
             const right = new Date(recordedDate(b) || '').getTime();

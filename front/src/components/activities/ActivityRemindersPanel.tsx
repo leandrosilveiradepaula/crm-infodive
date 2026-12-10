@@ -4,14 +4,14 @@ import { useState, useEffect, type ReactNode } from 'react';
 import { Typography } from '@/components/ui/typography';
 import { Button } from '@/components/ui/button';
 import {
-    Bell, Phone, Mail, Users, CheckSquare, Check, X, Loader2,
+    Bell, CheckSquare, Check, X, Loader2,
     ChevronDown, ChevronUp, Zap, ArrowRight, RefreshCw
 } from 'lucide-react';
-import type { AiActivitySuggestion } from '@/types/ai-suggestion';
+import type { ActivityReminder } from '@crm/back/contracts/activity-reminder';
 import { getSuggestions, refreshSuggestions, acceptSuggestion, dismissSuggestion } from '@/api-clients/activities';
 import { toast } from 'sonner';
 
-interface AiSuggestionsPanelProps {
+interface ActivityRemindersPanelProps {
     onAccepted?: () => void;
     compact?: boolean;
     dealId?: string;
@@ -19,11 +19,11 @@ interface AiSuggestionsPanelProps {
     footer?: ReactNode;
 }
 
-export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxItems, footer }: AiSuggestionsPanelProps) {
-    const [suggestions, setSuggestions] = useState<AiActivitySuggestion[]>([]);
+export function ActivityRemindersPanel({ onAccepted, compact = false, dealId, maxItems, footer }: ActivityRemindersPanelProps) {
+    const [suggestions, setSuggestions] = useState<ActivityReminder[]>([]);
     const [loading, setLoading] = useState(true);
-    const [lookupError,setLookupError]=useState(false);
-    const [canManage,setCanManage]=useState(false);
+    const [lookupError, setLookupError] = useState(false);
+    const [canManage, setCanManage] = useState(false);
     const [generating, setGenerating] = useState(false);
     const [collapsed, setCollapsed] = useState(false);
     const [processingIds, setProcessingIds] = useState<Set<string>>(new Set());
@@ -32,12 +32,13 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
         setGenerating(true);
         try {
             const result = await refreshSuggestions(dealId);
-            if(result.source!=='commercial_rules_v1'||!Array.isArray(result.suggestions)||!Number.isSafeInteger(result.created))throw Error('Atualização não confirmada.');
-            setSuggestions(result.suggestions);setCanManage(result.canManage===true);setLookupError(false);
-            toast.success(result.created+' nova(s) recomendação(ões) por regras comerciais.');
+            setSuggestions(result.suggestions);
+            setCanManage(result.canManage);
+            setLookupError(false);
+            toast.success(result.created === 1 ? '1 novo lembrete.' : `${result.created} novos lembretes.`);
         } catch (err: unknown) {
             const message = err instanceof Error ? err.message : undefined;
-            toast.error(message || 'Erro ao gerar sugestões. Tente novamente.');
+            toast.error(message || 'Erro ao gerar lembretes. Tente novamente.');
 
         } finally {
             setGenerating(false);
@@ -47,13 +48,15 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
     const handleAccept = async (id: string) => {
         setProcessingIds(prev => new Set(prev).add(id));
         try {
-            const receipt=await acceptSuggestion(id);
-            if(receipt.success!==true||receipt.id!==id||receipt.status!=='accepted'||!receipt.activityId)throw Error('Aceite não confirmado.');
+            const receipt = await acceptSuggestion(id);
+            if (!receipt.success || receipt.id !== id || receipt.status !== 'accepted' || !receipt.activityId) {
+                throw new Error('Aceite não confirmado.');
+            }
             setSuggestions(prev => prev.filter(s => s.id !== id));
             toast.success('Atividade criada com sucesso!');
             onAccepted?.();
-        } catch {
-            toast.error('Erro ao aceitar sugestão');
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Erro ao aceitar lembrete');
         } finally {
             setProcessingIds(prev => {
                 const next = new Set(prev);
@@ -66,11 +69,13 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
     const handleDismiss = async (id: string) => {
         setProcessingIds(prev => new Set(prev).add(id));
         try {
-            const receipt=await dismissSuggestion(id);
-            if(receipt.success!==true||receipt.id!==id||receipt.status!=='dismissed')throw Error('Descarte não confirmado.');
+            const receipt = await dismissSuggestion(id);
+            if (!receipt.success || receipt.id !== id || receipt.status !== 'dismissed') {
+                throw new Error('Descarte não confirmado.');
+            }
             setSuggestions(prev => prev.filter(s => s.id !== id));
-        } catch {
-            toast.error('Erro ao dispensar sugestão');
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Erro ao dispensar lembrete');
         } finally {
             setProcessingIds(prev => {
                 const next = new Set(prev);
@@ -102,33 +107,6 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
         };
     }, [dealId]);
 
-    const getTypeIcon = (type: string) => {
-        switch (type) {
-            case 'call': return Phone;
-            case 'email': return Mail;
-            case 'meeting': return Users;
-            default: return CheckSquare;
-        }
-    };
-
-    const getTypeLabel = (type: string) => {
-        switch (type) {
-            case 'call': return 'Ligação';
-            case 'email': return 'E-mail';
-            case 'meeting': return 'Reunião';
-            default: return 'Tarefa';
-        }
-    };
-
-    const getTypeColor = (type: string) => {
-        switch (type) {
-            case 'call': return 'text-foreground bg-surface-subtle border-border';
-            case 'email': return 'text-foreground bg-surface-subtle border-border';
-            case 'meeting': return 'text-foreground bg-surface-subtle border-border';
-            default: return 'text-foreground bg-surface-subtle border-border';
-        }
-    };
-
     const getPriorityColor = (priority: string) => {
         switch (priority) {
             case 'urgent': return 'text-foreground bg-destructive-subtle border-destructive/30';
@@ -154,7 +132,7 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
             <div className={`${compact ? 'ds-dashboard-widget' : 'bg-card border border-border rounded-[var(--radius-panel)] p-4'} animate-pulse`}>
                 <div className="flex items-center gap-3 mb-4">
                     <div className="w-10 h-10 rounded-[var(--radius-panel)] bg-primary/10" />
-                    <Typography as="h2" variant="sectionTitle" data-slot={compact ? 'dashboard-widget-title' : 'typography'}>Recomendações comerciais</Typography>
+                    <Typography as="h2" variant="sectionTitle" data-slot={compact ? 'dashboard-widget-title' : 'typography'}>Lembretes</Typography>
                 </div>
                 <div className="space-y-3">
                     {(compact ? [1] : [1, 2, 3]).map(i => (
@@ -177,11 +155,11 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
                     </div>
                     <div className="min-w-0">
                         <Typography as="h2" variant="sectionTitle" data-slot={compact ? 'dashboard-widget-title' : 'typography'} className="break-words">
-                            Recomendações comerciais
+                            Lembretes
                         </Typography>
                         {!compact && (
                             <p className="ds-type-metadata text-muted-foreground">
-                                Regras de data prevista vencida ou etapa parada há 14 dias
+                                Regras de data prevista vencida ou etapa parada há mais de 14 dias
                             </p>
                         )}
                     </div>
@@ -197,9 +175,9 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
                             e.stopPropagation();
                             handleGenerate();
                         }}
-                        disabled={generating||!canManage}
+                        disabled={generating || !canManage}
                         className="disabled:cursor-progress"
-                        title="Gerar novas sugestões"
+                        title="Gerar lembretes"
                     >
                         {generating ? (
                             <Loader2 className="h-3 w-3 animate-spin" />
@@ -209,7 +187,7 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
                         {generating ? 'Analisando...' : 'Gerar'}
                     </Button>
                     <Button type="button" variant="ghost" size="icon-sm"
-                        aria-label={collapsed ? 'Expandir recomendações comerciais' : 'Recolher recomendações comerciais'}
+                        aria-label={collapsed ? 'Expandir lembretes' : 'Recolher lembretes'}
                         aria-expanded={!collapsed}
                         onClick={() => setCollapsed(!collapsed)}
                         className="text-muted-foreground"
@@ -222,22 +200,21 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
             {/* Suggestions List */}
             {!collapsed && (
                 <div className="min-w-0 flex-1">
-                    {lookupError?<p role="alert" className="text-body-ui text-destructive-readable">Consulta indisponível. Tente gerar ou atualizar as recomendações.</p>:displaySuggestions.length === 0 ? (
+                    {lookupError?<p role="alert" className="text-body-ui text-destructive-readable">Consulta indisponível. Tente gerar os lembretes novamente.</p>:displaySuggestions.length === 0 ? (
                         <div className={compact ? "ds-dashboard-empty flex items-start gap-3" : "text-center py-8"}>
                             <div className={compact ? "shrink-0" : "inline-flex items-center justify-center w-14 h-14 rounded-full bg-muted/50 mb-3"}>
                                 <Zap className={compact ? "h-5 w-5 text-muted-foreground" : "h-7 w-7 text-muted-foreground"} aria-hidden="true" />
                             </div>
                             <div className="min-w-0">
-                                <Typography variant="record" className="mb-1">Nenhuma sugestão ativa</Typography>
+                                <Typography variant="record" className="mb-1">Nenhum lembrete ativo</Typography>
                                 <p className="text-metadata-ui text-muted-foreground">
-                                    Clique em “Gerar” para avaliar os dados comerciais atuais. Nenhum modelo externo é utilizado.
+                                    Clique em “Gerar” para verificar as oportunidades.
                                 </p>
                             </div>
                         </div>
                     ) : (
                         <div className="space-y-2">
                             {displaySuggestions.map((suggestion) => {
-                                const TypeIcon = getTypeIcon(suggestion.type);
                                 const isProcessing = processingIds.has(suggestion.id);
 
                                 return (
@@ -248,8 +225,8 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
                                     >
                                         <div className="flex items-start gap-3">
                                             {/* Type Icon */}
-                                            <div className={`p-2 rounded-[var(--radius-panel)] border ${getTypeColor(suggestion.type)} shrink-0`}>
-                                                <TypeIcon className="h-4 w-4" />
+                                            <div className="p-2 rounded-[var(--radius-panel)] border text-foreground bg-surface-subtle border-border shrink-0">
+                                                <CheckSquare className="h-4 w-4" />
                                             </div>
 
                                             {/* Content */}
@@ -273,7 +250,7 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
                                                     {/* Actions */}
                                                     <div className="flex items-center gap-1 shrink-0">
                                                         <button
-                                                            disabled={isProcessing||!canManage} onClick={() => handleAccept(suggestion.id)}
+                                                            disabled={isProcessing || !canManage} onClick={() => handleAccept(suggestion.id)}
                                                             className="p-1.5 rounded-[var(--radius-control)] bg-success-subtle text-foreground hover:bg-muted transition-colors"
                                                             title="Aceitar e criar atividade" aria-label="Aceitar e criar atividade"
                                                         >
@@ -284,9 +261,9 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
                                                             )}
                                                         </button>
                                                         <button
-                                                            disabled={isProcessing||!canManage} onClick={() => handleDismiss(suggestion.id)}
+                                                            disabled={isProcessing || !canManage} onClick={() => handleDismiss(suggestion.id)}
                                                             className="p-1.5 rounded-[var(--radius-control)] bg-surface-subtle text-foreground hover:bg-muted transition-colors"
-                                                            title="Dispensar" aria-label="Dispensar sugestão"
+                                                            title="Dispensar" aria-label="Dispensar lembrete"
                                                         >
                                                             <X className="h-3.5 w-3.5" />
                                                         </button>
@@ -295,8 +272,8 @@ export function AiSuggestionsPanel({ onAccepted, compact = false, dealId, maxIte
 
                                                 {/* Badges */}
                                                 <div className={`flex flex-wrap items-center gap-1.5 ${compact ? 'mt-1.5' : 'mt-2'}`}>
-                                                    <span className={`px-2 py-0.5 rounded-[var(--radius-control)] border text-metadata-ui font-semibold ds-case-default tracking-normal ${getTypeColor(suggestion.type)}`}>
-                                                        {getTypeLabel(suggestion.type)}
+                                                    <span className="px-2 py-0.5 rounded-[var(--radius-control)] border text-metadata-ui font-semibold ds-case-default tracking-normal text-foreground bg-surface-subtle border-border">
+                                                        Tarefa
                                                     </span>
                                                     <span className={`px-2 py-0.5 rounded-[var(--radius-control)] border text-metadata-ui font-semibold ds-case-default tracking-normal ${getPriorityColor(suggestion.priority)}`}>
                                                         {getPriorityLabel(suggestion.priority)}
