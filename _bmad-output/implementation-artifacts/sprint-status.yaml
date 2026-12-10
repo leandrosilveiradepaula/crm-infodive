@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-08-2026 12:00
-last_updated: 12-10-2026 11:46
+last_updated: 12-10-2026 12:00
 project: crm-infodive-leandro
 project_key: NOKEY
 tracking_system: file-system
@@ -70,15 +70,15 @@ development_status:
   epic-4-retrospective: optional
 
   epic-5: in-progress
-  5-1-contas-e-filiais-na-base-nova: in-progress
-  5-2-contatos-dentro-da-conta: backlog
+  5-1-contas-e-filiais-na-base-nova: done
+  5-2-contatos-dentro-da-conta: in-progress
   5-3-importação-de-contas-por-planilha: backlog
   5-4-leads-com-contrato-estrito: done
   5-5-catálogo-com-tabela-de-custo: in-progress
   epic-5-retrospective: optional
 
-  epic-6: backlog
-  6-1-oportunidades-e-funil-na-base-nova: backlog
+  epic-6: in-progress
+  6-1-oportunidades-e-funil-na-base-nova: in-progress
   6-2-conversão-de-lead: backlog
   6-3-itens-com-preço-calculado-no-servidor: backlog
   6-4-importação-de-itens-de-cotação: backlog
@@ -114,11 +114,11 @@ development_status:
   9-7-planejamento-financeiro-no-back: backlog
   epic-9-retrospective: optional
 
-  epic-10: backlog
+  epic-10: in-progress
   10-1-painel-único-no-servidor: backlog
   10-2-exportação-csv: backlog
   10-3-atividades-e-lembretes: backlog
-  10-4-conexão-do-outlook-com-consentimento-separado: backlog
+  10-4-conexão-do-outlook-com-consentimento-separado: in-progress
   10-5-caixa-de-e-mail-no-crm: backlog
   10-6-sugestão-de-contatos-pelo-e-mail: backlog
   epic-10-retrospective: optional
