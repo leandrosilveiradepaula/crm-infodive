@@ -1,14 +1,12 @@
 import React from 'react';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Permission } from '@crm/back/contracts/auth';
 import { AccountContactsTab } from '@/components/customers/AccountContactsTab';
-import { ContactSuggestionsWidget } from '@/components/email/ContactSuggestionsWidget';
 
 const mocks = vi.hoisted(() => ({
     permissions: [] as Permission[], getContacts: vi.fn(), createContact: vi.fn(), updateContact: vi.fn(), deleteContact: vi.fn(),
-    getContactSuggestions: vi.fn(), rejectContactSuggestion: vi.fn(), ignoreContactForever: vi.fn(),
 }));
 vi.mock('@/hooks/usePermissions', () => ({ usePermissions: () => ({ can: (permission: Permission) => mocks.permissions.includes(permission) }) }));
 vi.mock('@/api-clients/contacts', () => mocks);
@@ -60,25 +58,5 @@ describe('contacts only inside account', () => {
         expect(await screen.findByRole('alert')).toHaveTextContent('Os dados foram alterados');
         expect(screen.getByRole('dialog')).toBeVisible();
         expect(mocks.updateContact).toHaveBeenCalledWith(expect.objectContaining({ id: contact.id, account_id: account.id, revision: 0 }));
-    });
-});
-
-describe('suggestion transition until 10.6', () => {
-    afterEach(cleanup);
-    it('keeps approval disabled and shows a rejection error without removing the suggestion', async () => {
-        vi.clearAllMocks();
-        mocks.getContactSuggestions.mockResolvedValueOnce([{ id: contact.id, name: contact.name, email: 'synthetic@example.invalid' }]);
-        mocks.rejectContactSuggestion.mockRejectedValueOnce(new Error('Falha'));
-        render(<ContactSuggestionsWidget />);
-        const approval = await screen.findByRole('button', { name: /Aprovar sugestão.*indisponível/ });
-        expect(approval).toBeDisabled();
-        expect(screen.getByText(/A aprovação de sugestões volta em breve/)).toBeVisible();
-        const user = userEvent.setup();
-        await user.click(approval);
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-        await user.click(screen.getByRole('button', { name: 'Rejeitar' }));
-        expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível confirmar');
-        expect(screen.getByText(contact.name)).toBeVisible();
-        await waitFor(() => expect(screen.getByRole('button', { name: 'Rejeitar' })).toBeEnabled());
     });
 });

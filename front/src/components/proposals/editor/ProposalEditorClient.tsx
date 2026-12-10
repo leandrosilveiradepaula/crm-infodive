@@ -32,12 +32,15 @@ import { SECTION_ICONS, type EditorDistributor } from './proposalEditorTypes';
 import { SortableSectionItem } from './SortableSectionItem';
 import { ProposalSectionEditor } from './ProposalSectionEditor';
 import { ProposalPreviewPane, ProposalEditorPptHiddenRender } from './ProposalPreviewPane';
-import { useProposalSave } from './useProposalSave';
+import { useProposalSave, type EditedProposal } from './useProposalSave';
 
 interface ProposalEditorClientProps {
     deal: Deal;
     distributors?: EditorDistributor[];
     initialData?: ProposalEditorInitialData | null;
+    /** The Proposal receiving new versions; null creates a new one. */
+    proposal?: EditedProposal | null;
+    theme?: { primary: string | null; accent: string | null };
 }
 
 const CONFIG_TOGGLES = [
@@ -48,7 +51,7 @@ const CONFIG_TOGGLES = [
 
 const emptySubscribe = () => () => {};
 
-export function ProposalEditorClient({ deal, distributors = [], initialData }: ProposalEditorClientProps) {
+export function ProposalEditorClient({ deal, distributors = [], initialData, proposal = null, theme }: ProposalEditorClientProps) {
     const router = useRouter();
     const isMounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
 
@@ -83,7 +86,6 @@ export function ProposalEditorClient({ deal, distributors = [], initialData }: P
     } = useProposalEditorState(deal, initialData);
 
     const {
-        orgTheme,
         isSaving,
         generatingPpt,
         generatingDocx,
@@ -93,6 +95,7 @@ export function ProposalEditorClient({ deal, distributors = [], initialData }: P
         handleGenerateDocx,
     } = useProposalSave({
         deal,
+        proposal,
         state,
         activeSections,
         setGenerating,
@@ -337,8 +340,8 @@ export function ProposalEditorClient({ deal, distributors = [], initialData }: P
                     objectives={objectives}
                     simplifiedProductNames={state.simplifiedProductNames}
                     distributors={distributors}
-                    themePrimary={orgTheme.theme_primary || undefined}
-                    themeAccent={orgTheme.theme_accent || undefined}
+                    themePrimary={theme?.primary || undefined}
+                    themeAccent={theme?.accent || undefined}
                 />
             )}
         </div>

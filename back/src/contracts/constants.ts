@@ -22,14 +22,6 @@ export const ORDER_STATUS = {
 
 export type OrderStatus = typeof ORDER_STATUS[keyof typeof ORDER_STATUS];
 
-export const CONTACT_SUGGESTION_STATUS = {
-    PENDING: 'pending',
-    ACCEPTED: 'accepted',
-    IGNORED: 'ignored',
-} as const;
-
-export type ContactSuggestionStatus = typeof CONTACT_SUGGESTION_STATUS[keyof typeof CONTACT_SUGGESTION_STATUS];
-
 export const PRODUCT_CATEGORIES = {
     HARDWARE: 'Hardware',
     SOFTWARE: 'Software',

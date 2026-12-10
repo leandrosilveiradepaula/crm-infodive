@@ -3,6 +3,7 @@ import { createMailApi } from '../src/api/mail';
 import type { Actor, ActorTransaction } from '../src/db/actor';
 import { MailTokenError } from '../src/lib/microsoft-mail-oauth';
 import { MailReconnectRequiredError, type MailConnectionService } from '../src/services/MailConnectionService';
+import { createContactSuggestionService } from '../src/services/ContactSuggestionService';
 import { createMailService } from '../src/services/MailService';
 
 const idempotency = vi.hoisted(() => new Map<string, { request_hash: string; response_status: number; response_body: string }>());
@@ -32,6 +33,8 @@ const MESSAGE = {
     bodyPreview: 'Prévia sigilosa',
     receivedDateTime: '2026-12-01T12:00:00Z',
 };
+const SUGGESTION_ID = 'cccccccc-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const ACCOUNT_ID = 'dddddddd-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const OUTGOING = { to: 'destino@example.invalid', subject: 'Assunto reservado', body: 'Corpo reservado' };
 
 const actor = (role = 'vendedor') => ({ userId: USER_ID, organizationId: ORG_ID, role }) as unknown as Actor;
@@ -42,15 +45,24 @@ const withActor = async <T>(_actor: Actor, work: (inner: ActorTransaction) => Pr
 const fetchMock = vi.fn<typeof fetch>();
 const getAccess = vi.fn<MailConnectionService['getAccess']>();
 const appendAudit = vi.fn(async () => undefined);
-const ingestSenders = vi.fn();
+const suggestions = vi.hoisted(() => ({
+    findKnownAddresses: vi.fn(), insertSuggestions: vi.fn(), listPendingSuggestions: vi.fn(),
+    lockPendingSuggestion: vi.fn(), recordDecision: vi.fn(),
+}));
+vi.mock('../src/repositories/contact-suggestions-repository', () => suggestions);
+const createContact = vi.fn();
 const logs: string[] = [];
 
 function api(role?: string) {
     const connection = { getAccess } as unknown as MailConnectionService;
+    const mailbox = createMailService({ connection, appendAudit });
     return createMailApi({
         requestActor: async () => actor(role),
         connection,
-        mailbox: createMailService({ connection, appendAudit, ingestSenders }),
+        mailbox,
+        suggestions: createContactSuggestionService({
+            mailbox, runWithActor: withActor, contacts: { createInTransaction: createContact },
+        }),
         withActor,
     });
 }
@@ -77,7 +89,9 @@ beforeEach(() => {
     logs.length = 0;
     vi.resetAllMocks();
     getAccess.mockResolvedValue({ accessToken: 'synthetic-access-token', connectionId: CONNECTION_ID, account: ACCOUNT });
-    ingestSenders.mockResolvedValue({ data: { success: true, created: 1, skipped: 0, processed: 1 }, error: null });
+    suggestions.findKnownAddresses.mockResolvedValue(new Set());
+    suggestions.insertSuggestions.mockImplementation(async (_tx, senders: unknown[]) => senders.length);
+    suggestions.lockPendingSuggestion.mockResolvedValue({ id: SUGGESTION_ID, name: 'Ana', email: 'ana@example.invalid' });
     vi.stubGlobal('fetch', fetchMock);
     vi.stubEnv('SITE_URL', BASE_URL);
     vi.stubEnv('SESSION_SECRET', 'synthetic-mail-cursor-key-for-tests-only');
@@ -233,7 +247,7 @@ describe('leitura pelo Graph', () => {
         expect(fetchMock.mock.calls[1][1]!.headers).toMatchObject({ Authorization: 'Bearer new' });
     });
 
-    it('manda para as sugestões só o remetente, sem assunto nem corpo', async () => {
+    it('guarda só nome e endereço do remetente, sem assunto nem corpo', async () => {
         fetchMock.mockResolvedValue(graphPage([
             { ...MESSAGE, from: { emailAddress: { address: 'ANA@Example.invalid', name: 'Ana' } } },
         ]));
@@ -241,17 +255,102 @@ describe('leitura pelo Graph', () => {
         const result = await call('refreshContactSuggestions');
 
         expect(result.body.data).toEqual({ created: 1, skipped: 0, processed: 1 });
-        expect(ingestSenders).toHaveBeenCalledWith(actor(), [{ email: 'ana@example.invalid', name: 'Ana' }]);
+        expect(suggestions.insertSuggestions).toHaveBeenCalledWith(tx, [{ email: 'ana@example.invalid', name: 'Ana' }]);
+        expect(logs.join(' ')).not.toContain('example.invalid');
     });
 
-    it('não confirma sugestões quando a gravação não confirma', async () => {
+    it('não sugere endereço já conhecido nem a própria caixa', async () => {
+        fetchMock.mockResolvedValue(graphPage([
+            MESSAGE,
+            { ...MESSAGE, id: 'BB==', from: { emailAddress: { address: ACCOUNT.email, name: 'Eu' } } },
+        ]));
+        suggestions.findKnownAddresses.mockResolvedValue(new Set(['cliente@example.invalid']));
+
+        const result = await call('refreshContactSuggestions');
+
+        expect(result.body.data).toEqual({ created: 0, skipped: 1, processed: 1 });
+        expect(suggestions.insertSuggestions).toHaveBeenCalledWith(tx, []);
+    });
+
+    it('não confirma sugestões quando a gravação falha', async () => {
         fetchMock.mockResolvedValue(graphPage([MESSAGE]));
-        ingestSenders.mockResolvedValue({ data: { success: true, created: 2, skipped: 0, processed: 1 }, error: null });
+        suggestions.insertSuggestions.mockRejectedValue(new Error('falha sintética'));
 
         const result = await call('refreshContactSuggestions');
 
         expect(result.status).toBe(500);
         expect(result.body.ok).toBe(false);
+    });
+});
+
+describe('decisão das sugestões', () => {
+    const approve = (role?: string) =>
+        call('approveContactSuggestion', [{ id: SUGGESTION_ID, account_id: ACCOUNT_ID }], { role });
+
+    it('aprova criando o Contato na Conta escolhida, na mesma transação da decisão', async () => {
+        const result = await approve();
+
+        expect(result.body.data).toEqual({ id: SUGGESTION_ID, status: 'approved' });
+        expect(createContact).toHaveBeenCalledWith(actor(), tx,
+            { account_id: ACCOUNT_ID, name: 'Ana', email: 'ana@example.invalid' });
+        expect(suggestions.recordDecision).toHaveBeenCalledWith(tx, expect.objectContaining({ id: SUGGESTION_ID }), 'approved');
+        expect(getAccess).not.toHaveBeenCalled();
+    });
+
+    it('não cria Contato quando o endereço já é conhecido', async () => {
+        suggestions.findKnownAddresses.mockResolvedValue(new Set(['ana@example.invalid']));
+
+        const result = await approve();
+
+        expect(result.status).toBe(409);
+        expect(createContact).not.toHaveBeenCalled();
+        expect(suggestions.recordDecision).not.toHaveBeenCalled();
+    });
+
+    it('não grava a decisão quando o Contato não é criado', async () => {
+        createContact.mockRejectedValue(new Error('falha sintética'));
+
+        const result = await approve();
+
+        expect(result.status).toBe(500);
+        expect(suggestions.recordDecision).not.toHaveBeenCalled();
+    });
+
+    it('recusa a aprovação por Operações, que não cria Contato (NFR-2)', async () => {
+        const result = await approve('operacoes');
+
+        expect(result.status).toBe(403);
+        expect(suggestions.lockPendingSuggestion).not.toHaveBeenCalled();
+        expect(createContact).not.toHaveBeenCalled();
+    });
+
+    it.each([['rejectContactSuggestion', 'rejected'], ['ignoreContactSender', 'ignored']])(
+        '%s grava a decisão sem criar Contato, inclusive por Operações', async (op, status) => {
+            const result = await call(op, [SUGGESTION_ID], { role: 'operacoes' });
+
+            expect(result.body.data).toEqual({ id: SUGGESTION_ID, status });
+            expect(suggestions.recordDecision).toHaveBeenCalledWith(tx, expect.objectContaining({ id: SUGGESTION_ID }), status);
+            expect(createContact).not.toHaveBeenCalled();
+        });
+
+    it.each([
+        ['getContactSuggestions', []],
+        ['approveContactSuggestion', [{ id: SUGGESTION_ID, account_id: ACCOUNT_ID }]],
+        ['rejectContactSuggestion', [SUGGESTION_ID]],
+        ['ignoreContactSender', [SUGGESTION_ID]],
+    ] as Array<[string, unknown[]]>)('%s recusa outra origem e papel sem e-mail', async (op, args) => {
+        expect((await call(op, args, { origin: 'https://untrusted.invalid' })).body.error.code).toBe('CRM_FORBIDDEN_ORIGIN');
+        expect((await call(op, args, { role: 'visitante' })).body.error.code).toBe('CRM_FORBIDDEN');
+        expect(suggestions.listPendingSuggestions).not.toHaveBeenCalled();
+        expect(suggestions.recordDecision).not.toHaveBeenCalled();
+    });
+
+    it('não aceita dados do Contato nem da Conta nova vindos do cliente', async () => {
+        const result = await call('approveContactSuggestion',
+            [{ id: SUGGESTION_ID, account_id: ACCOUNT_ID, email: 'forjado@example.invalid' }]);
+
+        expect(result.body.error.code).toBe('CRM_VALIDATION');
+        expect(createContact).not.toHaveBeenCalled();
     });
 });
 

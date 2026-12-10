@@ -4,7 +4,6 @@ import type { Profile } from '@crm/back/contracts/profile';
 import type { Account } from '@crm/back/contracts/account';
 import type { Contact } from '@crm/back/contracts/contact';
 import type { Product } from '@crm/back/contracts/product';
-import type { Proposal } from '@crm/back/contracts/proposal';
 import type { EntityDocument } from '@crm/back/contracts/document';
 import type { Handover } from '@crm/back/contracts/handover';
 
@@ -15,23 +14,6 @@ export interface PipelineData {
     profile: Profile | null;
     distributors: Account[];
     allAccounts: Account[];
-}
-
-export interface EditorDistributor {
-    id: string;
-    name: string;
-    cnpj: string | null;
-    payment_terms: string | null;
-    logo_url: string | null;
-    account_branches: Array<{ id: string; name: string; cnpj: string | null }>;
-    account_contacts: Array<{
-        id: string;
-        name: string;
-        email: string | null;
-        mobile_phone: string | null;
-        landline_phone: string | null;
-        role: string | null;
-    }>;
 }
 
 export async function getPipelineData(): Promise<PipelineData> {
@@ -114,27 +96,6 @@ export async function bulkAddDealProducts(
     return callDomainApi<DealProduct[]>(ENDPOINT, 'bulkAddDealProducts', [dealId, products]);
 }
 
-export async function fetchProposals(dealId: string): Promise<Proposal[]> {
-    return callDomainApi<Proposal[]>(ENDPOINT, 'fetchProposals', [dealId]);
-}
-
-export async function deleteProposal(id: string, dealId?: string): Promise<boolean> {
-    return callDomainApi<boolean>(ENDPOINT, 'deleteProposal', [id, dealId]);
-}
-
-export async function createProposal(
-    payload: Partial<Proposal> | Record<string, unknown>,
-): Promise<Proposal> {
-    return callDomainApi<Proposal>(ENDPOINT, 'createProposal', [payload]);
-}
-
-export async function updateProposal(
-    proposalId: string,
-    updates: Partial<Proposal>,
-): Promise<Proposal> {
-    return callDomainApi<Proposal>(ENDPOINT, 'updateProposal', [proposalId, updates]);
-}
-
 export async function getOrCreateRoom(
     dealId: string,
 ): Promise<{ room?: Record<string, unknown>; error?: string }> {
@@ -190,11 +151,3 @@ export async function updateHandover(
 }
 
 // Proposal Editor
-
-export async function fetchDealForEditor(dealId: string): Promise<Deal> {
-    return callDomainApi<Deal>(ENDPOINT, 'fetchDealForEditor', [dealId]);
-}
-
-export async function fetchDistributorsForEditor(): Promise<EditorDistributor[]> {
-    return callDomainApi<EditorDistributor[]>(ENDPOINT, 'fetchDistributorsForEditor');
-}

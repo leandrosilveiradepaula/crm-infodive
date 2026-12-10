@@ -12,7 +12,6 @@ import { DocumentService } from '../../src/services/DocumentService';
 import { DealService } from '../../src/services/DealService';
 import { ContactService, createContactsService } from '../../src/services/ContactService';
 import { HandoverService } from '../../src/services/HandoverService';
-import { ProposalService } from '../../src/services/ProposalService';
 import type { Deal } from '../../src/contracts/deal';
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -24,7 +23,6 @@ const ACCOUNT_ID = '44444444-4444-4444-8444-444444444444';
 const CONTACT_ID = '55555555-5555-4555-8555-555555555555';
 const DOC_ID = '66666666-6666-4666-8666-666666666666';
 const HANDOVER_ID = '14141414-1414-4414-8414-141414141414';
-const PROPOSAL_ID = '15151515-1515-4515-8515-151515151515';
 
 interface QueryError {
     code?: string;
@@ -714,7 +712,7 @@ describe('Core backend services coverage', () => {
         });
     });
 
-    describe('HandoverService & ProposalService', () => {
+    describe('HandoverService', () => {
         it('reads, creates, and updates handovers scoped by organization and handles PGRST116 as null', async () => {
             const db = setupMockDb({
                 tables: {
@@ -746,106 +744,6 @@ describe('Core backend services coverage', () => {
             });
             expect(updated.status).toBe('completed');
             expect(hasEqCall(db.queries[3], 'organization_id', ORG)).toBe(true);
-        });
-
-        it('applies content_json ?? content fallback in ProposalService and guards lifecycle RPCs', async () => {
-            setupMockDb({
-                tables: {
-                    proposals: [
-                        {
-                            data: [
-                                {
-                                    id: PROPOSAL_ID,
-                                    deal_id: DEAL_ID,
-                                    organization_id: ORG,
-                                    title: 'Proposta Moderna',
-                                    content_json: { aiSummary: 'From content_json' },
-                                    content: { aiSummary: 'Ignored legacy' },
-                                    created_at: '2026-12-01T10:00:00Z',
-                                    updated_at: '2026-12-01T11:00:00Z',
-                                },
-                                {
-                                    id: 'prop-legacy',
-                                    deal_id: DEAL_ID,
-                                    organization_id: ORG,
-                                    title: 'Proposta Legada',
-                                    content_json: null,
-                                    content: { aiSummary: 'From legacy content' },
-                                    created_at: '2026-11-01T10:00:00Z',
-                                    updated_at: '2026-11-01T11:00:00Z',
-                                },
-                            ],
-                            error: null,
-                        },
-                    ],
-                },
-            });
-
-            const proposals = await ProposalService.fetchProposals(USER, DEAL_ID, ORG);
-            expect(proposals).toHaveLength(2);
-            expect(proposals[0].content).toEqual({ aiSummary: 'From content_json' });
-            expect(proposals[1].content).toEqual({ aiSummary: 'From legacy content' });
-
-            await expect(
-                ProposalService.createProposal(USER, ORG, { title: 'Direta', status: 'sent' }),
-            ).rejects.toThrow('Crie um rascunho antes de emitir a proposta.');
-
-            const dbRpc = setupMockDb({
-                rpc: {
-                    crm_create_proposal_draft: [
-                        {
-                            data: {
-                                id: PROPOSAL_ID,
-                                number: 'PROP-001',
-                                status: 'draft',
-                                organization_id: ORG,
-                                deal_id: DEAL_ID,
-                                content_json: null,
-                                content: { aiSummary: 'Draft fallback' },
-                                created_at: '2026-12-02T10:00:00Z',
-                                updated_at: '2026-12-02T10:00:00Z',
-                            },
-                            error: null,
-                        },
-                    ],
-                    crm_update_proposal_lifecycle: [
-                        {
-                            data: {
-                                id: PROPOSAL_ID,
-                                organization_id: ORG,
-                                deal_id: DEAL_ID,
-                                status: 'sent',
-                                allow_signature: true,
-                                content_json: { aiSummary: 'Lifecycle json' },
-                                created_at: '2026-12-02T10:00:00Z',
-                                updated_at: '2026-12-02T12:00:00Z',
-                                sent_at: '2026-12-02T12:00:00Z',
-                            },
-                            error: null,
-                        },
-                    ],
-                    crm_delete_draft_proposal: [{ data: { success: true, id: PROPOSAL_ID }, error: null }],
-                },
-            });
-
-            const draft = await ProposalService.createProposal(USER, ORG, {
-                dealId: DEAL_ID,
-                title: 'Rascunho',
-                content: { aiSummary: 'Draft fallback' },
-            });
-            expect(draft.content).toEqual({ aiSummary: 'Draft fallback' });
-            expect(draft.dealId).toBe(DEAL_ID);
-
-            const updated = await ProposalService.updateProposal(USER, PROPOSAL_ID, ORG, {
-                status: 'sent',
-                allow_signature: true,
-                title: 'Ignored non-lifecycle field',
-            });
-            expect(updated.status).toBe('sent');
-            expect(updated.content).toEqual({ aiSummary: 'Lifecycle json' });
-            expect(dbRpc.rpcCalls[1].params.p_updates).toEqual({ status: 'sent', allow_signature: true });
-
-            expect(await ProposalService.deleteProposal(USER, PROPOSAL_ID, ORG)).toBe(true);
         });
     });
 });

@@ -1,3 +1,4 @@
+import { useProposalBrand } from './ProposalBrandContext';
 import { proposalDocumentPrimitives, proposalDocumentBand } from '@/design-system/proposal-document-colors';
 import React from 'react';
 
@@ -10,6 +11,7 @@ export function ProposalConfidentialityPage({
     themeAccent?: string;
     layout?: 'portrait' | 'landscape';
 }) {
+    const brand = useProposalBrand();
     const primaryColor = themePrimary || proposalDocumentPrimitives.defaultPrimary;
     const accentColor = themeAccent || proposalDocumentPrimitives.defaultAccent;
     
@@ -49,8 +51,8 @@ export function ProposalConfidentialityPage({
                 {/* Standardized Logo Area */}
                 <div style={{ marginBottom: isLandscape ? '30px' : '60px' }}>
                     <img
-                        src="/assets/logo-infodive.png"
-                        alt="Infodive Logo"
+                        src={brand.logoUrl}
+                        alt={brand.name}
                         style={{ height: '42px' }}
                     />
                 </div>
