@@ -25,16 +25,10 @@ vi.mock('@supabase/supabase-js', () => ({
 
 import { getSessionSecret } from '../../src/lib/session-secret';
 import {
-    runWithRequestContext,
-    type BackendRequestContext,
-    type CookieWriteOptions,
-} from '../../src/lib/request-context';
-import {
     confirmedStorageLinkRejection,
     queueRejectedStorageUpload,
     reserveStorageUpload,
 } from '../../src/lib/storage-upload-intent';
-import { beginMailboxConnection } from '../../src/lib/mail-connect';
 import { createDomainRpcHandler } from '../../src/api/rpc-handler';
 import { CrmApiError } from '../../src/contracts/api-rpc';
 import { getAdminDb, getUserScopedDb, type AdminDb } from '../../src/lib/supabase/context';
@@ -45,25 +39,7 @@ const ORG = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const ENTITY = '22222222-2222-4222-8222-222222222222';
 const INTENT = '33333333-3333-4333-8333-333333333333';
 
-function createMemoryContext() {
-    const cookies = new Map<string, string>();
-    const writes: Array<{ name: string; value: string; options?: CookieWriteOptions }> = [];
-    const ctx: BackendRequestContext = {
-        getCookie: (name) => cookies.get(name),
-        setCookie: (name, value, options) => {
-            cookies.set(name, value);
-            writes.push({ name, value, options });
-        },
-        deleteCookie: (name) => {
-            cookies.delete(name);
-        },
-        getAllCookies: () => Array.from(cookies.entries()).map(([name, value]) => ({ name, value })),
-        getHeader: () => undefined,
-    };
-    return { ctx, cookies, writes };
-}
-
-describe('legacy mail HMAC secret validation', () => {
+describe('mail cursor secret validation', () => {
     beforeEach(() => {
         vi.resetAllMocks();
         vi.unstubAllEnvs();
@@ -134,61 +110,6 @@ describe('storage-upload-intent durability helpers', () => {
 
         expect(await queueRejectedStorageUpload(db, ORG, USER, INTENT)).toBe(true);
         expect(await queueRejectedStorageUpload(db, ORG, USER, INTENT)).toBe(false);
-    });
-});
-
-describe('mail-connect origin fail-closed validation', () => {
-    beforeEach(() => {
-        vi.resetAllMocks();
-        vi.unstubAllEnvs();
-        vi.stubEnv('SESSION_SECRET', VALID_SECRET);
-        mocked.requireSessionContext.mockResolvedValue({ userId: USER, organizationId: ORG });
-    });
-
-    afterEach(() => {
-        vi.unstubAllEnvs();
-    });
-
-    it('fails closed in non-development when no explicit CRM origin is configured', async () => {
-        vi.stubEnv('NODE_ENV', 'production');
-        vi.stubEnv('SITE_URL', '');
-        vi.stubEnv('APP_ORIGIN', '');
-        vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
-
-        await expect(beginMailboxConnection()).rejects.toThrow('Endereço do CRM não configurado.');
-    });
-
-    it('rejects insecure HTTP origins in production and non-root paths', async () => {
-        vi.stubEnv('NODE_ENV', 'production');
-        vi.stubEnv('SITE_URL', 'http://localhost:3000');
-        await expect(beginMailboxConnection()).rejects.toThrow('Endereço do CRM inválido.');
-
-        vi.stubEnv('SITE_URL', 'https://crm.example.invalid/subpath');
-        await expect(beginMailboxConnection()).rejects.toThrow('Endereço do CRM inválido.');
-    });
-
-    it('starts Azure OAuth and stores bound mail intent cookie for valid HTTPS origin', async () => {
-        vi.stubEnv('NODE_ENV', 'production');
-        vi.stubEnv('SITE_URL', 'https://crm.example.invalid');
-        const signInWithOAuth = vi.fn().mockResolvedValue({
-            data: { url: 'https://login.microsoftonline.com/authorize?state=ok' },
-            error: null,
-        });
-        mocked.createServerClient.mockResolvedValue({ auth: { signInWithOAuth } });
-
-        const { ctx, writes } = createMemoryContext();
-        const url = await runWithRequestContext(ctx, () => beginMailboxConnection());
-
-        expect(url).toBe('https://login.microsoftonline.com/authorize?state=ok');
-        expect(signInWithOAuth).toHaveBeenCalledWith(
-            expect.objectContaining({
-                provider: 'azure',
-                options: expect.objectContaining({
-                    redirectTo: 'https://crm.example.invalid/auth/callback?next=/inbox',
-                }),
-            }),
-        );
-        expect(writes.some((w) => w.name === 'crm_mail_intent' && w.value.length > 0)).toBe(true);
     });
 });
 

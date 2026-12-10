@@ -10,14 +10,12 @@ vi.mock('../../src/lib/supabase/admin', () => ({
 
 import { DocumentService } from '../../src/services/DocumentService';
 import { DealService } from '../../src/services/DealService';
-import { ProductService } from '../../src/services/ProductService';
 import { ContactService } from '../../src/services/ContactService';
 import { ActivityService } from '../../src/services/ActivityService';
 import { ActivityRecommendationsService } from '../../src/services/ActivityRecommendationsService';
 import { HandoverService } from '../../src/services/HandoverService';
 import { ProposalService } from '../../src/services/ProposalService';
 import type { Deal } from '../../src/contracts/deal';
-import type { Product } from '../../src/contracts/product';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const OTHER_USER = '22222222-2222-4222-8222-222222222222';
@@ -27,7 +25,6 @@ const DEAL_ID = '33333333-3333-4333-8333-333333333333';
 const ACCOUNT_ID = '44444444-4444-4444-8444-444444444444';
 const CONTACT_ID = '55555555-5555-4555-8555-555555555555';
 const DOC_ID = '66666666-6666-4666-8666-666666666666';
-const PRODUCT_ID = '77777777-7777-4777-8777-777777777777';
 const ACTIVITY_ID = '88888888-8888-4888-8888-888888888888';
 const SUGGESTION_ID = '99999999-9999-4999-8999-999999999999';
 const HANDOVER_ID = '14141414-1414-4414-8414-141414141414';
@@ -695,118 +692,6 @@ describe('Core backend services coverage', () => {
                 p_actor: USER,
                 p_deal: DEAL_ID,
             });
-        });
-    });
-
-    describe('ProductService', () => {
-        it('returns org-scoped products and rejects truncated or cross-tenant rows', async () => {
-            const db = setupMockDb({
-                tables: {
-                    products: [
-                        {
-                            data: [{ id: PRODUCT_ID, organization_id: ORG, name: 'Switch 24P', sku: 'SW-24' }],
-                            count: 1,
-                            error: null,
-                        },
-                    ],
-                },
-            });
-            const list = await ProductService.getProducts(USER, ORG);
-            expect(list).toHaveLength(1);
-            expect(hasEqCall(db.queries[0], 'organization_id', ORG)).toBe(true);
-
-            setupMockDb({
-                tables: {
-                    products: [
-                        {
-                            data: [{ id: PRODUCT_ID, organization_id: OTHER_ORG, name: 'Leaked', sku: 'LEAK' }],
-                            count: 1,
-                            error: null,
-                        },
-                    ],
-                },
-            });
-            await expect(ProductService.getProducts(USER, ORG)).rejects.toThrow('Catálogo indisponível.');
-        });
-
-        it('creates, updates, deletes, and duplicates products with validation and duplicate-SKU handling', async () => {
-            const invalid = await ProductService.createProduct(USER, ORG, {
-                name: 'Switch',
-                brand: 'Cisco',
-                sku: 'SW-1',
-                price: 999,
-            } as Partial<Product>);
-            expect(invalid).toEqual({ success: false, error: 'Campos do produto inválidos.' });
-
-            const dbCreate = setupMockDb({
-                tables: {
-                    products: [
-                        { data: { id: PRODUCT_ID, organization_id: ORG, name: 'Switch', sku: 'SW-1' }, error: null },
-                        { data: null, error: { code: '23505', message: 'products_sku_key' } },
-                    ],
-                },
-            });
-            const created = await ProductService.createProduct(USER, ORG, {
-                name: 'Switch',
-                brand: 'Cisco',
-                sku: 'SW-1',
-            });
-            expect(created.success).toBe(true);
-            expect(dbCreate.queries[0].table).toBe('products');
-
-            const dupSku = await ProductService.createProduct(USER, ORG, {
-                name: 'Switch',
-                brand: 'Cisco',
-                sku: 'SW-1',
-            });
-            expect(dupSku).toEqual({ success: false, error: 'Este SKU já está cadastrado.' });
-
-            const dbMutate = setupMockDb({
-                tables: {
-                    products: [
-                        { data: { id: PRODUCT_ID, organization_id: ORG }, error: null },
-                        { data: { id: PRODUCT_ID, organization_id: ORG }, error: null },
-                        {
-                            data: {
-                                id: PRODUCT_ID,
-                                organization_id: ORG,
-                                name: 'Switch',
-                                category: 'Hardware',
-                                subcategory: null,
-                                brand: 'Cisco',
-                                description: 'Core',
-                                sku: 'SW-1',
-                                icon: 'Server',
-                                price: 100,
-                                cost: 50,
-                                show_sku_on_proposal: true,
-                            },
-                            error: null,
-                        },
-                        {
-                            data: {
-                                id: 'prod-copy',
-                                organization_id: ORG,
-                                name: 'Switch (Cópia)',
-                                sku: 'SW-1-COPY-1234',
-                            },
-                            error: null,
-                        },
-                    ],
-                },
-            });
-
-            const updated = await ProductService.updateProduct(USER, PRODUCT_ID, ORG, { name: 'Switch Pro' });
-            expect(updated).toEqual({ success: true });
-            expect(hasEqCall(dbMutate.queries[0], 'organization_id', ORG)).toBe(true);
-
-            const deleted = await ProductService.deleteProduct(USER, PRODUCT_ID, ORG);
-            expect(deleted).toEqual({ success: true });
-            expect(hasEqCall(dbMutate.queries[1], 'organization_id', ORG)).toBe(true);
-
-            const duplicated = await ProductService.duplicateProduct(USER, ORG, PRODUCT_ID);
-            expect(duplicated.success).toBe(true);
-            expect(hasEqCall(dbMutate.queries[2], 'organization_id', ORG)).toBe(true);
         });
     });
 

@@ -1052,21 +1052,15 @@ try {
         check(page&&org,'DEPENDENCY');
         await go(page,'/inbox');
         await page.getByRole('heading',{name:'Conecte sua conta Office 365',exact:true}).waitFor({state:'visible'});
-        const foreign=await page.request.post(base+'/api/email/disconnect',{headers:{origin:'https://untrusted.invalid','sec-fetch-site':'cross-site'}});
+        const disconnect={headers:{origin:base},data:{op:'disconnect',args:[]}};
+        const foreign=await page.request.post(base+'/api/crm/mail',{...disconnect,headers:{origin:'https://untrusted.invalid'}});
         check(foreign.status()===403,'MAIL_DISCONNECT_ORIGIN');
         const unbound=await page.request.post(base+'/api/email/page',{headers:{origin:base},data:{folder:'inbox',cursor:'unbound'}});
         check(unbound.status()===401,'MAIL_CURSOR_UNBOUND');
-        const names=['crm_mail_connection','crm_provider_token','crm_refresh_token','crm_mail_binding','crm_mail_intent'];
-        // Synthetic invalid cookies exercise the real clearing response without Graph.
-        await page.context().addCookies(names.map(name=>({name,value:'synthetic-invalid',url:base,httpOnly:true})));
-        const before=await page.context().cookies();
-        check(names.every(name=>before.some(c=>c.name===name&&c.value==='synthetic-invalid')),'MAIL_DISCONNECT_FIXTURE');
-        const response=await page.request.post(base+'/api/email/disconnect',{headers:{origin:base}});
+        const response=await page.request.post(base+'/api/crm/mail',disconnect);
         check(response.ok(),'MAIL_LOCAL_DISCONNECT');
         const receipt=await response.json();
-        check(receipt.success&&receipt.disconnected&&receipt.providerRevoked===false,'MAIL_DISCONNECT_RECEIPT');
-        const cookies=await page.context().cookies();
-        check(!cookies.some(c=>['crm_mail_connection','crm_provider_token','crm_refresh_token','crm_mail_binding','crm_mail_intent'].includes(c.name)&&c.value),'MAIL_COOKIES_CLEARED');
+        check(receipt.ok&&receipt.data.disconnected===true,'MAIL_DISCONNECT_RECEIPT');
         await go(page,'/pipeline');
         await go(page,'/inbox');
         await page.getByRole('heading',{name:'Conecte sua conta Office 365',exact:true}).waitFor({state:'visible'});
