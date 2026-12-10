@@ -1,138 +1,95 @@
-import { createAdminClient } from '../lib/supabase/admin';
-import { type Product } from '../contracts/product';
+import { randomUUID } from 'node:crypto';
+import { CrmApiError } from '../contracts/api-rpc';
+import type { Product } from '../contracts/product';
+import type { Permission } from '../contracts/auth';
+import { productCreateSchema, productUpdateSchema, type ProductFields } from '../contracts/catalog';
 import { validateProductMutation } from '../contracts/product-mutation-validation';
-import { requireCompleteCommercialRows } from '../lib/commercial-read-scope';
-import { logOperationalError } from '../lib/operational-telemetry';
+import { withActor, type Actor } from '../db/actor';
+import { canAccessPermission, roleAllowsPermission } from '../domain/permission-matrix';
+import * as repository from '../repositories/catalog-repository';
+import { appendAuditEvent } from '../repositories/audit-events-repository';
 
-export class ProductService {
-    static async getProducts(userId: string, organizationId: string): Promise<Product[]> {
-        const supabase = createAdminClient();
-        const { data, count, error } = await supabase
-            .from('products')
-            .select('*',{count:'exact'})
-            .eq('organization_id', organizationId)
-            .order('name').order('id').limit(1000);
-        const rows=requireCompleteCommercialRows(data as Product[] | null,count,error);
-        if(rows.some(row=>row.organization_id!==organizationId||typeof row.id!=='string')||new Set(rows.map(row=>row.id)).size!==rows.length)
-            throw Error('Catálogo indisponível.');
-        return rows;
-    }
-
-    static async createProduct(userId: string, organizationId: string, product: Partial<Product>) {
-        const payload=validateProductMutation(product,true);
-        if(!payload)return {success:false,error:'Campos do produto inválidos.'};
-        const supabase = createAdminClient();
-        try {
-            const { data, error } = await supabase
-                .from('products')
-                .insert([{...payload,organization_id:organizationId}])
-                .select()
-                .single();
-
-            if (error) throw error;
-            if(!data||typeof data.id!=='string'||data.organization_id!==organizationId)throw Error('Gravação não confirmada.');
-            return { success: true, data };
-        } catch (error: unknown) {
-            const err = error as { code?: string; message?: string };
-            logOperationalError('service.product.create', error);
-            if (err.code === '23505' || err.message?.includes('products_sku_key')) {
-                return { success: false, error: 'Este SKU já está cadastrado.' };
-            }
-            return { success: false, error: 'Não foi possível salvar o produto.' };
-        }
-    }
-
-    static async updateProduct(userId: string, id: string, organizationId: string, updates: Partial<Product>) {
-        const payload=validateProductMutation(updates,false);
-        if(!payload)return {success:false,error:'Campos do produto inválidos.'};
-        const supabase = createAdminClient();
-        try {
-            const { data,error } = await supabase
-                .from('products')
-                .update(payload)
-                .eq('id', id)
-                .eq('organization_id', organizationId)
-                .select('id,organization_id').maybeSingle();
-            if (error) throw error;
-            if(!data||data.id!==id||data.organization_id!==organizationId)throw Error('Gravação não confirmada.');
-
-            return { success: true };
-        } catch (error: unknown) {
-            const err = error as { code?: string; message?: string };
-            logOperationalError('service.product.update', error);
-            if (err.code === '23505' || err.message?.includes('products_sku_key')) {
-                return { success: false, error: 'Este SKU já está cadastrado.' };
-            }
-            return { success: false, error: 'Não foi possível atualizar o produto.' };
-        }
-    }
-
-    static async deleteProduct(userId: string, id: string, organizationId: string) {
-        const supabase = createAdminClient();
-
-        try {
-            const { data,error } = await supabase
-                .from('products')
-                .delete()
-                .eq('id', id)
-                .eq('organization_id', organizationId)
-                .select('id,organization_id').maybeSingle();
-            if (error) throw error;
-            if(!data||data.id!==id||data.organization_id!==organizationId)throw Error('Exclusão não confirmada.');
-
-            return { success: true };
-        } catch (error) {
-            logOperationalError('service.product.delete', error);
-            return { success: false, error: 'Não foi possível excluir o produto.' };
-        }
-    }
-
-    static async duplicateProduct(userId: string, organizationId: string, id: string) {
-        const supabase = createAdminClient();
-
-        try {
-            const { data: original, error: fetchError } = await supabase
-                .from('products')
-                .select('*')
-                .eq('id', id)
-                .eq('organization_id', organizationId)
-                .single();
-
-            if (fetchError) throw fetchError;
-            if (!original||original.id!==id||original.organization_id!==organizationId) throw new Error('Produto não encontrado');
-
-            const newSku = `${original.sku}-COPY-${Date.now().toString().slice(-4)}`;
-            const newProduct = {
-                organization_id: organizationId,
-                name: `${original.name} (Cópia)`,
-                category: original.category,
-                subcategory: original.subcategory,
-                brand: original.brand,
-                description: original.description,
-                sku: newSku,
-                icon: original.icon,
-                price: original.price,
-                cost: original.cost,
-                show_sku_on_proposal: original.show_sku_on_proposal
-            };
-
-            const { data, error: insertError } = await supabase
-                .from('products')
-                .insert([newProduct])
-                .select()
-                .single();
-
-            if (insertError) throw insertError;
-            if(!data||typeof data.id!=='string'||data.organization_id!==organizationId)throw Error('Gravação não confirmada.');
-
-            return { success: true, data };
-        } catch (error: unknown) {
-            const err = error as { code?: string; message?: string };
-            logOperationalError('service.product.duplicate', error);
-            if (err.code === '23505' || err.message?.includes('products_sku_key')) {
-                return { success: false, error: 'Erro ao gerar SKU único para a cópia. Tente novamente.' };
-            }
-            return { success: false, error: 'Não foi possível duplicar o produto.' };
-        }
-    }
+export function productSnapshot(product: Product) {
+    return { name: product.name, sku: product.sku, brand: product.brand, category: product.category,
+        subcategory: product.subcategory ?? null, description: product.description, icon: product.icon ?? null,
+        show_sku_on_proposal: product.show_sku_on_proposal ?? true };
+}
+export function authorizeCatalog(actor: Actor, permission: Permission) {
+    if (!roleAllowsPermission(actor.role, permission)) throw new CrmApiError('CRM_FORBIDDEN');
+}
+export function catalogError(error: unknown): never {
+    const cause = error && typeof error === 'object' && 'cause' in error ? error.cause : error;
+    const code = cause && typeof cause === 'object' && 'code' in cause ? cause.code : undefined;
+    if (code === '23505') throw new CrmApiError('CRM_CONFLICT', 'Este SKU já está cadastrado.');
+    if (code === '23503') throw new CrmApiError('CRM_CONFLICT', 'O produto possui vínculos e não pode ser excluído.');
+    throw error;
+}
+export function createProductService(deps: { runWithActor?: typeof withActor } = {}) {
+    const run = deps.runWithActor ?? withActor;
+    return {
+        async list(actor: Actor) {
+            authorizeCatalog(actor, 'products:read');
+            return run(actor, repository.listCatalogProducts);
+        },
+        async manufacturers(actor: Actor) {
+            authorizeCatalog(actor, 'products:read');
+            const products = await run(actor, repository.listCatalogProducts);
+            return [...new Set(products.map(product => product.brand))].sort().map(name => ({ id: name, name }));
+        },
+        async create(actor: Actor, fields: ProductFields) {
+            authorizeCatalog(actor, 'products:create');
+            const parsed = productCreateSchema.safeParse(fields);
+            if (!parsed.success) throw new CrmApiError('CRM_VALIDATION');
+            const input = validateProductMutation(parsed.data, true)!;
+            try {
+                return await run(actor, async tx => {
+                    await repository.lockCatalog(tx);
+                    if ((await repository.listCatalogProducts(tx)).length >= 1000) throw new CrmApiError('CRM_VALIDATION', 'Limite de 1.000 produtos atingido.');
+                    const product = await repository.insertCatalogProduct(tx, input);
+                    await appendAuditEvent(tx, { action: 'product.created', entity: 'products', entity_id: product.id, before: null, after: productSnapshot(product) });
+                    return { success: true as const, data: product };
+                });
+            } catch (error) { return catalogError(error); }
+        },
+        async update(actor: Actor, id: string, fields: ProductFields) {
+            authorizeCatalog(actor, 'products:edit');
+            const parsed = productUpdateSchema.safeParse(fields);
+            if (!parsed.success) throw new CrmApiError('CRM_VALIDATION');
+            try {
+                return await run(actor, async tx => {
+                    await repository.lockCatalog(tx);
+                    const before = await repository.findCatalogProduct(tx, id);
+                    const after = await repository.updateCatalogProduct(tx, id, validateProductMutation(parsed.data, false)!);
+                    await appendAuditEvent(tx, { action: 'product.updated', entity: 'products', entity_id: id, before: productSnapshot(before), after: productSnapshot(after) });
+                    return { success: true as const };
+                });
+            } catch (error) { return catalogError(error); }
+        },
+        async remove(actor: Actor, id: string) {
+            authorizeCatalog(actor, 'products:delete');
+            try {
+                return await run(actor, async tx => {
+                    await repository.lockCatalog(tx);
+                    const before = await repository.findCatalogProduct(tx, id);
+                    const hasLinks = await repository.productHasCostLinks(tx, id);
+                    if (!canAccessPermission(actor, 'products:delete', { organizationId: before.organization_id, hasLinks }))
+                        throw new CrmApiError('CRM_CONFLICT', 'O produto possui vínculos e não pode ser excluído.');
+                    await repository.removeCatalogProduct(tx, id);
+                    await appendAuditEvent(tx, { action: 'product.deleted', entity: 'products', entity_id: id, before: productSnapshot(before), after: null });
+                    return { success: true as const };
+                });
+            } catch (error) { return catalogError(error); }
+        },
+        async duplicate(actor: Actor, id: string) {
+            authorizeCatalog(actor, 'products:create');
+            return run(actor, async tx => {
+                await repository.lockCatalog(tx);
+                const original = await repository.findCatalogProduct(tx, id);
+                if ((await repository.listCatalogProducts(tx)).length >= 1000) throw new CrmApiError('CRM_VALIDATION', 'Limite de 1.000 produtos atingido.');
+                const product = await repository.insertCatalogProduct(tx, { ...original, name: original.name.slice(0, 492) + ' (Cópia)', sku: original.sku.slice(0, 257) + '-COPY-' + randomUUID() });
+                await appendAuditEvent(tx, { action: 'product.created', entity: 'products', entity_id: product.id, before: null, after: productSnapshot(product) });
+                return { success: true as const, data: product };
+            });
+        },
+    };
 }

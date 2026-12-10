@@ -50,5 +50,5 @@ export async function confirmPriceListAction(
 ): Promise<
     { success: true; id: string; total: number; created: number } | { success: false; error: string }
 > {
-    return callDomainApi(ENDPOINT, 'confirmPriceListAction', [input, expected, requestId]);
+    return callDomainApi(ENDPOINT, 'confirmPriceListAction', [input, expected, requestId], { idempotencyKey: typeof requestId === 'string' ? requestId : undefined });
 }

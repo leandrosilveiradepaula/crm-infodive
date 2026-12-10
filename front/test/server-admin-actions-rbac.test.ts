@@ -32,7 +32,7 @@ vi.mock('@crm/back/services/SettingsService', async (importOriginal) => ({
 vi.mock('next/cache',()=>({revalidatePath:vi.fn()}));
 
 import * as settings from '@crm/back/api/settings';
-import * as priceLists from '@crm/back/services/PriceListService';
+import { handlePriceListsApi } from '@crm/back/api/price-lists';
 import { GET as authMe } from '../src/app/api/auth/me/route';
 
 const ID='11111111-1111-4111-8111-111111111111';
@@ -63,17 +63,28 @@ describe('direct Server Action RBAC, not UI hiding',()=>{
     expect(mocked.createAdminClient).not.toHaveBeenCalled();
   });
 
-  it('denies price-list reads and writes even when the action returns a failure envelope',async ()=>{
-    const reads=[() => priceLists.getPriceLists(), () => priceLists.getPriceListItems(ID), () => priceLists.getSupplierCostReferences(ID)];
-    for (const read of reads) await expect(read()).rejects.toThrow('Forbidden');
-    const attempts=[
-      ()=>priceLists.previewPriceListAction({}),
-      ()=>priceLists.confirmPriceListAction({},[],ID),
+  it('requires a new-database Actor for every price-list RPC before any transaction',async ()=>{
+    vi.stubEnv('SITE_URL', 'http://localhost');
+    const input = { name: 'Lista', manufacturer: 'Marca', fileName: 'lista.csv', currency: 'BRL', allowNew: true,
+      rows: [{ sku: 'SYNTHETIC-1', name: 'Produto', category: 'Hardware', amount: '1.00' }] };
+    const preview = [{ ...input.rows[0], product_id: null, catalog_name: null, disposition: 'create' }];
+    const attempts: Array<[string, unknown[]]> = [
+      ['getPriceLists', []], ['getPriceListItems', [ID]], ['getSupplierCostReferences', [ID]],
+      ['previewPriceListAction', [input]], ['confirmPriceListAction', [input, preview, ID]],
     ];
-    for(const attempt of attempts){
-      const result=await attempt();
-      expect(result).toMatchObject({success:false});
+    try {
+      for(const [op, args] of attempts){
+        const response = await handlePriceListsApi(new Request('http://localhost/api/crm/price-lists', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'http://localhost', 'Idempotency-Key': ID },
+          body: JSON.stringify({ op, args }),
+        }));
+        expect(response.status).toBe(401);
+        expect(await response.json()).toMatchObject({ ok: false, error: { code: 'CRM_UNAUTHENTICATED' } });
+      }
+    } finally {
+      vi.unstubAllEnvs();
     }
+    expect(mocked.withActor).not.toHaveBeenCalled();
     expect(mocked.createAdminClient).not.toHaveBeenCalled();
   });
 
