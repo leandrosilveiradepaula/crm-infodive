@@ -64,10 +64,16 @@ const normalizeCellValue = (value: CellValue): ExcelCell => {
     return String(value);
 };
 
+export interface ExcelLine {
+    /** Row number as shown by the spreadsheet application. */
+    line: number;
+    values: ExcelRow;
+}
+
 /**
- * Parse Excel (.xlsx) file and return rows as 2D array
+ * Parse Excel (.xlsx) file keeping each non-empty row's spreadsheet number
  */
-export const parseExcel = async (file: File): Promise<ExcelRow[]> => {
+export const parseExcelLines = async (file: File): Promise<ExcelLine[]> => {
     if (/\.xls$/i.test(file.name)) {
         throw new Error(LEGACY_XLS_UNSUPPORTED_ERROR);
     }
@@ -86,7 +92,7 @@ export const parseExcel = async (file: File): Promise<ExcelRow[]> => {
         return [];
     }
 
-    const rows: ExcelRow[] = [];
+    const rows: ExcelLine[] = [];
     for (let rowIndex = 1; rowIndex <= firstSheet.rowCount; rowIndex += 1) {
         const row = firstSheet.getRow(rowIndex);
         const colCount = Math.max(row.cellCount, firstSheet.columnCount);
@@ -101,12 +107,18 @@ export const parseExcel = async (file: File): Promise<ExcelRow[]> => {
         }
 
         if (values.length > 0) {
-            rows.push(values);
+            rows.push({ line: rowIndex, values });
         }
     }
 
     return rows;
 };
+
+/**
+ * Parse Excel (.xlsx) file and return rows as 2D array
+ */
+export const parseExcel = async (file: File): Promise<ExcelRow[]> =>
+    (await parseExcelLines(file)).map(row => row.values);
 
 /**
  * Parse CSV file and return rows as 2D array

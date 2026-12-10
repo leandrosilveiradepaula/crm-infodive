@@ -88,6 +88,8 @@ Para verificar: `supabase migration list --linked` ou `select version from supab
 
 > **História 10.3 — Atividades e lembretes:** a migration de Atividades cria `activities` e `activity_reminders` com RLS para `crm_app`. Uma atividade pode ser avulsa ou ter um Lead ou uma Oportunidade, com exclusão do registro pai bloqueada enquanto houver atividade vinculada. O dono original é preservado no arquivamento. Lembretes são avaliados em TypeScript e expiram em 24 horas. A aplicação usa a base nova e deixa de chamar `crm_activity_recommendations` e `crm_resolve_activity_recommendation`.
 
+> **História 6.4 — Importação de cotação:** `0023_quote_item_catalog_link` adiciona a `public.opportunity_items` o `sku` da cotação, a referência opcional `product_id` (FK restritiva, mesma Organização pela política de insert) e `position`, que preserva a ordem das linhas importadas. A operação `importOpportunityItems` aceita até 5.000 linhas com a `revision`, grava as válidas num único lote, devolve as inválidas com o número da linha e o motivo e recalcula o total uma vez. SKU sem correspondência no catálogo vira Item avulso; nenhum Produto é criado. Agentes não aplicam essa migration em banco hospedado.
+
 Só um humano faz isso, numa janela combinada:
 
 1. Backup: `supabase db dump`. Ele não inclui `auth` nem `storage`, e não há PITR no plano atual.

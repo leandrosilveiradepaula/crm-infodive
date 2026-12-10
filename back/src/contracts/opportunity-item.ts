@@ -33,6 +33,8 @@ export type OpportunityItemInput = z.infer<typeof opportunityItemInputSchema>;
 export type OpportunityItemMutation = z.infer<typeof opportunityItemMutationSchema>;
 export interface OpportunityItemRecord extends OpportunityItemInput {
     id: string;
+    sku?: string;
+    product_id?: string;
     /** Effective values in BRL, including any per-item exchange rate. */
     effective_cost_cents: number;
     unit_price_cents: number;
