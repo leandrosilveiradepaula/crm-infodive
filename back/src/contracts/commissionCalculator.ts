@@ -1,6 +1,7 @@
 import type { Deal } from './deal';
 import type { Profile } from './profile';
-import { getRecurringPricingMultiplier } from './dealCalculations';
+import { calculateLegacyCommission } from '../domain/commission';
+import type { CommissionCategory } from './commission-rules';
 
 export interface CommissionResult {
     commission: number;
@@ -18,6 +19,9 @@ export function calculateDealCommission(
     ownerRules: Profile['commission_rules'] | string | null,
     legacyRate: number = 0
 ): CommissionResult {
+    // Legacy parity adapter: removed in Story 9.2 when the front consumes the API.
+    // Story 1.3 freezes sub-cent values, so only this adapter exposes the exact
+    // rational totals as currency numbers; the new domain returns integer cents.
     const deduction = (deal.commission_deduction ?? 21) / 100;
     const products = deal.deal_products || [];
 
@@ -33,64 +37,30 @@ export function calculateDealCommission(
         rules = ownerRules || undefined;
     }
 
-    let lastAppliedRate = 0;
-
-    const totals = products.reduce((acc, p) => {
-        const grossMargin = ((p.unit_price || 0) - (p.cost || 0)) * (p.quantity || 0) * getRecurringPricingMultiplier(p.pricing_model);
-        const netMargin = grossMargin * (1 - deduction);
-
-        // Map Portuguese UI categories to English rule keys
-        const categoryMap: Record<string, string> = {
-            'hardware': 'hardware',
-            'produto': 'hardware',
-            'software': 'software',
-            'licenciamento': 'software',
-            'serviço': 'services',
-            'serviços': 'services'
-        };
-
-        const rawCat = (p.category || 'Hardware').toLowerCase();
-        const ruleKey = categoryMap[rawCat] || 'hardware';
-
-        let rate = 0;
-
-        // 1. Try specific category rule
-        if (rules && rules[ruleKey as keyof NonNullable<Profile['commission_rules']>]) {
-            const rule = rules[ruleKey as keyof NonNullable<Profile['commission_rules']>];
-            const ruleValue = deal.is_new_client
-                ? Number(rule.new)
-                : Number(rule.base);
-
-            if (!isNaN(ruleValue) && ruleValue > 0) {
-                rate = ruleValue;
-            } else if (!isNaN(Number(rule.base)) && Number(rule.base) > 0) {
-                // Fallback to base if 'new' is not set or 0
-                rate = Number(rule.base);
-            }
-        }
-
-        // 2. Try legacy commission_rate from profile
-        if (rate === 0 && legacyRate > 0) {
-            rate = legacyRate;
-        }
-
-        // 3. Fallback default to avoid "Zero" confusion
-        if (rate === 0) {
-            rate = 2.0;
-        }
-
-        lastAppliedRate = rate;
-
-        return {
-            commission: acc.commission + (netMargin * (rate / 100)),
-            netMargin: acc.netMargin + netMargin
-        };
-    }, { commission: 0, netMargin: 0 });
+    const categories: Record<string, CommissionCategory> = {
+        hardware: 'hardware', produto: 'hardware', software: 'software',
+        licenciamento: 'software', 'serviço': 'services', 'serviços': 'services',
+    };
+    const toRate = (value: unknown) => Number(value) > 0 ? Number(value) : 0;
+    const result = calculateLegacyCommission({
+        items: products.map((product) => ({
+            unitPrice: product.unit_price || 0,
+            cost: product.cost || 0,
+            quantity: product.quantity || 0,
+            category: categories[(product.category || 'Hardware').toLowerCase()] || 'hardware',
+            pricingModel: product.pricing_model,
+        })),
+        rules: (['hardware', 'software', 'services'] as const).flatMap((category) => [
+            { category, accountClassification: 'new' as const, rate: toRate(rules?.[category]?.new) },
+            { category, accountClassification: 'base' as const, rate: toRate(rules?.[category]?.base) },
+        ]),
+        accountClassification: deal.is_new_client ? 'new' : 'base',
+        deduction: deal.commission_deduction ?? 21,
+        legacyRate: toRate(legacyRate),
+    });
 
     return {
-        commission: totals.commission,
-        netMargin: totals.netMargin,
-        appliedRate: lastAppliedRate,
+        ...result,
         debug: {
             deduction,
             productsCount: products.length,

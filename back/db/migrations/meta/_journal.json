@@ -92,6 +92,13 @@
       "when": 1796904050953,
       "tag": "0012_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796904796934,
+      "tag": "0013_commission_rules",
+      "breakpoints": true
     }
   ]
 }
