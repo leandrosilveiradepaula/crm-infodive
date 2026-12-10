@@ -72,19 +72,18 @@ export function LeadCard({ lead, canEdit = true, canDelete = true, onEdit, onDel
                         {lead.status}
                     </Badge>
 
-                    {lead.status !== 'Convertido' ? (canEdit && (
+                    {canEdit && (lead.status === 'Novo' || lead.status === 'Qualificado') && (
                         <Button
                             size="sm"
                             variant="outline"
-                            // Story 6.2 will enable conversion against the new database.
-                            disabled
                             className="h-6 rounded-[var(--radius-control)] text-primary border-primary/20 hover:bg-primary hover:text-white text-metadata-ui font-semibold ds-case-default tracking-normal transition-all shadow-none px-2"
                             onClick={() => onConvert(lead)}
                         >
                             <CheckCircle className="h-3 w-3 mr-1" />
                             Converter
                         </Button>
-                    )) : (
+                    )}
+                    {lead.status === 'Convertido' && (
                         <div className="text-foreground text-metadata-ui font-semibold ds-case-default tracking-normal flex items-center bg-success-subtle px-1.5 py-0.5 rounded-[var(--radius-control)] border border-success/20">
                             <CheckCircle className="h-3 w-3 mr-1" />
                             Convertido

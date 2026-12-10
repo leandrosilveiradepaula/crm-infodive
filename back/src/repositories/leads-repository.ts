@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
-import { OPEN_LEAD_STATUSES, type LeadStatus } from '../contracts/lead';
+import { OPEN_LEAD_STATUSES, type LeadConversionReceipt, type LeadStatus } from '../contracts/lead';
 import type { ActorTransaction } from '../db/actor';
 import { leads, profiles, type LeadRow } from '../db/schema';
 import type { NormalizedLeadInsert, NormalizedLeadPatch } from '../domain/lead';
@@ -32,6 +32,7 @@ const leadColumns = {
     state: leads.state,
     created_at: leads.created_at,
     updated_at: leads.updated_at,
+    conversion_receipt: leads.conversion_receipt,
     owner_name: profiles.name,
 };
 
@@ -99,7 +100,7 @@ export async function insertLead(tx: ActorTransaction, values: NormalizedLeadIns
 export async function updateLeadRow(
     tx: ActorTransaction,
     previous: LeadRow,
-    patch: NormalizedLeadPatch,
+    patch: Omit<NormalizedLeadPatch, 'status'> & { status?: LeadStatus; conversion_receipt?: LeadConversionReceipt },
 ): Promise<LeadWithOwner> {
     const [updated] = await tx
         .update(leads)
@@ -108,11 +109,11 @@ export async function updateLeadRow(
         .returning();
     if (!updated) throw new Error('Lead não encontrado ou alteração sem permissão.');
 
-    const changedFields = (Object.keys(patch) as Array<keyof NormalizedLeadPatch>).filter(
+    const changedFields = (Object.keys(patch) as Array<keyof typeof patch>).filter(
         (field) => updated[field] !== previous[field],
     );
     await appendAuditEvent(tx, {
-        action: 'lead.updated',
+        action: patch.conversion_receipt ? 'lead.converted' : 'lead.updated',
         entity: 'leads',
         entity_id: updated.id,
         before: {
@@ -124,6 +125,7 @@ export async function updateLeadRow(
         },
         after: {
             status: updated.status,
+            ...(patch.conversion_receipt ?? {}),
             company: updated.company,
             contact_name: updated.contact_name,
             email: updated.email,

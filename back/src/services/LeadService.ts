@@ -3,16 +3,18 @@ import { CrmApiError } from '../contracts/api-rpc';
 import {
     createLeadInputSchema,
     leadSchema,
+    type LeadConversionInput,
     updateLeadPatchSchema,
     type Lead,
 } from '../contracts/lead';
-import { normalizeCasing, normalizeTaxId, normalizeZip } from '../contracts/string-utils';
+import { normalizeCasing } from '../contracts/string-utils';
 import { ActorUnavailableError, withActor, type Actor, type ActorTransaction } from '../db/actor';
-import { leadHasLinks, normalizeLeadForCreate, normalizeLeadPatch } from '../domain/lead';
+import { isOpenLeadStatus, leadHasLinks, normalizeLeadForCreate, normalizeLeadPatch } from '../domain/lead';
 import { permissionScope, roleAllowsPermission } from '../domain/permission-matrix';
-import { commercialRpcError } from '../lib/commercial-rpc-errors';
 import { requireActorPermission } from '../lib/server-authorization';
-import { createAdminClient } from '../lib/supabase/admin';
+import { insertOpportunity } from '../repositories/opportunities-repository';
+import { createAccountsService } from './AccountService';
+import { createContactsService } from './ContactService';
 import * as repository from '../repositories/leads-repository';
 
 function projectLead(row: repository.LeadWithOwner): Lead {
@@ -91,6 +93,63 @@ export function createLeadsService(deps: { runWithActor?: typeof withActor } = {
             });
         },
 
+        async convert(actor: Actor, tx: ActorTransaction, id: string, input: LeadConversionInput) {
+            const lead = await repository.lockLeadById(tx, id);
+            if (!lead) throw new CrmApiError('CRM_NOT_FOUND', 'Lead não encontrado.');
+            requireActorPermission(actor, 'leads:edit', {
+                organizationId: lead.organization_id,
+                ownerId: lead.owner_id,
+            });
+            if (lead.conversion_receipt) return lead.conversion_receipt;
+            if (!isOpenLeadStatus(lead.status)) {
+                throw new CrmApiError('CRM_CONFLICT', 'Este lead não pode ser convertido.');
+            }
+
+            const reuseTransaction: typeof withActor = (_actor, work) => work(tx);
+            const details = normalizeLeadPatch(input);
+            const account = await createAccountsService({ runWithActor: reuseTransaction }).create(actor, {
+                cnpj: input.cnpj,
+                ie: input.ie ?? undefined,
+                zip: input.zip,
+                street: input.street ?? undefined,
+                number: input.number ?? undefined,
+                complement: input.complement ?? undefined,
+                neighborhood: input.neighborhood ?? undefined,
+                city: input.city ?? undefined,
+                state: input.state ?? undefined,
+                name: lead.company,
+                segment: lead.interest?.slice(0, 120) || 'Novos Negócios',
+                status: 'Ativo',
+            });
+            const contact = await createContactsService({ runWithActor: reuseTransaction }).create(actor, {
+                account_id: account.id,
+                name: lead.contact_name,
+                email: lead.email,
+                mobile_phone: lead.phone ?? undefined,
+                role: 'Contato Comercial',
+                is_primary: true,
+            });
+            requireActorPermission(actor, 'deals:create', {
+                organizationId: lead.organization_id,
+                ownerId: lead.owner_id,
+            });
+            const closeDate = new Date();
+            closeDate.setUTCDate(closeDate.getUTCDate() + 30);
+            const deal = await insertOpportunity(tx, {
+                title: normalizeCasing('Oportunidade: ' + (lead.interest || 'Novos Produtos'), 'title'),
+                company: account.name,
+                account_id: account.id,
+                description: '',
+                stage: 'qualification',
+                value_cents: 0,
+                currency: 'BRL',
+                expected_close_date: closeDate.toISOString().slice(0, 10),
+            }, lead.owner_id);
+            const receipt = { account_id: account.id, contact_id: contact.id, deal_id: deal.id };
+            await repository.updateLeadRow(tx, lead, { ...details, status: 'Convertido', conversion_receipt: receipt });
+            return receipt;
+        },
+
         async delete(actor: Actor, id: unknown): Promise<{ id: string }> {
             if (!roleAllowsPermission(actor.role, 'leads:delete')) throw new CrmApiError('CRM_FORBIDDEN');
             const parsedId = z.uuid().safeParse(id);
@@ -114,27 +173,4 @@ export function createLeadsService(deps: { runWithActor?: typeof withActor } = {
             });
         },
     };
-}
-
-/** Legacy conversion bridge preserved until Story 6.2 migrates lead conversion to the new database. */
-export class LeadService {
-    static async convertLeadToDeal(userId: string, organizationId: string, leadId: string, conversionData: Partial<Lead>) {
-        const supabase = createAdminClient();
-        // Explicit address fields only. Company, contact, financial value and
-        // status are read inside the transaction from the persisted lead.
-        const details = {
-            cnpj: normalizeTaxId(conversionData.cnpj), ie: conversionData.ie ?? null,
-            zip: normalizeZip(conversionData.zip), street: normalizeCasing(conversionData.street, 'address'),
-            number: conversionData.number ?? null, complement: conversionData.complement ?? null,
-            neighborhood: normalizeCasing(conversionData.neighborhood, 'address'),
-            city: normalizeCasing(conversionData.city, 'address'), state: normalizeCasing(conversionData.state, 'address'),
-        };
-        const { data, error } = await supabase.rpc('crm_convert_lead_atomic', {
-            p_org: organizationId, p_actor: userId, p_lead: leadId, p_details: details,
-        });
-        if (error || data?.success !== true || !data.account_id || !data.contact_id || !data.deal_id) {
-            throw new Error(commercialRpcError(error, 'Conversão não confirmada. Recarregue e tente novamente.'));
-        }
-        return data as { success: true; account_id: string; contact_id: string; deal_id: string; replayed: boolean };
-    }
 }

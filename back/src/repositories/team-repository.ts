@@ -8,9 +8,9 @@ const publicColumns = {
     status: profiles.status, last_login_at: profiles.last_login_at,
 };
 
-/** One organization lock serializes team changes and protects the last-admin invariant. */
+/** Serialize team changes without blocking FK checks from in-flight audit and mail requests. */
 export async function lockTeamOrganization(tx: ActorTransaction) {
-    await tx.select({ id: organizations.id }).from(organizations).where(eq(organizations.id, organizationId)).for('update');
+    await tx.select({ id: organizations.id }).from(organizations).where(eq(organizations.id, organizationId)).for('no key update');
 }
 
 export function listTeamMembers(tx: ActorTransaction) {
@@ -20,7 +20,7 @@ export function listTeamMembers(tx: ActorTransaction) {
 
 export function lockTeamMembers(tx: ActorTransaction, ids: string[]) {
     return tx.select(publicColumns).from(profiles).where(and(eq(profiles.organization_id, organizationId), inArray(profiles.id, ids)))
-        .orderBy(profiles.id).for('update');
+        .orderBy(profiles.id).for('no key update');
 }
 
 export async function activeAdminCount(tx: ActorTransaction) {

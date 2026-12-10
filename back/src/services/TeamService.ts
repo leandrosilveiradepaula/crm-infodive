@@ -4,6 +4,7 @@ import { ActorUnavailableError, withActor, type Actor, type ActorTransaction } f
 import { canReceivePortfolio } from '../domain/team-access';
 import { hasDatabaseErrorCode } from '../lib/database-error';
 import { requireActorPermission } from '../lib/server-authorization';
+import { deleteMailAccount, lockMailConnection } from '../repositories/mail-account-repository';
 import { createProfile, updateProfile } from '../repositories/profiles-repository';
 import * as repository from '../repositories/team-repository';
 import { transferPortfolio as defaultTransferPortfolio, type createPortfolioTransfer } from './portfolio-transfer';
@@ -90,6 +91,8 @@ export function createTeamService(deps: { runWithActor?: typeof withActor; trans
             const { id, heirId } = parsed.data;
             if (id === actor.userId) throw new CrmApiError('CRM_VALIDATION', 'Você não pode arquivar o próprio usuário.');
             return runWithActor(actor, async (tx) => {
+                // Mail writes can audit against the profile and organization rows.
+                await lockMailConnection(tx, id);
                 const rows = await lockAndAuthorize(tx, actor, [id, heirId]);
                 const target = rows.find((row) => row.id === id);
                 const heir = rows.find((row) => row.id === heirId);
@@ -100,8 +103,9 @@ export function createTeamService(deps: { runWithActor?: typeof withActor; trans
                 }
                 await preserveActiveAdmin(tx, target, target.role, true);
                 const transfers = await transferPortfolio(tx, { fromProfileId: id, toProfileId: heirId });
+                const mailDisconnected = await deleteMailAccount(tx, id);
                 const member = await updateProfile(tx, id, { name: target.name, email: target.email, role: target.role, status: 'archived' },
-                    { action: 'profile.archived', details: { heir_id: heirId, transfers } });
+                    { action: 'profile.archived', details: { heir_id: heirId, transfers, mail_disconnected: mailDisconnected } });
                 return { member: projectMember(member), transfers };
             });
         },

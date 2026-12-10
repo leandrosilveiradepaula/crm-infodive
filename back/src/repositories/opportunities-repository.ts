@@ -45,11 +45,11 @@ export async function opportunityAccount(tx: ActorTransaction, id: string) {
         .where(and(eq(accounts.organization_id, org), eq(accounts.id, id)));
     return row;
 }
-export async function insertOpportunity(tx: ActorTransaction, values: OpportunityValues): Promise<OpportunityRow> {
+export async function insertOpportunity(tx: ActorTransaction, values: OpportunityValues, ownerId?: string): Promise<OpportunityRow> {
     const result = await tx.execute<OpportunityRow>(sql`INSERT INTO ${opportunities}
-        (title, company, account_id, description, stage, value, currency, expected_close_date)
+        (title, company, account_id, description, stage, value, currency, expected_close_date, owner_id)
         VALUES (${values.title}, ${values.company}, ${values.account_id}, ${values.description}, ${values.stage},
-            ${centsToNumeric(values.value_cents)}::numeric, ${values.currency}, ${values.expected_close_date}) RETURNING *`);
+            ${centsToNumeric(values.value_cents)}::numeric, ${values.currency}, ${values.expected_close_date}, COALESCE(${ownerId ?? null}::uuid, NULLIF(current_setting('app.user_id', true), '')::uuid)) RETURNING *`);
     const row = result.rows[0];
     await auditOpportunity(tx, 'opportunity.created', null, row);
     return row;

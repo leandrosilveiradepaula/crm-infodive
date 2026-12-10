@@ -32,6 +32,7 @@ CREATE POLICY "campaigns_admin_update" ON "campaigns" AS PERMISSIVE FOR UPDATE T
     AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin'));--> statement-breakpoint
 CREATE POLICY "campaigns_admin_delete" ON "campaigns" AS PERMISSIVE FOR DELETE TO "crm_app" USING ("campaigns"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles AS actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid
     AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin'));
+
 --> statement-breakpoint
 ALTER TABLE public.campaigns FORCE ROW LEVEL SECURITY;
 --> statement-breakpoint
