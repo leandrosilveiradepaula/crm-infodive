@@ -49,6 +49,23 @@ function fields(input: Partial<Contract>, create: boolean) {
     return payload;
 }
 
+// The RPC trims only ASCII spaces with PostgreSQL btrim(text).
+function persistedText(value: string) { return value.replace(/^ +| +(?![\s\S])/g, ''); }
+function matchesDraft(contract: Contract, input: Partial<Contract>, create: boolean) {
+    if (input.title !== undefined && (typeof input.title !== 'string' || contract.title !== persistedText(input.title))) return false;
+    if (input.type !== undefined && contract.type !== input.type) return false;
+    // Linked creates take company and amount from the deal, not the submitted fields.
+    if (!(create && input.dealId) && input.company !== undefined &&
+        (typeof input.company !== 'string' || contract.company !== persistedText(input.company))) return false;
+    if (create) {
+        for (const key of ['dealId', 'proposalId'] as const) {
+            const expected = input[key];
+            if (expected !== undefined && contract[key] !== (typeof expected === 'string' ? expected.toLowerCase() : expected)) return false;
+        }
+    }
+    return input.content_json === undefined || contract.content_json?.text === (input.content_json.text ?? '');
+}
+
 export class ContractService {
     static async getWorkspace(userId: string, organizationId: string) {
         const { data, error } = await createAdminClient().rpc('crm_read_contracts',
@@ -88,15 +105,13 @@ export class ContractService {
     }
     static async createContract(userId:string,organizationId:string,contract:Partial<Contract>) {
         const receipt=await this.mutate(userId,organizationId,'create',null,null,fields(contract,true));
-        if(!receipt.contract || receipt.contract.status!=='draft' ||
-            (contract.content_json!==undefined && receipt.contract.content_json?.text!==(contract.content_json.text??'')))
+        if(!receipt.contract || receipt.contract.status!=='draft' || !matchesDraft(receipt.contract,contract,true))
             throw new ContractServiceError('Criação do rascunho não confirmada.');
         return receipt.contract;
     }
     static async updateContract(userId:string,organizationId:string,id:string,version:string,updates:Partial<Contract>) {
         const receipt=await this.mutate(userId,organizationId,'update',id,version,fields(updates,false));
-        if(!receipt.contract || receipt.contract.status!=='draft' ||
-            (updates.content_json!==undefined && receipt.contract.content_json?.text!==(updates.content_json.text??'')))
+        if(!receipt.contract || receipt.contract.status!=='draft' || !matchesDraft(receipt.contract,updates,false))
             throw new ContractServiceError('Atualização do rascunho não confirmada.');
         return receipt.contract;
     }

@@ -44,6 +44,26 @@ function payload(rule:Partial<Automation>) {
     return {name:rule.name,description:rule.description??'',category:rule.category??'custom',
         trigger:rule.trigger,conditions:rule.conditions??[],actions:rule.actions};
 }
+// Compare JSON values as PostgreSQL jsonb does: object key order is immaterial,
+// while array order and all persisted values remain significant.
+function sameJson(left: unknown, right: unknown): boolean {
+    if (left === right) return true;
+    if (Array.isArray(left) || Array.isArray(right))
+        return Array.isArray(left) && Array.isArray(right) && left.length === right.length &&
+            left.every((value, index) => sameJson(value, right[index]));
+    if (!isConfig(left) || !isConfig(right)) return false;
+    const a = left as Record<string, unknown>, b = right as Record<string, unknown>;
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every(key => Object.hasOwn(b, key) && sameJson(a[key], b[key]));
+}
+function matchesDefinition(row: any, fields: unknown): boolean {
+    // Match the JSON actually sent to PostgREST (including omission of undefined).
+    const submitted = JSON.parse(JSON.stringify(fields));
+    return typeof submitted.name === 'string' && row.name === submitted.name.replace(/^ +| +(?![\s\S])/g, '') &&
+        row.description === submitted.description && row.category === submitted.category &&
+        sameJson(row.trigger, submitted.trigger) && sameJson(row.conditions, submitted.conditions) &&
+        sameJson(row.actions, submitted.actions);
+}
 const reasons:Record<string,string>={
     invalid_definition:'Definição incompatível.',activation_actor_inactive:'Responsável pela ativação sem autorização ativa.',
     owner_unavailable:'Oportunidade sem responsável comercial ativo.',
@@ -118,7 +138,8 @@ export class AutomationService {
                 return {success:true as const};
             }
             const automation=mapRule(data.automation,organizationId);
-            if(automation.id!==data.id||(mode==='create'||mode==='update')&&(automation.enabled||automation.runtimeState!=='ready')||
+            if(automation.id!==data.id||(mode==='create'||mode==='update')&&
+                (automation.enabled||automation.runtimeState!=='ready'||!matchesDefinition(data.automation,fields))||
                 mode==='toggle'&&automation.enabled!==(fields as {enabled:boolean}).enabled) throw new AutomationServiceError('Estado da automação não confirmado.');
             return {success:true as const,data:automation};
         }catch(error){
