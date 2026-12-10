@@ -1,7 +1,8 @@
 import type { QuoteItemImport, QuoteItemImportReport } from '@crm/back/contracts/quote-item-import';
 import type { OpportunityItemMutation, OpportunityItemsSnapshot } from '@crm/back/contracts/opportunity-item';
-import type { CreateOpportunityInput, LoseOpportunityInput, OpportunityRecord, OpportunitySnapshot, OpportunityStageDefinition, UpdateOpportunityInput } from '@crm/back/contracts/opportunity';
-import { callDomainApi } from './rpc-client';
+import type { ClosingEvidenceCategory, CreateOpportunityInput, LoseOpportunityInput, OpportunityRecord, OpportunitySnapshot, OpportunityStageDefinition, UpdateOpportunityInput, WinOpportunityInput, WonOpportunity } from '@crm/back/contracts/opportunity';
+import type { PresignedUploadGrant } from '@crm/back/contracts/stored-file';
+import { callDomainApi, RpcClientError } from './rpc-client';
 
 const endpoint = '/api/crm/pipeline';
 export const getOpportunities = (filters: { search?: string; quarters?: string[] } = {}) =>
@@ -12,6 +13,21 @@ export const updateOpportunity = (id: string, input: UpdateOpportunityInput) => 
 export const deleteOpportunity = (id: string, revision: number) => callDomainApi<{ id: string }>(endpoint, 'deleteOpportunity', [id, revision]);
 export const loseOpportunity = (id: string, input: LoseOpportunityInput, idempotencyKey: string) =>
     callDomainApi<OpportunityRecord>(endpoint, 'loseOpportunity', [id, input], { idempotencyKey });
+export const winOpportunity = (id: string, input: WinOpportunityInput, idempotencyKey: string) =>
+    callDomainApi<WonOpportunity>(endpoint, 'winOpportunity', [id, input], { idempotencyKey });
+
+/** Sends the file straight to the private bucket and returns the id the closing refers to. */
+export async function uploadClosingEvidence(dealId: string, file: File, category: ClosingEvidenceCategory) {
+    const grant = await callDomainApi<PresignedUploadGrant>(endpoint, 'requestClosingEvidenceUpload',
+        [dealId, { file_name: file.name, content_type: file.type, size_bytes: file.size, category }]);
+    const sent = await fetch(grant.upload_url, {
+        method: grant.method,
+        headers: { 'Content-Type': grant.required_headers['content-type'] },
+        body: file,
+    }).then(response => response.ok, () => false);
+    if (!sent) throw new RpcClientError('CRM_INTERNAL', 'Não foi possível enviar o arquivo ao armazenamento. Tente novamente.');
+    return callDomainApi<{ id: string }>(endpoint, 'confirmClosingEvidenceUpload', [dealId, grant.file.id]);
+}
 
 export const listOpportunityItems = (id: string) =>
     callDomainApi<OpportunityItemsSnapshot>(endpoint, 'listOpportunityItems', [id]);

@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import type { OrderBillingEntity, OrderStatus } from './sales';
+import { authorizeFileUploadInputSchema } from './stored-file';
 
 export const opportunityStageSchema = z.enum(['qualification', 'proposal', 'negotiation', 'won', 'lost']);
 export const openOpportunityStageSchema = z.enum(['qualification', 'proposal', 'negotiation']);
@@ -54,6 +56,46 @@ export const deleteOpportunityArgsSchema = z.tuple([z.uuid(), z.number().int().p
 
 /** The reason is checked by the service, which answers a missing one with its own message. */
 export const loseOpportunityArgsSchema = z.tuple([z.uuid(), loseOpportunitySchema.extend({ reason: z.string().max(40).optional() })]);
+
+/** Same categories crm_close_deal_atomic accepts (20261129171349_crm_commercial_transactions.sql). */
+export const CLOSING_EVIDENCE_CATEGORIES = [
+    { id: 'email_confirmacao', label: 'E-mail de "De Acordo"' },
+    { id: 'ordem_compra', label: 'Ordem de Compra (PO)' },
+    { id: 'proposta_assinada', label: 'Proposta Assinada' },
+] as const;
+export const closingEvidenceCategorySchema = z.enum(CLOSING_EVIDENCE_CATEGORIES.map((category) => category.id));
+export type ClosingEvidenceCategory = z.infer<typeof closingEvidenceCategorySchema>;
+
+/** "direct": Infodive bills the customer; "indirect": the Distributor does. */
+export const billingTypeSchema = z.enum(['direct', 'indirect']);
+export type BillingType = z.infer<typeof billingTypeSchema>;
+
+export const winOpportunitySchema = z.strictObject({
+    revision: z.number().int().positive(),
+    billing_type: billingTypeSchema,
+    /** Optional so the server can answer everything that is missing at once. */
+    evidence_file_id: z.uuid().optional(),
+});
+export type WinOpportunityInput = z.infer<typeof winOpportunitySchema>;
+export const winOpportunityArgsSchema = z.tuple([z.uuid(), winOpportunitySchema]);
+
+const evidenceFile = authorizeFileUploadInputSchema.pick({ file_name: true, content_type: true, size_bytes: true });
+export const closingEvidenceUploadSchema = evidenceFile.extend({ category: closingEvidenceCategorySchema });
+export type ClosingEvidenceUploadInput = z.input<typeof closingEvidenceUploadSchema>;
+export const requestClosingEvidenceUploadArgsSchema = z.tuple([z.uuid(), closingEvidenceUploadSchema]);
+export const confirmClosingEvidenceUploadArgsSchema = z.tuple([z.uuid(), z.uuid()]);
+
+export interface WonOpportunity {
+    opportunity: OpportunityRecord;
+    orders: Array<{
+        id: string;
+        distributor_id: string | null;
+        billing_entity: OrderBillingEntity;
+        status: OrderStatus;
+        total_cents: number;
+        item_count: number;
+    }>;
+}
 
 export interface OpportunityRecord {
     id: string;

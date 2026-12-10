@@ -6,7 +6,7 @@ import { PipelineClientPage } from '@/app/(dashboard)/pipeline/client-page';
 import { CommandBar } from '@/components/layout/CommandBar';
 import { PipelineSettings } from '@/components/settings/PipelineSettings';
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), stages: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), lose: vi.fn(), accounts: vi.fn(), items: vi.fn(), mutateItems: vi.fn(),
+const mocks = vi.hoisted(() => ({ get: vi.fn(), stages: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), lose: vi.fn(), win: vi.fn(), evidence: vi.fn(), accounts: vi.fn(), items: vi.fn(), mutateItems: vi.fn(),
     permissions: new Set<string>(['deals:read', 'deals:create', 'deals:edit']),
     drop: null as null | ((result: unknown) => void) }));
 vi.mock('@hello-pangea/dnd', async (importOriginal) => {
@@ -17,7 +17,7 @@ vi.mock('@hello-pangea/dnd', async (importOriginal) => {
     } };
 });
 vi.mock('@/api-clients/opportunities', () => ({ getOpportunities: mocks.get, getOpportunityStages: mocks.stages,
-    createOpportunity: mocks.create, updateOpportunity: mocks.update, deleteOpportunity: mocks.remove, loseOpportunity: mocks.lose,
+    createOpportunity: mocks.create, updateOpportunity: mocks.update, deleteOpportunity: mocks.remove, loseOpportunity: mocks.lose, winOpportunity: mocks.win, uploadClosingEvidence: mocks.evidence,
     listOpportunityItems: mocks.items, mutateOpportunityItems: mocks.mutateItems }));
 vi.mock('@/api-clients/customers', () => ({ getAccounts: mocks.accounts }));
 vi.mock('@/api-clients/dashboard', () => ({ searchGlobal: vi.fn() }));
@@ -191,6 +191,68 @@ describe('opportunities on the new database (Story 6.1)', () => {
         expect(await screen.findByRole('menuitem', { name: 'Editar' })).toBeInTheDocument();
         expect(screen.queryByRole('menuitem', { name: 'Marcar como perdida' })).toBeNull();
     });
+    async function openWinDialog(user: ReturnType<typeof userEvent.setup>) {
+        await screen.findByText('Projeto Sintético');
+        await user.click(screen.getByRole('button', { name: 'Ações da oportunidade Projeto Sintético' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Marcar como ganha' }));
+        return screen.findByRole('dialog', { name: 'Ganhar Oportunidade' });
+    }
+    const evidenceFile = () => new File(['synthetic'], 'pedido-sintetico.pdf', { type: 'application/pdf' });
+
+    it('wins an open opportunity: sends the evidence file, the billing type, the revision and an idempotency key (Story 6.5)', async () => {
+        const user = userEvent.setup(); mocks.permissions.add('deals:close');
+        mocks.evidence.mockResolvedValue({ id: '66666666-6666-4666-8666-666666666666' });
+        mocks.win.mockResolvedValue({ opportunity: { ...deal, stage: 'won' }, orders: [] });
+        render(<PipelineClientPage />);
+        const dialog = await openWinDialog(user);
+        await user.selectOptions(within(dialog).getByLabelText('Tipo de faturamento'), 'indirect');
+        await user.selectOptions(within(dialog).getByLabelText('Tipo de evidência'), 'proposta_assinada');
+        const file = evidenceFile();
+        await user.upload(within(dialog).getByLabelText('Arquivo da evidência'), file);
+        await user.click(within(dialog).getByRole('button', { name: 'Confirmar ganho' }));
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ganhar Oportunidade' })).toBeNull());
+        expect(mocks.evidence).toHaveBeenCalledWith(deal.id, file, 'proposta_assinada');
+        expect(mocks.win).toHaveBeenCalledWith(deal.id,
+            { revision: 1, billing_type: 'indirect', evidence_file_id: '66666666-6666-4666-8666-666666666666' }, expect.any(String));
+        await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(2));
+    });
+
+    it('shows what the server says is missing, and a retry reuses the uploaded file and the key (Story 6.5)', async () => {
+        const user = userEvent.setup(); mocks.permissions.add('deals:close');
+        mocks.evidence.mockResolvedValue({ id: '66666666-6666-4666-8666-666666666666' });
+        mocks.win.mockRejectedValue(new Error('Para ganhar a Oportunidade falta: ao menos um Item.'));
+        render(<PipelineClientPage />);
+        const dialog = await openWinDialog(user);
+        await user.selectOptions(within(dialog).getByLabelText('Tipo de faturamento'), 'direct');
+        await user.upload(within(dialog).getByLabelText('Arquivo da evidência'), evidenceFile());
+        await user.click(within(dialog).getByRole('button', { name: 'Confirmar ganho' }));
+        expect(await within(dialog).findByRole('alert')).toHaveTextContent('falta: ao menos um Item');
+        await user.click(within(dialog).getByRole('button', { name: 'Confirmar ganho' }));
+        await waitFor(() => expect(mocks.win).toHaveBeenCalledTimes(2));
+        expect(mocks.evidence).toHaveBeenCalledTimes(1);
+        expect(mocks.win.mock.calls[1]![2]).toBe(mocks.win.mock.calls[0]![2]);
+    });
+
+    it('without a file asks the server, which answers what is missing (Story 6.5)', async () => {
+        const user = userEvent.setup(); mocks.permissions.add('deals:close');
+        mocks.win.mockRejectedValue(new Error('Para ganhar a Oportunidade falta: a Evidência de fechamento.'));
+        render(<PipelineClientPage />);
+        const dialog = await openWinDialog(user);
+        await user.selectOptions(within(dialog).getByLabelText('Tipo de faturamento'), 'direct');
+        await user.click(within(dialog).getByRole('button', { name: 'Confirmar ganho' }));
+        expect(await within(dialog).findByRole('alert')).toHaveTextContent('Evidência de fechamento');
+        expect(mocks.evidence).not.toHaveBeenCalled();
+        expect(mocks.win).toHaveBeenCalledWith(deal.id, { revision: 1, billing_type: 'direct' }, expect.any(String));
+    });
+
+    it('does not offer to win without the permission to close', async () => {
+        const user = userEvent.setup(); render(<PipelineClientPage />);
+        await screen.findByText('Projeto Sintético');
+        await user.click(screen.getByRole('button', { name: 'Ações da oportunidade Projeto Sintético' }));
+        await screen.findByRole('menuitem', { name: 'Editar' });
+        expect(screen.queryByRole('menuitem', { name: 'Marcar como ganha' })).toBeNull();
+    });
+
     it('offers no stage reordering controls in Settings', async () => {
         render(<PipelineSettings />); await screen.findByText('Qualificação · 30%');
         expect(screen.getAllByRole('listitem')).toHaveLength(5);

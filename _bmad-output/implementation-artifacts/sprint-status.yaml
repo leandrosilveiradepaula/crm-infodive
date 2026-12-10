@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-08-2026 12:00
-last_updated: 12-10-2026 19:10
+last_updated: 12-10-2026 19:37
 project: crm-infodive-leandro
 project_key: NOKEY
 tracking_system: file-system
@@ -82,14 +82,14 @@ development_status:
   6-2-conversão-de-lead: done
   6-3-itens-com-preço-calculado-no-servidor: done
   6-4-importação-de-itens-de-cotação: done
-  6-5-ganhar-oportunidade: in-progress
+  6-5-ganhar-oportunidade: done
   6-6-perder-oportunidade: done
   6-7-atividade-automática-ao-criar-ou-mudar-etapa: done
   6-8-valor-único-da-oportunidade-bloqueada-até-a-p2: backlog
   epic-6-retrospective: optional
 
-  epic-7: backlog
-  7-1-editor-de-proposta-na-base-nova: backlog
+  epic-7: in-progress
+  7-1-editor-de-proposta-na-base-nova: in-progress
   7-2-exportação-no-servidor: backlog
   7-3-link-público-seguro: backlog
   7-4-assinatura-pelo-link-público: backlog
@@ -111,7 +111,7 @@ development_status:
   9-4-extrato-de-comissões: backlog
   9-5-metas-por-vendedor: done
   9-6-campanhas: done
-  9-7-planejamento-financeiro-no-back: in-progress
+  9-7-planejamento-financeiro-no-back: done
   epic-9-retrospective: optional
 
   epic-10: in-progress
@@ -120,7 +120,7 @@ development_status:
   10-3-atividades-e-lembretes: done
   10-4-conexão-do-outlook-com-consentimento-separado: done
   10-5-caixa-de-e-mail-no-crm: done
-  10-6-sugestão-de-contatos-pelo-e-mail: backlog
+  10-6-sugestão-de-contatos-pelo-e-mail: in-progress
   epic-10-retrospective: optional
 
   epic-11: backlog

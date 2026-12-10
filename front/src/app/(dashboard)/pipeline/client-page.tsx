@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DragDropContext, Droppable, type DropResult } from '@hello-pangea/dnd';
-import { CalendarDays, ChevronDown, List, Loader2, Pencil, Plus, Sparkles, Trash2, TrendingUp, XCircle } from 'lucide-react';
+import { CalendarDays, ChevronDown, List, Loader2, Pencil, Plus, Sparkles, Trash2, TrendingUp, Trophy, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import type { OpenOpportunityStage, OpportunityLossReason, OpportunityRecord, OpportunitySnapshot, OpportunityStage, OpportunityTotals } from '@crm/back/contracts/opportunity';
 import { deleteOpportunity, getOpportunities, loseOpportunity, updateOpportunity } from '@/api-clients/opportunities';
@@ -11,6 +11,7 @@ import { DealCard } from '@/components/pipeline/DealCard';
 import { DealFormModal } from '@/components/pipeline/DealFormModal';
 import { OpportunityItemsDialog } from '@/components/pipeline/OpportunityItemsDialog';
 import { LostDealModal } from '@/components/pipeline/LostDealModal';
+import { WinOpportunityDialog } from '@/components/pipeline/WinOpportunityDialog';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatsGrid } from '@/components/layout/StatsGrid';
 import { WorkspaceFrame } from '@/components/layout/WorkspaceComposition';
@@ -62,6 +63,7 @@ function PipelineWorkspace() {
     const [losing, setLosing] = useState<OpportunityRecord | null>(null);
     const [lossError, setLossError] = useState('');
     const lossAttempt = useRef<{ payload: string; key: string } | null>(null);
+    const [winning, setWinning] = useState<OpportunityRecord | null>(null);
     const version = useRef(0);
 
     const load = useCallback(async () => {
@@ -134,6 +136,7 @@ function PipelineWorkspace() {
         const entries = [
             can('items:read') && { label: 'Itens', icon: List, onAction: () => setItemsDeal(deal) },
             canEdit && isOpen(deal.stage) && { label: 'Editar', icon: Pencil, onAction: () => edit(deal) },
+            can('deals:close') && isOpen(deal.stage) && { label: 'Marcar como ganha', icon: Trophy, onAction: () => setWinning(deal) },
             can('deals:close') && isOpen(deal.stage) && { label: 'Marcar como perdida', icon: XCircle, onAction: () => { setLossError(''); setLosing(deal); } },
             can('deals:delete') && isOpen(deal.stage) && { label: 'Excluir', destructive: true, icon: Trash2, onAction: () => void remove(deal) },
         ].filter((entry) => !!entry);
@@ -278,10 +281,13 @@ function PipelineWorkspace() {
                 </DragDropContext>
             )}
 
-            <p className="ds-type-metadata text-muted-foreground">Propostas, ganho, comissão e duplicação serão disponibilizados nas próximas atualizações.</p>
+            <p className="ds-type-metadata text-muted-foreground">Propostas, comissão e duplicação serão disponibilizados nas próximas atualizações.</p>
             {itemsDeal && <OpportunityItemsDialog key={itemsDeal.id} deal={itemsDeal}
                 editable={canEdit && isOpen(itemsDeal.stage)} onClose={() => setItemsDeal(null)} onSaved={refresh} />}
             <DealFormModal open={formOpen} onOpenChange={setFormOpen} deal={editing} stages={snapshot.stages} onSaved={refresh} />
+            {winning && <WinOpportunityDialog key={winning.id}
+                deal={snapshot.deals.find((row) => row.id === winning.id) ?? winning}
+                onClose={() => setWinning(null)} onSettled={refresh} />}
             {losing && <LostDealModal key={losing.id} deal={losing} isOpen busy={mutating === losing.id} error={lossError}
                 onClose={() => setLosing(null)}
                 onConfirm={(reason, notes) => void lose(snapshot.deals.find((row) => row.id === losing.id) ?? losing, reason, notes)} />}
