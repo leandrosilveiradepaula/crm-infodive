@@ -16,20 +16,6 @@ export interface CommissionRules {
     services: CommissionRate;
 }
 
-export interface Campaign {
-    id: string;
-    organization_id: string;
-    name: string;
-    description?: string;
-    start_date?: string | null;
-    end_date?: string | null;
-    active: boolean;
-    commission_percent: number;
-    commission_absolute: number;
-    created_at: string;
-    updated_at: string;
-}
-
 export interface Scenario {
     id: string;
     organization_id: string;

@@ -1,4 +1,4 @@
-import type { UserGoalData, Campaign } from './goal';
+import type { UserGoalData } from './goal';
 
 function record(value: unknown): value is Record<string, unknown> {
     return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -32,19 +32,6 @@ export function validateGoalMutation(value: unknown): Partial<UserGoalData> | nu
             })) return null;
     }
     return value as Partial<UserGoalData>;
-}
-
-export function validateCampaignMutation(value: unknown): Partial<Campaign> | null {
-    if (!record(value)) return null;
-    const keys = Object.keys(value);
-    if (!keys.length || keys.some(k => !['name','description','start_date','end_date','active','commission_percent','commission_absolute'].includes(k))) return null;
-    if (Object.hasOwn(value, 'name') && (typeof value.name !== 'string' || !value.name.trim())) return null;
-    if (Object.hasOwn(value, 'active') && typeof value.active !== 'boolean') return null;
-    for (const k of ['commission_percent','commission_absolute']) {
-        if (Object.hasOwn(value,k) && !finiteNonnegative(value[k])) return null;
-    }
-    if (typeof value.commission_percent === 'number' && value.commission_percent > 100) return null;
-    return value as Partial<Campaign>;
 }
 
 export function validateDistributionWeights(weights: unknown, userIds: string[]): weights is { user_id: string; weight: number }[] {

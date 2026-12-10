@@ -31,7 +31,6 @@ const OTHER_USER = '22222222-2222-4222-8222-222222222222';
 const ORG = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const DEAL_ID = '33333333-3333-4333-8333-333333333333';
 const SCENARIO_ID = '12121212-1212-4212-8212-121212121212';
-const CAMPAIGN_ID = '13131313-1313-4313-8313-131313131313';
 
 interface QueryError {
     code?: string;
@@ -227,44 +226,16 @@ describe('Extracted backend services coverage', () => {
             expect(hasEqCall(dbVendor.queries[1], 'id', USER)).toBe(true);
         });
 
-        it('validates and updates user goals and manages campaigns CRUD', async () => {
+        it('validates and updates user goals', async () => {
             const badGoal = await GoalsCommissionsService.updateUserGoals(USER, {
                 monthly_goal: -10,
             } as Partial<UserGoalData>);
             expect(badGoal).toEqual({ success: false, error: 'Campos de metas ou comissões inválidos.' });
 
-            const db = setupMockDb({
-                tables: {
-                    profiles: [{ data: { id: USER }, error: null }],
-                    campaigns: [
-                        { data: [{ id: CAMPAIGN_ID, name: 'Q4 Boost', start_date: '2026-10-01', end_date: '2026-12-31' }], error: null },
-                        { data: null, error: null },
-                        { data: { id: CAMPAIGN_ID }, error: null },
-                        { data: { id: CAMPAIGN_ID }, error: null },
-                    ],
-                },
-            });
+            setupMockDb({ tables: { profiles: [{ data: { id: USER }, error: null }] } });
 
             expect(await GoalsCommissionsService.updateUserGoals(USER, { monthly_goal: 20000 })).toEqual({ success: true });
             expect(mocked.requirePermission).toHaveBeenCalledWith('goals:manage');
-
-            const campaigns = await GoalsCommissionsService.getCampaigns();
-            expect(campaigns).toHaveLength(1);
-            expect(campaigns[0].name).toBe('Q4 Boost');
-
-            const invalidCampaign = await GoalsCommissionsService.createCampaign({ name: 'Bad', commission_percent: 150 });
-            expect(invalidCampaign).toEqual({ success: false, error: 'Campos da campanha inválidos.' });
-
-            expect(
-                await GoalsCommissionsService.createCampaign({
-                    name: 'Q4 Boost',
-                    active: true,
-                    commission_percent: 5,
-                }),
-            ).toEqual({ success: true });
-            expect(await GoalsCommissionsService.updateCampaign(CAMPAIGN_ID, { active: false })).toEqual({ success: true });
-            expect(await GoalsCommissionsService.deleteCampaign(CAMPAIGN_ID)).toEqual({ success: true });
-            expect(hasEqCall(db.queries[4], 'organization_id', ORG)).toBe(true);
         });
 
         it('enforces self-ownership on scenarios CRUD and applies scenarios atomically', async () => {

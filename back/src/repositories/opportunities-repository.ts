@@ -26,6 +26,14 @@ export async function listOpportunities(tx: ActorTransaction, scope: { ownerId?:
             scope.wonOnly ? eq(opportunities.stage, 'won') : undefined))
         .orderBy(desc(opportunities.created_at), desc(opportunities.id));
 }
+/** Won Opportunities as the domain reads them for Campaign progress; RLS still limits a Seller to their own. */
+export async function listWonOpportunities(tx: ActorTransaction, scope: { ownerId?: string }) {
+    const rows = await tx.select({ won_at: opportunities.won_at, currency: opportunities.currency, value: opportunities.value })
+        .from(opportunities).where(and(eq(opportunities.organization_id, org), eq(opportunities.stage, 'won'),
+            scope.ownerId ? eq(opportunities.owner_id, scope.ownerId) : undefined));
+    // deals_close_date_check guarantees won_at on every won row.
+    return rows.map((row) => ({ won_at: row.won_at!, currency: row.currency, value_cents: numericToCents(row.value) }));
+}
 export async function findOpportunity(tx: ActorTransaction, id: string) {
     const [row] = await tx.select().from(opportunities)
         .where(and(eq(opportunities.organization_id, org), eq(opportunities.id, id)));
