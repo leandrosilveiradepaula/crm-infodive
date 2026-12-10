@@ -181,7 +181,6 @@ export const fullyMigratedModules = Object.freeze([
   'front/src/components/pipeline/won-deal/StepOrderReview.tsx',
   'front/src/components/pipeline/won-deal/StepOrderSuccess.tsx',
   'front/src/components/pipeline/won-deal/StepSummary.tsx',
-  'front/src/components/proposals/ProposalExportHiddenPages.tsx',
   'front/src/components/proposals/ViewProposalActionsTab.tsx',
   'front/src/components/proposals/editor/ProposalPreviewPane.tsx',
   'front/src/components/proposals/editor/ProposalSectionEditor.tsx',

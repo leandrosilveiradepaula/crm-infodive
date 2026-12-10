@@ -3,9 +3,8 @@ import { proposalDocumentPrimitives } from '../contracts/proposal-document-color
 import React from 'react';
 import { Page, View, Text, Image } from '@react-pdf/renderer';
 import { PdfColors, type PdfStyles } from './pdfStyles';
-import { isHardware, isService, isSupport } from '../contracts/productClassification';
-import { getSmartProductDescription } from '../contracts/formatProductDescription';
-import type { DealProduct, ProductTechDetail } from '../contracts/deal';
+import { HARDWARE_GROUP_TITLES, hardwareContent, productName, showsSku, specLines } from '../exports/proposal-rules';
+import type { DealProduct } from '../contracts/deal';
 
 interface PdfHardwarePageProps {
     brand: PdfBrand;
@@ -16,50 +15,14 @@ interface PdfHardwarePageProps {
 }
 
 export function PdfHardwarePage({ brand, products, simplifiedProductNames = {}, pdfColors, pdfStyles }: PdfHardwarePageProps) {
-    const hardwareProducts = products.filter(p =>
-        (isHardware(p) || isSupport(p) || isService(p)) && p.is_visible_on_proposal !== false
-    );
-    const deduplicated = hardwareProducts.filter((p, i, self) =>
-        i === self.findIndex(t => t.name === p.name)
-    );
-
-    if (deduplicated.length === 0) return null;
-
-    // Categorize products for the specific lists
-    const hw = deduplicated.filter(p => isHardware(p));
-    const support = deduplicated.filter(p => isSupport(p));
-    const services = deduplicated.filter(p => isService(p));
-
-    // Extract highlighted specs for the summary grid
-    const allHighlightedSpecs: Array<{ label: string; value: string }> = [];
-    deduplicated.forEach(p => {
-        const sourceDetails = p.description || p.tech_details;
-        if (sourceDetails) {
-            try {
-                const parsed = typeof sourceDetails === 'string' ? JSON.parse(sourceDetails) : sourceDetails;
-                if (Array.isArray(parsed)) {
-                    // Collect ALL highlighted items regardless of is_visible_on_proposal
-                    // because if they are marked as highlighted, they SHOULD be in the GRID
-                    parsed.forEach(item => {
-                        if (item.is_highlighted_on_grid && item.grid_label) {
-                            // Avoid duplicates
-                            if (!allHighlightedSpecs.some(s => s.label === item.grid_label)) {
-                                allHighlightedSpecs.push({
-                                    label: item.grid_label || 'Info',
-                                    value: item.description
-                                });
-                            }
-                        }
-                    });
-                }
-            } catch { /* ignore */ }
-        }
-    });
+    const content = hardwareContent(products);
+    if (!content) return null;
+    const { hardware: hw, support, services, highlighted: allHighlightedSpecs } = content;
 
     const renderProductList = (items: DealProduct[], title: string, color: string) => {
         if (items.length === 0) return null;
 
-        const showSkuColumn = items.some(p => p.show_sku_on_proposal !== false && !!p.sku);
+        const showSkuColumn = showsSku(items);
 
         return (
             <View wrap={false} style={{ marginBottom: 20 }}>
@@ -76,7 +39,7 @@ export function PdfHardwarePage({ brand, products, simplifiedProductNames = {}, 
                 </View>
 
                 {/* Technical Summary Grid (The "GRID") specifically for Hardware */}
-                {title === 'Hardware & Infraestrutura' && allHighlightedSpecs.length > 0 && (
+                {title === HARDWARE_GROUP_TITLES.hardware && allHighlightedSpecs.length > 0 && (
                     <View wrap={false} style={{
                         flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12,
                         backgroundColor: proposalDocumentPrimitives.slate100, padding: 10, borderRadius: 10,
@@ -126,7 +89,7 @@ export function PdfHardwarePage({ brand, products, simplifiedProductNames = {}, 
                         {/* Name and Specs */}
                         <View style={{ flex: 1, paddingRight: 10 }}>
                             <Text style={{ fontSize: 11, fontWeight: 'semibold', color: pdfColors.text, marginBottom: 2 }}>
-                                {simplifiedProductNames[product.name] || product.display_name || product.name}
+                                {productName(product, simplifiedProductNames)}
                             </Text>
                             {product.duration && product.duration_unit && (
                                 <Text style={{ fontSize: 9, color: pdfColors.green, fontStyle: 'italic', fontWeight: 'bold', marginBottom: 2 }}>
@@ -136,35 +99,20 @@ export function PdfHardwarePage({ brand, products, simplifiedProductNames = {}, 
 
                             {/* Render Product Specs */}
                             {(() => {
-                                let rawSpecs: ProductTechDetail[] = [];
-                                const sourceDetails = product.description || product.tech_details;
-                                if (sourceDetails) {
-                                    try {
-                                        const parsed = typeof sourceDetails === 'string' ? JSON.parse(sourceDetails) : sourceDetails;
-                                        if (Array.isArray(parsed) && parsed.length > 0) rawSpecs = parsed as ProductTechDetail[];
-                                    } catch {
-                                        // Not valid JSON or array, fallback by lines
-                                        rawSpecs = (String(sourceDetails)).split('\n').filter(l => l.trim().length > 0).map((l, i) => ({ description: l, quantity: 1, unit_price: 0, is_visible_on_proposal: true, id: String(i) }));
-                                    }
-                                }
-
-                                if (rawSpecs.length > 0) {
-                                    const specsLines = getSmartProductDescription(rawSpecs, 1);
-
-                                    if (specsLines.length > 0) {
-                                         return (
-                                            <View style={{ marginTop: 4, paddingLeft: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                                                {specsLines.map((spec, sIdx) => (
-                                                    <View key={sIdx} style={{ flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap' }}>
-                                                        <Text style={{ fontSize: 10, color: pdfColors.primary, marginRight: 3, marginTop: -0.5 }}>{spec.qty}x</Text>
-                                                        <Text style={{ fontSize: 9.5, color: pdfColors.textLight, flex: 1, lineHeight: 1.2 }}>
-                                                            {spec.description}
-                                                        </Text>
-                                                    </View>
-                                                ))}
-                                            </View>
-                                        );
-                                    }
+                                const specsLines = specLines(product);
+                                if (specsLines.length > 0) {
+                                    return (
+                                        <View style={{ marginTop: 4, paddingLeft: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                            {specsLines.map((spec, sIdx) => (
+                                                <View key={sIdx} style={{ flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                                                    <Text style={{ fontSize: 10, color: pdfColors.primary, marginRight: 3, marginTop: -0.5 }}>{spec.qty}x</Text>
+                                                    <Text style={{ fontSize: 9.5, color: pdfColors.textLight, flex: 1, lineHeight: 1.2 }}>
+                                                        {spec.description}
+                                                    </Text>
+                                                </View>
+                                            ))}
+                                        </View>
+                                    );
                                 }
                                 return null;
                             })()}
@@ -214,9 +162,9 @@ export function PdfHardwarePage({ brand, products, simplifiedProductNames = {}, 
 
 
                 {/* Product Lists */}
-                {renderProductList(hw, 'Hardware & Infraestrutura', pdfColors.primary)}
-                {renderProductList(support, 'Suporte & Garantia', pdfColors.accent)}
-                {renderProductList(services, 'Serviços Profissionais', pdfColors.emerald)}
+                {renderProductList(hw, HARDWARE_GROUP_TITLES.hardware, pdfColors.primary)}
+                {renderProductList(support, HARDWARE_GROUP_TITLES.support, pdfColors.accent)}
+                {renderProductList(services, HARDWARE_GROUP_TITLES.services, pdfColors.emerald)}
 
             </View>
 

@@ -1,4 +1,3 @@
-import { Document, Packer } from 'docx';
 import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
 import type { DealProduct, ProductTechDetail } from '@crm/back/contracts/deal';
@@ -38,11 +37,6 @@ import {
     parseProductDetailsList,
     sumBundleSubItemsCost,
 } from '@/utils/productFinancialCalculations';
-import {
-    buildProposalDocxDocument,
-    buildProposalDocxFilename,
-    type DocxProposalInput,
-} from '@/utils/proposalDocxBuilder';
 import { extractNFeMetadata, isValidNFeXML, parseXML } from '@/utils/xmlParser';
 
 const normalizeSpaces = (value: string): string => value.replace(/\u00a0/g, ' ');
@@ -731,114 +725,5 @@ describe('utils/productFinancialCalculations', () => {
         // Invalid exchange rate resets present_in_usd to false
         const clearedUsd = applyDealProductFieldUpdate(standard, 'exchange_rate', 0);
         expect(clearedUsd.present_in_usd).toBe(false);
-    });
-});
-
-describe('utils/proposalDocxBuilder', () => {
-    const baseProposal: DocxProposalInput = {
-        id: 'prop-1',
-        title: 'Modernização Datacenter 2026',
-        number: 'INF-2026-001',
-        company_name: 'Acme Indústria & Comércio S/A',
-        createdAt: '2026-05-10T12:00:00Z',
-        products_json: [
-            makeDealProduct({
-                id: 'hw-1',
-                name: 'ThinkSystem SR650 V3',
-                category: 'Servidores',
-                quantity: 2,
-                unit_price: 45000,
-                cost: 36000,
-                margin: 20,
-                is_visible_on_proposal: true,
-                description: JSON.stringify([
-                    {
-                        id: 'spec-1',
-                        sku: 'CPU-1',
-                        description: '2x Intel Xeon Silver 4416+',
-                        quantity: 2,
-                        unit_price: 8000,
-                        is_visible_on_proposal: true,
-                        is_highlighted_on_grid: true,
-                        grid_label: 'Processamento',
-                    },
-                ]),
-            }),
-            makeDealProduct({
-                id: 'sw-1',
-                name: 'Veeam Data Platform Advanced',
-                category: 'Software',
-                quantity: 1,
-                unit_price: 18000,
-                cost: 14000,
-                margin: 22.22,
-                is_visible_on_proposal: true,
-                pricing_model: 'annual',
-                duration: 12,
-            }),
-        ],
-        content: {
-            activeSections: ['cover', 'overview', 'hardware', 'software', 'investment', 'custom_notes'],
-            aiSummary: 'Projeto completo de modernização de servidores e backup corporativo.',
-            objectives: [
-                {
-                    title: 'Alta Disponibilidade',
-                    description: 'Redundância N+1 para workloads críticos.',
-                },
-            ],
-            editableTexts: {
-                proposalTitle: 'Modernização de Infraestrutura Crítica',
-                customNotesTitle: 'Condições Comerciais',
-                customNotesContent: 'Entrega estimada em 30 dias corridos.',
-            },
-            config: {
-                includeCover: true,
-                includeOverview: true,
-                includeHardware: true,
-                includeSoftware: true,
-                includeInvestment: true,
-                showBillingInfo: true,
-                isPriceStudy: false,
-            },
-        },
-    };
-
-    it('sanitizes proposal DOCX filename using company name or title fallback', () => {
-        expect(buildProposalDocxFilename(baseProposal)).toBe(
-            'Proposta-Infodive-Acme-Ind-stria---Com-rcio-S-A.docx',
-        );
-        expect(
-            buildProposalDocxFilename({ title: 'Projeto Alpha #1' }),
-        ).toBe('Proposta-Infodive-Projeto-Alpha--1.docx');
-    });
-
-    it('builds a valid OOXML Document and packs into a non-empty ZIP buffer without React', async () => {
-        const emptyAssets = {
-            logoBuffer: null,
-            dataCenterBuffer: null,
-            clientLogoBuffer: null,
-        };
-
-        const fullDoc = buildProposalDocxDocument(baseProposal, emptyAssets);
-        expect(fullDoc).toBeInstanceOf(Document);
-
-        const fullBuffer = await Packer.toBuffer(fullDoc);
-        expect(fullBuffer.byteLength).toBeGreaterThan(2000);
-        // ZIP local file header magic signature: PK\x03\x04
-        expect(Array.from(fullBuffer.subarray(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04]);
-
-        const coverOnlyDoc = buildProposalDocxDocument(
-            {
-                ...baseProposal,
-                content: {
-                    ...baseProposal.content,
-                    activeSections: ['cover'],
-                },
-            },
-            emptyAssets,
-        );
-        const coverOnlyBuffer = await Packer.toBuffer(coverOnlyDoc);
-        expect(Array.from(coverOnlyBuffer.subarray(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04]);
-        expect(coverOnlyBuffer.byteLength).toBeLessThan(fullBuffer.byteLength);
     });
 });

@@ -391,7 +391,7 @@ export function ViewDealModal({
                     </aside>
                 </div>
 
-                <DealSubModals controller={controller} distributors={distributors} />
+                <DealSubModals controller={controller} />
             </DetailDialogContent>
         </Dialog>
     );

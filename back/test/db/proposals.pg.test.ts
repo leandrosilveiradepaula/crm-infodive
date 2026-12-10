@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createProposalsApi } from '../../src/api/proposals';
 import { createActorDatabase, type Actor, type ActorTransaction } from '../../src/db/actor';
+import { createAcceptanceTermService } from '../../src/services/AcceptanceTermService';
 import { createOpportunitiesService } from '../../src/services/DealService';
 import { createProposalService } from '../../src/services/ProposalService';
 import { proposalContent } from '../fixtures/proposal';
@@ -139,6 +140,18 @@ describe.skipIf(!pgDsn)('proposals: versions, numbering, ownership and the froze
         const restoring = await service.editor(seller, { deal_id: dealId, proposal_id: proposal.id, version: 1 });
         expect(restoring.proposal).toMatchObject({ id: proposal.id, revision: 2 });
         expect(restoring.content?.editableTexts.proposalTitle).toBe('Synthetic proposal');
+    });
+
+    it('reads the acceptance term from the Opportunity, only for who can see its delivery (Story 7.2)', async () => {
+        const dealId = await dealWithItem();
+        const terms = createAcceptanceTermService({ runWithActor: app.withActor });
+        const sources = await terms.load(seller, dealId);
+        expect(sources).toMatchObject({ dealTitle: 'Synthetic project', customerName: 'Synthetic company', items: [{ name: 'Synthetic server', quantity: 2 }] });
+        expect(sources.technicalLeadName).toMatch(/@example\.invalid$/);
+        await expect(terms.load(otherSeller, dealId)).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });
+        await expect(terms.load(operations, dealId)).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });
+        await ops.query(`UPDATE deals SET stage='won',won_at=now() WHERE id=$1`, [dealId]);
+        expect((await terms.load(operations, dealId)).items).toHaveLength(1);
     });
 
     it('answers the strict contract through the API', async () => {

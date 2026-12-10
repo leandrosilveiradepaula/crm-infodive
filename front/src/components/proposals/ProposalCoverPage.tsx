@@ -2,7 +2,6 @@ import { useProposalBrand } from './ProposalBrandContext';
 import { proposalDocumentPrimitives, proposalDocumentBand } from '@/design-system/proposal-document-colors';
 import React from 'react';
 
-// Using inline styles for jsPDF/modern-screenshot compatibility
 export function ProposalCoverPage({
     dealTitle,
     companyName,

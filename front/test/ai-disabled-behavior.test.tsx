@@ -50,14 +50,6 @@ vi.mock('@/api-clients/theme', () => ({
     getOrganizationTheme: mocks.getOrganizationTheme,
 }));
 
-vi.mock('@/hooks/useProposalPpt', () => ({
-    useProposalPpt: () => ({ generatingPpt: false, handleDownloadPpt: vi.fn() }),
-}));
-
-vi.mock('@/hooks/useProposalDocx', () => ({
-    useProposalDocx: () => ({ generatingDocx: false, handleDownloadDocx: vi.fn() }),
-}));
-
 vi.mock('sonner', () => ({
     toast: {
         success: mocks.toastSuccess,

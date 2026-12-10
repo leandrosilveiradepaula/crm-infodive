@@ -3,9 +3,8 @@ import { proposalDocumentPrimitives } from '../contracts/proposal-document-color
 import React from 'react';
 import { Page, View, Text, Image } from '@react-pdf/renderer';
 import { PdfColors, type PdfStyles } from './pdfStyles';
-import { isSoftware } from '../contracts/productClassification';
-import { getSmartProductDescription } from '../contracts/formatProductDescription';
-import type { DealProduct, ProductTechDetail } from '../contracts/deal';
+import { licenseSpecLines, productName, softwareContent } from '../exports/proposal-rules';
+import type { DealProduct } from '../contracts/deal';
 
 interface PdfSoftwarePageProps {
     brand: PdfBrand;
@@ -18,49 +17,15 @@ interface PdfSoftwarePageProps {
 }
 
 export function PdfSoftwarePage({ brand, products, simplifiedProductNames = {}, softwareHighlights, benefitTiles, pdfColors, pdfStyles }: PdfSoftwarePageProps) {
-    const rawSoftware = products.filter(p => isSoftware(p) && p.is_visible_on_proposal !== false);
-    const softwareProducts = rawSoftware.filter((p, i, self) =>
-        i === self.findIndex(t => t.name === p.name)
-    );
-
-    if (softwareProducts.length === 0) return null;
-
-    const mainSoftware = softwareProducts.reduce((prev, cur) =>
-        (cur.unit_price || 0) > (prev.unit_price || 0) ? cur : prev
-    );
-
-    const tiles = benefitTiles && benefitTiles.length > 0 ? benefitTiles : [
-        { value: '99.99%', label: 'Disponibilidade Garantida' },
-        { value: '50%', label: 'Redução de Custos' },
-        { value: 'Zero', label: 'Tempo de Inatividade' },
-    ];
+    const content = softwareContent(products, softwareHighlights, benefitTiles);
+    if (!content) return null;
+    const { items: softwareProducts, main: mainSoftware, mainSpecs: techSpecs, highlights, tiles } = content;
 
     const tileColors = [
         { bg: proposalDocumentPrimitives.sky50, border: proposalDocumentPrimitives.blue200, text: pdfColors.primary },
         { bg: proposalDocumentPrimitives.red50, border: proposalDocumentPrimitives.red200, text: pdfColors.accent },
         { bg: proposalDocumentPrimitives.green50, border: proposalDocumentPrimitives.green200, text: proposalDocumentPrimitives.green600 },
     ];
-
-    const highlights = softwareHighlights && softwareHighlights.length > 0
-        ? softwareHighlights
-        : [
-            { title: 'Infraestrutura Hiperconvergente (HCI)', value: 'Consolidação de recursos de computação, armazenamento e rede em uma única plataforma, simplificando a gestão e reduzindo custos operacionais.' },
-            { title: 'Automação Inteligente', value: 'Automatização de tarefas de provisionamento, configuração e gerenciamento de recursos, liberando a equipe de TI para atividades estratégicas.' },
-        ];
-
-    // Extract tech specs from main product description
-    let techSpecs: Array<{ description: string; qty: number }> = [];
-    const sourceDetails = mainSoftware?.description || mainSoftware?.tech_details;
-    if (sourceDetails) {
-        try {
-            const parsed = typeof sourceDetails === 'string' ? JSON.parse(sourceDetails) : sourceDetails;
-            if (Array.isArray(parsed) && parsed.length > 0) {
-                techSpecs = getSmartProductDescription(parsed, 1);
-            }
-        } catch {
-            // Not valid JSON, skip
-        }
-    }
 
     return (
         <Page size="A4" style={pdfStyles.page} wrap>
@@ -99,7 +64,7 @@ export function PdfSoftwarePage({ brand, products, simplifiedProductNames = {}, 
                         color: proposalDocumentPrimitives.paperWhite,
                         marginBottom: 16,
                     }}>
-                        {simplifiedProductNames[mainSoftware.name] || mainSoftware.display_name || mainSoftware.name}
+                        {productName(mainSoftware, simplifiedProductNames)}
                     </Text>
 
                     {/* Two-column highlights */}
@@ -253,42 +218,24 @@ export function PdfSoftwarePage({ brand, products, simplifiedProductNames = {}, 
                                 alignItems: 'flex-start',
                             }}>
                                 <View style={{ flex: 1, paddingRight: 10 }}>
-                                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: proposalDocumentPrimitives.gray700, marginBottom: 2 }}>{simplifiedProductNames[p.name] || p.display_name || p.name}</Text>
+                                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: proposalDocumentPrimitives.gray700, marginBottom: 2 }}>{productName(p, simplifiedProductNames)}</Text>
 
                                     {/* Render Product Specs */}
                                     {(() => {
-                                        let rawSpecs: ProductTechDetail[] = [];
-                                        const sd = p.description || p.tech_details;
-                                        if (sd) {
-                                            try {
-                                                const parsed = typeof sd === 'string' ? JSON.parse(sd) : sd;
-                                                if (Array.isArray(parsed) && parsed.length > 0) rawSpecs = parsed as ProductTechDetail[];
-                                            } catch {
-                                                rawSpecs = (String(sd)).split('\n').filter((l: string) => l.trim().length > 0).map((l: string, i: number) => ({ description: l, quantity: 1, unit_price: 0, is_visible_on_proposal: true, id: String(i) }));
-                                            }
-                                        }
-
-                                        if (rawSpecs.length > 0) {
-                                            const specsLines = getSmartProductDescription(rawSpecs, 1).filter(s =>
-                                                !s.description.toLowerCase().includes('capacidade bruta') &&
-                                                !s.description.toLowerCase().includes('capacidade útil') &&
-                                                !s.description.toLowerCase().includes('efetiva')
+                                        const specsLines = licenseSpecLines(p);
+                                        if (specsLines.length > 0) {
+                                            return (
+                                                <View style={{ marginTop: 4, paddingLeft: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                                    {specsLines.map((spec, sIdx) => (
+                                                        <View key={sIdx} style={{ flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                                                            <Text style={{ fontSize: 9, color: proposalDocumentPrimitives.defaultPrimary, marginRight: 3, marginTop: -0.5 }}>{spec.qty}x</Text>
+                                                            <Text style={{ fontSize: 8.5, color: proposalDocumentPrimitives.slate500, flex: 1, lineHeight: 1.2 }}>
+                                                                {spec.description}
+                                                            </Text>
+                                                        </View>
+                                                    ))}
+                                                </View>
                                             );
-
-                                            if (specsLines.length > 0) {
-                                                return (
-                                                    <View style={{ marginTop: 4, paddingLeft: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                                                        {specsLines.map((spec, sIdx) => (
-                                                            <View key={sIdx} style={{ flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap' }}>
-                                                                <Text style={{ fontSize: 9, color: proposalDocumentPrimitives.defaultPrimary, marginRight: 3, marginTop: -0.5 }}>{spec.qty}x</Text>
-                                                                <Text style={{ fontSize: 8.5, color: proposalDocumentPrimitives.slate500, flex: 1, lineHeight: 1.2 }}>
-                                                                    {spec.description}
-                                                                </Text>
-                                                            </View>
-                                                        ))}
-                                                    </View>
-                                                );
-                                            }
                                         }
                                         return null;
                                     })()}
