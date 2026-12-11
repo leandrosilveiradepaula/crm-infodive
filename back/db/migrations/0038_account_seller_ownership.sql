@@ -102,6 +102,8 @@ ALTER POLICY "account_documents_commercial_insert" ON "account_documents" TO crm
                     SELECT 1 FROM public.stored_files AS sf
                     WHERE sf.id = "account_documents"."stored_file_id"
                       AND sf.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid
+                      AND sf.entity_type = 'account' AND sf.entity_id = "account_documents"."account_id"
+                      AND sf.status = 'active'
                 )
                 AND EXISTS (
     SELECT 1 FROM public.accounts parent WHERE parent.id = "account_documents"."account_id"

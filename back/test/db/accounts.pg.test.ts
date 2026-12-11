@@ -450,6 +450,20 @@ describe.skipIf(!pgDsn)('accounts, branches, documents, revision and RBAC (Postg
         });
         expect(blocked).toEqual([0, 0]);
 
+        const proof = await service.requestDocumentUpload(seller, {
+            account_id: account.id, file_name: 'prova.pdf', content_type: 'application/pdf', size_bytes: 10, category: 'outro',
+        });
+        objects.set(proof.file.object_key, { contentType: 'application/pdf', sizeBytes: 10 });
+        const doc = await service.confirmDocumentUpload(seller, { account_id: account.id, file_id: proof.file.id });
+        await expect(service.deleteDocument(buyerSeller, { document_id: doc.id }))
+            .rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        const blockedDocument = await actorDb.withActor(buyerSeller, tx => tx.execute(sql`
+            UPDATE public.account_documents SET deleted_at = now(), deleted_by = ${buyerSeller.userId}
+            WHERE id = ${doc.id} RETURNING id
+        `));
+        expect(blockedDocument.rowCount).toBe(0);
+        await expect(service.deleteDocument(seller, { document_id: doc.id })).resolves.toMatchObject({ deleted: true });
+
         const assigned = await service.transfer(admin, { id: unassigned.id, revision: unassigned.revision, seller_id: buyerSeller.userId });
         expect(assigned).toMatchObject({ responsible_seller_id: buyerSeller.userId, revision: unassigned.revision + 1 });
         await expect(service.update(buyerSeller, { ...toUpdatePayload(assigned), name: 'Atribuída' }))

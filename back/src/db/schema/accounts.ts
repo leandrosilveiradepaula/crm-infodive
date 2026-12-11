@@ -271,6 +271,8 @@ export const accountDocuments = pgTable(
                     SELECT 1 FROM public.stored_files AS sf
                     WHERE sf.id = ${table.stored_file_id}
                       AND sf.organization_id = ${currentOrganizationId}
+                      AND sf.entity_type = 'account' AND sf.entity_id = ${table.account_id}
+                      AND sf.status = 'active'
                 )
                 AND ${canWriteAccountChild(table.account_id)}`,
         }),
