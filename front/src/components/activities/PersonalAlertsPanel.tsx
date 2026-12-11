@@ -65,7 +65,7 @@ function SellerReminders() {
             <form onSubmit={submit} className="flex flex-wrap gap-2">
                 <Input aria-label="Lembrete" required value={title} onChange={(e) => setTitle(e.target.value)} className="max-w-xs" />
                 <Input aria-label="Data do lembrete" type="date" required value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="max-w-40" />
-                <NativeSelect aria-label="Conta ou Oportunidade" required value={target} onChange={(e) => setTarget(e.target.value)}>
+                <NativeSelect aria-label="Conta ou Oportunidade" className="ds-type-control h-[var(--ds-control-height-default)] rounded-[var(--radius-control)] border border-input bg-surface-raised px-[var(--ds-control-padding-field)]" required value={target} onChange={(e) => setTarget(e.target.value)}>
                     <option value="">Vincular a…</option>
                     {(links.accounts ?? []).map((a) => <option key={a.id} value={`account:${a.id}`}>Conta: {a.title}</option>)}
                     {links.opportunities.map((o) => <option key={o.id} value={`deal:${o.id}`}>Oportunidade: {o.title}</option>)}
@@ -113,7 +113,7 @@ function AdminMonitoring() {
         <section aria-label="Monitoramento de Vendedores" className="space-y-3">
             <Typography variant="sectionTitle">Monitoramento de Vendedores</Typography>
             <form onSubmit={submit} className="flex flex-wrap gap-2">
-                <NativeSelect aria-label="Vendedor" required value={sellerId} onChange={(e) => setSellerId(e.target.value)}>
+                <NativeSelect aria-label="Vendedor" className="ds-type-control h-[var(--ds-control-height-default)] rounded-[var(--radius-control)] border border-input bg-surface-raised px-[var(--ds-control-padding-field)]" required value={sellerId} onChange={(e) => setSellerId(e.target.value)}>
                     <option value="">Vendedor…</option>
                     {(data?.sellers ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </NativeSelect>
