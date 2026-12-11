@@ -1,7 +1,11 @@
-ALTER TABLE "accounts" ADD COLUMN "responsible_seller_id" uuid;--> statement-breakpoint
-ALTER TABLE "accounts" ADD CONSTRAINT "accounts_responsible_seller_id_profiles_id_fk" FOREIGN KEY ("responsible_seller_id") REFERENCES "public"."profiles"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "accounts_org_seller_idx" ON "accounts" USING btree ("organization_id","responsible_seller_id");--> statement-breakpoint
-ALTER TABLE "accounts" ADD CONSTRAINT "accounts_client_seller_check" CHECK ("accounts"."responsible_seller_id" IS NULL OR "accounts"."relationship_type" = 'Cliente');--> statement-breakpoint
+ALTER TABLE "accounts" ADD COLUMN "responsible_seller_id" uuid;
+--> statement-breakpoint
+ALTER TABLE "accounts" ADD CONSTRAINT "accounts_responsible_seller_id_profiles_id_fk" FOREIGN KEY ("responsible_seller_id") REFERENCES "public"."profiles"("id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+CREATE INDEX "accounts_org_seller_idx" ON "accounts" USING btree ("organization_id","responsible_seller_id");
+--> statement-breakpoint
+ALTER TABLE "accounts" ADD CONSTRAINT "accounts_client_seller_check" CHECK ("accounts"."responsible_seller_id" IS NULL OR "accounts"."relationship_type" = 'Cliente');
+--> statement-breakpoint
 ALTER POLICY "account_branches_commercial_insert" ON "account_branches" TO crm_app WITH CHECK ("account_branches"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid
                 AND EXISTS (
                     SELECT 1 FROM public.accounts AS parent
@@ -23,7 +27,8 @@ ALTER POLICY "account_branches_commercial_insert" ON "account_branches" TO crm_a
       AND actor.status = 'active'
       AND actor.role IN ('vendedor')
 ) AND parent.responsible_seller_id = NULLIF(current_setting('app.user_id', true), '')::uuid))
-));--> statement-breakpoint
+));
+--> statement-breakpoint
 ALTER POLICY "account_branches_actor_update" ON "account_branches" TO crm_app USING ("account_branches"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND (EXISTS (
     SELECT 1 FROM public.accounts parent WHERE parent.id = "account_branches"."account_id"
       AND parent.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND (EXISTS (
@@ -72,7 +77,8 @@ ALTER POLICY "account_branches_actor_update" ON "account_branches" TO crm_app US
       AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid
       AND actor.status = 'active'
       AND actor.role IN ('operacoes')
-)));--> statement-breakpoint
+)));
+--> statement-breakpoint
 ALTER POLICY "account_branches_commercial_delete" ON "account_branches" TO crm_app USING ("account_branches"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (
     SELECT 1 FROM public.accounts parent WHERE parent.id = "account_branches"."account_id"
       AND parent.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND (EXISTS (
@@ -88,7 +94,8 @@ ALTER POLICY "account_branches_commercial_delete" ON "account_branches" TO crm_a
       AND actor.status = 'active'
       AND actor.role IN ('vendedor')
 ) AND parent.responsible_seller_id = NULLIF(current_setting('app.user_id', true), '')::uuid))
-));--> statement-breakpoint
+));
+--> statement-breakpoint
 ALTER POLICY "account_documents_commercial_insert" ON "account_documents" TO crm_app WITH CHECK ("account_documents"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid
                 AND "account_documents"."uploaded_by" = NULLIF(current_setting('app.user_id', true), '')::uuid
                 AND "account_documents"."deleted_at" IS NULL
@@ -120,7 +127,8 @@ ALTER POLICY "account_documents_commercial_insert" ON "account_documents" TO crm
       AND actor.status = 'active'
       AND actor.role IN ('vendedor')
 ) AND parent.responsible_seller_id = NULLIF(current_setting('app.user_id', true), '')::uuid))
-));--> statement-breakpoint
+));
+--> statement-breakpoint
 ALTER POLICY "account_documents_admin_update" ON "account_documents" TO crm_app USING ("account_documents"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (
     SELECT 1 FROM public.accounts parent WHERE parent.id = "account_documents"."account_id"
       AND parent.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND (EXISTS (
@@ -153,7 +161,8 @@ ALTER POLICY "account_documents_admin_update" ON "account_documents" TO crm_app 
       AND actor.status = 'active'
       AND actor.role IN ('vendedor')
 ) AND parent.responsible_seller_id = NULLIF(current_setting('app.user_id', true), '')::uuid))
-));--> statement-breakpoint
+));
+--> statement-breakpoint
 ALTER POLICY "accounts_commercial_insert" ON "accounts" TO crm_app WITH CHECK ("accounts"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND (
                 (EXISTS (
     SELECT 1 FROM public.profiles AS actor
@@ -170,7 +179,8 @@ ALTER POLICY "accounts_commercial_insert" ON "accounts" TO crm_app WITH CHECK ("
       AND actor.role IN ('vendedor')
 ) AND "accounts"."responsible_seller_id" IS NOT DISTINCT FROM
                     CASE WHEN "accounts"."relationship_type" = 'Cliente' THEN NULLIF(current_setting('app.user_id', true), '')::uuid END)
-            ));--> statement-breakpoint
+            ));
+--> statement-breakpoint
 ALTER POLICY "accounts_actor_update" ON "accounts" TO crm_app USING ("accounts"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND ((EXISTS (
     SELECT 1 FROM public.profiles AS actor
     WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid
@@ -207,7 +217,8 @@ ALTER POLICY "accounts_actor_update" ON "accounts" TO crm_app USING ("accounts".
       AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid
       AND actor.status = 'active'
       AND actor.role IN ('vendedor')
-)));--> statement-breakpoint
+)));
+--> statement-breakpoint
 ALTER POLICY "contacts_commercial_insert" ON "contacts" TO crm_app WITH CHECK ("contacts"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (
     SELECT 1 FROM public.accounts parent WHERE parent.id = "contacts"."account_id"
       AND parent.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND (EXISTS (
@@ -223,7 +234,8 @@ ALTER POLICY "contacts_commercial_insert" ON "contacts" TO crm_app WITH CHECK ("
       AND actor.status = 'active'
       AND actor.role IN ('vendedor')
 ) AND parent.responsible_seller_id = NULLIF(current_setting('app.user_id', true), '')::uuid))
-));--> statement-breakpoint
+));
+--> statement-breakpoint
 ALTER POLICY "contacts_commercial_update" ON "contacts" TO crm_app USING ("contacts"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (
     SELECT 1 FROM public.accounts parent WHERE parent.id = "contacts"."account_id"
       AND parent.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND (EXISTS (
@@ -254,25 +266,17 @@ ALTER POLICY "contacts_commercial_update" ON "contacts" TO crm_app USING ("conta
       AND actor.status = 'active'
       AND actor.role IN ('vendedor')
 ) AND parent.responsible_seller_id = NULLIF(current_setting('app.user_id', true), '')::uuid))
-));--> statement-breakpoint
-ALTER POLICY "deals_role_read" ON "deals" TO crm_app USING ("deals"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid
-    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin') OR (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid
-    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'vendedor') AND "deals"."owner_id" = NULLIF(current_setting('app.user_id', true), '')::uuid)) OR (pg_trigger_depth() > 0 AND "deals"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid
-        AND "deals"."account_id" = NULLIF(current_setting('app.account_transfer_id', true), '')::uuid
-        AND "deals"."owner_id" = NULLIF(current_setting('app.account_transfer_seller', true), '')::uuid
-        AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid
-    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'vendedor') AND "deals"."stage" IN ('qualification','proposal','negotiation')) OR ("deals"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid
-    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'operacoes') AND "deals"."stage" = 'won'));--> statement-breakpoint
+));
+--> statement-breakpoint
 ALTER POLICY "deals_commercial_update" ON "deals" TO crm_app USING ("deals"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid
     AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin') OR (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid
     AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'vendedor') AND "deals"."owner_id" = NULLIF(current_setting('app.user_id', true), '')::uuid))) WITH CHECK (("deals"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid
     AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin') OR (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid
-    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'vendedor') AND "deals"."owner_id" = NULLIF(current_setting('app.user_id', true), '')::uuid)) OR (pg_trigger_depth() > 0 AND "deals"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid
-        AND "deals"."account_id" = NULLIF(current_setting('app.account_transfer_id', true), '')::uuid
-        AND "deals"."owner_id" = NULLIF(current_setting('app.account_transfer_seller', true), '')::uuid
-        AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid
-    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'vendedor') AND "deals"."stage" IN ('qualification','proposal','negotiation'))) AND EXISTS (SELECT 1 FROM public.profiles owner WHERE owner.id = "deals"."owner_id" AND owner.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)
-        AND ("deals"."account_id" IS NULL OR EXISTS (SELECT 1 FROM public.accounts account WHERE account.id = "deals"."account_id" AND account.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)) AND ("deals"."stage" <> 'won' OR num_nonnulls("deals"."closing_evidence_file_id", "deals"."closing_evidence_proposal_id") = 1));--> statement-breakpoint
+    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'vendedor') AND "deals"."owner_id" = NULLIF(current_setting('app.user_id', true), '')::uuid)) OR ("deals"."stage" IN ('qualification','proposal','negotiation') AND EXISTS (
+        SELECT 1 FROM public.accounts transfer_account WHERE transfer_account.id = "deals"."account_id"
+            AND transfer_account.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND transfer_account.responsible_seller_id = "deals"."owner_id"))) AND EXISTS (SELECT 1 FROM public.profiles owner WHERE owner.id = "deals"."owner_id" AND owner.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)
+        AND ("deals"."account_id" IS NULL OR EXISTS (SELECT 1 FROM public.accounts account WHERE account.id = "deals"."account_id" AND account.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)) AND ("deals"."stage" <> 'won' OR num_nonnulls("deals"."closing_evidence_file_id", "deals"."closing_evidence_proposal_id") = 1));
+--> statement-breakpoint
 ALTER POLICY "stored_files_actor_insert" ON "stored_files" TO crm_app WITH CHECK ("stored_files"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid
                 AND ("stored_files"."entity_type" <> 'account' OR EXISTS (
     SELECT 1 FROM public.accounts parent WHERE parent.id = "stored_files"."entity_id"
@@ -299,7 +303,8 @@ ALTER POLICY "stored_files_actor_insert" ON "stored_files" TO crm_app WITH CHECK
                     WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid
                       AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid
                       AND actor.status = 'active'
-                ));--> statement-breakpoint
+                ));
+--> statement-breakpoint
 ALTER POLICY "stored_files_actor_update" ON "stored_files" TO crm_app USING ("stored_files"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid
                 AND ("stored_files"."entity_type" <> 'account' OR EXISTS (
     SELECT 1 FROM public.accounts parent WHERE parent.id = "stored_files"."entity_id"
@@ -384,7 +389,6 @@ LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
 DECLARE
     actor_id uuid := NULLIF(current_setting('app.user_id', true), '')::uuid;
     actor_role text;
-    moved integer := 0;
 BEGIN
     IF current_user <> 'crm_app' OR NEW.responsible_seller_id IS NOT DISTINCT FROM OLD.responsible_seller_id THEN
         RETURN NEW;
@@ -407,24 +411,8 @@ BEGIN
         RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'CRM_VALIDATION';
     END IF;
 
-    IF OLD.responsible_seller_id IS NOT NULL THEN
-        PERFORM set_config('app.account_transfer_id', OLD.id::text, true);
-        PERFORM set_config('app.account_transfer_seller', NEW.responsible_seller_id::text, true);
-        UPDATE public.deals
-        SET owner_id = NEW.responsible_seller_id, revision = revision + 1, updated_at = now()
-        WHERE organization_id = OLD.organization_id AND account_id = OLD.id
-          AND owner_id = OLD.responsible_seller_id AND stage IN ('qualification', 'proposal', 'negotiation');
-        GET DIAGNOSTICS moved = ROW_COUNT;
-        PERFORM set_config('app.account_transfer_id', '', true);
-        PERFORM set_config('app.account_transfer_seller', '', true);
-    END IF;
-
     NEW.revision := OLD.revision + 1;
     NEW.updated_at := now();
-    INSERT INTO public.audit_events (action, entity, entity_id, "before", "after")
-    VALUES ('account.seller_transferred', 'accounts', OLD.id,
-        jsonb_build_object('responsible_seller_id', OLD.responsible_seller_id),
-        jsonb_build_object('responsible_seller_id', NEW.responsible_seller_id, 'open_opportunities_transferred', moved));
 
     RETURN NEW;
 END;

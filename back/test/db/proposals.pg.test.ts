@@ -143,6 +143,11 @@ describe.skipIf(!pgDsn)('proposals: versions, numbering, ownership and the froze
         expect(new Map(rows.rows.map(row => [row.id, row.owner_id]))).toEqual(new Map([
             [openId, otherSeller.userId], [wonId, seller.userId], [lostId, seller.userId], [thirdPartyId, admin.userId],
         ]));
+        // The new responsible seller cannot reach another seller's Opportunity outside the transfer.
+        const stillAId = await dealWithItem(seller, account.id);
+        const grabbed = await app.withActor(otherSeller, async tx => (await tx.execute(sql`UPDATE public.deals
+            SET owner_id = ${otherSeller.userId} WHERE id = ${stillAId}`)).rowCount);
+        expect(grabbed).toBe(0);
         const event = await fixtures.query('SELECT actor_id, "after" FROM audit_events WHERE entity_id=$1 AND action=$2',
             [account.id, 'account.seller_transferred']);
         expect(event.rows).toEqual([{ actor_id: seller.userId, after: {

@@ -46,7 +46,9 @@ import {
     updateAccountFull,
     type AccountLinkChecker,
 } from '../repositories/accounts-repository';
+import { appendAuditEvent } from '../repositories/audit-events-repository';
 import { insertContact, listContacts } from '../repositories/contacts-repository';
+import { transferAccountOpportunities } from '../repositories/opportunities-repository';
 import { createS3StorageBucketRepository, type StorageBucketPort } from '../repositories/storage-bucket-repository';
 import { createDatabaseStoredFilesStore } from '../repositories/stored-files-repository';
 import { createFileStorageService } from './FileStorageService';
@@ -505,7 +507,18 @@ export function createAccountsService(deps: {
             if (account.relationship_type !== 'Cliente') {
                 throw new CrmApiError('CRM_VALIDATION', 'Somente Contas cliente podem ter um vendedor responsável.');
             }
-            if (account.responsible_seller_id !== seller_id) await setAccountSeller(tx, id, seller_id, revision);
+            if (account.responsible_seller_id !== seller_id) {
+                await setAccountSeller(tx, id, seller_id, revision);
+                const previous = account.responsible_seller_id;
+                const moved = previous
+                    ? await transferAccountOpportunities(tx, id, { fromProfileId: previous, toProfileId: seller_id })
+                    : 0;
+                await appendAuditEvent(tx, {
+                    action: 'account.seller_transferred', entity: 'accounts', entity_id: id,
+                    before: { responsible_seller_id: previous },
+                    after: { responsible_seller_id: seller_id, open_opportunities_transferred: moved },
+                });
+            }
             const saved = await findAccountById(tx, id);
             if (!saved) throw new CrmApiError('CRM_NOT_FOUND', 'Conta não encontrada.');
             return saved;

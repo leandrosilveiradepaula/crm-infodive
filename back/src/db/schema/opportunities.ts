@@ -45,11 +45,10 @@ export const opportunities = pgTable('deals', {
 // The return type is written out: the foreign key to proposals, which refers back here, would make it circular.
 }, (table): PgTableExtraConfigValue[] => {
     const commercial = sql`${table.organization_id} = ${org} AND (${admin} OR (${seller} AND ${table.owner_id} = ${user}))`;
-    // Normal deal writes keep their own scope. This applies only inside the account transfer trigger.
-    const accountTransfer = sql`pg_trigger_depth() > 0 AND ${table.organization_id} = ${org}
-        AND ${table.account_id} = NULLIF(current_setting('app.account_transfer_id', true), '')::uuid
-        AND ${table.owner_id} = NULLIF(current_setting('app.account_transfer_seller', true), '')::uuid
-        AND ${seller} AND ${table.stage} IN ('qualification','proposal','negotiation')`;
+    // A seller may hand an open deal to the Account's current responsible seller (portfolio transfer).
+    const toAccountSeller = sql`${table.stage} IN ('qualification','proposal','negotiation') AND EXISTS (
+        SELECT 1 FROM public.accounts transfer_account WHERE transfer_account.id = ${table.account_id}
+            AND transfer_account.organization_id = ${org} AND transfer_account.responsible_seller_id = ${table.owner_id})`;
     const relations = sql`EXISTS (SELECT 1 FROM public.profiles owner WHERE owner.id = ${table.owner_id} AND owner.organization_id = ${org})
         AND (${table.account_id} IS NULL OR EXISTS (SELECT 1 FROM public.accounts account WHERE account.id = ${table.account_id} AND account.organization_id = ${org}))`;
     return [
@@ -77,10 +76,10 @@ export const opportunities = pgTable('deals', {
         check('deals_closing_check', sql`(${table.billing_type} IS NULL) = (num_nonnulls(${table.closing_evidence_file_id}, ${table.closing_evidence_proposal_id}) = 0)
             AND num_nonnulls(${table.closing_evidence_file_id}, ${table.closing_evidence_proposal_id}) <= 1
             AND (${table.billing_type} IS NULL OR ${table.stage} = 'won')`),
-        pgPolicy('deals_role_read', { for: 'select', to: app, using: sql`${commercial} OR (${accountTransfer}) OR (${table.organization_id} = ${org} AND ${operations} AND ${table.stage} = 'won')` }),
+        pgPolicy('deals_role_read', { for: 'select', to: app, using: sql`${commercial} OR (${table.organization_id} = ${org} AND ${operations} AND ${table.stage} = 'won')` }),
         pgPolicy('deals_commercial_insert', { for: 'insert', to: app, withCheck: sql`${commercial} AND ${relations} AND ${table.stage} IN ('qualification','proposal','negotiation')` }),
         pgPolicy('deals_commercial_update', { for: 'update', to: app, using: commercial,
-            withCheck: sql`(${commercial} OR (${accountTransfer})) AND ${relations} AND (${table.stage} <> 'won' OR num_nonnulls(${table.closing_evidence_file_id}, ${table.closing_evidence_proposal_id}) = 1)` }),
+            withCheck: sql`(${commercial} OR (${toAccountSeller})) AND ${relations} AND (${table.stage} <> 'won' OR num_nonnulls(${table.closing_evidence_file_id}, ${table.closing_evidence_proposal_id}) = 1)` }),
         pgPolicy('deals_admin_delete', { for: 'delete', to: app, using: sql`${table.organization_id} = ${org} AND ${admin} AND ${table.stage} IN ('qualification','proposal','negotiation')` }),
     ];
 });
