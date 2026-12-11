@@ -5,7 +5,7 @@ import { requireRequestActor } from '../lib/request-actor';
 import { withActor, type Actor, type ActorTransaction } from '../db/actor';
 import { CrmApiError } from '../contracts/api-rpc';
 import { roleAllowsPermission } from '../domain/permission-matrix';
-import { createOpportunityArgsSchema, deleteOpportunityArgsSchema, listOpportunitiesArgsSchema, loseOpportunityArgsSchema, opportunityStagesArgsSchema, updateOpportunityArgsSchema, winOpportunityArgsSchema, requestClosingEvidenceUploadArgsSchema, confirmClosingEvidenceUploadArgsSchema } from '../contracts/opportunity';
+import { cloneOpportunityArgsSchema, createOpportunityArgsSchema, deleteOpportunityArgsSchema, listOpportunitiesArgsSchema, loseOpportunityArgsSchema, opportunityStagesArgsSchema, updateOpportunityArgsSchema, winOpportunityArgsSchema, requestClosingEvidenceUploadArgsSchema, confirmClosingEvidenceUploadArgsSchema } from '../contracts/opportunity';
 import type { ClosingEvidenceUploadInput, CreateOpportunityInput, UpdateOpportunityInput } from '../contracts/opportunity';
 import { createOpportunitiesService } from '../services/DealService';
 import { createClosingEvidenceService } from '../services/ClosingEvidenceService';
@@ -26,6 +26,8 @@ export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; s
         handler: async () => service.stages(await requestActor()) }),
     createOpportunity: declareRpcOperation({ kind: 'write', schema: createOpportunityArgsSchema,
         handler: async (input: CreateOpportunityInput) => service.create(await requestActor(), input) }),
+    cloneOpportunity: declareRpcOperation({ kind: 'write', schema: cloneOpportunityArgsSchema,
+        handler: async (id: string) => service.clone(await requestActor(), id) }),
     updateOpportunity: declareRpcOperation({ kind: 'write', schema: updateOpportunityArgsSchema,
         handler: async (id: string, input: UpdateOpportunityInput) => service.update(await requestActor(), id, input) }),
     loseOpportunity: declareRpcOperation({ kind: 'write', schema: loseOpportunityArgsSchema,

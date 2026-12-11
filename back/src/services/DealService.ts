@@ -7,19 +7,18 @@ import { Account } from '../contracts/account';
 import { logOperationalError } from '../lib/operational-telemetry';
 import { z } from 'zod';
 import { CrmApiError } from '../contracts/api-rpc';
-import { opportunityItemMutationSchema, type OpportunityItemsSnapshot } from '../contracts/opportunity-item';
+import { opportunityItemMutationSchema, type OpportunityItemRecord, type OpportunityItemsSnapshot } from '../contracts/opportunity-item';
 import { priceOpportunityItem, totalOpportunityItems } from '../domain/opportunity-item';
 import { quoteItemImportSchema, type QuoteItemImportReport } from '../contracts/quote-item-import';
 import { prepareQuoteItem } from '../domain/quote-item-import';
 import { findCatalogProductsBySku } from '../repositories/catalog-repository';
 import * as itemRepository from '../repositories/opportunity-items-repository';
 import { buildClosingOrders, missingClosingRequirements } from '../domain/opportunity-closing';
-import { findProposal } from '../repositories/proposals-repository';
 import { insertClosingOrder } from '../repositories/sales-orders-repository';
 import { findStoredFileById } from '../repositories/stored-files-repository';
 import { createOpportunitySchema, loseOpportunitySchema, opportunityPeriodSchema, updateOpportunitySchema, winOpportunitySchema, type WonOpportunity, type OpportunityRecord, type OpportunitySnapshot, type OpportunityStage } from '../contracts/opportunity';
 import { ActorUnavailableError, withActor, type Actor, type ActorTransaction } from '../db/actor';
-import { canTransitionOpportunity, decimalInputToCents, isOpenOpportunity, matchesOpportunityPeriod, OPPORTUNITY_STAGES, opportunityProbability, opportunityStagnation, totalOpportunities } from '../domain/opportunity';
+import { canTransitionOpportunity, cloneOpportunityValues, decimalInputToCents, isOpenOpportunity, matchesOpportunityPeriod, OPPORTUNITY_STAGES, opportunityProbability, opportunityStagnation, totalOpportunities } from '../domain/opportunity';
 import { permissionScope } from '../domain/permission-matrix';
 import type { OpportunityRow } from '../db/schema';
 import { requireActorPermission } from '../lib/server-authorization';
@@ -27,6 +26,15 @@ import { hasDatabaseErrorCode } from '../lib/database-error';
 import * as opportunityRepository from '../repositories/opportunities-repository';
 import { findAlertThresholds } from '../repositories/organizations-repository';
 import { createOpportunityFollowUp, releaseOpportunityActivities } from './opportunity-follow-up';
+
+/** The values an Item copies: everything but its own identifiers, which the insert creates again. */
+function itemCopyValues(item: OpportunityItemRecord): Omit<OpportunityItemRecord, 'id' | 'sku' | 'product_id'> {
+    const copy: Partial<OpportunityItemRecord> = { ...item, parent_id: null };
+    delete copy.id;
+    delete copy.sku;
+    delete copy.product_id;
+    return copy as Omit<OpportunityItemRecord, 'id' | 'sku' | 'product_id'>;
+}
 import { totalPredictedCommission } from '../domain/commission';
 import { calculateOpportunityCommissions } from './commission-calculation';
 
@@ -111,6 +119,33 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
                 await createOpportunityFollowUp(tx, row, 'created', now());
                 const { opportunity_stagnation_days: stagnationDays } = await findAlertThresholds(tx);
                 return project({ ...row, has_items: false, owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) }, stagnationDays);
+            });
+        },
+        /** FR-44 (13.10): a won or lost Opportunity becomes an open copy in the first stage, owned by the one who clones it. */
+        async clone(actor: Actor, id: string): Promise<OpportunityRecord> {
+            requireActorPermission(actor, 'deals:create', { organizationId: actor.organizationId, ownerId: actor.userId });
+            if (!z.uuid().safeParse(id).success) throw new CrmApiError('CRM_VALIDATION');
+            return run(actor, async (tx) => {
+                // Read under the actor's RLS: a Seller only clones what they can already see.
+                const source = await opportunityRepository.lockOpportunity(tx, id);
+                if (!source) throw new CrmApiError('CRM_NOT_FOUND');
+                if (isOpenOpportunity(source.stage)) throw new CrmApiError('CRM_CONFLICT', 'Só Oportunidade ganha ou perdida pode ser clonada.');
+                const row = await opportunityRepository.insertOpportunity(tx, cloneOpportunityValues({
+                    ...source, value_cents: opportunityRepository.numericToCents(source.value),
+                }), actor.userId);
+                const sourceItems = await itemRepository.listItems(tx, id);
+                const copies = await itemRepository.addItems(tx, row.id, sourceItems.map((item) => ({
+                    item: itemCopyValues(item), sku: item.sku ?? null, productId: item.product_id ?? null,
+                })));
+                // Children point at the copies of their parents, which exist only after the insert.
+                const copyIdOf = new Map(sourceItems.map((item, index) => [item.id, copies[index].id]));
+                for (const [index, item] of sourceItems.entries()) {
+                    if (!item.parent_id) continue;
+                    const parentId = copyIdOf.get(item.parent_id) ?? null;
+                    await itemRepository.editItem(tx, row.id, copies[index], { ...itemCopyValues(copies[index]), parent_id: parentId });
+                }
+                await createOpportunityFollowUp(tx, row, 'created', now());
+                return project({ ...row, has_items: copies.length > 0, owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) });
             });
         },
         async update(actor: Actor, id: unknown, input: unknown): Promise<OpportunityRecord> {
@@ -244,8 +279,7 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
             if (!permissionScope(actor.role, 'deals:close')) throw new CrmApiError('CRM_FORBIDDEN');
             const parsed = winOpportunitySchema.safeParse(input);
             if (!parsed.success) throw new CrmApiError('CRM_VALIDATION', 'Informe o Tipo de faturamento.');
-            const { revision, billing_type: billingType, evidence_file_id: evidenceFileId, evidence_proposal_id: evidenceProposalId } = parsed.data;
-            if (evidenceFileId && evidenceProposalId) throw new CrmApiError('CRM_VALIDATION', 'Informe só uma Evidência de fechamento.');
+            const { revision, billing_type: billingType, evidence_file_id: evidenceFileId } = parsed.data;
             const previous = await opportunityRepository.lockOpportunity(tx, id);
             if (!previous) throw new CrmApiError('CRM_NOT_FOUND');
             requireActorPermission(actor, 'deals:close', { organizationId: previous.organization_id, ownerId: previous.owner_id });
@@ -254,15 +288,12 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
 
             const items = await itemRepository.listItems(tx, id);
             const evidence = evidenceFileId ? await findStoredFileById(tx, evidenceFileId) : null;
-            // Read under the actor's RLS, so it is of the same Organization.
-            const signedProposal = evidenceProposalId ? await findProposal(tx, evidenceProposalId) ?? null : null;
-            const missing = missingClosingRequirements(id, evidence, items.length, signedProposal);
+            const missing = missingClosingRequirements(id, evidence, items.length);
             if (missing.length) throw new CrmApiError('CRM_VALIDATION', 'Para ganhar a Oportunidade falta: ' + missing.join('; ') + '.');
             const closingOrders = buildClosingOrders(items, billingType);
 
             // The Opportunity turns won first: the database only accepts closing Orders of a won one.
-            const closingEvidence = evidence ? { fileId: evidence.id } : { proposalId: signedProposal!.id };
-            const row = await opportunityRepository.markOpportunityWon(tx, previous, { billingType, evidence: closingEvidence }, now());
+            const row = await opportunityRepository.markOpportunityWon(tx, previous, { billingType, evidenceFileId: evidence!.id }, now());
             if (!row) throw new CrmApiError('CRM_CONFLICT');
             const orders: WonOpportunity['orders'] = [];
             for (const order of closingOrders) orders.push(await insertClosingOrder(tx, id, order));

@@ -37,6 +37,8 @@ function resolveFoundationPgDsn(): string | null {
 
 export const pgDsn = resolveFoundationPgDsn();
 type DatabaseRole = 'crm_migrator' | 'crm_app' | 'crm_public' | 'crm_ops' | 'crm_backup';
+/** crm_public has no login since 13.1: tests reach it with SET ROLE instead. */
+type LoginRole = Exclude<DatabaseRole, 'crm_public'>;
 
 export function runPsql(dsn: string, args: string[]): void {
     execFileSync('psql', [dsn, '-X', '-q', '-v', 'ON_ERROR_STOP=1', ...args], {
@@ -48,10 +50,9 @@ export function runPsql(dsn: string, args: string[]): void {
  * cluster-wide roles, whose random passwords must not race across test files. */
 export function useFoundationDatabase() {
     const dbName = `crm_found_${randomBytes(6).toString('hex')}`;
-    const passwords: Record<DatabaseRole, string> = {
+    const passwords: Record<LoginRole, string> = {
         crm_migrator: randomBytes(24).toString('hex'),
         crm_app: randomBytes(24).toString('hex'),
-        crm_public: randomBytes(24).toString('hex'),
         crm_ops: randomBytes(24).toString('hex'),
         crm_backup: randomBytes(24).toString('hex'),
     };
@@ -68,7 +69,7 @@ export function useFoundationDatabase() {
         if (pool !== adminPool) pools.set(pool, trackPool(pool));
     }
 
-    function roleDsn(role: DatabaseRole): string {
+    function roleDsn(role: LoginRole): string {
         const url = new URL(dbDsn);
         url.username = role;
         url.password = passwords[role];
@@ -76,6 +77,13 @@ export function useFoundationDatabase() {
     }
 
     function rolePool(role?: DatabaseRole, max = 5): Pool {
+        if (role === 'crm_public') {
+            // Connects as the admin and assumes the role on every connection: it still has zero access.
+            const pool = new Pool({ connectionString: dbDsn, max });
+            pool.on('connect', (client) => { void client.query('SET ROLE crm_public'); });
+            registerPool(pool);
+            return pool;
+        }
         const pool = new Pool({ connectionString: role ? roleDsn(role) : dbDsn, max });
         registerPool(pool);
         return pool;

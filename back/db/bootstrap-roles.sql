@@ -7,7 +7,6 @@
 --   psql "$DATABASE_URL_ADMIN" -X -v ON_ERROR_STOP=1 \
 --     -v crm_migrator_password="$CRM_MIGRATOR_PASSWORD" \
 --     -v crm_app_password="$CRM_APP_PASSWORD" \
---     -v crm_public_password="$CRM_PUBLIC_PASSWORD" \
 --     -v crm_ops_password="$CRM_OPS_PASSWORD" \
 --     -v crm_backup_password="$CRM_BACKUP_PASSWORD" \
 --     -f back/db/bootstrap-roles.sql
@@ -20,11 +19,6 @@ DO $$ BEGIN RAISE EXCEPTION 'CRM_BOOTSTRAP_MISSING_VAR: informe -v crm_migrator_
 \if :{?crm_app_password}
 \else
 DO $$ BEGIN RAISE EXCEPTION 'CRM_BOOTSTRAP_MISSING_VAR: informe -v crm_app_password=...'; END $$;
-\endif
-
-\if :{?crm_public_password}
-\else
-DO $$ BEGIN RAISE EXCEPTION 'CRM_BOOTSTRAP_MISSING_VAR: informe -v crm_public_password=...'; END $$;
 \endif
 
 \if :{?crm_ops_password}
@@ -48,7 +42,6 @@ SET LOCAL log_transaction_sample_rate = 0;
 SELECT
     set_config('crm_bootstrap.crm_migrator_password', :'crm_migrator_password', true) AS migrator,
     set_config('crm_bootstrap.crm_app_password', :'crm_app_password', true) AS app,
-    set_config('crm_bootstrap.crm_public_password', :'crm_public_password', true) AS public,
     set_config('crm_bootstrap.crm_ops_password', :'crm_ops_password', true) AS ops,
     set_config('crm_bootstrap.crm_backup_password', :'crm_backup_password', true) AS backup
 \gset _crm_bootstrap_
@@ -65,7 +58,6 @@ BEGIN
             VALUES
                 ('crm_migrator', 'NOBYPASSRLS', 'crm_bootstrap.crm_migrator_password'),
                 ('crm_app', 'NOBYPASSRLS', 'crm_bootstrap.crm_app_password'),
-                ('crm_public', 'NOBYPASSRLS', 'crm_bootstrap.crm_public_password'),
                 ('crm_ops', 'BYPASSRLS', 'crm_bootstrap.crm_ops_password'),
                 ('crm_backup', 'BYPASSRLS', 'crm_bootstrap.crm_backup_password')
         ) AS specs(rolname, rls_attr, setting_key)
@@ -101,17 +93,30 @@ BEGIN
     -- Restringe acesso público padrão no banco atual.
     EXECUTE format('REVOKE ALL ON DATABASE %I FROM PUBLIC', db_name);
     EXECUTE format(
-        'GRANT CONNECT ON DATABASE %I TO crm_migrator, crm_app, crm_public, crm_ops, crm_backup',
+        'GRANT CONNECT ON DATABASE %I TO crm_migrator, crm_app, crm_ops, crm_backup',
         db_name
     );
     EXECUTE format('GRANT CREATE ON DATABASE %I TO crm_migrator', db_name);
 END
 $$;
 
+-- crm_public (AD-12, aposentado em 13.1): o papel continua existindo sem login e sem senha, porque
+-- as migrations 0032 e 0033 o citam e um banco novo precisa dele ao aplicá-las. A 0036 remove as
+-- funções e os grants dele, e DROP ROLE não entra em migration, pois exige privilégio que o crm_migrator não tem.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_public') THEN
+        CREATE ROLE crm_public NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+    ELSE
+        ALTER ROLE crm_public NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+    END IF;
+END
+$$;
+
 -- Schema public sob posse do crm_migrator; PUBLIC sem permissão de criação ou uso.
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 ALTER SCHEMA public OWNER TO crm_migrator;
-GRANT USAGE ON SCHEMA public TO crm_app, crm_public, crm_ops, crm_backup;
+GRANT USAGE ON SCHEMA public TO crm_app, crm_ops, crm_backup;
 
 -- Schema drizzle para histórico de migrations, acessível para leitura no backup.
 CREATE SCHEMA IF NOT EXISTS drizzle AUTHORIZATION crm_migrator;
@@ -119,7 +124,7 @@ REVOKE ALL ON SCHEMA drizzle FROM PUBLIC;
 GRANT USAGE ON SCHEMA drizzle TO crm_ops, crm_backup;
 
 -- Privilégios padrão para objetos criados por crm_migrator.
--- crm_app e crm_public recebem grants explícitos e mínimos por migration.
+-- crm_app recebe grants explícitos e mínimos por migration.
 ALTER DEFAULT PRIVILEGES FOR ROLE crm_migrator IN SCHEMA public
     REVOKE ALL ON TABLES FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES FOR ROLE crm_migrator IN SCHEMA public

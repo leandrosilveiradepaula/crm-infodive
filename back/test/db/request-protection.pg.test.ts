@@ -8,7 +8,7 @@ import { CrmApiError, CRM_ERRORS } from '../../src/contracts/api-rpc';
 import { createActorDatabase, type Actor, type ActorTransaction } from '../../src/db/actor';
 import { hashRequestIdentifier } from '../../src/lib/request-hash';
 import { createProfile, findProfileById } from '../../src/repositories/profiles-repository';
-import { enforceLoginRateLimit, enforcePublicTokenRateLimit } from '../../src/services/RateLimitService';
+import { enforceLoginRateLimit } from '../../src/services/RateLimitService';
 import { pgDsn, useFoundationDatabase } from './pg-harness';
 
 const { createdPools, logError } = vi.hoisted(() => ({ createdPools: [] as Pool[], logError: vi.fn() }));
@@ -321,7 +321,7 @@ describe.skipIf(!pgDsn)('request protection (PostgreSQL 18.7, Story 3.5)', () =>
             .rejects.toMatchObject({ cause: { code: '42501' } });
     });
 
-    it.each([['login', 10, 900], ['proposal_link', 60, 3600], ['signature', 5, 3600]] as const)
+    it.each([['login', 10, 900]] as const)
         ('enforces the NFR-3 %s threshold of %i per %is, atomically', async (scope, limit, windowSeconds) => {
         const hash = hashRequestIdentifier(SECRET, `rate-limit:${scope}`, randomUUID());
         const results = await Promise.all(Array.from({ length: limit + 5 }, () => app.consumeRateLimit(scope, hash)));
@@ -334,14 +334,17 @@ describe.skipIf(!pgDsn)('request protection (PostgreSQL 18.7, Story 3.5)', () =>
         expect(await app.consumeRateLimit(scope, hashRequestIdentifier(SECRET, 'other', randomUUID()))).toBe(true);
     });
 
-    it('isolates counters by scope and ignores a previous fixed window', async () => {
+    it('ignores a previous fixed window', async () => {
         const hash = hashRequestIdentifier(SECRET, 'rate-limit:synthetic', randomUUID());
         await app.consumeRateLimit('login', hash);
         await root.query(`UPDATE public.rate_limit_counters SET window_start = window_start - interval '15 minutes', request_count = 11
             WHERE scope = 'login' AND key_hash = $1`, [hash]);
         expect(await app.consumeRateLimit('login', hash)).toBe(true);
-        expect(await app.consumeRateLimit('signature', hash)).toBe(true);
-        expect((await ops.query('SELECT id FROM public.rate_limit_counters WHERE key_hash = $1', [hash])).rows).toHaveLength(3);
+        // One row for the old fixed window (kept until it expires) and one for the new window, counted from 1.
+        const rows = (await ops.query(`SELECT window_start, request_count FROM public.rate_limit_counters
+            WHERE key_hash = $1 ORDER BY window_start`, [hash])).rows;
+        expect(rows).toHaveLength(2);
+        expect(rows[1].request_count).toBe(1);
     });
 
     it('returns the CRM_RATE_LIMITED envelope and stores only an HMAC for a trusted IP', async () => {
@@ -359,16 +362,6 @@ describe.skipIf(!pgDsn)('request protection (PostgreSQL 18.7, Story 3.5)', () =>
         expect(JSON.stringify(rows)).not.toContain(ip); expect(JSON.stringify(rows)).not.toContain('198.51.100.1');
     });
 
-    it('limits public proposal access and signing independently without storing tokens', async () => {
-        const token = `synthetic-public-${randomUUID()}`;
-        for (let i = 0; i < 5; i++) await enforcePublicTokenRateLimit('signature', token, app.consumeRateLimit);
-        await expect(enforcePublicTokenRateLimit('signature', token, app.consumeRateLimit)).rejects.toMatchObject({ code: 'CRM_RATE_LIMITED', status: 429 });
-        await expect(enforcePublicTokenRateLimit('proposal_link', token, app.consumeRateLimit)).resolves.toBeUndefined();
-        const hash = hashRequestIdentifier(SECRET, 'rate-limit:signature', token);
-        const rows = (await ops.query('SELECT * FROM public.rate_limit_counters WHERE key_hash = $1', [hash])).rows;
-        expect(JSON.stringify(rows)).not.toContain(token);
-    });
-
     it('does not leak counter context between transactions on a size-one pool', async () => {
         const single = createActorDatabase({ env: { DATABASE_URL: database.roleDsn('crm_app') }, maxConnections: 1 });
         const pool = createdPools.at(-1)!; database.onCleanup(single.close);
@@ -378,7 +371,7 @@ describe.skipIf(!pgDsn)('request protection (PostgreSQL 18.7, Story 3.5)', () =>
         const context = await pool.query(`SELECT NULLIF(current_setting('app.rate_limit_key', true), '') AS key,
             NULLIF(current_setting('app.rate_limit_scope', true), '') AS scope`);
         expect(context.rows).toEqual([{ key: null, scope: null }]);
-        await single.consumeRateLimit('signature', hash);
+        await single.consumeRateLimit('login', hash);
         expect((await pool.query('SELECT id FROM public.rate_limit_counters')).rows).toEqual([]);
         expect(pool.totalCount).toBe(1);
     });
@@ -402,10 +395,10 @@ describe.skipIf(!pgDsn)('request protection (PostgreSQL 18.7, Story 3.5)', () =>
 
     it('cleans expired counters opportunistically, and permits global expiry maintenance only to ops', async () => {
         const hash = hashRequestIdentifier(SECRET, 'counter', randomUUID());
-        await app.consumeRateLimit('signature', hash);
+        await app.consumeRateLimit('login', hash);
         const old = (await ops.query('SELECT id FROM public.rate_limit_counters WHERE key_hash = $1', [hash])).rows[0];
         await root.query(`UPDATE public.rate_limit_counters SET expires_at = now() - interval '1 second' WHERE id = $1`, [old.id]);
-        await app.consumeRateLimit('signature', hash);
+        await app.consumeRateLimit('login', hash);
         const current = (await ops.query('SELECT id FROM public.rate_limit_counters WHERE key_hash = $1', [hash])).rows;
         expect(current).toHaveLength(1); expect(current[0].id).not.toBe(old.id);
 
@@ -428,6 +421,6 @@ describe.skipIf(!pgDsn)('request protection (PostgreSQL 18.7, Story 3.5)', () =>
         expect((await backup.query(`SELECT id FROM public.${table}`)).rowCount).toBeGreaterThan(0);
         await expect(backup.query(`DELETE FROM public.${table}`)).rejects.toMatchObject({ code: '42501' });
         const functions = await root.query(`SELECT proname FROM pg_proc WHERE prosecdef AND pronamespace = 'public'::regnamespace ORDER BY proname`);
-        expect(functions.rows).toEqual([{ proname: 'read_proposal_link' }, { proname: 'resolve_actor' }, { proname: 'sign_proposal_link' }]);
+        expect(functions.rows).toEqual([{ proname: 'resolve_actor' }]);
     });
 });
