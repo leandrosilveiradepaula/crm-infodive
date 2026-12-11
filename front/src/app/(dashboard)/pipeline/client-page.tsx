@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DragDropContext, Droppable, type DropResult } from '@hello-pangea/dnd';
-import { CalendarDays, ChevronDown, List, Loader2, Pencil, Plus, Sparkles, Trash2, TrendingUp, Trophy, XCircle } from 'lucide-react';
+import { CalendarDays, ChevronDown, Coins, List, Loader2, Pencil, Plus, Sparkles, Trash2, TrendingUp, Trophy, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import type { OpenOpportunityStage, OpportunityLossReason, OpportunityRecord, OpportunitySnapshot, OpportunityStage, OpportunityTotals } from '@crm/back/contracts/opportunity';
 import { deleteOpportunity, getOpportunities, loseOpportunity, updateOpportunity } from '@/api-clients/opportunities';
@@ -32,6 +32,7 @@ const STAGE_STYLES: Record<OpportunityStage, { accent: string; surface: string }
 const QUARTERS = ['Q1', 'Q2', 'Q3', 'Q4'] as const;
 const CELL = 'px-[var(--ds-table-cell-inline)] py-[var(--ds-table-cell-padding)]';
 const EMPTY: OpportunitySnapshot = {
+    commission: { by_opportunity: {}, projected_cents: 0, won_cents: 0 },
     deals: [], stages: [], total_count: 0, open_totals: [],
     stage_totals: { qualification: [], proposal: [], negotiation: [], won: [], lost: [] },
 };
@@ -156,6 +157,7 @@ function PipelineWorkspace() {
                 <StatsGrid density="compact" label="Resumo do pipeline" items={[
                     { label: 'Total Pipeline', value: formatTotals(snapshot.open_totals, 'total_cents'), description: 'Valor bruto em aberto', icon: TrendingUp, tone: 'primary' },
                     { label: 'Ponderado', value: formatTotals(snapshot.open_totals, 'weighted_cents'), description: 'Valor em aberto pela probabilidade', icon: Sparkles, tone: 'success' },
+                    { label: 'Comissão prevista', value: formatCurrency(snapshot.commission.projected_cents / 100), description: `Em aberto, pela probabilidade. Ganhas: ${formatCurrency(snapshot.commission.won_cents / 100)}`, icon: Coins, tone: 'info' },
                 ]} />
             </div>
 
@@ -214,6 +216,7 @@ function PipelineWorkspace() {
                                 <th scope="col" className={CELL}>Probabilidade</th>
                                 <th scope="col" className={CELL}>Responsável</th>
                                 <th scope="col" className={`${CELL} text-right`}>Valor</th>
+                                <th scope="col" className={`${CELL} text-right`}>Comissão prevista</th>
                                 <th scope="col" className={`${CELL} text-right`}>Ações</th>
                             </tr>
                         </thead>
@@ -232,11 +235,12 @@ function PipelineWorkspace() {
                                     <td className={`${CELL} text-muted-foreground`}>{deal.probability}%</td>
                                     <td className={`${CELL} text-muted-foreground`}>{deal.owner_name}</td>
                                     <td className={`${CELL} text-right font-medium text-foreground`}>{formatCurrency(deal.value_cents / 100, { currency: deal.currency })}</td>
+                                    <td className={`${CELL} text-right text-muted-foreground`}>{snapshot.commission.by_opportunity[deal.id] === undefined ? '-' : formatCurrency(snapshot.commission.by_opportunity[deal.id] / 100)}</td>
                                     <td className={`${CELL} text-right`}>{actions(deal)}</td>
                                 </tr>
                             ))}
                             {snapshot.deals.length === 0 && (
-                                <tr><td colSpan={7} className="px-4 py-12 text-center ds-type-body text-muted-foreground">Nenhuma oportunidade corresponde aos filtros atuais.</td></tr>
+                                <tr><td colSpan={8} className="px-4 py-12 text-center ds-type-body text-muted-foreground">Nenhuma oportunidade corresponde aos filtros atuais.</td></tr>
                             )}
                         </tbody>
                     </table>
@@ -265,6 +269,7 @@ function PipelineWorkspace() {
                                                     className={`min-h-[var(--ds-kanban-column-min-height)] flex-1 space-y-2 rounded-[var(--radius-panel)] border p-1.5 transition-colors ${STAGE_STYLES[stage.id].surface} ${state.isDraggingOver ? 'ring-2 ring-primary/30' : ''}`}>
                                                     {stageDeals.map((deal, index) => (
                                                         <DealCard key={deal.id} deal={deal} index={index}
+                                                            commissionCents={snapshot.commission.by_opportunity[deal.id]}
                                                             draggable={canEdit && isOpen(deal.stage) && mutating !== deal.id}
                                                             onClick={canEdit && isOpen(deal.stage) ? () => edit(deal) : undefined}
                                                             actions={actions(deal)} />
@@ -281,7 +286,7 @@ function PipelineWorkspace() {
                 </DragDropContext>
             )}
 
-            <p className="ds-type-metadata text-muted-foreground">Propostas, comissão e duplicação serão disponibilizados nas próximas atualizações.</p>
+            <p className="ds-type-metadata text-muted-foreground">Propostas e duplicação serão disponibilizados nas próximas atualizações.</p>
             {itemsDeal && <OpportunityItemsDialog key={itemsDeal.id} deal={itemsDeal}
                 editable={canEdit && isOpen(itemsDeal.stage)} onClose={() => setItemsDeal(null)} onSaved={refresh} />}
             <DealFormModal open={formOpen} onOpenChange={setFormOpen} deal={editing} stages={snapshot.stages} onSaved={refresh} />

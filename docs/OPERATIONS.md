@@ -98,6 +98,8 @@ Para verificar: `supabase migration list --linked` ou `select version from supab
 
 > **História 8.2 — Nota fiscal:** `0029_order_invoice` adiciona a `sales_orders` o arquivo e o número da nota (UPDATE só dessas duas colunas para `crm_app`) e cria `sales_order_installments` com RLS (leitura de quem vê o Pedido; inclusão só de Admin e Operações, sempre `pending`). XML e DANFE vão direto para o bucket privado e o back os lê de lá; ler, anexar e baixar a nota passam a usar o Postgres e o bucket novos, sem a cópia nos Documentos da Oportunidade. A função `crm_link_invoice_atomic` sai do app. Pagamento de Parcela continua no caminho antigo até a história 8.3. Agentes não aplicam essa migration em banco hospedado.
 
+> **História 9.2 — Comissão prevista e por Pedido:** `0030_commission_calculation` adiciona `deals.is_new_client` (alíquota de Conta nova, padrão base) e uma política de leitura em `commission_rules` para o cálculo: Operações lê as alíquotas da Organização e o Vendedor só as próprias (a API de regras continua só do Admin). A Comissão é calculada no back, com as regras do dono da Oportunidade, categoria do Produto do Item (sem Produto, hardware) e dedução fixa de 21%. O pagamento antigo pelo Supabase saiu e volta na 9.3. No corte, importar `deals.is_new_client` e `profiles.commission_rules` para `commission_rules`.
+
 Só um humano faz isso, numa janela combinada:
 
 1. Backup: `supabase db dump`. Ele não inclui `auth` nem `storage`, e não há PITR no plano atual.

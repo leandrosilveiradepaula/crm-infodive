@@ -12,6 +12,7 @@ import { lockOpportunity } from '../repositories/opportunities-repository';
 import { isDistributor } from '../repositories/opportunity-items-repository';
 import { numericToCents } from '../repositories/money';
 import * as orderRepository from '../repositories/sales-orders-repository';
+import { calculateOrderCommissions } from './commission-calculation';
 
 export function createOrdersService(deps: { runWithActor?: typeof withActor; now?: () => Date } = {}) {
     const now = deps.now ?? (() => new Date());
@@ -27,7 +28,14 @@ export function createOrdersService(deps: { runWithActor?: typeof withActor; now
         }
     }
 
-    function project(row: orderRepository.StoredOrder): OrderRecord {
+    /** An Order without an Opportunity has no owner, so no commission. */
+    async function projectAll(tx: ActorTransaction, rows: orderRepository.StoredOrder[]): Promise<OrderRecord[]> {
+        const commissions = await calculateOrderCommissions(tx, rows.flatMap(row => row.owner_id
+            ? [{ id: row.id, ownerId: row.owner_id, isNewAccount: row.is_new_client === true }] : []));
+        return rows.map(row => project(row, commissions.get(row.id) ?? null));
+    }
+
+    function project(row: orderRepository.StoredOrder, commissionCents: number | null): OrderRecord {
         const deal = row.deal_title === null ? null : { title: row.deal_title, customer: { name: row.customer_name ?? '' } };
         const createdAt = new Date(row.created_at).toISOString();
         const updatedAt = new Date(row.updated_at).toISOString();
@@ -39,7 +47,7 @@ export function createOrdersService(deps: { runWithActor?: typeof withActor; now
             billed_at: row.billed_at ? new Date(row.billed_at).toISOString() : null,
             delivered_at: row.delivered_at ? new Date(row.delivered_at).toISOString() : null,
             created_at: createdAt, updated_at: updatedAt, deal, seller_name: row.seller_name,
-            items: row.items, installments: row.installments,
+            items: row.items, installments: row.installments, commission_cents: commissionCents,
             alerts: row.status === 'comissao_paga' ? [] : calculateSalesAlerts([{
                 id: row.id, status: row.status, created_at: createdAt, updated_at: updatedAt,
                 billing_entity: row.billing_entity, installments: row.installments, deal,
@@ -50,7 +58,8 @@ export function createOrdersService(deps: { runWithActor?: typeof withActor; now
     async function read(tx: ActorTransaction, id: string): Promise<OrderRecord> {
         const [row] = await orderRepository.listOrders(tx, { id });
         if (!row) throw new CrmApiError('CRM_NOT_FOUND', 'Pedido não encontrado.');
-        return project(row);
+        const [order] = await projectAll(tx, [row]);
+        return order;
     }
 
     async function lockCurrent(tx: ActorTransaction, id: string, revision: number): Promise<SalesOrderRow> {
@@ -62,7 +71,7 @@ export function createOrdersService(deps: { runWithActor?: typeof withActor; now
 
     async function list(actor: Actor, dealId?: string): Promise<OrderRecord[]> {
         if (!permissionScope(actor.role, 'orders:read')) throw new CrmApiError('CRM_FORBIDDEN');
-        return run(actor, async tx => (await orderRepository.listOrders(tx, { dealId })).map(project));
+        return run(actor, async tx => projectAll(tx, await orderRepository.listOrders(tx, { dealId })));
     }
 
     return {

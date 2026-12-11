@@ -34,12 +34,13 @@ const deal: OpportunityRecord = {
     id: '11111111-1111-4111-8111-111111111111', organization_id: '22222222-2222-4222-8222-222222222222',
     owner_id: '33333333-3333-4333-8333-333333333333', owner_name: 'Vendedor Sintético', account_id: null,
     title: 'Projeto Sintético', company: 'Empresa Sintética', description: '', stage: 'qualification', probability: 30,
-    has_items: false, value_cents: 123456, currency: 'BRL', expected_close_date: '2026-12-20', won_at: null, lost_at: null, loss_reason: null, loss_notes: '',
+    has_items: false, value_cents: 123456, currency: 'BRL', is_new_client: false, expected_close_date: '2026-12-20', won_at: null, lost_at: null, loss_reason: null, loss_notes: '',
     stage_changed_at: '2026-11-01T12:00:00Z', days_in_stage: 39, is_stagnant: true, revision: 1,
     created_at: '2026-11-01T12:00:00Z', updated_at: '2026-11-01T12:00:00Z',
 };
 const totals = [{ currency: 'BRL' as const, total_cents: 123456, weighted_cents: 37037 }];
 const snapshot = (deals: OpportunityRecord[]) => ({
+    commission: { by_opportunity: { [deal.id]: 37920 }, projected_cents: 11376, won_cents: 56880 },
     deals, stages, total_count: deals.length, open_totals: totals,
     stage_totals: { qualification: totals, proposal: [], negotiation: [], won: [], lost: [] },
 });
@@ -64,6 +65,27 @@ describe('opportunities on the new database (Story 6.1)', () => {
         await user.click(screen.getByRole('button', { name: 'Filtrar por Q1' }));
         await user.click(screen.getByRole('button', { name: 'Filtrar por Q3' }));
         await waitFor(() => expect(mocks.get).toHaveBeenLastCalledWith({ search: '', quarters: [`${year}-Q1`, `${year}-Q3`] }));
+    });
+    it('shows the commission forecast the server calculated in the header, the board and the list', async () => {
+        const user = userEvent.setup(); render(<PipelineClientPage />);
+        await screen.findByText('Projeto Sintético');
+        const summary = screen.getByRole('region', { name: 'Resumo do pipeline' });
+        expect(summary).toHaveTextContent('Comissão prevista');
+        expect(summary).toHaveTextContent(/113,76/);
+        expect(summary).toHaveTextContent(/Ganhas: R\$\s?568,80/);
+        expect(screen.getByRole('region', { name: 'Qualificação: 1 oportunidades' })).toHaveTextContent(/Comissão prevista\s*R\$\s?379,20/);
+        await user.click(screen.getByRole('button', { name: 'Visualização em lista' }));
+        expect(screen.getByRole('row', { name: /Projeto Sintético/ })).toHaveTextContent(/379,20/);
+    });
+    it('sends the new-Account mark of the Opportunity to the server', async () => {
+        const user = userEvent.setup();
+        mocks.update.mockResolvedValue({ ...deal, is_new_client: true, revision: 2 });
+        render(<PipelineClientPage />);
+        await user.click(await screen.findByRole('button', { name: 'Editar oportunidade Projeto Sintético' }));
+        const dialog = within(await screen.findByRole('dialog', { name: 'Editar Oportunidade' }));
+        await user.click(dialog.getByRole('checkbox', { name: 'Conta nova' }));
+        await user.click(dialog.getByRole('button', { name: 'Salvar oportunidade' }));
+        await waitFor(() => expect(mocks.update).toHaveBeenCalledWith(deal.id, expect.objectContaining({ is_new_client: true })));
     });
     it('adds an Item from the funil, displays the server price and locks the manual estimate', async () => {
         const user = userEvent.setup();

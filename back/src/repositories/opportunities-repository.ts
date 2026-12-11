@@ -7,7 +7,7 @@ import { appendAuditEvent } from './audit-events-repository';
 
 const org = sql`NULLIF(current_setting('app.organization_id', true), '')::uuid`;
 export interface OpportunityWithOwner extends OpportunityRow { owner_name: string | null; has_items: boolean }
-export type OpportunityValues = Pick<OpportunityRow, 'title' | 'company' | 'account_id' | 'description' | 'stage' | 'currency' | 'expected_close_date'> & { value_cents: number };
+export type OpportunityValues = Pick<OpportunityRow, 'title' | 'company' | 'account_id' | 'description' | 'stage' | 'currency' | 'expected_close_date' | 'is_new_client'> & { value_cents: number };
 function centsToNumeric(cents: number): string {
     return `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
 }
@@ -61,9 +61,9 @@ export async function opportunityAccount(tx: ActorTransaction, id: string) {
 }
 export async function insertOpportunity(tx: ActorTransaction, values: OpportunityValues, ownerId?: string): Promise<OpportunityRow> {
     const result = await tx.execute<OpportunityRow>(sql`INSERT INTO ${opportunities}
-        (title, company, account_id, description, stage, value, currency, expected_close_date, owner_id)
+        (title, company, account_id, description, stage, value, currency, expected_close_date, is_new_client, owner_id)
         VALUES (${values.title}, ${values.company}, ${values.account_id}, ${values.description}, ${values.stage},
-            ${centsToNumeric(values.value_cents)}::numeric, ${values.currency}, ${values.expected_close_date}, COALESCE(${ownerId ?? null}::uuid, NULLIF(current_setting('app.user_id', true), '')::uuid)) RETURNING *`);
+            ${centsToNumeric(values.value_cents)}::numeric, ${values.currency}, ${values.expected_close_date}, ${values.is_new_client}, COALESCE(${ownerId ?? null}::uuid, NULLIF(current_setting('app.user_id', true), '')::uuid)) RETURNING *`);
     const row = result.rows[0];
     await auditOpportunity(tx, 'opportunity.created', null, row);
     return row;
@@ -104,7 +104,7 @@ export async function deleteOpportunityRow(tx: ActorTransaction, previous: Oppor
 async function auditOpportunity(tx: ActorTransaction, action: string, before: OpportunityRow | null, after: OpportunityRow | null) {
     const snapshot = (row: OpportunityRow | null) => row ? {
         stage: row.stage, owner_id: row.owner_id, account_id: row.account_id,
-        value_cents: numericToCents(row.value), currency: row.currency, revision: row.revision,
+        value_cents: numericToCents(row.value), currency: row.currency, is_new_client: row.is_new_client, revision: row.revision,
         ...(row.loss_reason ? { loss_reason: row.loss_reason, lost_at: row.lost_at!.toISOString() } : {}),
         ...(row.closing_evidence_file_id ? { billing_type: row.billing_type, closing_evidence_file_id: row.closing_evidence_file_id,
             won_at: row.won_at!.toISOString() } : {}),
