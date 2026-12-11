@@ -69,7 +69,7 @@ interface OrdersTabProps {
     orders: OrderRecord[];
     canEdit: boolean;
     onStatusUpdate: (order: OrderRecord, status: OrderStatus) => Promise<void>;
-    onInstallmentUpdate: (id: string, status: string) => Promise<boolean>;
+    canEditInstallments: boolean;
     onReload: () => Promise<void>;
     initialFilter?: string | null;
 }
@@ -78,7 +78,7 @@ export function OrdersTab({
     orders,
     canEdit,
     onStatusUpdate,
-    onInstallmentUpdate,
+    canEditInstallments,
     onReload,
     initialFilter,
 }: OrdersTabProps) {
@@ -280,7 +280,7 @@ export function OrdersTab({
                                         {expandedOrderId === order.id && (
                                             <OrderExpandedDetails
                                                 order={order}
-                                                onInstallmentUpdate={onInstallmentUpdate}
+                                                canEdit={canEditInstallments}
                                                 onReload={onReload}
                                             />
                                         )}

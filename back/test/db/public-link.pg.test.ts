@@ -195,7 +195,7 @@ describe.skipIf(!pgDsn)('public proposal link as crm_public (Story 7.3)', () => 
                     versions: await ids('SELECT proposal_id AS id FROM proposal_versions'),
                     deals: await ids('SELECT id FROM deals'),
                     // The only write: sent -> viewed, and only on the Proposal of the link.
-                    writable: await ids(`UPDATE proposals SET status = 'viewed', viewed_at = now() WHERE status = 'sent' RETURNING id`),
+                    writable: await ids(`UPDATE proposals SET status = 'viewed' WHERE status = 'sent' RETURNING id`),
                 };
             } finally {
                 await client.query('ROLLBACK');

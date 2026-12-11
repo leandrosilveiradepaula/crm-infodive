@@ -215,8 +215,15 @@
     {
       "idx": 30,
       "version": "7",
-      "when": 1796991682220,
-      "tag": "0030_proposal_public_link",
+      "when": 1796991679187,
+      "tag": "0030_installment_payments",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796991962049,
+      "tag": "0031_proposal_public_link",
       "breakpoints": true
     }
   ]
