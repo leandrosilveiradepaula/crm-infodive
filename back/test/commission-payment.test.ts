@@ -1,9 +1,11 @@
+import { DEFAULT_ALERT_THRESHOLDS } from '../src/contracts/alert-thresholds';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import fixture from '../../test/fixtures/characterization/commission/commission-calculation.cases.json';
 import type { Actor, ActorTransaction } from '../src/db/actor';
 import type { StoredOrder } from '../src/repositories/sales-orders-repository';
 
 const orders = vi.hoisted(() => ({ listOrders: vi.fn(), lockOrder: vi.fn(), updateOrderStatus: vi.fn() }));
+vi.mock('../src/repositories/organizations-repository', () => ({ findAlertThresholds: async () => DEFAULT_ALERT_THRESHOLDS }));
 vi.mock('../src/repositories/sales-orders-repository', () => orders);
 const payments = vi.hoisted(() => ({ insertCommissionPayment: vi.fn(), listCommissionPayments: vi.fn() }));
 vi.mock('../src/repositories/commission-payments-repository', () => payments);

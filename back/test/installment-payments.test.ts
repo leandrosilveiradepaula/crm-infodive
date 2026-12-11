@@ -1,7 +1,9 @@
+import { DEFAULT_ALERT_THRESHOLDS } from '../src/contracts/alert-thresholds';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Actor, ActorTransaction } from '../src/db/actor';
 
 const repository = vi.hoisted(() => ({ lockInstallment: vi.fn(), saveInstallmentPayment: vi.fn(), listOrders: vi.fn() }));
+vi.mock('../src/repositories/organizations-repository', () => ({ findAlertThresholds: async () => DEFAULT_ALERT_THRESHOLDS }));
 vi.mock('../src/repositories/sales-orders-repository', () => repository);
 
 import { createOrdersService } from '../src/services/OrderService';
