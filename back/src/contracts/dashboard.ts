@@ -37,7 +37,8 @@ export interface DashboardWorkspace {
         forecast: { month: string; amounts: DashboardAmount[] }[];
         sellers: { id: string; name: string; won: number; lost: number; winRateBps: number; revenue: DashboardAmount[] }[];
         losses: { reason: string; count: number }[];
-        products: { id: string; name: string; quantity: number; revenue_cents: number }[];
+        products: { id: string; name: string; quantity: number; revenue_cents: number; currency: DashboardCurrency }[];
+        incompleteProductCurrencies: DashboardCurrency[];
         tasks: DashboardTask[];
     } | null;
 }

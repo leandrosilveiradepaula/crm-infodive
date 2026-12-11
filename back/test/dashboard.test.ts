@@ -35,13 +35,31 @@ describe('dashboard aggregates', () => {
     it('combines catalog products and returns only the five highest recorded revenues', () => {
         const items = Array.from({ length: 7 }, (_, index) => ({
             id: String(index), productId: String(index), dealId: deal.id, name: 'Produto sintético',
-            quantity: 2, unitPriceCents: index + 1,
+            quantity: 2, unitPriceCents: index + 1, currency: 'BRL' as const, exchangeRate: null,
         }));
         const result = summarizeDashboardCommercial([{ ...deal, stage: 'won' }],
             [...items, { ...items[0], id: 'repeat', quantity: 20 }], [], now());
         expect(result.products.map(({ id, revenue_cents }) => [id, revenue_cents])).toEqual([
             ['0', 22], ['6', 14], ['5', 12], ['4', 10], ['3', 8],
         ]);
+    });
+
+    it('ranks the same product separately in BRL and USD using the recorded item rate', () => {
+        const product = { id: 'brl-item', productId: 'product', dealId: 'brl-deal', name: 'Produto sintético',
+            quantity: 2, unitPriceCents: 1000, exchangeRate: null, currency: 'BRL' as const };
+        const usd = { ...product, id: 'usd-item', dealId: 'usd-deal', currency: 'USD' as const, exchangeRate: '5.00' };
+        const products = [product, { ...product, id: 'brl-repeat' }, usd];
+        expect(summarizeDashboardCommercial([], products, [], now())).toMatchObject({
+            products: [
+                { id: 'product', quantity: 4, currency: 'BRL', revenue_cents: 4000 },
+                { id: 'product', quantity: 2, currency: 'USD', revenue_cents: 400 },
+            ],
+            incompleteProductCurrencies: [],
+        });
+        expect(summarizeDashboardCommercial([], [product, { ...usd, exchangeRate: null }], [], now())).toMatchObject({
+            products: [{ currency: 'BRL', revenue_cents: 2000 }],
+            incompleteProductCurrencies: ['USD'],
+        });
     });
 
     it('keeps status totals separate by currency', () => {

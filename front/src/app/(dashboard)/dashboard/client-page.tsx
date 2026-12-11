@@ -29,11 +29,11 @@ function percent(bps: number) {
     return new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 2 }).format(bps / 10_000);
 }
 
-function DashboardTable({ title, columns, rows }: {
-    title: string; columns: string[]; rows: { id: string; cells: ReactNode[] }[];
+function DashboardTable({ title, description, columns, rows }: {
+    title: string; description?: string; columns: string[]; rows: { id: string; cells: ReactNode[] }[];
 }) {
     return <WorkspacePanel>
-        <WorkspacePanelHeader title={title} />
+        <WorkspacePanelHeader title={title} description={description} />
         {rows.length === 0
             ? <p className="ds-type-body text-muted-foreground">Nenhum registro.</p>
             : <Table aria-label={title} className="table-fixed">
@@ -112,9 +112,11 @@ function dashboardWidgets(workspace: DashboardWorkspace): DashboardWidget[] {
             columns={['Motivo', 'Ocorrências']} rows={data.losses.map((row) => ({
                 id: row.reason, cells: [OPPORTUNITY_LOSS_REASONS.find((reason) => reason.id === row.reason)?.label ?? 'Não especificado', row.count],
             }))} /> },
-        { id: 'products', label: 'Produtos mais vendidos', span: 'half', isVisible: true, content: <DashboardTable title="5 produtos mais vendidos"
+        { id: 'products', label: 'Produtos mais vendidos', span: 'half', isVisible: true, content: <DashboardTable
+            title="5 produtos mais vendidos por moeda"
+            description={data.incompleteProductCurrencies.includes('USD') ? 'Ranking em USD indisponível. Há itens ganhos sem câmbio informado.' : undefined}
             columns={['Produto', 'Unidades', 'Receita']} rows={data.products.map((row) => ({
-                id: row.id, cells: [row.name, row.quantity, money({ currency: 'BRL', total_cents: row.revenue_cents })],
+                id: row.id + row.currency, cells: [row.name, row.quantity, money({ currency: row.currency, total_cents: row.revenue_cents })],
             }))} /> },
         { id: 'tasks', label: 'Tarefas', span: 'half', isVisible: true, content: <DashboardTable title="Tarefas em aberto"
             columns={['Tarefa', 'Responsável', 'Vencimento']} rows={data.tasks.map((row) => ({

@@ -3,6 +3,7 @@ import type { DashboardAmount, DashboardCurrency, DashboardStatusTotal, Dashboar
 import type { OpportunityRecord } from '../contracts/opportunity';
 import { roundCommissionRatio } from './commission';
 import { OPPORTUNITY_STAGES, isOpenOpportunity, totalOpportunities } from './opportunity';
+import { opportunityItemUnitPrice } from './opportunity-item';
 
 export type DashboardDeal = Pick<OpportunityRecord, 'id' | 'title' | 'company' | 'value_cents' | 'currency' |
     'stage' | 'won_at' | 'lost_at' | 'expected_close_date' | 'loss_reason'> & { ownerId: string; owner: string };
@@ -13,6 +14,8 @@ export interface DashboardProduct {
     name: string;
     quantity: number;
     unitPriceCents: number;
+    currency: DashboardCurrency;
+    exchangeRate: string | null;
 }
 export interface DashboardOperationsRow {
     id: string;
@@ -61,12 +64,14 @@ function outcomes(rows: readonly DashboardDeal[]) {
         winRateBps: won + lost ? roundCommissionRatio(BigInt(won) * BigInt(10_000), BigInt(won + lost)) : 0 };
 }
 
-function rankProducts(products: readonly DashboardProduct[]) {
+function rankProducts(products: readonly DashboardProduct[], currency: DashboardCurrency) {
     const totals = countBy(products, (product) => product.productId ?? product.id).map(([id, items]) => ({
-        id, name: items[0].name,
+        id, name: items[0].name, currency,
         quantity: items.reduce((total, item) => total + item.quantity, 0),
-        revenue_cents: roundCommissionRatio(items.reduce((total, item) =>
-            total + BigInt(item.quantity) * BigInt(item.unitPriceCents), BigInt(0)), BigInt(1)),
+        revenue_cents: roundCommissionRatio(items.reduce((total, item) => {
+            const price = opportunityItemUnitPrice(item.unitPriceCents, currency, item.exchangeRate);
+            return total + BigInt(item.quantity) * BigInt(price);
+        }, BigInt(0)), BigInt(1)),
     }));
     return totals.sort((first, second) => second.revenue_cents - first.revenue_cents || first.id.localeCompare(second.id)).slice(0, 5);
 }
@@ -75,6 +80,11 @@ export function summarizeDashboardCommercial(
     deals: readonly DashboardDeal[], products: readonly DashboardProduct[], tasks: DashboardTask[], now: Date,
 ): NonNullable<DashboardWorkspace['commercial']> {
     const open = deals.filter((row) => isOpenOpportunity(row.stage));
+    // Some historical USD wins lack a rate. Leave that ranking unavailable
+    // rather than mistaking the stored BRL unit price for USD.
+    const incompleteProductCurrencies = currencies.filter((currency) => currency === 'USD' && products.some(
+        (item) => item.currency === currency && item.unitPriceCents > 0 && !item.exchangeRate,
+    ));
     return {
         count: deals.length, ...outcomes(deals), pipeline: amounts(open),
         funnel: OPPORTUNITY_STAGES.map(({ id: stage, label }) => {
@@ -92,6 +102,8 @@ export function summarizeDashboardCommercial(
         losses: countBy(deals.filter((row) => row.stage === 'lost'), (row) => row.loss_reason ?? '')
             .map(([reason, rows]) => ({ reason, count: rows.length }))
             .sort((first, second) => second.count - first.count || first.reason.localeCompare(second.reason)),
-        products: rankProducts(products), tasks,
+        products: currencies.flatMap((currency) => incompleteProductCurrencies.includes(currency)
+            ? [] : rankProducts(products.filter((item) => item.currency === currency), currency)),
+        incompleteProductCurrencies, tasks,
     };
 }

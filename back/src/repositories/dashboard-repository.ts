@@ -12,6 +12,7 @@ export async function readDashboardCommercial(tx: ActorTransaction, actor: Actor
         tx.select({
             id: opportunityItems.id, dealId: opportunityItems.deal_id, productId: opportunityItems.product_id,
             name: opportunityItems.name, quantity: opportunityItems.quantity, price: opportunityItems.unit_price,
+            currency: opportunities.currency, exchangeRate: opportunityItems.exchange_rate,
         }).from(opportunityItems).innerJoin(opportunities, and(eq(opportunityItems.deal_id, opportunities.id),
             eq(opportunities.organization_id, org), eq(opportunities.stage, 'won')))
             .where(and(eq(opportunityItems.organization_id, org), eq(opportunityItems.is_optional, false),
