@@ -1,4 +1,4 @@
-import type { AccountClassification, CommissionCategory, CommissionRule } from '../contracts/commission-rules';
+import type { AccountClassification, CommissionCategory, CommissionRule, CommissionSnapshot } from '../contracts/commission-rules';
 import type { OpportunityStage } from '../contracts/opportunity';
 
 export const DEFAULT_COMMISSION_DEDUCTION_BPS = 2100;
@@ -159,6 +159,34 @@ export function calculateOwnerCommission(input: {
             category: rule.category, accountClassification: rule.account_classification, rateBps: rule.rate_bps,
         })),
         accountClassification: input.isNewAccount ? 'new' : 'base',
+    }).commissionCents;
+}
+
+/** The rules of the owner at this moment, ready to be kept on the Order when it is won (Story 13.5). */
+export function buildCommissionSnapshot(input: {
+    readonly ownerId: string;
+    readonly isNewAccount: boolean;
+    readonly rules: readonly CommissionRule[];
+    readonly campaigns: readonly { id: string; name: string; start_date: string; end_date: string; target_cents: number; currency: string }[];
+}): CommissionSnapshot {
+    return {
+        version: 1, owner_id: input.ownerId, account_classification: input.isNewAccount ? 'new' : 'base',
+        deduction_bps: DEFAULT_COMMISSION_DEDUCTION_BPS, fallback_rate_bps: RESERVE_COMMISSION_RATE_BPS,
+        rates: input.rules.filter((rule) => rule.seller_id === input.ownerId).map((rule) => ({
+            category: rule.category, account_classification: rule.account_classification, rate_bps: rule.rate_bps,
+        })),
+        campaigns: input.campaigns.map(({ id, name, start_date, end_date, target_cents, currency }) => ({ id, name, start_date, end_date, target_cents, currency })),
+    };
+}
+
+/** Same calculation as `calculateOwnerCommission`, with the rules kept on the Order instead of today's. */
+export function calculateSnapshotCommission(items: readonly OwnedCommissionItem[], snapshot: CommissionSnapshot): number {
+    return calculateCommission({
+        items: items.map(({ productCategory, ...item }) => ({ ...item, category: commissionCategoryFor(productCategory) })),
+        rules: snapshot.rates.map((rate) => ({ category: rate.category, accountClassification: rate.account_classification, rateBps: rate.rate_bps })),
+        accountClassification: snapshot.account_classification,
+        deductionBps: snapshot.deduction_bps,
+        legacyRateBps: snapshot.fallback_rate_bps,
     }).commissionCents;
 }
 

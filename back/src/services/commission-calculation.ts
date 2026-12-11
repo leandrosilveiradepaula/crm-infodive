@@ -1,5 +1,6 @@
 import type { ActorTransaction } from '../db/actor';
-import { calculateOwnerCommission } from '../domain/commission';
+import type { CommissionSnapshot } from '../contracts/commission-rules';
+import { calculateOwnerCommission, calculateSnapshotCommission } from '../domain/commission';
 import { countedOpportunityItems } from '../domain/opportunity-item';
 import {
     listOpportunityCommissionItems, listOrderCommissionItems, type CommissionItemRow,
@@ -11,6 +12,8 @@ export interface CommissionSubject {
     readonly id: string;
     readonly ownerId: string;
     readonly isNewAccount: boolean;
+    /** Rules kept when the Order was won; when present, today's rules are not read for it. */
+    readonly snapshot?: CommissionSnapshot | null;
 }
 
 async function calculate(
@@ -25,6 +28,7 @@ async function calculate(
     return new Map(subjects.flatMap((subject) => {
         const owned = items.get(subject.id);
         if (!owned) return [];
+        if (subject.snapshot) return [[subject.id, calculateSnapshotCommission(owned, subject.snapshot)]];
         return [[subject.id, calculateOwnerCommission({
             ownerId: subject.ownerId, isNewAccount: subject.isNewAccount, items: owned, rules,
         })]];
