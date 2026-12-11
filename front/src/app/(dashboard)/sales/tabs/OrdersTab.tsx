@@ -29,6 +29,7 @@ import { ThemeInput } from '@/components/ui/theme/ThemeComponents';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 import { CommissionPaymentDialog } from '@/components/sales/CommissionPaymentDialog';
 import { InvoiceUploadModal } from '@/components/sales/InvoiceUploadModal';
+import { IngramOrderDialog } from '@/components/sales/IngramOrderDialog';
 import { OrderExpandedDetails } from '@/components/sales/OrderExpandedDetails';
 
 interface StatusVisualConfig {
@@ -93,6 +94,7 @@ export function OrdersTab({
     const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
     const [uploadOrderId, setUploadOrderId] = useState<string | null>(null);
     const [payingOrderId, setPayingOrderId] = useState<string | null>(null);
+    const [ingramOrderId, setIngramOrderId] = useState<string | null>(null);
 
     const filteredOrders = orders.filter((order) => {
         const matchesStatus =
@@ -257,6 +259,11 @@ export function OrdersTab({
                                                             icon: Eye,
                                                             onAction: () => setExpandedOrderId((prev) => (prev === order.id ? null : order.id)),
                                                         },
+                                                        canEdit && {
+                                                            label: 'Baixar formulário Ingram',
+                                                            icon: FileDown,
+                                                            onAction: () => setIngramOrderId(order.id),
+                                                        },
                                                         order.invoice_number !== null && {
                                                             label: 'Ver nota fiscal',
                                                             icon: FileDown,
@@ -337,6 +344,7 @@ export function OrdersTab({
                 onOpenChange={(open) => { if (!open) setUploadOrderId(null); }}
                 onSuccess={onReload}
             />
+            {ingramOrderId && <IngramOrderDialog orderId={ingramOrderId} onClose={() => setIngramOrderId(null)} />}
         </div>
     );
 }

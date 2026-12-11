@@ -96,16 +96,6 @@ export async function bulkAddDealProducts(
     return callDomainApi<DealProduct[]>(ENDPOINT, 'bulkAddDealProducts', [dealId, products]);
 }
 
-export async function getOrCreateRoom(
-    dealId: string,
-): Promise<{ room?: Record<string, unknown>; error?: string }> {
-    return callDomainApi<{ room?: Record<string, unknown>; error?: string }>(
-        ENDPOINT,
-        'getOrCreateRoom',
-        [dealId],
-    );
-}
-
 // Deal Documents
 
 export async function getDealDocuments(dealId: string): Promise<EntityDocument[]> {

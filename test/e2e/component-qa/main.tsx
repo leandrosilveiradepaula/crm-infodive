@@ -2,7 +2,8 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import '../../../front/src/app/globals.css';
 import { ActivityRemindersPanel } from '@/components/activities/ActivityRemindersPanel';
-import { TopPerformersWidget } from '@/components/dashboard/TopPerformersWidget';
+import { DashboardSellerPerformance } from '@/app/(dashboard)/dashboard/client-page';
+import type { DashboardWorkspace } from '@crm/back/contracts/dashboard';
 import { GoalsTab } from '@/components/goals/tabs/GoalsTab';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
@@ -68,9 +69,11 @@ function SyntheticNestedRowMenu() {
 }
 
 function App() {
-    const performers = [
-        { owner: 'Operador Sintético A', count: 8, value: 78500, won: 4 },
-        { owner: 'Operador Sintético B', count: 2, value: 45000, won: 1 },
+    const performers: NonNullable<DashboardWorkspace['commercial']>['sellers'] = [
+        { id: 'seller-a', name: 'Operador Sintético A', won: 4, lost: 4, winRateBps: 5000,
+            revenue: [{ currency: 'BRL', total_cents: 7_850_000 }] },
+        { id: 'seller-b', name: 'Operador Sintético B', won: 1, lost: 1, winRateBps: 5000,
+            revenue: [{ currency: 'BRL', total_cents: 4_500_000 }] },
     ];
     return (
         <main className="min-h-screen bg-background p-6 text-foreground">
@@ -83,7 +86,7 @@ function App() {
                     <ActivityRemindersPanel dealId="synthetic-active" maxItems={5} />
                 </section>
                 <section aria-label="Líderes de desempenho" className="min-w-0">
-                    <TopPerformersWidget data={performers} />
+                    <DashboardSellerPerformance sellers={performers} />
                 </section>
                 <section aria-label="Campos em ambos os temas" className="min-w-0 rounded-xl border border-border bg-card p-3">
                     <Input aria-label="Campo sintético" placeholder="Nome sintético" value="Entrada de teste" readOnly />

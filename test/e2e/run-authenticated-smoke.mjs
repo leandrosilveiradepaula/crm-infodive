@@ -248,13 +248,13 @@ async function assertDashboardVisualHierarchy(page) {
     const result = await page.evaluate(() => {
         const grid = document.querySelector('.ds-dashboard-grid');
         const order = grid ? Array.from(grid.children).map(node => node.getAttribute('data-qa-region')).filter(Boolean) : [];
-        const expected = ['dashboard-stats-widget','chart','funnel','tasks','recent_deals','performers','health','ai_actions','ai_suggestions'];
+        const expected = ["dashboard-stats-widget","funnel","forecast","performers","losses","products","tasks","orders","installments"];
         const widgets = grid ? Array.from(grid.children).filter(node => node.hasAttribute('data-qa-region')) : [];
         const boxes = widgets.map(node=>node.getBoundingClientRect());
         const noOverlap = boxes.every((box,index)=>boxes.slice(index+1).every(other=>
             Math.min(box.right,other.right)-Math.max(box.left,other.left)<=1 ||
             Math.min(box.bottom,other.bottom)-Math.max(box.top,other.top)<=1));
-        const panels = ['tasks','recent_deals','performers'].map(id=>grid?.querySelector('[data-qa-region="'+id+'"] [data-slot="dashboard-widget-content"] > .ds-dashboard-widget'));
+        const panels = ["products","tasks","performers"].map(id=>grid?.querySelector(`[data-qa-region="${id}"] [data-slot="workspace-panel"]`));
         const intrinsicPanels = panels.every(panel=>{
             if(!panel)return false;
             const box=panel.getBoundingClientRect(), style=getComputedStyle(panel);
@@ -265,25 +265,20 @@ async function assertDashboardVisualHierarchy(page) {
         });
         const band=grid?.querySelector('[data-qa-region="stats"][data-presentation="band"]');
         const tiles=band?Array.from(band.querySelectorAll('[data-slot="stats-tile"]')):[];
-        const tasks=grid?.querySelector('[data-slot="dashboard-task-list"]');
-        const taskRows=tasks?Array.from(tasks.querySelectorAll('[data-slot="dashboard-task-row"]')):[];
-        const chart=grid?.querySelector('[data-qa-region="chart"]');
-        const funnel=grid?.querySelector('[data-qa-region="funnel"]');
+        const funnel=grid?.querySelector("[data-qa-region=funnel]");
+        const forecast=grid?.querySelector("[data-qa-region=forecast]");
         const desktop=innerWidth>=1280;
         const pair=(first,second)=>!!first&&!!second&&Math.abs(first.getBoundingClientRect().top-second.getBoundingClientRect().top)<=2;
         const sidebar = document.querySelector('#crm-sidebar');
         const rail = sidebar?.firstElementChild;
-        const plot = document.querySelector('[data-slot="dashboard-sales-plot"][data-empty="true"]');
         return {
             defaultOrder:JSON.stringify(order)===JSON.stringify(expected),
             contentSized:!!grid&&getComputedStyle(grid).alignItems==='start'&&intrinsicPanels,
             noOverlap,
             summaryBand:tiles.length===4&&band.scrollWidth<=band.clientWidth+1,
-            taskPreview:!!tasks&&taskRows.length<=4&&tasks.scrollHeight<=tasks.clientHeight+1&&getComputedStyle(tasks).overflowY==='visible',
-            desktopPairs:!desktop||(pair(chart,funnel)&&chart.getBoundingClientRect().width>funnel.getBoundingClientRect().width&&pair(grid.querySelector('[data-qa-region="tasks"]'),grid.querySelector('[data-qa-region="recent_deals"]'))),
-            cleanView:document.querySelector('[data-slot="sales-dashboard"]')?.getAttribute('data-dashboard-mode')==='view'&&!document.querySelector('[data-rfd-drag-handle-draggable-id]'),
-            railOnly: innerWidth < 1024 || (!!sidebar && !!rail && sidebar.getAttribute('data-desktop-rail-only') === 'true' && Math.abs(sidebar.getBoundingClientRect().width - rail.getBoundingClientRect().width) <= 2),
-            emptyPlotCompact: !plot || (!plot.querySelector('.recharts-wrapper') && plot.getBoundingClientRect().height < 240)
+            desktopPairs:!desktop||(pair(funnel,forecast)&&funnel.getBoundingClientRect().width>forecast.getBoundingClientRect().width&&pair(grid.querySelector("[data-qa-region=products]"),grid.querySelector("[data-qa-region=tasks]"))),
+            cleanView:!document.querySelector("[data-rfd-drag-handle-draggable-id]"),
+            railOnly: innerWidth < 1024 || (!!sidebar && !!rail && sidebar.getAttribute("data-desktop-rail-only") === "true" && Math.abs(sidebar.getBoundingClientRect().width - rail.getBoundingClientRect().width) <= 2),
         };
     });
     if (Object.values(result).some(value => !value)) {
@@ -637,16 +632,16 @@ async function assertRenderedTypography(page) {
                 failures.push({ tag: el.tagName, weight: style.fontWeight, casing: style.textTransform, spacing: style.letterSpacing });
             }
         }
-        const titles = [...document.querySelectorAll('[data-slot="dashboard-widget-title"]')].filter(el => el.getClientRects().length);
+        const titles = [...document.querySelectorAll('[data-slot="workspace-panel-title"]')].filter(el => el.getClientRects().length);
         for (const title of titles) {
             const style = getComputedStyle(title);
             const expectedSize = getComputedStyle(document.documentElement).getPropertyValue('--ds-type-section-title-size').trim();
             if (style.fontSize !== expectedSize || Number(style.fontWeight) !== 600) failures.push({ role: 'dashboard-widget-title', size: style.fontSize, weight: style.fontWeight });
         }
         if (location.pathname === '/dashboard') {
-            for (const region of ['ai_actions','chart','tasks','recent_deals','performers','funnel','health']) {
+            for (const region of ["funnel","forecast","performers","losses","products","tasks","orders","installments"]) {
                 const widget = document.querySelector('[data-qa-region="' + region + '"]');
-                if (widget && widget.getClientRects().length && widget.querySelectorAll('[data-slot="dashboard-widget-title"]').length !== 1) {
+                if (widget && widget.getClientRects().length && widget.querySelectorAll('[data-slot="workspace-panel-title"]').length !== 1) {
                     throw new Error('CRM_DASHBOARD_TYPOGRAPHY_MISSING ' + region);
                 }
             }
@@ -1849,8 +1844,7 @@ try {
                         await assertDashboardDragHandles(page, viewport.name);
                         await assertDashboardVisualHierarchy(page);
                         if (local && profileIndex === 0) {
-                            const recent = page.locator('[data-slot="dashboard-recent-deal"]');
-                            await recent.filter({ hasText: 'Oportunidade Fictícia Servidores' }).filter({ hasText: 'Empresa Exemplo Aurora' }).first().waitFor({ state: 'visible', timeout: 8000 });
+                            await page.getByRole("table", { name: "Funil de vendas" }).waitFor({ state: "visible", timeout: 8000 });
                         }
                         if (local && profileIndex === 0 && await page.locator('[data-qa-region="stats"]').count() !== 1) {
                             throw new Error('CRM_DASHBOARD_DUPLICATE_STATS_REGION');
