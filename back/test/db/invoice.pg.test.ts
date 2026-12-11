@@ -77,7 +77,9 @@ describe.skipIf(!pgDsn)('invoice: reading, installments, status and RLS (Story 8
             billing_entity: 'infodive', items: [{ name: 'Synthetic item', sku: 'SYN-1', quantity: 1,
                 unit_price_cents: total * 100, unit_cost_cents: 0 }] }));
         if (status === 'pedido_gerado') return created;
-        return orders.updateStatus(admin, created.id, { revision: created.revision, status: status as OrderRecord['status'] });
+        // Set directly: the service only moves one step at a time (13.8), and this preset is the characterized starting point.
+        await app.withActor(admin, tx => tx.execute(sql`UPDATE sales_orders SET status = ${status} WHERE id = ${created.id}`));
+        return { ...created, status: status as OrderRecord['status'] };
     }
     async function upload(orderId: string, body: string, contentType = 'application/xml') {
         const bytes = Buffer.from(body);

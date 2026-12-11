@@ -19,16 +19,9 @@ import {
     type AccountUpdateInput,
 } from '../contracts/account';
 import { accountImportArgsSchema, type AccountImportInput } from '../contracts/customer-import';
-import { requireSessionContext } from '../lib/auth-server';
 import { requireRequestActor } from '../lib/request-actor';
-import { AccountService, createAccountsService } from '../services/AccountService';
+import { createAccountsService } from '../services/AccountService';
 import { createDomainRpcHandler, declareRpcOperation } from './rpc-handler';
-
-/** Legado Supabase: será retirado na Story 6.1 quando o funil portar para o banco novo. */
-export async function getSimpleAccounts() {
-    const { userId, organizationId } = await requireSessionContext();
-    return await AccountService.getSimpleAccounts(userId, organizationId);
-}
 
 export function createCustomersApi(deps: {
     readonly requireActor?: typeof requireRequestActor;
@@ -112,7 +105,6 @@ export function createCustomersApi(deps: {
             schema: accountImportArgsSchema,
             handler: async (input: AccountImportInput) => service.importAccounts(await requireActor(), input),
         }),
-        getSimpleAccounts,
     });
 }
 

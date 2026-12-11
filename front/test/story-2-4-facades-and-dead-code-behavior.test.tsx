@@ -1,3 +1,4 @@
+import { DEFAULT_ALERT_THRESHOLDS } from '@crm/back/contracts/alert-thresholds';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -127,6 +128,7 @@ const REMOVED_ROUTES = ['/automations', '/design-preview', '/debug', '/goals-com
 
 function makeOrgSettings() {
     return organizationSchema.parse({
+        ...DEFAULT_ALERT_THRESHOLDS,
         id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Empresa Sintética',
         revision: 0, updated_at: '2026-12-01T12:00:00.000Z',
     });

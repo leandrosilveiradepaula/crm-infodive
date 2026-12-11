@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { CreateBucketCommand, DeleteBucketCommand, DeleteObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { createSettingsApi } from '../../src/api/settings';
+import { DEFAULT_ALERT_THRESHOLDS } from '../../src/contracts/alert-thresholds';
 import { organizationSettingsInputSchema, type Organization } from '../../src/contracts/organization';
 import { createActorDatabase, type Actor } from '../../src/db/actor';
 import { listAuditEvents } from '../../src/repositories/audit-events-repository';
@@ -95,6 +96,36 @@ describe.skipIf(!pgDsn)('organization settings, authorization and transactional 
         });
         expect(await service.getOrganization(otherAdmin)).toMatchObject({ id: otherOrg, name: 'Other Synthetic Organization', revision: 0 });
         await expect(savingService.saveOrganization(admin, input)).rejects.toMatchObject({ code: 'CRM_CONFLICT' });
+    });
+
+    it("validates, persists and audits the alert thresholds only for the current organization", async () => {
+        const current = await service.getOrganization(admin);
+        expect(current).toMatchObject(DEFAULT_ALERT_THRESHOLDS);
+        const thresholds = {
+            order_invoice_alert_days: 5,
+            order_invoice_high_alert_days: 9,
+            order_delivery_alert_days: 7,
+            order_inactivity_alert_days: 20,
+            opportunity_stagnation_days: 30,
+        };
+        for (const invalid of [
+            { order_invoice_high_alert_days: 4 },
+            { order_delivery_alert_days: 0 },
+            { opportunity_stagnation_days: 366 },
+        ]) {
+            await expect(service.saveOrganization(admin, { ...editable(current), ...thresholds, ...invalid }))
+                .rejects.toMatchObject({ code: "CRM_VALIDATION" });
+        }
+        const saved = await service.saveOrganization(admin, { ...editable(current), ...thresholds });
+        expect(saved).toMatchObject(thresholds);
+        expect(await service.getOrganization(otherAdmin)).toMatchObject(DEFAULT_ALERT_THRESHOLDS);
+        const events = await actorDb.withActor(admin, listAuditEvents);
+        expect(events).toEqual(expect.arrayContaining([expect.objectContaining({
+            action: "organization.updated", before: expect.objectContaining(DEFAULT_ALERT_THRESHOLDS),
+            after: expect.objectContaining(thresholds),
+        })]));
+        expect(await service.saveOrganization(admin, { name: saved.name, revision: saved.revision }))
+            .toMatchObject(thresholds);
     });
 
     it('returns CRM_FORBIDDEN for both non-admin roles before updating or issuing upload URLs', async () => {

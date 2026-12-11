@@ -75,8 +75,8 @@ describe.skipIf(!pgDsn)('proposals: versions, numbering, ownership and the froze
 
     it('saves a new version under the same number, keeps the old one and returns to draft', async () => {
         const first = await createProposal(await dealWithItem());
-        const sent = await service.changeStatus(seller, first.id, { status: 'sent', revision: 1, allow_signature: true });
-        expect(sent).toMatchObject({ status: 'sent', allow_signature: true });
+        const sent = await service.changeStatus(seller, first.id, { status: 'sent', revision: 1 });
+        expect(sent).toMatchObject({ status: 'sent' });
         const second = await service.save(seller, { mode: 'new_version', proposal_id: first.id, revision: sent.revision, content: proposalContent('Second title') });
         expect(second).toMatchObject({ number: first.number, current_version: 2, status: 'draft', allow_signature: false, title: 'Second title' });
         expect(second.versions.map(version => version.version)).toEqual([1, 2]);
@@ -182,7 +182,7 @@ describe.skipIf(!pgDsn)('proposals: versions, numbering, ownership and the froze
         await expect(service.delete(admin, draft.id, 1)).resolves.toEqual({ id: draft.id });
         expect((await createProposal(dealId)).number).not.toBe(draft.number);
         const sent = await createProposal(dealId);
-        await service.changeStatus(seller, sent.id, { status: 'sent', revision: 1, allow_signature: false });
+        await service.changeStatus(seller, sent.id, { status: 'sent', revision: 1 });
         await expect(service.delete(admin, sent.id, 2)).rejects.toMatchObject({ code: 'CRM_CONFLICT' });
     });
 

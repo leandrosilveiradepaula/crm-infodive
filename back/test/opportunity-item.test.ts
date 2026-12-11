@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OpportunityItemInput, OpportunityItemRecord } from '../src/contracts/opportunity-item';
-import { priceOpportunityItem, totalOpportunityItems } from '../src/domain/opportunity-item';
+import { priceOpportunityItem, resolvePurchasedItemIds, totalOpportunityItems } from '../src/domain/opportunity-item';
 import fixture from '../../test/fixtures/characterization/deal-value/deal-value-cases.json';
 
 const baseItem: OpportunityItemInput = {
@@ -30,17 +30,17 @@ describe('server opportunity pricing', () => {
     });
 
     it('preserves the BRL snapshot without FX and rounds converted cost before pricing', () => {
-        const initial: OpportunityItemRecord = { id: 'item', ...priceOpportunityItem({
+        const initial: OpportunityItemRecord = { id: 'item', purchased: false, ...priceOpportunityItem({
             ...baseItem, cost_cents: 50_000, margin_bps: 2_500, is_usd: true, usd_cost_cents: 12_050, exchange_rate: '5.45',
             present_in_usd: true,
         }) };
         expect(initial).toMatchObject({ effective_cost_cents: 65_673, unit_price_cents: 87_564, present_in_usd: true });
-        const { id, ...fields } = initial;
+        const { id, purchased, ...fields } = initial;
         const withoutRate = priceOpportunityItem({ ...fields, exchange_rate: null }, initial);
         expect(withoutRate).toMatchObject({ effective_cost_cents: 65_673, unit_price_cents: 87_564, present_in_usd: false });
-        expect(totalOpportunityItems([{ id, ...withoutRate }], 'BRL')).toBe(87_564);
+        expect(totalOpportunityItems([{ id, purchased, ...withoutRate }], 'BRL')).toBe(87_564);
         expect(totalOpportunityItems([initial], 'USD')).toBe(16_067);
-        expect(() => totalOpportunityItems([{ id, ...withoutRate }], 'USD')).toThrow('câmbio por Item');
+        expect(() => totalOpportunityItems([{ id, purchased, ...withoutRate }], 'USD')).toThrow('câmbio por Item');
     });
 
     it('derives the USD cost on activation using supplied FX, and retains explicit BRL pricing for BID', () => {
@@ -52,10 +52,13 @@ describe('server opportunity pricing', () => {
     });
 
     // The legacy fixture also covers orphan rows and subcentavo prices that the new schema cannot store.
-    const validStoredCases = fixture.cases.filter(({ id }) => id !== 'orphan-child-is-ignored' && id !== 'decimal-rounding-to-fixed-2');
+    // Story 6.8 removed the "largest optional scenario" fallback: these two cases are asserted below with the new value.
+    const valueRuleChanged = ['all-optional-roots-max-scenario-wins', 'zero-base-value-falls-back-to-optional-scenario'];
+    const validStoredCases = fixture.cases.filter(({ id }) => id !== 'orphan-child-is-ignored' && id !== 'decimal-rounding-to-fixed-2'
+        && !valueRuleChanged.includes(id));
     it.each(validStoredCases)('preserves the characterized funnel total for $id', testCase => {
         const items = testCase.products.map((product): OpportunityItemRecord => ({
-            ...baseItem, id: product.id, quantity: product.quantity,
+            ...baseItem, purchased: false, id: product.id, quantity: product.quantity,
             parent_id: ('parent_id' in product ? product.parent_id : null) ?? null,
             is_optional: ('is_optional' in product && product.is_optional) || false,
             pricing_model: ('pricing_model' in product ? product.pricing_model : 'one_time') as OpportunityItemInput['pricing_model'],
@@ -68,8 +71,55 @@ describe('server opportunity pricing', () => {
     it('rejects item hierarchies with cycles', () => {
         const root = priceOpportunityItem(baseItem);
         expect(() => totalOpportunityItems([
-            { ...root, id: 'parent', parent_id: 'child' },
-            { ...root, id: 'child', parent_id: 'parent' },
+            { ...root, purchased: false, id: 'parent', parent_id: 'child' },
+            { ...root, purchased: false, id: 'child', parent_id: 'parent' },
         ], 'BRL')).toThrow('conter a si mesmo');
+    });
+
+    describe('single sale value (Story 6.8)', () => {
+        const item = (id: string, over: Partial<OpportunityItemRecord>): OpportunityItemRecord => ({
+            ...priceOpportunityItem({ ...baseItem, margin_bps: null, explicit_price_cents: 100_00 }), id, purchased: false, ...over,
+        });
+
+        it('counts a monthly Item as 12 months: R$ 5.000 + R$ 100/month = R$ 6.200', () => {
+            const items = [item('pc', { unit_price_cents: 500_000 }), item('support', { unit_price_cents: 10_000, pricing_model: 'monthly' })];
+            expect(totalOpportunityItems(items, 'BRL')).toBe(620_000);
+        });
+
+        it('leaves an optional Item out until it is bought, and brings its children with it', () => {
+            const items = [
+                item('base', { unit_price_cents: 1_000_00 }),
+                item('opt', { unit_price_cents: 500_00, is_optional: true }),
+                item('opt-child', { unit_price_cents: 20_00, parent_id: 'opt', pricing_model: 'monthly' }),
+            ];
+            expect(totalOpportunityItems(items, 'BRL')).toBe(1_000_00);
+            const bought = items.map(row => row.id === 'opt' ? { ...row, purchased: true } : row);
+            expect(totalOpportunityItems(bought, 'BRL')).toBe(1_000_00 + 500_00 + 240_00);
+        });
+
+        it.each([
+            ['all-optional-roots-max-scenario-wins', 'nothing bought'],
+            ['zero-base-value-falls-back-to-optional-scenario', 'nothing bought'],
+        ])('values %s at zero when %s (was the largest optional scenario)', id => {
+            const testCase = fixture.cases.find(candidate => candidate.id === id)!;
+            const items = testCase.products.map((product): OpportunityItemRecord => item(product.id, {
+                quantity: product.quantity, parent_id: ('parent_id' in product ? product.parent_id : null) ?? null,
+                is_optional: ('is_optional' in product && product.is_optional) || false,
+                pricing_model: ('pricing_model' in product ? product.pricing_model : 'one_time') as OpportunityItemInput['pricing_model'],
+                unit_price_cents: Math.round(product.unit_price * 100),
+            }));
+            expect(totalOpportunityItems(items, 'BRL')).toBe(0);
+        });
+
+        it('accepts only top-level optional Items as bought and brings the descendants', () => {
+            const items = [
+                item('base', {}), item('opt', { is_optional: true }), item('opt-child', { parent_id: 'opt' }),
+            ];
+            expect(resolvePurchasedItemIds(items, ['opt']).sort()).toEqual(['opt', 'opt-child']);
+            expect(resolvePurchasedItemIds(items, [])).toEqual([]);
+            expect(() => resolvePurchasedItemIds(items, ['base'])).toThrow('opcional de nível mais alto');
+            expect(() => resolvePurchasedItemIds(items, ['opt-child'])).toThrow('opcional de nível mais alto');
+            expect(() => resolvePurchasedItemIds(items, ['other'])).toThrow('pertencer à Oportunidade');
+        });
     });
 });

@@ -1,4 +1,3 @@
-import { createAdminClient } from '../lib/supabase/admin';
 import {
     accountBillingUpdateInputSchema,
     accountCreateInputSchema,
@@ -10,7 +9,6 @@ import {
     accountIdInputSchema,
     accountUpdateInputSchema,
     accountTransferInputSchema,
-    type Account,
     type AccountDocumentRecord,
     type AccountRecord,
 } from '../contracts/account';
@@ -26,7 +24,6 @@ import {
 } from '../domain/account-validation';
 import { mergeImportedAccount, prepareAccountImportRow, type ImportedContact, type PreparedImportRow } from '../domain/account-import';
 import { canAccessPermission, roleAllowsPermission } from '../domain/permission-matrix';
-import { logOperationalError } from '../lib/operational-telemetry';
 import {
     attachAccountDocument,
     deleteAccountWithDependents,
@@ -52,85 +49,6 @@ import { transferAccountOpportunities } from '../repositories/opportunities-repo
 import { createS3StorageBucketRepository, type StorageBucketPort } from '../repositories/storage-bucket-repository';
 import { createDatabaseStoredFilesStore } from '../repositories/stored-files-repository';
 import { createFileStorageService } from './FileStorageService';
-
-/**
- * Métodos legados no Supabase mantidos para domínios ainda não portados para o banco novo.
- * Cada método indica a história responsável pela sua remoção.
- */
-export class AccountService {
-    /** Legado Supabase: será retirado na Story 5.2 quando Contatos e seletores legados migrarem para o banco novo. */
-    static async getAccounts(userId: string, organizationId: string): Promise<Account[]> {
-        void userId;
-        const supabase = createAdminClient();
-        const { data, error } = await supabase
-            .from('accounts')
-            .select(`
-                *,
-                contacts:account_contacts(*),
-                branches:account_branches(*)
-            `)
-            .eq('organization_id', organizationId)
-            .order('name');
-
-        if (error) {
-            logOperationalError('service.account.fetch', error);
-            return [];
-        }
-
-        return data.map((acc) => ({
-            ...acc,
-            contacts: (acc.contacts || []).map((c) => ({
-                id: c.id,
-                name: c.name,
-                email: c.email,
-                mobile_phone: c.mobile_phone,
-                landline_phone: c.landline_phone,
-                role: c.role,
-                is_primary: c.is_primary
-            })),
-            tags: acc.tags || []
-        })) as unknown as Account[];
-    }
-
-    /** Legado Supabase: será retirado na Story 6.1 quando o funil portar para o banco novo. */
-    static async getSimpleAccounts(userId: string, organizationId: string) {
-        void userId;
-        const supabase = createAdminClient();
-
-        const { data, error } = await supabase
-            .from('accounts')
-            .select('id, name')
-            .eq('organization_id', organizationId)
-            .order('name', { ascending: true });
-
-        if (error) {
-            logOperationalError('service.account.fetch_simple', error);
-            return [];
-        }
-
-        return data || [];
-    }
-
-    /** Legado Supabase: será retirado na Story 5.5 quando o Catálogo portar para o banco novo. */
-    static async getManufacturers(userId: string, organizationId: string) {
-        void userId;
-        const supabase = createAdminClient();
-
-        const { data, error } = await supabase
-            .from('accounts')
-            .select('id, name')
-            .eq('organization_id', organizationId)
-            .eq('relationship_type', 'Fabricante')
-            .order('name', { ascending: true });
-
-        if (error) {
-            logOperationalError('service.account.fetch_manufacturers', error);
-            return [];
-        }
-
-        return data || [];
-    }
-}
 
 /** E-mail que a Conta já tem é ignorado; o Contato importado só vira principal se não houver outro. */
 async function addImportedContact(tx: ActorTransaction, accountId: string, contact: ImportedContact): Promise<void> {

@@ -1,11 +1,14 @@
 import { z } from 'zod';
 import { STORED_FILE_MAX_BYTES } from './stored-file';
 
+import { alertThresholdFields } from "./alert-thresholds";
+
 const shortText = z.string().trim().max(255).default('');
 const brandColor = z.string().regex(/^#[0-9a-f]{6}$/i, 'Informe uma cor hexadecimal válida.').nullable().default(null);
 
 /** The editable identity shared by settings and the future Proposal port. No bucket URLs are persisted. */
 export const organizationSettingsInputSchema = z.strictObject({
+    ...alertThresholdFields.partial().shape,
     name: z.string().trim().min(1, 'Informe o nome da Organização.').max(200),
     support_email: z.union([z.literal(''), z.email()]).default(''),
     cnpj: shortText,
@@ -24,6 +27,7 @@ export const organizationSettingsInputSchema = z.strictObject({
 });
 
 export const organizationSchema = organizationSettingsInputSchema.extend({
+    ...alertThresholdFields.shape,
     id: z.uuid(),
     updated_at: z.iso.datetime({ offset: true }),
 });

@@ -20,6 +20,7 @@ describe.skipIf(!pgDsn)('seller goals, RLS and transactional audit (Story 9.5)',
     let service: ReturnType<typeof createSellerGoalsService>;
     let admin: Actor;
     let foreignAdmin: Actor;
+    let foreignSeller: Actor;
     let sellerA: Actor;
     let sellerB: Actor;
     let operations: Actor;
@@ -54,6 +55,7 @@ describe.skipIf(!pgDsn)('seller goals, RLS and transactional audit (Story 9.5)',
         sellerB = await seedActor(orgA, 'vendedor', 'Vendedor Beta');
         operations = await seedActor(orgA, 'operacoes', 'Operações Sintético');
         foreignAdmin = await seedActor(orgB, 'admin', 'Admin Externo');
+        foreignSeller = await seedActor(orgB, 'vendedor', 'Vendedor Externo');
         service = createSellerGoalsService({ runWithActor: app.withActor });
     });
 
@@ -161,6 +163,53 @@ describe.skipIf(!pgDsn)('seller goals, RLS and transactional audit (Story 9.5)',
         const own = await service.summary(sellerA, filters);
         expect(own.totals).toContainEqual({ period: 'year', period_number: 1, target_cents: 1_000, seller_count: 1 });
         expect(own.annual_mismatches).toEqual([{ seller_id: sellerA.userId, difference_cents: 600 }]);
+    });
+
+    it('counts only won sales for the same seller, local period and currency using the value of sold items', async () => {
+        const annual = goalFor(sellerA, { year: 2026, target_cents: 200_000 });
+        const firstQuarter = await service.create(admin, { ...annual, period: 'quarter' });
+        const march = await service.create(admin, { ...annual, period: 'month', period_number: 3 });
+        const april = await service.create(admin, { ...annual, period: 'month', period_number: 4, target_cents: 0 });
+        const own = await service.create(admin, annual);
+        const other = await service.create(admin, { ...annual, seller_id: sellerB.userId, target_cents: 20_000 });
+        await service.create(foreignAdmin, { ...annual, seller_id: foreignSeller.userId });
+
+        async function seedSale(owner: Actor, at: string | null, currency: SellerGoalCreate['currency'] = 'BRL') {
+            const id = randomUUID();
+            await ops.query(`INSERT INTO deals (id, organization_id, owner_id, title, company, value, currency)
+                VALUES ($1,$2,$3,'Venda sintética','Conta sintética',1,$4)`, [id, owner.organizationId, owner.userId, currency]);
+            await ops.query(`INSERT INTO opportunity_items
+                (organization_id, deal_id, name, quantity, pricing_model, is_optional, purchased, is_bid,
+                 cost_currency, present_in_usd, explicit_price, effective_cost, unit_price, exchange_rate)
+                VALUES
+                ($1,$2,'Equipamento',1,'one_time',false,false,false,'BRL',false,500,0,500,5),
+                ($1,$2,'Suporte anualizado',1,'monthly',false,false,false,'BRL',false,100,0,100,5),
+                ($1,$2,'Opcional comprado',1,'one_time',true,true,false,'BRL',false,300,0,300,5),
+                ($1,$2,'Opcional recusado',1,'one_time',true,false,false,'BRL',false,900,0,900,5)`, [owner.organizationId, id]);
+            if (at) await ops.query(`UPDATE deals SET stage='won', won_at=$2 WHERE id=$1`, [id, at]);
+        }
+
+        await seedSale(sellerA, '2026-04-01T02:59:59Z');
+        await seedSale(sellerA, '2026-04-01T03:00:00Z');
+        await seedSale(sellerA, '2026-01-01T02:59:59Z'); // local date still belongs to 2025
+        await seedSale(sellerA, '2026-04-01T02:59:59Z', 'USD');
+        await seedSale(sellerA, null);
+        await seedSale(sellerB, '2026-04-01T03:00:00Z');
+        await seedSale(foreignSeller, '2026-04-01T03:00:00Z');
+
+        const filters = { year: 2026, currency: 'BRL' as const };
+        const all = await service.list(admin, filters);
+        expect(all.map(({ id, achieved_cents, progress_bps }) => ({ id, achieved_cents, progress_bps }))).toEqual(expect.arrayContaining([
+            { id: own.id, achieved_cents: 400_000, progress_bps: 20000 },
+            { id: firstQuarter.id, achieved_cents: 200_000, progress_bps: 10000 },
+            { id: march.id, achieved_cents: 200_000, progress_bps: 10000 },
+            { id: april.id, achieved_cents: 200_000, progress_bps: null },
+            { id: other.id, achieved_cents: 200_000, progress_bps: 100000 },
+        ]));
+        expect(all).toHaveLength(5);
+        expect(await service.list(sellerA, filters)).toEqual(all.filter(goal => goal.seller_id === sellerA.userId));
+        await expect(service.list(operations, filters)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        expect(await service.list(foreignAdmin, filters)).toMatchObject([{ seller_id: foreignSeller.userId, achieved_cents: 200_000 }]);
     });
 
     it('writes several goals in one transaction or none, as applying a scenario will need (Story 9.7)', async () => {

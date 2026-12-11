@@ -8,15 +8,15 @@ describe('Order lifecycle (FR-20, AD-18)', () => {
         expect(ORDER_STATUSES).toEqual(['pedido_gerado', 'nf_emitida', 'entregue', 'cliente_pagou', 'distribuidor_pagou', 'comissao_paga']);
     });
 
-    // crm_update_sales_state accepted any status, so skipping ahead stays allowed. Paid commission belongs to Story 9.3.
+    // 13.8: one step at a time, in order. Paid commission belongs to Story 9.3.
     it.each([
-        ['pedido_gerado', ['nf_emitida', 'entregue', 'cliente_pagou', 'distribuidor_pagou']],
-        ['nf_emitida', ['entregue', 'cliente_pagou', 'distribuidor_pagou']],
-        ['entregue', ['cliente_pagou', 'distribuidor_pagou']],
+        ['pedido_gerado', ['nf_emitida']],
+        ['nf_emitida', ['entregue']],
+        ['entregue', ['cliente_pagou']],
         ['cliente_pagou', ['distribuidor_pagou']],
         ['distribuidor_pagou', []],
         ['comissao_paga', []],
-    ] as const)('only moves forward from %s', (from, allowed) => {
+    ] as const)('moves only to the next step from %s', (from, allowed) => {
         expect(nextOrderStatuses(from)).toEqual(allowed);
         for (const to of ORDER_STATUSES) {
             expect(canTransitionOrder(from, to)).toBe((allowed as readonly string[]).includes(to));

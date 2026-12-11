@@ -17,7 +17,6 @@ vi.mock('../../src/lib/server-authorization', () => ({
 }));
 
 import * as GoalsCommissionsService from '../../src/services/GoalsCommissionsService';
-import * as ThemeService from '../../src/services/ThemeService';
 import type { UserGoalData } from '../../src/contracts/goal';
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -139,11 +138,8 @@ function hasEqCall(query: RecordedQuery, column: string, value: unknown): boolea
 }
 
 describe('Extracted backend services coverage', () => {
-    let errorSpy: ReturnType<typeof vi.spyOn>;
-
     beforeEach(() => {
         vi.resetAllMocks();
-        errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         mocked.requireSessionContext.mockResolvedValue({ userId: USER, organizationId: ORG });
         mocked.requirePermission.mockResolvedValue({ userId: USER, organizationId: ORG });
     });
@@ -227,80 +223,6 @@ describe('Extracted backend services coverage', () => {
 
             expect(await GoalsCommissionsService.updateUserGoals(USER, { monthly_goal: 20000 })).toEqual({ success: true });
             expect(mocked.requirePermission).toHaveBeenCalledWith('goals:manage');
-        });
-    });
-
-    describe('ThemeService', () => {
-        it('confirms theme persistence via update readback and rejects mismatches or missing rows with bounded diagnostics', async () => {
-            const db = setupMockDb({
-                tables: {
-                    profiles: [
-                        { data: { id: USER, theme_preference: 'dark' }, error: null },
-                        { data: { id: USER, theme_preference: 'light' }, error: null },
-                        { data: null, error: null },
-                        { data: null, error: { code: '42501', message: 'permission denied' } },
-                        { data: null, error: { code: 'SELECT * FROM secret; --', message: 'unsafe' } },
-                        new Error('socket hangup'),
-                    ],
-                },
-            });
-
-            expect(await ThemeService.updateUserTheme('dark')).toEqual({ success: true });
-            expect(hasEqCall(db.queries[0], 'id', USER)).toBe(true);
-
-            errorSpy.mockClear();
-            await expect(ThemeService.updateUserTheme('dark')).rejects.toThrow('Failed to persist theme preference');
-            expect(errorSpy).toHaveBeenCalledWith('CRM_THEME_WRITE_DIAGNOSTIC=WRITE_MISMATCH');
-
-            errorSpy.mockClear();
-            await expect(ThemeService.updateUserTheme('dark')).rejects.toThrow('Failed to persist theme preference');
-            expect(errorSpy).toHaveBeenCalledWith('CRM_THEME_WRITE_DIAGNOSTIC=NO_ROW');
-
-            errorSpy.mockClear();
-            await expect(ThemeService.updateUserTheme('dark')).rejects.toThrow('Failed to persist theme preference');
-            expect(errorSpy).toHaveBeenCalledWith('CRM_THEME_WRITE_DIAGNOSTIC=42501');
-
-            errorSpy.mockClear();
-            await expect(ThemeService.updateUserTheme('dark')).rejects.toThrow('Failed to persist theme preference');
-            expect(errorSpy).toHaveBeenCalledWith('CRM_THEME_WRITE_DIAGNOSTIC=NO_ROW');
-
-            errorSpy.mockClear();
-            await expect(ThemeService.updateUserTheme('dark')).rejects.toThrow('Failed to contact theme preference storage');
-            expect(errorSpy).toHaveBeenCalledWith('CRM_THEME_WRITE_DIAGNOSTIC=TRANSPORT');
-        });
-
-        it('emits bounded AUTH and CLIENT diagnostics and resolves user/org theme reads safely', async () => {
-            mocked.requireSessionContext.mockRejectedValueOnce(new Error('Unauthorized'));
-            await expect(ThemeService.updateUserTheme('light')).rejects.toThrow('Failed to authorize theme preference');
-            expect(errorSpy).toHaveBeenCalledWith('CRM_THEME_WRITE_DIAGNOSTIC=AUTH');
-
-            errorSpy.mockClear();
-            mocked.createAdminClient.mockImplementationOnce(() => {
-                throw new Error('missing key');
-            });
-            await expect(ThemeService.updateUserTheme('light')).rejects.toThrow(
-                'Failed to initialize theme preference storage',
-            );
-            expect(errorSpy).toHaveBeenCalledWith('CRM_THEME_WRITE_DIAGNOSTIC=CLIENT');
-
-            setupMockDb({
-                tables: {
-                    profiles: [{ data: { theme_preference: 'dark' }, error: null }],
-                    app_settings: [
-                        { data: { value: { name: 'Infodive', primary_color: '#0055aa', secondary_color: '#11aa88' } }, error: null },
-                        { data: { value: { name: 'Infodive', primary_color: '#0055aa', secondary_color: '#11aa88' } }, error: null },
-                    ],
-                },
-            });
-
-            expect(await ThemeService.getUserTheme()).toBe('dark');
-            expect(await ThemeService.getOrganizationTheme()).toEqual({
-                theme_primary: '#0055aa',
-                theme_accent: '#11aa88',
-            });
-
-            mocked.requireSessionContext.mockRejectedValueOnce(new Error('Unauthorized'));
-            expect(await ThemeService.getUserTheme()).toBe('light');
         });
     });
 });

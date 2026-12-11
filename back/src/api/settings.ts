@@ -1,5 +1,5 @@
 import { requireSessionContext } from '../lib/auth-server';
-import { UserService } from '../services/UserService';
+import { createProfileSelfService } from '../services/ProfileSelfService';
 import { SettingsService, createOrganizationSettingsService } from '../services/SettingsService';
 import { createDomainRpcHandler, declareRpcOperation } from './rpc-handler';
 import { organizationReadArgsSchema, organizationSaveArgsSchema, organizationLogoUploadArgsSchema, organizationLogoConfirmArgsSchema, type OrganizationSettingsInput, type OrganizationLogoUploadInput } from '../contracts/organization';
@@ -9,8 +9,7 @@ import { requireRequestActor } from '../lib/request-actor';
 // ─── MY PROFILE ─────────────────────────────────────────────────────────────
 
 export async function updateMyProfile(data: { full_name?: string; phone?: string }) {
-    const { userId, organizationId } = await requireSessionContext();
-    return await UserService.updateMyProfile(userId, organizationId, data);
+    return createProfileSelfService().updateMyProfile(await requireRequestActor(), data);
 }
 
 // ─── ORGANIZATION SETTINGS ──────────────────────────────────────────────────

@@ -38,6 +38,8 @@ export interface OpportunityItemRecord extends OpportunityItemInput {
     /** Effective values in BRL, including any per-item exchange rate. */
     effective_cost_cents: number;
     unit_price_cents: number;
+    /** Optional Item bought by the customer; marked only when the Opportunity is won. */
+    purchased: boolean;
 }
 export interface OpportunityItemsSnapshot {
     items: OpportunityItemRecord[];

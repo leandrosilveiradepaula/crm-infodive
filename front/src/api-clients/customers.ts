@@ -101,11 +101,6 @@ export async function getAccount(id: string): Promise<Account> {
     return mapAccountRecord(record);
 }
 
-/** Legado Supabase: será retirado na Story 6.1 quando o funil portar para o banco novo. */
-export async function getSimpleAccounts(): Promise<Array<{ id: string; name: string }>> {
-    return callDomainApi<Array<{ id: string; name: string }>>(ENDPOINT, 'getSimpleAccounts');
-}
-
 export async function createAccount(input: AccountCreateInput): Promise<Account> {
     const record = await callDomainApi<AccountRecord>(ENDPOINT, 'createAccount', [input]);
     return mapAccountRecord(record);

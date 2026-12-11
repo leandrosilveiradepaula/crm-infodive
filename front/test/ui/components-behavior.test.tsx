@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContextType, Profile, Role } from '@crm/back/contracts/auth';
 import { PermissionGate } from '@/components/auth/PermissionGate';
-import { SupplierCostReferences } from '@/components/pipeline/product-row/SupplierCostReferences';
 import { AuthContext, AuthProvider } from '@/components/providers/AuthProvider';
 import { ThemeProvider, useTheme } from '@/components/providers/ThemeProvider';
 import { useAuth } from '@/hooks/useAuth';
@@ -375,105 +374,5 @@ describe('ThemeProvider', () => {
             'useTheme must be used within a ThemeProvider',
         );
         errorSpy.mockRestore();
-    });
-});
-
-describe('SupplierCostReferences', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-    });
-
-    it('renders nothing without a session cost-read grant', () => {
-        const { container } = render(
-            <AuthContext.Provider value={makeAuthContext(null)}>
-                <SupplierCostReferences productId="prod-1" />
-            </AuthContext.Provider>,
-        );
-
-        expect(container.firstChild).toBeNull();
-        expect(mocks.getSupplierCostReferences).not.toHaveBeenCalled();
-    });
-
-    it('displays BRL and USD supplier cost references when expanded by an authorized user', async () => {
-        mocks.getSupplierCostReferences.mockResolvedValueOnce({
-            success: true,
-            data: [
-                {
-                    batchId: 'batch-brl',
-                    listName: 'Tabela Lenovo Q2 BRL',
-                    manufacturer: 'Lenovo',
-                    currency: 'BRL',
-                    amount: '12500.00',
-                    uploadedAt: '2026-05-01T12:00:00Z',
-                },
-                {
-                    batchId: 'batch-usd',
-                    listName: 'Tabela IBM Storage USD',
-                    manufacturer: 'IBM',
-                    currency: 'USD',
-                    amount: '3400.50',
-                    uploadedAt: '2026-04-20T12:00:00Z',
-                },
-            ],
-            matched: 2,
-            scanned: 4,
-            total: 4,
-        });
-
-        const user = userEvent.setup();
-        render(
-            <AuthContext.Provider value={makeAuthContext('vendedor')}>
-                <SupplierCostReferences productId="prod-1" />
-            </AuthContext.Provider>,
-        );
-
-        await user.click(screen.getByRole('button', { name: 'Consultar referências' }));
-
-        await waitFor(() => expect(screen.getByText('BRL 12500.00')).toBeInTheDocument());
-        expect(mocks.getSupplierCostReferences).toHaveBeenCalledWith('prod-1');
-        expect(screen.getByText('Tabela Lenovo Q2 BRL')).toBeInTheDocument();
-        expect(screen.getByText('Tabela IBM Storage USD')).toBeInTheDocument();
-        expect(screen.getByText('USD 3400.50')).toBeInTheDocument();
-        expect(
-            screen.getByText(/Consultadas 4 de 4 importações com custos\. 2 referências encontradas/),
-        ).toBeInTheDocument();
-    });
-
-    it('displays explicit empty state when no priced batches exist and recovers from query errors', async () => {
-        mocks.getSupplierCostReferences
-            .mockResolvedValueOnce({ success: false, error: 'Erro temporário' })
-            .mockResolvedValueOnce({
-                success: true,
-                data: [],
-                matched: 0,
-                scanned: 3,
-                total: 3,
-            });
-
-        const user = userEvent.setup();
-        render(
-            <AuthContext.Provider value={makeAuthContext('admin')}>
-                <SupplierCostReferences productId="prod-empty" />
-            </AuthContext.Provider>,
-        );
-
-        await user.click(screen.getByRole('button', { name: 'Consultar referências' }));
-
-        await waitFor(() =>
-            expect(screen.getByRole('alert')).toHaveTextContent(
-                'Não foi possível consultar as referências.',
-            ),
-        );
-
-        await user.click(screen.getByRole('button', { name: 'Tentar novamente' }));
-
-        await waitFor(() =>
-            expect(
-                screen.getByText(
-                    'Nenhuma referência de custo nas importações consultadas. O produto continua disponível no catálogo.',
-                ),
-            ).toBeInTheDocument(),
-        );
-        expect(mocks.getSupplierCostReferences).toHaveBeenCalledTimes(2);
     });
 });

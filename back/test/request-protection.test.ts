@@ -4,7 +4,7 @@ import { createDomainRpcHandler, declareRpcOperation } from '../src/api/rpc-hand
 import { CRM_ERRORS } from '../src/contracts/api-rpc';
 import { EnvValidationError, parseBackEnv, parseRequestProtectionEnv } from '../src/lib/env';
 import { hashRequestIdentifier, hashRpcArguments } from '../src/lib/request-hash';
-import { enforceLoginRateLimit, enforcePublicTokenRateLimit, readTrustedClientIp } from '../src/services/RateLimitService';
+import { enforceLoginRateLimit, readTrustedClientIp } from '../src/services/RateLimitService';
 
 const SECRET = 'synthetic-request-hash-secret-for-unit-tests-only';
 const ORIGIN = 'https://crm.example.invalid';
@@ -56,11 +56,6 @@ describe('trusted ingress and fail-closed login limit', () => {
         }
     });
 
-    it('never accepts a blank token as a shared public bucket', async () => {
-        const counter = vi.fn(async () => true);
-        await expect(enforcePublicTokenRateLimit('signature', ' ', counter)).rejects.toMatchObject({ code: 'CRM_RATE_LIMITED' });
-        expect(counter).not.toHaveBeenCalled();
-    });
 });
 
 describe('validated request-protection configuration', () => {

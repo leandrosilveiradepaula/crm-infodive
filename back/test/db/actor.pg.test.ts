@@ -160,7 +160,7 @@ describe.skipIf(!pgDsn)('profiles and actor isolation (PostgreSQL 18.7, Story 3.
         await expect(app.withActor(actor, (tx) => createProfile(tx, { ...fields, email: `${role}@example.invalid` })))
             .rejects.toMatchObject({ cause: { code: '42501' } });
         await expect(app.withActor(actor, (tx) => updateProfile(tx, actor.userId, { ...fields, role: 'admin' })))
-            .rejects.toThrow('sem permissão');
+            .rejects.toMatchObject({ cause: { code: '42501', message: expect.stringContaining('sem permissão') } });
         const own = await app.withActor(actor, (tx) => findProfileById(tx, actor.userId));
         expect(own?.role).toBe(role);
     });
@@ -270,19 +270,12 @@ describe.skipIf(!pgDsn)('profiles and actor isolation (PostgreSQL 18.7, Story 3.
         const functions = await admin.query(`SELECT n.nspname, p.proname, pg_get_userbyid(p.proowner) AS owner,
             p.proconfig, pg_get_function_identity_arguments(p.oid) AS args,
             has_function_privilege('crm_app', p.oid, 'EXECUTE') AS app_execute,
-            has_function_privilege('crm_public', p.oid, 'EXECUTE') AS public_execute,
             EXISTS (SELECT 1 FROM aclexplode(p.proacl) acl WHERE acl.grantee = 0 AND acl.privilege_type = 'EXECUTE') AS everyone_execute
             FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
             WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', 'information_schema') ORDER BY n.nspname, p.proname`);
         expect(functions.rows).toEqual([{
-            nspname: 'public', proname: 'read_proposal_link', owner: 'crm_migrator', proconfig: ['search_path=""'],
-            args: 'p_token text', app_execute: false, public_execute: true, everyone_execute: false,
-        }, {
             nspname: 'public', proname: 'resolve_actor', owner: 'crm_migrator', proconfig: ['search_path=""'],
-            args: 'p_auth_user_id text, p_oid uuid, p_email text, p_record_login boolean', app_execute: true, public_execute: false, everyone_execute: false,
-        }, {
-            nspname: 'public', proname: 'sign_proposal_link', owner: 'crm_migrator', proconfig: ['search_path=""'],
-            args: 'p_token text, p_signature jsonb, p_image bytea', app_execute: false, public_execute: true, everyone_execute: false,
+            args: 'p_auth_user_id text, p_oid uuid, p_email text, p_record_login boolean', app_execute: true, everyone_execute: false,
         }]);
         expect((await admin.query(`SELECT pg_get_userbyid(relowner) AS owner FROM pg_class
             WHERE relowner IN ('crm_app'::regrole, 'crm_public'::regrole) AND relkind IN ('r', 'p')`)).rows).toEqual([]);

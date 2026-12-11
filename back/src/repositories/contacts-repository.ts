@@ -1,6 +1,6 @@
 import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import { CrmApiError } from '../contracts/api-rpc';
-import { contactRecordSchema, type ContactCreateInput, type ContactRecord } from '../contracts/contact';
+import { contactDirectoryRecordSchema, contactRecordSchema, type ContactCreateInput, type ContactDirectoryRecord, type ContactRecord } from '../contracts/contact';
 import type { ActorTransaction } from '../db/actor';
 import { accounts, contacts, type ContactRow } from '../db/schema';
 import type { AccountLinkChecker } from './accounts-repository';
@@ -31,6 +31,13 @@ export async function listContacts(tx: ActorTransaction, accountId: string): Pro
     if (!parent) throw new CrmApiError('CRM_NOT_FOUND', 'Conta não encontrada.');
     return (await tx.select().from(contacts).where(eq(contacts.account_id, accountId))
         .orderBy(asc(contacts.name), asc(contacts.id))).map(serializeContactRow);
+}
+
+export async function listContactDirectory(tx: ActorTransaction): Promise<ContactDirectoryRecord[]> {
+    const rows = await tx.select({ contact: contacts, account: { id: accounts.id, name: accounts.name } })
+        .from(contacts).innerJoin(accounts, eq(accounts.id, contacts.account_id))
+        .orderBy(asc(contacts.name), asc(contacts.id));
+    return rows.map(({ contact, account }) => contactDirectoryRecordSchema.parse({ ...serializeContactRow(contact), account }));
 }
 
 async function clearOtherPrimaryContacts(tx: ActorTransaction, accountId: string, exceptId?: string): Promise<void> {

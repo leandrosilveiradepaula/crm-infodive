@@ -18,10 +18,10 @@ type ReminderOpportunity = {
     expected_close_date: string | null;
 };
 
-export function getReminderRule(deal: ReminderOpportunity, now: Date): ReminderRule | null {
+export function getReminderRule(deal: ReminderOpportunity, now: Date, stagnationDays?: number): ReminderRule | null {
     if (!isOpenOpportunity(deal.stage)) return null;
     if (deal.expected_close_date && deal.expected_close_date < commercialDate(now)) return "past_close_date";
-    return opportunityStagnation(deal.stage, deal.stage_changed_at, now).is_stagnant ? "stagnant_stage" : null;
+    return opportunityStagnation(deal.stage, deal.stage_changed_at, now, stagnationDays).is_stagnant ? "stagnant_stage" : null;
 }
 
 export const reminderContent = {
@@ -34,7 +34,7 @@ export const reminderContent = {
     stagnant_stage: {
         title: "Revisar oportunidade parada",
         description: "Revise os impedimentos da etapa atual e combine o próximo passo comercial.",
-        reasoning: "A oportunidade está há mais de 14 dias na etapa atual.",
+        reasoning: "A oportunidade está na etapa atual há mais tempo que o prazo configurado.",
         priority: "medium",
     },
 } as const;
