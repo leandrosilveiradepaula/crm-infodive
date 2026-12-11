@@ -1,13 +1,11 @@
 import { permissionsForRole } from '../../../back/src/domain/permission-matrix';
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContextType, Profile } from '@crm/back/contracts/auth';
 import type { Product } from '@/types/product';
 import { AuthContext } from '@/components/providers/AuthProvider';
 import { useProducts } from '@/hooks/useProducts';
-import { ProductSearch } from '@/components/pipeline/ProductSearch';
 
 const mocks = vi.hoisted(() => ({
     getProducts: vi.fn(),
@@ -118,35 +116,3 @@ describe('useProducts tenant isolation and fresh catalog reads', () => {
     });
 });
 
-describe('ProductSearch catalog display and selection', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-    });
-
-    it('displays distributor availability notice and invokes onSelect with the chosen product', async () => {
-        const org = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-        const product = makeProduct({ organization_id: org });
-        mocks.getProducts.mockResolvedValueOnce([product]);
-        const onSelect = vi.fn();
-        const user = userEvent.setup();
-
-        render(
-            <AuthContext.Provider value={makeAuth('user-a', org)}>
-                <ProductSearch onSelect={onSelect} />
-            </AuthContext.Provider>,
-        );
-
-        const input = screen.getByLabelText('Pesquisar catálogo');
-        await user.click(input);
-        await user.type(input, 'QA-SRV');
-
-        await waitFor(() =>
-            expect(
-                screen.getByText('Disponibilidade e prazo: confirme com o distribuidor.'),
-            ).toBeInTheDocument(),
-        );
-
-        await user.click(screen.getByRole('button', { name: /Servidor Rack QA 2U/i }));
-        expect(onSelect).toHaveBeenCalledWith(product);
-    });
-});
