@@ -116,6 +116,7 @@ const LIVE_MENU_ROUTES = new Set([
     '/customers',
     '/activities',
     '/sales',
+    '/commissions',
     '/products',
     '/inbox',
     '/goals',

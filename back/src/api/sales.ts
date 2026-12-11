@@ -1,5 +1,6 @@
 import { createDomainRpcHandler, declareRpcOperation } from './rpc-handler';
 import { getSalesAlertsArgsSchema } from '../contracts/sales-alerts';
+import { getCommissionStatementArgsSchema } from '../contracts/commission-statement';
 import {
     createManualOrderArgsSchema, deleteDraftOrderArgsSchema, listOrdersArgsSchema, payCommissionArgsSchema, registerInstallmentPaymentArgsSchema,
     reverseInstallmentPaymentArgsSchema, updateOrderStatusArgsSchema,
@@ -14,6 +15,7 @@ import type { Actor, ActorTransaction, withActor } from '../db/actor';
 import { canCreateManualOrder } from '../domain/order';
 import { permissionScope } from '../domain/permission-matrix';
 import { requireRequestActor } from '../lib/request-actor';
+import { createCommissionStatementService } from '../services/CommissionStatementService';
 import { createInvoiceService } from '../services/InvoiceService';
 import { createOrdersService } from '../services/OrderService';
 import { SalesService } from '../services/SalesService';
@@ -157,16 +159,20 @@ export function createSalesApi(deps: {
     requestActor?: () => Promise<Actor>;
     service?: ReturnType<typeof createOrdersService>;
     invoices?: ReturnType<typeof createInvoiceService>;
+    statement?: ReturnType<typeof createCommissionStatementService>;
     runWithActor?: typeof withActor;
 } = {}) {
     const requestActor = deps.requestActor ?? requireRequestActor;
     const service = deps.service ?? createOrdersService();
     const invoices = deps.invoices ?? createInvoiceService();
+    const statement = deps.statement ?? createCommissionStatementService();
     return createDomainRpcHandler('sales', {
         getSalesOrders: declareRpcOperation({ kind: 'read', schema: listOrdersArgsSchema,
             handler: async (dealId?: string) => service.list(await requestActor(), dealId) }),
         getSalesAlerts: declareRpcOperation({ kind: 'read', schema: getSalesAlertsArgsSchema,
             handler: async () => service.alerts(await requestActor()) }),
+        getCommissionStatement: declareRpcOperation({ kind: 'read', schema: getCommissionStatementArgsSchema,
+            handler: async () => statement.get(await requestActor()) }),
         createSalesOrder: declareRpcOperation({ kind: 'write', schema: createManualOrderArgsSchema,
             idempotency: { authorize: async () => {
                 const actor = await requestActor();
