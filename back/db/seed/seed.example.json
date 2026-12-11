@@ -1,0 +1,8 @@
+{
+    "organization": { "name": "Organização Exemplo" },
+    "users": [
+        { "name": "Admin Exemplo", "email": "admin@example.invalid", "role": "admin" },
+        { "name": "Vendedor Exemplo", "email": "vendedor@example.invalid", "role": "vendedor" },
+        { "name": "Operações Exemplo", "email": "operacoes@example.invalid", "role": "operacoes" }
+    ]
+}
