@@ -90,7 +90,12 @@ export async function saveDeliveryTemplate(tx: ActorTransaction, input: SaveDeli
 
     const [saved] = previous
         ? await tx.update(deliveryChecklistTemplates).set({ labels: input.labels, revision: input.revision + 1 }).where(scope).returning()
-        : await tx.insert(deliveryChecklistTemplates).values({ sale_type: input.type, labels: input.labels }).onConflictDoNothing().returning();
+        : (await tx.execute<typeof deliveryChecklistTemplates.$inferSelect>(sql`
+            INSERT INTO ${deliveryChecklistTemplates} (sale_type, labels)
+            VALUES (${input.type}, ${sql.param(input.labels, deliveryChecklistTemplates.labels)})
+            ON CONFLICT (organization_id, sale_type) DO NOTHING
+            RETURNING *
+        `)).rows;
     if (saved) await appendAuditEvent(tx, {
         action: 'delivery.template_saved', entity: 'delivery_checklist_templates', entity_id: saved.organization_id,
         before: previous ? { sale_type: previous.sale_type, labels: previous.labels, revision: previous.revision } : null,
