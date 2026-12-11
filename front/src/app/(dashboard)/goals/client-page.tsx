@@ -1,16 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import { Target, Calculator, Megaphone, TrendingUp, FileText } from 'lucide-react';
+import { Target, Calculator, Megaphone, TrendingUp } from 'lucide-react';
 import { GoalsTab } from '@/components/goals/tabs/GoalsTab';
 import { CommissionRulesTab } from '@/components/goals/tabs/CommissionRulesTab';
 import { CampaignsTab } from '@/components/goals/tabs/CampaignsTab';
 import { PlanningTab } from '@/components/goals/tabs/PlanningTab';
-import { StatementTab } from '@/components/goals/tabs/StatementTab';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-type GoalsTabValue = 'goals' | 'commissions' | 'campaigns' | 'planning' | 'statement';
+type GoalsTabValue = 'goals' | 'commissions' | 'campaigns' | 'planning';
 
 export function GoalsClientPage() {
     const [activeTab, setActiveTab] = useState<GoalsTabValue>('goals');
@@ -37,9 +36,6 @@ export function GoalsClientPage() {
                     <TabsTrigger value="planning">
                         <TrendingUp className="h-4 w-4" /> Planejamento Financeiro
                     </TabsTrigger>
-                    <TabsTrigger value="statement">
-                        <FileText className="h-4 w-4" /> Extrato de Comissões
-                    </TabsTrigger>
                 </TabsList>
 
                 {/* Content Area */}
@@ -55,9 +51,6 @@ export function GoalsClientPage() {
                     </TabsContent>
                     <TabsContent value="planning" className="mt-0 outline-none">
                         <PlanningTab />
-                    </TabsContent>
-                    <TabsContent value="statement" className="mt-0 outline-none">
-                        <StatementTab />
                     </TabsContent>
                 </div>
             </Tabs>

@@ -160,7 +160,6 @@ function App() {
                             {[
                                 ['goals', 'Metas de Vendas'], ['commissions', 'Regras de Comissão'],
                                 ['campaigns', 'Gestão de Campanhas'], ['planning', 'Planejamento Financeiro'],
-                                ['statement', 'Extrato de Comissões'],
                             ].map(([value, label]) =>
                                 <TabsTrigger key={value} value={value} className="min-h-10 w-full min-w-0 justify-start whitespace-normal text-left sm:justify-center xl:w-auto">{label}</TabsTrigger>
                             )}

@@ -1,6 +1,6 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { ActorTransaction } from '../db/actor';
-import { commissionPayments } from '../db/schema';
+import { accounts, commissionPayments, opportunities, profiles, salesOrders } from '../db/schema';
 import { appendAuditEvent } from './audit-events-repository';
 import { centsToNumeric, numericToCents } from './money';
 
@@ -13,6 +13,28 @@ export async function listCommissionPayments(tx: ActorTransaction, orderIds: str
         .from(commissionPayments)
         .where(and(eq(commissionPayments.organization_id, org), inArray(commissionPayments.sales_order_id, orderIds)));
     return new Map(rows.map((row) => [row.orderId, numericToCents(row.amount)]));
+}
+
+/** Left joins keep a payment visible to its Seller even after the Opportunity moved to someone else. */
+export async function listStatementPayments(tx: ActorTransaction, filter: { sellerId?: string }) {
+    const rows = await tx.select({
+        orderId: commissionPayments.sales_order_id, amount: commissionPayments.amount, paidAt: commissionPayments.paid_at,
+        sellerName: profiles.name, title: opportunities.title, company: opportunities.company, accountName: accounts.name,
+        orderTotal: salesOrders.total,
+    }).from(commissionPayments)
+        .leftJoin(profiles, and(eq(profiles.id, commissionPayments.seller_id), eq(profiles.organization_id, org)))
+        .leftJoin(salesOrders, and(eq(salesOrders.id, commissionPayments.sales_order_id), eq(salesOrders.organization_id, org)))
+        .leftJoin(opportunities, and(eq(opportunities.id, salesOrders.deal_id), eq(opportunities.organization_id, org)))
+        .leftJoin(accounts, and(eq(accounts.id, opportunities.account_id), eq(accounts.organization_id, org)))
+        .where(and(eq(commissionPayments.organization_id, org),
+            filter.sellerId ? eq(commissionPayments.seller_id, filter.sellerId) : undefined))
+        .orderBy(desc(commissionPayments.paid_at), asc(commissionPayments.id));
+    return rows.map((row) => ({
+        orderId: row.orderId, sellerName: row.sellerName, title: row.title,
+        customerName: row.accountName ?? row.company, paidAt: row.paidAt,
+        orderTotalCents: row.orderTotal === null ? null : numericToCents(row.orderTotal),
+        amountCents: numericToCents(row.amount),
+    }));
 }
 
 export async function insertCommissionPayment(

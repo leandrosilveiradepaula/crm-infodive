@@ -1,19 +1,19 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OrderRecord } from '@crm/back/contracts/order';
+import type { CommissionStatementEntry } from '@crm/back/contracts/commission-statement';
 import { CommissionRulesTab } from '@/components/goals/tabs/CommissionRulesTab';
-import { StatementTab } from '@/components/goals/tabs/StatementTab';
+import { CommissionStatement } from '@/components/commissions/CommissionStatement';
 
 const mocks = vi.hoisted(() => ({
-    sellers: vi.fn(), rules: vi.fn(), create: vi.fn(), update: vi.fn(), orders: vi.fn(),
+    sellers: vi.fn(), rules: vi.fn(), create: vi.fn(), update: vi.fn(), statement: vi.fn(),
     permissions: new Set<string>(),
 }));
 vi.mock('@/api-clients/seller-goals', () => ({ listGoalSellers: mocks.sellers }));
 vi.mock('@/api-clients/commission-rules', () => ({
     getCommissionRules: mocks.rules, createCommissionRule: mocks.create, updateCommissionRule: mocks.update,
 }));
-vi.mock('@/api-clients/sales', () => ({ getSalesOrders: mocks.orders }));
+vi.mock('@/api-clients/sales', () => ({ getCommissionStatement: mocks.statement }));
 vi.mock('@/hooks/usePermissions', () => ({ usePermissions: () => ({ can: (permission: string) => mocks.permissions.has(permission) }) }));
 
 const seller = { id: '33333333-3333-4333-8333-333333333333', name: 'Vendedor Sintético' };
@@ -56,33 +56,53 @@ describe('commission rules on the new database (Story 9.2)', () => {
     });
 });
 
-const order = (change: Partial<OrderRecord>): OrderRecord => ({
-    id: 'o1', deal_id: 'd1', distributor_id: null, status: 'cliente_pagou', next_statuses: [], billing_entity: 'infodive',
-    total_cents: 2_000_000, currency: 'BRL', is_manual: false, revision: 1, invoice_number: null, billed_at: null,
-    delivered_at: null, created_at: '2026-12-01T12:00:00Z', updated_at: '2026-12-01T12:00:00Z',
-    deal: { title: 'Projeto Sintético', customer: { name: 'Conta Sintética' } }, seller_name: seller.name,
-    commission_cents: 37_920, items: [], installments: [], alerts: [], ...change,
+const line = (change: Partial<CommissionStatementEntry>): CommissionStatementEntry => ({
+    id: 'o1', status: 'pending', seller_name: seller.name, title: 'Projeto Sintético', customer_name: 'Conta Sintética',
+    date: '2026-12-01T12:00:00Z', order_total_cents: 2_000_000, amount_cents: 37_920, ...change,
 });
+const everything = {
+    statuses: ['predicted', 'pending', 'paid'],
+    entries: [
+        line({ id: 'd1', status: 'predicted', title: 'Oportunidade aberta', date: null, order_total_cents: null, amount_cents: 500 }),
+        line({}),
+        line({ id: 'o2', status: 'paid', title: 'Pedido pago', seller_name: 'Outra Vendedora', amount_cents: 100 }),
+    ],
+};
 
-describe('commission statement fed by the back (Story 9.2)', () => {
-    it('shows the commission of each Order as the server calculated it, without a payment action', async () => {
-        mocks.orders.mockResolvedValue([
-            order({}),
-            order({ id: 'o2', deal: { title: 'Pedido pago', customer: { name: 'Conta Sintética' } }, status: 'comissao_paga', commission_cents: 100 }),
-            order({ id: 'o3', deal: null, seller_name: null, commission_cents: null }),
-        ]);
-        render(<StatementTab />);
-        const open = within(await screen.findByRole('row', { name: /Projeto Sintético/ }));
-        expect(open.getByText(/379,20/)).toBeInTheDocument();
-        expect(open.getByText('Pendente')).toBeInTheDocument();
+describe('commission statement (Story 9.4)', () => {
+    it('shows predicted, pending and paid lines with their amounts and no payment action', async () => {
+        mocks.statement.mockResolvedValue(everything);
+        render(<CommissionStatement />);
+        const pending = within(await screen.findByRole('row', { name: /Projeto Sintético/ }));
+        expect(pending.getByText(/379,20/)).toBeInTheDocument();
+        expect(pending.getByText('Pendente')).toBeInTheDocument();
+        expect(screen.getByRole('row', { name: /Oportunidade aberta/ })).toHaveTextContent('Prevista');
         expect(screen.getByRole('row', { name: /Pedido pago/ })).toHaveTextContent('Paga');
-        expect(screen.queryByText('Pedido avulso')).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: /Ações da comissão/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Ações/ })).not.toBeInTheDocument();
+    });
+
+    it('totals each status of the lines on screen and follows the Seller filter', async () => {
+        mocks.statement.mockResolvedValue(everything);
+        const user = userEvent.setup();
+        render(<CommissionStatement />);
+        expect(await screen.findByRole('group', { name: 'Total pendente' })).toHaveTextContent('379,20');
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Filtrar comissões por vendedor' }), 'Outra Vendedora');
+        expect(screen.queryByRole('row', { name: /Projeto Sintético/ })).not.toBeInTheDocument();
+        expect(screen.getByRole('group', { name: 'Total pendente' })).toHaveTextContent('0,00');
+        expect(screen.getByRole('group', { name: 'Total pago' })).toHaveTextContent('1,00');
+    });
+
+    it('offers nothing about predicted commissions to who the server does not send them', async () => {
+        mocks.statement.mockResolvedValue({ statuses: ['pending', 'paid'], entries: [line({})] });
+        render(<CommissionStatement />);
+        await screen.findByRole('row', { name: /Projeto Sintético/ });
+        expect(screen.queryByRole('option', { name: 'Prevista' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('group', { name: 'Total previsto' })).not.toBeInTheDocument();
     });
 
     it('says the statement could not be loaded instead of showing it empty', async () => {
-        mocks.orders.mockRejectedValue(new Error('Serviço indisponível.'));
-        render(<StatementTab />);
+        mocks.statement.mockRejectedValue(new Error('Serviço indisponível.'));
+        render(<CommissionStatement />);
         expect(await screen.findByRole('alert')).toHaveTextContent('Serviço indisponível.');
     });
 });
