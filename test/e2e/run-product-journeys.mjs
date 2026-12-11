@@ -944,35 +944,41 @@ try {
         check(accessed.last_accessed_at,'ROOM_ACCESS_TIMESTAMP');
     });
     await scenario('public-signature-concurrency-and-projection',async()=>{
-        check(external&&seedDeal&&org,'DEPENDENCY');
-        const price=199;
-        const proposal=read(await db.from('proposals').insert({
-            organization_id:org,deal_id:seedDeal.id,title:'QA assinatura sintética',number:'QA-SIGN-'+suffix,
-            status:'sent',public_token:token(),allow_signature:true,version:1,total:price,subtotal:price,
-            company_name:seedDeal.company,products_json:[{id:'synthetic-product',name:'QA produto',quantity:1,unit_price:price,cost:111,margin:44}],
-            content_json:{activeSections:['cover'],config:{template:'executivo'},products:[{cost:111}]}
-        }).select('id,public_token').single(),'SIGNATURE_FIXTURE');
-        const view=await external.request.get(base+'/api/proposals/public/'+proposal.public_token);
+        check(page&&external,'DEPENDENCY');
+        const deal=await crmRpc(page,'pipeline','createOpportunity',[{title:'QA assinatura '+suffix,company:companyName}],'SIGNATURE_DEAL');
+        await crmRpc(page,'pipeline','mutateOpportunityItems',[deal.id,{action:'add',revision:deal.revision,item:{
+            name:'QA produto',quantity:1,pricing_model:'one_time',is_optional:false,parent_id:null,distributor_id:null,
+            is_bid:false,is_usd:false,present_in_usd:false,cost_cents:11100,usd_cost_cents:null,exchange_rate:null,
+            margin_bps:null,explicit_price_cents:19900}}],'SIGNATURE_ITEM');
+        const draft=await crmRpc(page,'proposals','saveProposal',[{mode:'create',deal_id:deal.id,content:{
+            activeSections:['cover'],
+            editableTexts:{proposalTitle:'QA assinatura sintética',confidentialityText:'',differentials:[],priceStudyValidity:'',
+                generalNotes:'',customNotesTitle:'',customNotesContent:''},
+            config:{template:'executivo',showBillingInfo:false,isPriceStudy:false,allowSignature:true,includeAISummary:false,billingOverrides:{}}
+        }}],'SIGNATURE_DRAFT');
+        await crmRpc(page,'proposals','changeProposalStatus',[draft.id,{status:'sent',revision:draft.revision,allow_signature:true}],'SIGNATURE_RELEASE');
+        const link=await crmRpc(page,'proposals','createProposalLink',[draft.id,{delivery_forecast:null}],'SIGNATURE_LINK');
+        const path=base+'/api/proposals/public/'+link.token;
+        const view=await external.request.get(path);
         check(view.ok(),'PUBLIC_SIGNATURE_VIEW');
-        const visible=await view.json();
-        check(visible.status==='viewed' && visible.products[0].unit_price===price && !('cost' in visible.products[0])
-            && !('margin' in visible.products[0]) && !('organization_id' in visible) && !('products' in visible.content),
-            'PUBLIC_PROJECTION');
-        const payload={token:proposal.public_token,signatureData:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP5sAAAAASUVORK5CYII=',
-            signatureType:'draw',signerName:'Synthetic QA',signerEmail:'signature@example.invalid',agreedToTerms:true};
-        const noConsent=await external.request.post(base+'/api/proposals/sign',{data:{...payload,agreedToTerms:false}});
+        const visible=(await view.json()).data;
+        check(visible.status==='viewed'&&visible.allow_signature===true&&visible.items[0].unit_price_cents===19900
+            && !/cost|margin|product_id|organization_id/.test(JSON.stringify(visible)),'PUBLIC_PROJECTION');
+        const payload={signature_image:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP5sAAAAASUVORK5CYII=',
+            signature_type:'draw',signer_name:'Synthetic QA',signer_email:'signature@example.invalid',signer_company:'',signer_title:'',agreed_to_terms:true};
+        const noConsent=await external.request.post(path+'/signature',{data:{...payload,agreed_to_terms:false}});
         check(noConsent.status()===400,'SIGN_CONSENT_REQUIRED');
-        const concurrent=await Promise.all([1,2].map(()=>external.request.post(base+'/api/proposals/sign',{data:payload})));
+        const concurrent=await Promise.all([1,2].map(()=>external.request.post(path+'/signature',{data:payload})));
         check(concurrent.every(r=>r.ok()),'SIGN_CONCURRENT_HTTP');
-        const receipts=await Promise.all(concurrent.map(r=>r.json()));
-        check(receipts.every(r=>r.success===true)&&receipts[0].signatureId===receipts[1].signatureId
-            && receipts.filter(r=>!r.replayed).length===1,'SIGN_SINGLE_RECEIPT');
-        const stored=read(await db.from('proposal_signatures').select('id,certificate_hash').eq('proposal_id',proposal.id),'SIGNATURE_ROWS');
-        check(stored.length===1 && stored[0].id===receipts[0].signatureId && stored[0].certificate_hash===receipts[0].certificateHash,'SIGNATURE_PERSISTED');
-        const final=await one(db.from('proposals').select('status,signed_at').eq('id',proposal.id),'SIGNED_STATUS');
-        check(final.status==='signed'&&final.signed_at,'SIGNATURE_STATUS_COMMITTED');
-        const second=await external.request.post(base+'/api/proposals/sign',{data:{...payload,signerEmail:'different@example.invalid'}});
-        check(second.status()===400,'DIFFERENT_SECOND_SIGNATURE_DENIED');
+        const receipts=(await Promise.all(concurrent.map(r=>r.json()))).map(r=>r.data);
+        check(receipts[0].document_hash===receipts[1].document_hash&&receipts.filter(r=>!r.replayed).length===1,'SIGN_SINGLE_RECEIPT');
+        const second=await external.request.post(path+'/signature',{data:{...payload,signer_email:'different@example.invalid'}});
+        check(second.ok(),'SECOND_SIGNATURE_HTTP');
+        const replay=(await second.json()).data;
+        check(replay.replayed===true&&replay.document_hash===receipts[0].document_hash,'SECOND_SIGNATURE_REPLAYED');
+        const stored=await crmRpc(page,'proposals','getProposal',[draft.id],'SIGNED_READBACK');
+        check(stored.status==='signed'&&stored.signed_source==='public_link'&&stored.signed_at,'SIGNATURE_STATUS_COMMITTED');
+        check(stored.signer?.email==='signature@example.invalid','SECOND_SIGNATURE_NOT_DUPLICATED');
     });
     await scenario('mailbox-disconnect-preserves-crm-session-and-blocks-unbound-cursors',async()=>{
         check(page&&org,'DEPENDENCY');
