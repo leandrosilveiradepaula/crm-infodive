@@ -1,30 +1,26 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { ProposalProductsTable } from './ProposalProductsTable';
 import { ProposalVersionHistory } from './ProposalVersionHistory';
 import { ViewProposalActionsTab } from './ViewProposalActionsTab';
-import { ProposalExportHiddenPages } from './ProposalExportHiddenPages';
-import { useProposalPdf } from '@/hooks/useProposalPdf';
-import { useProposalPpt } from '@/hooks/useProposalPpt';
-import { useProposalDocx } from '@/hooks/useProposalDocx';
+import { downloadProposalExport } from '@/api-clients/proposals';
+import { ProposalBrandProvider } from './ProposalBrandContext';
 import { formatCurrency } from '@/utils/analytics';
 import { PROPOSAL_STATUS } from '@/lib/constants';
-import { getOrganizationTheme } from '@/api-clients/theme';
 import { ShieldCheck, Send, History, FileText, TrendingUp, User, Calendar } from 'lucide-react';
 import type { Proposal } from '@/types/proposal';
 import type { Deal } from '@/types/deal';
-import type { Account } from '@/types/account';
-import type { ProposalInvestmentConfig } from './proposalInvestmentHelpers';
+import type { ChangeProposalStatusInput, ProposalExportFormat } from '@crm/back/contracts/proposal-document';
 
 interface ViewProposalModalProps {
     proposal: Proposal;
     isOpen: boolean;
     onClose: () => void;
     onDelete: (id: string) => void;
-    onUpdateStatus: (id: string, updates: Partial<Proposal> & Record<string, unknown>) => Promise<void>;
-    distributors?: Account[];
+    onUpdateStatus: (id: string, change: ChangeProposalStatusInput) => Promise<void>;
 }
 
 function getProposalStatusInfo(status: string) {
@@ -42,67 +38,33 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
     isOpen,
     onClose,
     onUpdateStatus,
-    distributors = [],
 }) => {
-    const coverRef = useRef<HTMLDivElement>(null);
-    const overviewRef = useRef<HTMLDivElement>(null);
-    const hardwareRef = useRef<HTMLDivElement>(null);
-    const softwareRef = useRef<HTMLDivElement>(null);
-    const investmentRef = useRef<HTMLDivElement>(null);
-    const differentialsRef = useRef<HTMLDivElement>(null);
-    const confidentialityRef = useRef<HTMLDivElement>(null);
-    const customNotesRef = useRef<HTMLDivElement>(null);
+    const router = useRouter();
+    const [exporting, setExporting] = useState<ProposalExportFormat | null>(null);
 
-    const [orgTheme, setOrgTheme] = useState<{ theme_primary: string | null; theme_accent: string | null }>({
-        theme_primary: null,
-        theme_accent: null,
-    });
-
-    useEffect(() => {
-        const fetchOrgTheme = async () => {
-            const theme = await getOrganizationTheme();
-            setOrgTheme(theme);
-        };
-        fetchOrgTheme();
-    }, []);
-
-    const { generatingPdf, handleDownload } = useProposalPdf();
-    const { generatingPpt, handleDownloadPpt } = useProposalPpt();
-    const { generatingDocx, handleDownloadDocx } = useProposalDocx();
-
-    const exportRefs = {
-        coverRef,
-        overviewRef,
-        hardwareRef,
-        softwareRef,
-        investmentRef,
-        differentialsRef,
-        confidentialityRef,
-        customNotesRef,
+    const handleExport = async (format: ProposalExportFormat) => {
+        setExporting(format);
+        try {
+            await downloadProposalExport(proposal.id, proposal.version, format, proposal.number);
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Não foi possível exportar a proposta.');
+        } finally {
+            setExporting(null);
+        }
     };
 
     const handleSend = async () => {
         try {
-            await onUpdateStatus(proposal.id, { status: PROPOSAL_STATUS.SENT, allow_signature: true });
+            await onUpdateStatus(proposal.id, { status: 'sent', revision: proposal.revision ?? 0, allow_signature: true });
             toast.success(`Proposta ${proposal.number} liberada com sucesso!`);
-        } catch {
-            toast.error('Erro ao enviar proposta');
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Erro ao enviar proposta');
         }
-    };
-
-    const handleCopyLink = () => {
-        const link = `${window.location.origin}/proposals/public/${proposal.public_token}`;
-        navigator.clipboard.writeText(link);
-        toast.success('Link copiado para área de transferência!', {
-            description: 'Compartilhe este link com o cliente para visualização e assinatura da proposta.',
-            duration: 5000,
-        });
     };
 
     const statusInfo = getProposalStatusInfo(proposal.status);
     const StatusIcon = statusInfo.icon;
     const aiSummary = proposal.content?.aiSummary;
-    const config = (proposal.content?.config || {}) as ProposalInvestmentConfig & { clientLogo?: string };
 
     const propRecord = proposal as unknown as Record<string, unknown>;
     const pseudoDeal = {
@@ -120,6 +82,7 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
     if (!isOpen) return null;
 
     return (
+        <ProposalBrandProvider brand={proposal.brand}>
         <Dialog open={isOpen} onOpenChange={onClose}>
             <DialogContent className="max-w-5xl w-[95vw] h-[85vh] max-h-[92vh] flex flex-col p-0 gap-0 overflow-hidden shadow-overlay-ui">
                 {/* Header */}
@@ -257,14 +220,10 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
                             <TabsContent value="actions" className="mt-0">
                                 <ViewProposalActionsTab
                                     proposal={proposal}
-                                    generatingPdf={generatingPdf}
-                                    generatingPpt={generatingPpt}
-                                    generatingDocx={generatingDocx}
-                                    onCopyLink={handleCopyLink}
+                                    exporting={exporting}
+                                    onNewVersion={() => router.push(`/pipeline/proposals/editor/${proposal.deal_id}?proposalId=${proposal.id}`)}
                                     onSend={handleSend}
-                                    onDownloadPdf={() => handleDownload(proposal, exportRefs)}
-                                    onDownloadDocx={() => handleDownloadDocx(proposal)}
-                                    onDownloadPpt={() => handleDownloadPpt(proposal, exportRefs)}
+                                    onExport={handleExport}
                                     onUpdateStatus={onUpdateStatus}
                                     getStatusInfo={getProposalStatusInfo}
                                 />
@@ -272,35 +231,14 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
 
                             <TabsContent value="history" className="mt-0">
                                 <div className="max-w-4xl mx-auto">
-                                    <ProposalVersionHistory dealId={proposal.deal_id || proposal.dealId} currentProposalId={proposal.id} />
+                                    <ProposalVersionHistory proposal={proposal} />
                                 </div>
                             </TabsContent>
                         </div>
                     </Tabs>
                 </div>
-
-                {(generatingPdf || generatingPpt) && (
-                    <ProposalExportHiddenPages
-                        coverRef={coverRef}
-                        overviewRef={overviewRef}
-                        hardwareRef={hardwareRef}
-                        softwareRef={softwareRef}
-                        investmentRef={investmentRef}
-                        differentialsRef={differentialsRef}
-                        confidentialityRef={confidentialityRef}
-                        customNotesRef={customNotesRef}
-                        pseudoDeal={pseudoDeal}
-                        createdAt={proposal.createdAt}
-                        aiSummary={aiSummary}
-                        clientLogo={config.clientLogo}
-                        config={config}
-                        distributors={distributors}
-                        themePrimary={orgTheme.theme_primary || undefined}
-                        themeAccent={orgTheme.theme_accent || undefined}
-                        generatingPpt={generatingPpt}
-                    />
-                )}
             </DialogContent>
         </Dialog>
+        </ProposalBrandProvider>
     );
 };

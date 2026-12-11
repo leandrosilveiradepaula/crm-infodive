@@ -1,11 +1,12 @@
+import type { PdfBrand } from './pdfBrand';
 import { proposalDocumentPrimitives } from '../contracts/proposal-document-colors';
 import React from 'react';
 import { Page, View, Text, Image } from '@react-pdf/renderer';
 import { PdfColors, type PdfStyles } from './pdfStyles';
-import { getLogoBase64 } from './pdfAssetsLoader';
 import type { ObjectiveItem } from '../contracts/proposal-editor';
 
 interface PdfOverviewPageProps {
+    brand: PdfBrand;
     dealTitle: string;
     aiSummary?: string;
     objectives?: ObjectiveItem[];
@@ -13,7 +14,7 @@ interface PdfOverviewPageProps {
     pdfStyles: PdfStyles;
 }
 
-export function PdfOverviewPage({ 
+export function PdfOverviewPage({ brand,
     dealTitle, 
     aiSummary, 
     objectives = [], 
@@ -31,7 +32,7 @@ export function PdfOverviewPage({
                 {/* Header */}
                 <View style={{ marginBottom: 20 }}>
                     <View style={pdfStyles.logoRow}>
-                        <Image src={getLogoBase64()} style={pdfStyles.logo} />
+                        <Image src={brand.logoSrc} style={pdfStyles.logo} />
                     </View>
 
                     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
@@ -112,7 +113,7 @@ export function PdfOverviewPage({
                 borderTopColor: proposalDocumentPrimitives.slate100,
                 alignItems: 'center',
             }}>
-                <Text style={pdfStyles.footerText}>Infodive IT Solutions - Confidencial</Text>
+                <Text style={pdfStyles.footerText}>{brand.name} - Confidencial</Text>
             </View>
         </Page>
     );

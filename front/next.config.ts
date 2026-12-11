@@ -8,7 +8,7 @@ const nextConfig: NextConfig = {
         root: path.join(__dirname, '..'),
     },
     outputFileTracingIncludes: {
-        '/api/proposals/generate-pdf': ['../back/assets/**/*'],
+        '/api/proposals/export': ['../back/assets/**/*'],
         '/api/contracts/[id]/pdf': ['../back/assets/**/*'],
         '/api/crm/sales': ['../back/assets/templates/**/*'],
     },

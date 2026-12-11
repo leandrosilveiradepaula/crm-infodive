@@ -1,7 +1,7 @@
+import { useProposalBrand } from './ProposalBrandContext';
 import { proposalDocumentPrimitives, proposalDocumentBand } from '@/design-system/proposal-document-colors';
 import React from 'react';
 
-// Using inline styles for jsPDF/modern-screenshot compatibility
 export function ProposalCoverPage({
     dealTitle,
     companyName,
@@ -28,6 +28,7 @@ export function ProposalCoverPage({
     hideValues?: boolean;
     sellerName?: string;
 }) {
+    const brand = useProposalBrand();
     const primaryColor = themePrimary || proposalDocumentPrimitives.defaultPrimary;
     const accentColor = themeAccent || proposalDocumentPrimitives.defaultAccent;
     
@@ -68,8 +69,8 @@ export function ProposalCoverPage({
                 {/* Logos */}
                 <div style={{ marginBottom: isLandscape ? '40px' : '80px', display: 'flex', alignItems: 'center', gap: '24px' }}>
                     <img
-                        src="/assets/logo-infodive.png"
-                        alt="Infodive Logo"
+                        src={brand.logoUrl}
+                        alt={brand.name}
                         style={{
                             height: '50px',
                             width: 'auto'
@@ -111,7 +112,7 @@ export function ProposalCoverPage({
                     color: accentColor,
                     fontWeight: '600'
                 }}>
-                    Infodive IT - Soluções Inteligentes
+                    {brand.name}
                 </div>
             </div>
 
@@ -164,7 +165,7 @@ export function ProposalCoverPage({
                             Responsável
                         </div>
                         <div style={{ fontSize: '14px', color: proposalDocumentPrimitives.slate500 }}>
-                            {sellerName ? `${sellerName} (Infodive IT)` : 'Infodive IT'}
+                            {sellerName ? `${sellerName} (${brand.name})` : brand.name}
                         </div>
                     </div>
 

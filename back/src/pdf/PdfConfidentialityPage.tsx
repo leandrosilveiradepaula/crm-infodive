@@ -1,16 +1,19 @@
+import type { PdfBrand } from './pdfBrand';
 import React from 'react';
+import { CONFIDENTIALITY_QUOTE, DEFAULT_CONFIDENTIALITY_TEXT } from '../exports/proposal-rules';
 import { Page, View, Text, Image } from '@react-pdf/renderer';
 import { PdfColors, type PdfStyles } from './pdfStyles';
-import { getLogoBase64, getHandshakeBase64 } from './pdfAssetsLoader';
+import { getHandshakeBase64 } from './pdfAssetsLoader';
 
 interface PdfConfidentialityPageProps {
+    brand: PdfBrand;
     confidentialityText?: string;
     pdfColors: PdfColors;
     pdfStyles: PdfStyles;
 }
 
-export function PdfConfidentialityPage({ confidentialityText, pdfColors, pdfStyles }: PdfConfidentialityPageProps) {
-    const text = confidentialityText || 'O conteúdo deste documento destina-se exclusivamente à avaliação interna da organização destinatária. As informações aqui contidas são proprietárias e não devem ser compartilhadas com terceiros sem autorização prévia. Qualquer alteração nas premissas técnicas ou comerciais descritas implicará na necessidade de uma revisão formal das condições propostas.';
+export function PdfConfidentialityPage({ brand, confidentialityText, pdfColors, pdfStyles }: PdfConfidentialityPageProps) {
+    const text = confidentialityText || DEFAULT_CONFIDENTIALITY_TEXT;
 
     return (
         <Page size="A4" style={[pdfStyles.page, { paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 }]}>
@@ -22,7 +25,7 @@ export function PdfConfidentialityPage({ confidentialityText, pdfColors, pdfStyl
                 {/* Left Content (~60%) */}
                 <View style={{ width: '60%', padding: '60px 40px', flexDirection: 'column' }}>
                     <View style={pdfStyles.logoRow}>
-                        <Image src={getLogoBase64()} style={pdfStyles.logo} />
+                        <Image src={brand.logoSrc} style={pdfStyles.logo} />
                     </View>
 
                     {/* Title */}
@@ -49,7 +52,7 @@ export function PdfConfidentialityPage({ confidentialityText, pdfColors, pdfStyl
                         <Text style={{
                             fontSize: 16, color: pdfColors.accent, fontStyle: 'italic', lineHeight: 1.6,
                         }}>
-                            &quot;A integridade das informações e a proteção da estratégia de TI são pilares fundamentais desta parceria comercial.&quot;
+                            &quot;{CONFIDENTIALITY_QUOTE}&quot;
                         </Text>
                     </View>
                 </View>

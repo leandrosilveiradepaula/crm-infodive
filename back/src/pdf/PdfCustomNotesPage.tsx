@@ -1,4 +1,5 @@
 import React from 'react';
+import { DEFAULT_NOTES_TITLE } from '../exports/proposal-rules';
 import { proposalDocumentPrimitives } from '../contracts/proposal-document-colors';
 import { Page, View, Text } from '@react-pdf/renderer';
 import type { PdfColors, PdfStyles } from './pdfStyles';
@@ -23,7 +24,7 @@ export function PdfCustomNotesPage({ title, content, pdfColors, pdfStyles }: Pdf
             {/* Header */}
             <View style={{ marginBottom: 30 }}>
                 <Text style={{ fontSize: 24, fontWeight: 'bold', color: pdfColors.primary, marginBottom: 8 }}>
-                    {title || 'Notas Adicionais'}
+                    {title || DEFAULT_NOTES_TITLE}
                 </Text>
                 <View style={{ width: 30, height: 3, backgroundColor: pdfColors.accent, borderRadius: 1.5 }} />
             </View>

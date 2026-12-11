@@ -1,9 +1,10 @@
+import type { PdfBrand } from './pdfBrand';
 import { proposalDocumentPrimitives } from '../contracts/proposal-document-colors';
 import React from 'react';
 import { Page, View, Text, Image } from '@react-pdf/renderer';
 import { PdfColors, type PdfDistributor, type PdfStyles } from './pdfStyles';
-import { getLogoBase64 } from './pdfAssetsLoader';
 import { getClassificationLabel } from '../contracts/productClassification';
+import { billingGroups, productName, showsSku } from '../exports/proposal-rules';
 import type { BillingOverride } from '../contracts/proposal-editor';
 import {
     buildProposalDisplayGroups,
@@ -18,16 +19,8 @@ type PdfInvestmentProduct = ProposalDisplayItem & {
     pricingGroupTitle?: string;
 };
 
-interface PdfBillingGroup {
-    title: string;
-    displayTitle: string;
-    products: DealProduct[];
-    type: 'reseller' | 'direct';
-    displayCnpj?: string | null;
-    displayTerms?: string | null;
-}
-
 interface PdfInvestmentPageProps {
+    brand: PdfBrand;
     products: DealProduct[];
     simplifiedProductNames?: Record<string, string>;
     showBillingInfo: boolean;
@@ -39,7 +32,7 @@ interface PdfInvestmentPageProps {
     pdfStyles: PdfStyles;
 }
 
-export function PdfInvestmentPage({
+export function PdfInvestmentPage({ brand,
     products,
     simplifiedProductNames = {},
     showBillingInfo,
@@ -61,14 +54,7 @@ export function PdfInvestmentPage({
         }))
     );
 
-    const showSkuColumn = mainProducts.some(item => item.product.show_sku_on_proposal !== false && !!item.product.sku);
-
-    const formatCNPJ = (cnpj?: string | null) => {
-        if (!cnpj) return '-';
-        const cleaned = cnpj.replace(/\D/g, '');
-        if (cleaned.length !== 14) return cnpj;
-        return cleaned.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
-    };
+    const showSkuColumn = showsSku(rawMainProducts);
 
     return (
         <Page size="A4" style={pdfStyles.page} wrap>
@@ -85,7 +71,7 @@ export function PdfInvestmentPage({
                 {/* Header */}
                 <View style={{ marginBottom: 20 }} wrap={false}>
                     <View style={pdfStyles.logoRow}>
-                        <Image src={getLogoBase64()} style={pdfStyles.logo} />
+                        <Image src={brand.logoSrc} style={pdfStyles.logo} />
                     </View>
                     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
                         <Text style={pdfStyles.sectionTitle}>
@@ -158,7 +144,7 @@ export function PdfInvestmentPage({
                                         </Text>
                                     )}
                                     <Text style={{ fontSize: 10, fontWeight: 'semibold', color: pdfColors.text }}>
-                                        {simplifiedProductNames[product.name] || product.display_name || product.name}
+                                        {productName(product, simplifiedProductNames)}
                                     </Text>
                                     {product.duration && product.duration_unit && (
                                         <Text style={{ fontSize: 8, color: pdfColors.green, fontFamily: 'Helvetica-Oblique' }}>
@@ -243,7 +229,7 @@ export function PdfInvestmentPage({
                                 }}>
                                     <View style={{ flex: 1 }}>
                                         <Text style={{ fontSize: 11, fontWeight: 'bold', color: pdfColors.primary }}>
-                                            {simplifiedProductNames[product.name] || product.display_name || product.name}
+                                            {productName(product, simplifiedProductNames)}
                                         </Text>
                                         <Text style={{ fontSize: 9, color: pdfColors.textLight }}>
                                             {product.category || 'Opcional'} - {getProposalPricingLabels(product.pricing_model).title} - Qtd: {displayItem.quantity}
@@ -290,56 +276,12 @@ export function PdfInvestmentPage({
 
                         {/* ═══ Billing Info — Grouped by Billing Entity ═══ */}
                         {(() => {
-                            const billingGroups: PdfBillingGroup[] = [];
-                            
-                            // 1. Reseller Group
-                            const resellerProducts = rawMainProducts.filter(p => p.billing_type === 'direct' || !p.billing_type);
-                            if (resellerProducts.length > 0) {
-                                billingGroups.push({
-                                    title: 'Faturamento Direto', // Label used for Infodive card header
-                                    displayTitle: 'Infodive Representações e Serviços Ltda',
-                                    products: resellerProducts,
-                                    type: 'reseller',
-                                    displayCnpj: resellerProducts.find(p => p.distributor_cnpj && p.distributor_cnpj.length > 5)?.distributor_cnpj || '05.613.186/0001-78'
-                                });
-                            }
-
-                            // 2. Direct Groups by Distributor + CNPJ
-                            const directProducts = rawMainProducts.filter(p => p.billing_type === 'indirect');
-                            const directGroupKeys = Array.from(new Set(directProducts.map(p => `${p.distributor_id || 'no-dist'}|${p.distributor_cnpj || 'no-cnpj'}`)));
-
-                            directGroupKeys.forEach(key => {
-                                const [dId, dCnpj] = key.split('|');
-                                const productsInGroup = directProducts.filter(p => 
-                                    (p.distributor_id || 'no-dist') === dId && 
-                                    (p.distributor_cnpj || 'no-cnpj') === dCnpj
-                                );
-                                
-                                if (productsInGroup.length === 0) return;
-
-                                const dist = dId !== 'no-dist' ? distributors.find(d => d.id === dId) : undefined;
-                                const override = dist ? billingOverrides[dist.id] : undefined;
-
-                                // 1. Prioritize Product-level override (from opportunity selection)
-                                // 2. Fallback to Proposal-level override (from editor state)
-                                // 3. Fallback to Distributor main CNPJ
-                                const displayCnpj = (dCnpj !== 'no-cnpj' ? dCnpj : undefined) || override?.selectedCnpj || dist?.cnpj;
-
-                                // Try to resolve branch name if a specific CNPJ is chosen
-                                const branch = dist?.account_branches?.find((b) => b.cnpj === dCnpj);
-                                const displayName = branch?.name || override?.selectedBranchName || dist?.name || 'Distribuidor';
-                                
-                                billingGroups.push({
-                                    title: 'Faturamento Direto',
-                                    displayTitle: displayName,
-                                    products: productsInGroup,
-                                    type: 'direct',
-                                    displayCnpj: displayCnpj,
-                                    displayTerms: override?.paymentTerms ?? branch?.payment_terms ?? dist?.payment_terms
-                                });
+                            const groups = billingGroups({
+                                products: rawMainProducts, brand, distributors,
+                                overrides: billingOverrides, simplifiedProductNames,
                             });
 
-                            return billingGroups.map((group, bIdx) => {
+                            return groups.map((group, bIdx) => {
                                 const isReseller = group.type === 'reseller';
                                 return (
                                     <View key={bIdx} wrap={false} style={{
@@ -350,7 +292,7 @@ export function PdfInvestmentPage({
                                         borderColor: isReseller ? proposalDocumentPrimitives.slate200 : proposalDocumentPrimitives.rose200,
                                         borderLeftWidth: 4,
                                         borderLeftColor: isReseller ? proposalDocumentPrimitives.slate500 : pdfColors.accent,
-                                        marginBottom: bIdx < billingGroups.length - 1 ? 10 : 0,
+                                        marginBottom: bIdx < groups.length - 1 ? 10 : 0,
                                     }}>
                                         <Text style={{
                                             fontSize: 8, fontWeight: 'bold', color: isReseller ? proposalDocumentPrimitives.slate500 : pdfColors.accent,
@@ -359,13 +301,13 @@ export function PdfInvestmentPage({
                                             {group.title}
                                         </Text>
                                         <Text style={{ fontSize: 12, fontWeight: 'bold', color: pdfColors.primary, marginBottom: isReseller ? 6 : 4 }}>
-                                            {group.displayTitle}
+                                            {group.name}
                                         </Text>
                                         
                                         <View style={{ flexDirection: 'row', gap: 20, marginBottom: isReseller ? 0 : 8 }}>
                                             <View style={{ flexDirection: 'row' }}>
                                                 <Text style={{ fontSize: 9, fontWeight: 'bold', color: pdfColors.primary }}>CNPJ: </Text>
-                                                <Text style={{ fontSize: 9, color: proposalDocumentPrimitives.slate600 }}>{formatCNPJ(group.displayCnpj)}</Text>
+                                                <Text style={{ fontSize: 9, color: proposalDocumentPrimitives.slate600 }}>{group.cnpj}</Text>
                                             </View>
                                             <View style={{ flexDirection: 'row' }}>
                                                 <Text style={{ fontSize: 9, fontWeight: 'bold', color: pdfColors.primary }}>IE: </Text>
@@ -379,19 +321,12 @@ export function PdfInvestmentPage({
                                                 Produtos neste faturamento:
                                             </Text>
                                             <Text style={{ fontSize: 9, color: pdfColors.primary, fontWeight: 'bold', lineHeight: 1.4 }}>
-                                                {Array.from(group.products.reduce((acc: Map<string, string>, p: DealProduct) => {
-                                                    const rawName = (simplifiedProductNames[p.name] || p.display_name || p.name || '').toString();
-                                                    // Nuclear clean: remove ALL types of invisible spaces, normalize to single space, trim, and handle Case
-                                                    const clean = rawName.replace(/[\s\u00A0\u1680\u180e\u2000-\u200a\u202f\u205f\u3000\ufeff\u200b]+/g, ' ').trim();
-                                                    const key = clean.toLowerCase();
-                                                    if (clean && !acc.has(key)) acc.set(key, clean);
-                                                    return acc;
-                                                }, new Map<string, string>()).values()).join(' • ')}
+                                                {group.productNames}
                                             </Text>
                                         </View>
 
                                         {/* Payment Terms (Direct Billing only) */}
-                                        {!isReseller && group.displayTerms && (
+                                        {group.paymentTerms.length > 0 && (
                                             <View style={{
                                                 padding: 12, backgroundColor: proposalDocumentPrimitives.rose50,
                                                 borderRadius: 8, borderWidth: 1, borderColor: proposalDocumentPrimitives.rose200,
@@ -403,13 +338,12 @@ export function PdfInvestmentPage({
                                                     </Text>
                                                 </View>
                                                 <View style={{ gap: 4 }}>
-                                                    {group.displayTerms.split(';').map((part: string, pIdx: number) => {
-                                                        if (!part.trim()) return null;
+                                                    {group.paymentTerms.map((term, pIdx) => {
                                                         return (
                                                             <View key={pIdx} wrap={false} style={{ flexDirection: 'row', gap: 6, marginBottom: 4 }}>
                                                                 <Text style={{ fontSize: 10, color: pdfColors.accent }}>•</Text>
                                                                 <Text style={{ fontSize: 9, color: proposalDocumentPrimitives.rose800, fontWeight: 'bold', flex: 1, lineHeight: 1.4 }}>
-                                                                    {part.trim()}
+                                                                    {term}
                                                                 </Text>
                                                             </View>
                                                         );
@@ -434,7 +368,7 @@ export function PdfInvestmentPage({
                 borderTopColor: proposalDocumentPrimitives.slate100,
                 alignItems: 'center',
             }}>
-                <Text style={pdfStyles.footerText}>Infodive IT Solutions - Confidencial</Text>
+                <Text style={pdfStyles.footerText}>{brand.name} - Confidencial</Text>
             </View>
         </Page>
     );

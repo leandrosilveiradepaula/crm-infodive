@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Download, Loader2, Save, Settings2, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -31,13 +31,15 @@ import {
 import { SECTION_ICONS, type EditorDistributor } from './proposalEditorTypes';
 import { SortableSectionItem } from './SortableSectionItem';
 import { ProposalSectionEditor } from './ProposalSectionEditor';
-import { ProposalPreviewPane, ProposalEditorPptHiddenRender } from './ProposalPreviewPane';
-import { useProposalSave } from './useProposalSave';
+import { ProposalPreviewPane } from './ProposalPreviewPane';
+import { useProposalSave, type EditedProposal } from './useProposalSave';
 
 interface ProposalEditorClientProps {
     deal: Deal;
     distributors?: EditorDistributor[];
     initialData?: ProposalEditorInitialData | null;
+    /** The Proposal receiving new versions; null creates a new one. */
+    proposal?: EditedProposal | null;
 }
 
 const CONFIG_TOGGLES = [
@@ -48,23 +50,9 @@ const CONFIG_TOGGLES = [
 
 const emptySubscribe = () => () => {};
 
-export function ProposalEditorClient({ deal, distributors = [], initialData }: ProposalEditorClientProps) {
+export function ProposalEditorClient({ deal, distributors = [], initialData, proposal = null }: ProposalEditorClientProps) {
     const router = useRouter();
     const isMounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
-
-    const coverRef = useRef<HTMLDivElement>(null);
-    const overviewRef = useRef<HTMLDivElement>(null);
-    const hardwareRef = useRef<HTMLDivElement>(null);
-    const softwareRef = useRef<HTMLDivElement>(null);
-    const investmentRef = useRef<HTMLDivElement>(null);
-    const differentialsRef = useRef<HTMLDivElement>(null);
-    const confidentialityRef = useRef<HTMLDivElement>(null);
-    const customNotesRef = useRef<HTMLDivElement>(null);
-
-    const exportRefs = useMemo(
-        () => ({ coverRef, overviewRef, hardwareRef, softwareRef, investmentRef, differentialsRef, confidentialityRef, customNotesRef }),
-        [],
-    );
 
     const {
         state,
@@ -82,21 +70,12 @@ export function ProposalEditorClient({ deal, distributors = [], initialData }: P
         initBillingOverrides,
     } = useProposalEditorState(deal, initialData);
 
-    const {
-        orgTheme,
-        isSaving,
-        generatingPpt,
-        generatingDocx,
-        handleSave,
-        handleGenerate,
-        handleGeneratePpt,
-        handleGenerateDocx,
-    } = useProposalSave({
+    const { isSaving, exporting, handleSave, handleExport } = useProposalSave({
         deal,
+        proposal,
         state,
         activeSections,
         setGenerating,
-        exportRefs,
     });
 
     // Init billing overrides (reducer preserves any existing user overrides)
@@ -149,7 +128,7 @@ export function ProposalEditorClient({ deal, distributors = [], initialData }: P
     };
 
     const previewDeal: Deal = { ...deal, title: state.editableTexts.proposalTitle };
-    const isExporting = state.isGenerating || generatingPpt || generatingDocx;
+    const isExporting = state.isGenerating;
     const objectives = (state.objectives || []) as ObjectiveItem[];
 
     return (
@@ -199,13 +178,13 @@ export function ProposalEditorClient({ deal, distributors = [], initialData }: P
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="min-w-[180px]">
-                            <DropdownMenuItem onClick={handleGeneratePpt} disabled={generatingPpt}>
+                            <DropdownMenuItem onClick={() => handleExport('pptx')}>
                                 <FileText className="w-4 h-4 mr-2" />
-                                {generatingPpt ? 'Gerando...' : 'PowerPoint (.pptx)'}
+                                PowerPoint (.pptx)
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={handleGenerateDocx} disabled={generatingDocx}>
+                            <DropdownMenuItem onClick={() => handleExport('docx')}>
                                 <FileText className="w-4 h-4 mr-2" />
-                                {generatingDocx ? 'Gerando...' : 'Word (.docx)'}
+                                Word (.docx)
                             </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
@@ -214,10 +193,10 @@ export function ProposalEditorClient({ deal, distributors = [], initialData }: P
                     <Button
                         variant="default"
                         size="sm"
-                        onClick={handleGenerate}
+                        onClick={() => handleExport('pdf')}
                         disabled={isExporting || activeSections.length === 0}
                     >
-                        {state.isGenerating
+                        {exporting
                             ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Gerando...</>
                             : <><Download className="w-3.5 h-3.5" /> Gerar PDF</>
                         }
@@ -319,28 +298,6 @@ export function ProposalEditorClient({ deal, distributors = [], initialData }: P
                     </div>
                 </aside>
             </div>
-
-            {generatingPpt && (
-                <ProposalEditorPptHiddenRender
-                    coverRef={coverRef}
-                    confidentialityRef={confidentialityRef}
-                    overviewRef={overviewRef}
-                    hardwareRef={hardwareRef}
-                    softwareRef={softwareRef}
-                    investmentRef={investmentRef}
-                    differentialsRef={differentialsRef}
-                    customNotesRef={customNotesRef}
-                    previewDeal={previewDeal}
-                    config={state.config}
-                    editableTexts={state.editableTexts}
-                    aiSummary={state.aiSummary}
-                    objectives={objectives}
-                    simplifiedProductNames={state.simplifiedProductNames}
-                    distributors={distributors}
-                    themePrimary={orgTheme.theme_primary || undefined}
-                    themeAccent={orgTheme.theme_accent || undefined}
-                />
-            )}
         </div>
     );
 }
