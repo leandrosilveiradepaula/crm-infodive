@@ -9,45 +9,10 @@ import { cloneOpportunityArgsSchema, createOpportunityArgsSchema, deleteOpportun
 import type { ClosingEvidenceUploadInput, CreateOpportunityInput, UpdateOpportunityInput } from '../contracts/opportunity';
 import { requireSessionContext } from '../lib/auth-server';
 import { requirePermission } from '../lib/server-authorization';
-import { createOpportunitiesService, DealService } from '../services/DealService';
+import { createOpportunitiesService } from '../services/DealService';
 import { createClosingEvidenceService } from '../services/ClosingEvidenceService';
 import { DocumentService } from '../services/DocumentService';
 import type { DocumentCategory } from '../contracts/document';
-import type { DealProduct } from '../contracts/deal';
-export async function addDealProduct(dealId: string, product: Partial<DealProduct>) {
-    const { userId, organizationId } = await requirePermission('deals:edit');
-    return await DealService.addDealProduct(userId, dealId, organizationId, product);
-}
-
-export async function removeDealProduct(itemId: string) {
-    const { userId, organizationId } = await requirePermission('deals:edit');
-    await DealService.removeDealProduct(userId, itemId, organizationId);
-    return true;
-}
-
-export async function bulkRemoveDealProducts(itemIds: string[]) {
-    const { userId, organizationId } = await requirePermission('deals:edit');
-    await DealService.bulkRemoveDealProducts(userId, itemIds, organizationId);
-    return true;
-}
-
-export async function updateDealProduct(itemId: string, updates: Partial<DealProduct>) {
-    const { userId, organizationId } = await requirePermission('deals:edit');
-    await DealService.updateDealProduct(userId, itemId, organizationId, updates);
-    return true;
-}
-
-export async function reorderDealProducts(items: { id: string; display_order: number }[]) {
-    const { userId, organizationId } = await requirePermission('deals:edit');
-    await DealService.reorderDealProducts(userId, organizationId, items);
-    return true;
-}
-
-export async function bulkAddDealProducts(dealId: string, products: Partial<DealProduct>[]) {
-    const { userId, organizationId } = await requirePermission('deals:edit');
-    return await DealService.bulkAddDealProducts(userId, dealId, organizationId, products);
-}
-
 // Deal Documents (using generic DocumentService)
 
 export async function getDealDocuments(dealId: string) {
@@ -132,12 +97,6 @@ export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; s
         handler: async (id: string) => service.listItems(await requestActor(), id) }),
     mutateOpportunityItems: declareRpcOperation({ kind: 'write', schema: mutateOpportunityItemsArgsSchema,
         handler: async (id: string, input: OpportunityItemMutation) => service.mutateItems(await requestActor(), id, input) }),
-    addDealProduct,
-    removeDealProduct,
-    bulkRemoveDealProducts,
-    updateDealProduct,
-    reorderDealProducts,
-    bulkAddDealProducts,
     getDealDocuments,
     uploadDealDocument,
     getDealDocumentSignedUrl,
