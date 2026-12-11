@@ -11,6 +11,7 @@ const nextConfig: NextConfig = {
         '/api/proposals/export': ['../back/assets/**/*'],
         '/api/contracts/[id]/pdf': ['../back/assets/**/*'],
         '/api/crm/sales': ['../back/assets/templates/**/*'],
+        '/api/crm/sales/ingram-order': ['../back/assets/templates/**/*'],
     },
 };
 
