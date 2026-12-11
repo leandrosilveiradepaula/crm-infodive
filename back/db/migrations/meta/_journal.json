@@ -218,6 +218,13 @@
       "when": 1796991679187,
       "tag": "0030_installment_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796992083625,
+      "tag": "0031_commission_calculation",
+      "breakpoints": true
     }
   ]
 }
