@@ -81,7 +81,7 @@ describe.skipIf(!pgDsn)('database foundation integration (PostgreSQL 18.7, Story
                 },
                 {
                     rolname: 'crm_public',
-                    rolcanlogin: true,
+                    rolcanlogin: false,
                     rolsuper: false,
                     rolcreatedb: false,
                     rolcreaterole: false,

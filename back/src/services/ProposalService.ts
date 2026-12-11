@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { CrmApiError } from '../contracts/api-rpc';
 import type { Permission } from '../contracts/auth';
@@ -7,7 +6,6 @@ import {
     type ProposalBrand, type ProposalContent, type ProposalDetail, type ProposalDistributor,
     type ProposalEditorData, type ProposalItem, type ProposalSummary,
 } from '../contracts/proposal-document';
-import { createProposalLinkSchema, PROPOSAL_LINK_STATUSES, type CreatedProposalLink } from '../contracts/public-proposal';
 import { ActorUnavailableError, withActor, type Actor, type ActorTransaction } from '../db/actor';
 import type { OpportunityRow, ProposalRow } from '../db/schema';
 import { isOpenOpportunity } from '../domain/opportunity';
@@ -21,7 +19,6 @@ import { listAccounts } from '../repositories/accounts-repository';
 import * as opportunityRepository from '../repositories/opportunities-repository';
 import * as itemRepository from '../repositories/opportunity-items-repository';
 import { findOrganization } from '../repositories/organizations-repository';
-import { insertProposalLink } from '../repositories/proposal-links-repository';
 import * as repository from '../repositories/proposals-repository';
 import { createS3StorageBucketRepository } from '../repositories/storage-bucket-repository';
 import { createDatabaseStoredFilesStore } from '../repositories/stored-files-repository';
@@ -223,7 +220,7 @@ export function createProposalService(deps: { runWithActor?: typeof withActor; n
                 const version = proposal.current_version + 1;
                 // The client only sees what was released: a new version goes back to draft.
                 const updated = await repository.updateProposalRow(tx, proposal,
-                    { current_version: version, status: 'draft', allow_signature: false }, clock());
+                    { current_version: version, status: 'draft' }, clock());
                 if (!updated) throw new CrmApiError('CRM_CONFLICT');
                 await addVersion(tx, deal, proposal.id, version, change.content);
                 await repository.auditProposal(tx, 'proposal.version_created', proposal, updated);
@@ -244,37 +241,14 @@ export function createProposalService(deps: { runWithActor?: typeof withActor; n
                 const now = clock();
                 const updated = await repository.updateProposalRow(tx, proposal, {
                     status: change.status,
-                    ...(change.status === 'sent' ? { sent_at: now, allow_signature: change.allow_signature } : {}),
+                    ...(change.status === 'sent' ? { sent_at: now } : {}),
                     ...(change.status === 'signed'
-                        ? { signed_at: now, signed_source: 'manual' as const, accepted_by: actor.userId, allow_signature: false } : {}),
+                        ? { signed_at: now, signed_source: 'manual' as const, accepted_by: actor.userId } : {}),
                 }, now);
                 if (!updated) throw new CrmApiError('CRM_CONFLICT');
                 const action = { sent: 'proposal.sent', rejected: 'proposal.rejected', signed: 'proposal.accepted_manually' }[change.status];
                 await repository.auditProposal(tx, action, proposal, updated);
                 return detail(tx, updated);
-            });
-        },
-
-        /** A new token each time: only its hash is kept, so an earlier link cannot be shown again. */
-        async createLink(actor: Actor, id: string, input: unknown): Promise<CreatedProposalLink> {
-            requireRole(actor, 'proposals:edit');
-            const parsed = createProposalLinkSchema.safeParse(input);
-            if (!z.uuid().safeParse(id).success || !parsed.success) throw new CrmApiError('CRM_VALIDATION');
-            return run(actor, async (tx) => {
-                const proposal = await repository.findProposal(tx, id);
-                if (!proposal) throw new CrmApiError('CRM_NOT_FOUND', 'Proposta não encontrada.');
-                authorize(actor, 'proposals:edit', await readableDeal(actor, tx, proposal.deal_id));
-                if (!(PROPOSAL_LINK_STATUSES as readonly string[]).includes(proposal.status)) {
-                    throw new CrmApiError('CRM_CONFLICT', 'Libere a proposta para o cliente antes de gerar o link.');
-                }
-                const token = randomBytes(32).toString('base64url');
-                const expiresAt = await insertProposalLink(tx, {
-                    proposal_id: proposal.id, version: proposal.current_version,
-                    token_hash: createHash('sha256').update(token).digest('hex'),
-                    delivery_forecast: parsed.data.delivery_forecast,
-                });
-                await repository.auditProposal(tx, 'proposal.link_created', proposal, proposal);
-                return { token, expires_at: expiresAt };
             });
         },
 

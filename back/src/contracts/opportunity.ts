@@ -54,6 +54,8 @@ export type UpdateOpportunityInput = z.infer<typeof updateOpportunitySchema>;
 export const listOpportunitiesArgsSchema = z.tuple([opportunityPeriodSchema]);
 export const opportunityStagesArgsSchema = z.tuple([]);
 export const createOpportunityArgsSchema = z.tuple([createOpportunitySchema]);
+/** FR-44 (13.10): only a won or lost Opportunity can be cloned; the server checks the stage. */
+export const cloneOpportunityArgsSchema = z.tuple([z.uuid()]);
 export const updateOpportunityArgsSchema = z.tuple([z.uuid(), updateOpportunitySchema]);
 export const deleteOpportunityArgsSchema = z.tuple([z.uuid(), z.number().int().positive()]);
 
@@ -78,8 +80,6 @@ export const winOpportunitySchema = z.strictObject({
     billing_type: billingTypeSchema,
     /** Optional so the server can answer everything that is missing at once. */
     evidence_file_id: z.uuid().optional(),
-    /** A Proposal the client signed by the public link, instead of a file. */
-    evidence_proposal_id: z.uuid().optional(),
     /** Top-level optional Items the customer bought; a bought package brings its children. */
     purchased_optional_item_ids: z.array(z.uuid()).max(500).default([]),
 });
