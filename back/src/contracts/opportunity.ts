@@ -87,8 +87,10 @@ export const winOpportunitySchema = z.strictObject({
     billing_type: billingTypeSchema,
     /** Optional so the server can answer everything that is missing at once. */
     evidence_file_id: z.uuid().optional(),
+    /** Top-level optional Items the customer bought; a bought package brings its children. */
+    purchased_optional_item_ids: z.array(z.uuid()).max(500).default([]),
 });
-export type WinOpportunityInput = z.infer<typeof winOpportunitySchema>;
+export type WinOpportunityInput = z.input<typeof winOpportunitySchema>;
 export const winOpportunityArgsSchema = z.tuple([z.uuid(), winOpportunitySchema]);
 
 const evidenceFile = authorizeFileUploadInputSchema.pick({ file_name: true, content_type: true, size_bytes: true });

@@ -196,7 +196,8 @@ describe.skipIf(!pgDsn)('opportunities: strict API, RLS parity, revision, audit 
                 await fixtures.query('ALTER TABLE audit_events DROP CONSTRAINT synthetic_items_audit_fail');
             }
             const removed = await service.mutateItems(seller, deal.id, { action: 'remove', revision: 3, id: parent.id });
-            expect(removed).toMatchObject({ revision: 4, value_cents: 50_000, items: [{ id: child.id, parent_id: null }] });
+            // Story 6.8: the detached child is an optional root that was not bought, so it no longer counts (was 50_000).
+            expect(removed).toMatchObject({ revision: 4, value_cents: 0, items: [{ id: child.id, parent_id: null }] });
         });
 
         const quoteRow = { sku: '', name: '', quantity: '1', cost: '', margin: '', price: '', exchange_rate: '' };

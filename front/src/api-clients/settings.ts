@@ -8,7 +8,7 @@ const ENDPOINT = '/api/crm/settings';
 export async function updateMyProfile(data: {
     full_name?: string;
     phone?: string;
-}): Promise<{ success: boolean; error?: string }> {
+}): Promise<{ success: true }> {
     return callDomainApi(ENDPOINT, 'updateMyProfile', [data]);
 }
 

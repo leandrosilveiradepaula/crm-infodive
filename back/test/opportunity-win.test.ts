@@ -14,8 +14,12 @@ const noDatabase = {} as ActorTransaction;
 
 describe('closing orders (Story 6.5)', () => {
     // Same expectations the Story 1.2 characterization froze for crm_close_deal_atomic.
-    it.each(fixture.cases)('keeps the characterized orders for $id', testCase => {
+    // Story 6.8 changed the Order total of these four cases (optional not bought, monthly x12): asserted below.
+    const valueRuleChanged = fixture.cases.filter(testCase => testCase.id.startsWith('p2-divergence'));
+    it.each(fixture.cases.filter(testCase => !valueRuleChanged.includes(testCase)))('keeps the characterized orders for $id', testCase => {
         const orders = buildClosingOrders(testCase.products.map(product => ({
+            id: product.key, parent_id: product.parent_key, is_optional: product.is_optional, purchased: false,
+            pricing_model: product.pricing_model,
             distributor_id: product.distributor_key,
             quantity: product.quantity,
             unit_price_cents: Math.round(product.unit_price * 100),
@@ -29,8 +33,46 @@ describe('closing orders (Story 6.5)', () => {
         expect(summary.sort(byDistributor)).toEqual([...testCase.expectedOrders].sort(byDistributor));
     });
 
+    describe('single sale value (Story 6.8)', () => {
+        const closing = (id: string) => fixture.cases.find(testCase => testCase.id === id)!;
+        const orders = (id: string, purchasedKeys: string[] = []) => buildClosingOrders(closing(id).products.map(product => ({
+            id: product.key, parent_id: product.parent_key, is_optional: product.is_optional,
+            purchased: purchasedKeys.includes(product.key), pricing_model: product.pricing_model,
+            distributor_id: product.distributor_key, quantity: product.quantity, unit_price_cents: Math.round(product.unit_price * 100),
+        })), closing(id).billingType as 'direct' | 'indirect').map(order => [order.distributor_id, order.total_cents / 100]);
+
+        it('leaves an optional Item out of the Order until it is bought', () => {
+            const id = 'p2-divergence-optional-items-included-in-order-total';
+            expect(orders(id)).toEqual([['dist-alpha', 2000]]);
+            expect(orders(id, ['optional-item'])).toEqual([['dist-alpha', 7000]]);
+        });
+
+        it('counts a monthly Item as 12 months in the Order total', () => {
+            expect(orders('p2-divergence-monthly-recurrence-not-multiplied-by-12-in-order')).toEqual([['dist-alpha', 13000]]);
+        });
+
+        it('keeps the funnel value and the Order totals equal for the combined case, with a bought optional package', () => {
+            const id = 'p2-divergence-combined-distributors-optional-monthly-hierarchy';
+            expect(orders(id)).toEqual([['dist-alpha', 5600]]);
+            expect(orders(id, ['beta-optional-monthly'])).toEqual([['dist-alpha', 5600], ['dist-beta', 9600]]);
+        });
+
+        it('creates no Order when every Item is an optional one that was not bought', () => {
+            expect(orders('p2-divergence-all-optional-roots-max-scenario-vs-all-orders')).toEqual([]);
+            expect(orders('p2-divergence-all-optional-roots-max-scenario-vs-all-orders', ['opt-alpha', 'opt-beta']))
+                .toEqual([['dist-alpha', 3000], ['dist-beta', 2000]]);
+        });
+    });
+
+    it('asks to mark a bought optional Item when the only Items are optional and none was bought', () => {
+        const evidence = { entity_type: 'deal', entity_id: ID, status: 'active', category: 'ordem_compra' };
+        expect(missingClosingRequirements(ID, evidence, 0, 2)).toEqual(['marcar ao menos um Item opcional comprado']);
+        expect(missingClosingRequirements(ID, evidence, 0, 0)).toEqual(['cadastrar ao menos um Item']);
+        expect(missingClosingRequirements(ID, evidence, 1, 2)).toEqual([]);
+    });
+
     it('refuses a total above the stored limit', () => {
-        expect(() => buildClosingOrders([{ distributor_id: null, quantity: 100_000, unit_price_cents: 99_999_999_999 }], 'direct'))
+        expect(() => buildClosingOrders([{ id: 'a', parent_id: null, is_optional: false, purchased: false, pricing_model: 'one_time', distributor_id: null, quantity: 100_000, unit_price_cents: 99_999_999_999 }], 'direct'))
             .toThrow('excede o limite');
     });
 

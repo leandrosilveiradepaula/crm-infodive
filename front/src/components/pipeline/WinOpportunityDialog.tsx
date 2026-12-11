@@ -1,9 +1,10 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CLOSING_EVIDENCE_CATEGORIES, type BillingType, type ClosingEvidenceCategory, type OpportunityRecord } from '@crm/back/contracts/opportunity';
-import { uploadClosingEvidence, winOpportunity } from '@/api-clients/opportunities';
+import type { OpportunityItemRecord } from '@crm/back/contracts/opportunity-item';
+import { listOpportunityItems, uploadClosingEvidence, winOpportunity } from '@/api-clients/opportunities';
 import { FormDialogContent, FormDialogFields, FormDialogFooter, FormDialogForm, FormDialogHeader } from '@/components/layout/FormDialogComposition';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -21,10 +22,23 @@ export function WinOpportunityDialog({ deal, onClose, onSettled }: WinOpportunit
     const [billingType, setBillingType] = useState<BillingType | ''>('');
     const [category, setCategory] = useState<ClosingEvidenceCategory>('ordem_compra');
     const [file, setFile] = useState<File | null>(null);
+    /** Top-level optional Items: the Seller marks the ones the customer bought. */
+    const [optionalItems, setOptionalItems] = useState<OpportunityItemRecord[]>([]);
+    const [purchased, setPurchased] = useState<string[]>([]);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const uploaded = useRef<{ file: File; category: ClosingEvidenceCategory; id: string } | null>(null);
     const attempt = useRef<{ payload: string; key: string } | null>(null);
+
+    useEffect(() => {
+        let active = true;
+        listOpportunityItems(deal.id)
+            .then(snapshot => {
+                if (active) setOptionalItems(snapshot.items.filter(item => item.is_optional && !item.parent_id));
+            })
+            .catch(() => { if (active) setError('Não foi possível buscar os Itens opcionais. Feche e tente novamente.'); });
+        return () => { active = false; };
+    }, [deal.id]);
 
     const evidenceId = async () => {
         if (!file) return undefined;
@@ -37,7 +51,7 @@ export function WinOpportunityDialog({ deal, onClose, onSettled }: WinOpportunit
         if (!billingType) return;
         setBusy(true); setError('');
         try {
-            const input = { revision: deal.revision, billing_type: billingType, evidence_file_id: await evidenceId() };
+            const input = { revision: deal.revision, billing_type: billingType, purchased_optional_item_ids: purchased, evidence_file_id: await evidenceId() };
             const payload = JSON.stringify(input);
             // A retry of the same request keeps its key, so the server never applies it twice.
             if (attempt.current?.payload !== payload) attempt.current = { payload, key: crypto.randomUUID() };
@@ -81,6 +95,19 @@ export function WinOpportunityDialog({ deal, onClose, onSettled }: WinOpportunit
                                 accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.csv,.txt"
                                 onChange={event => setFile(event.target.files?.[0] ?? null)} />
                         </div>
+                        {optionalItems.length > 0 && (
+                            <fieldset disabled={busy}>
+                                <legend className="ds-type-body">Itens opcionais comprados</legend>
+                                {optionalItems.map(item => (
+                                    <label key={item.id} className="flex items-center gap-2">
+                                        <input type="checkbox" checked={purchased.includes(item.id)}
+                                            onChange={event => setPurchased(current => event.target.checked
+                                                ? [...current, item.id] : current.filter(value => value !== item.id))} />
+                                        <span>{item.name}</span>
+                                    </label>
+                                ))}
+                            </fieldset>
+                        )}
                         {error && <p role="alert" className="ds-type-body text-destructive-readable">{error}</p>}
                     </FormDialogFields>
                     <FormDialogFooter>

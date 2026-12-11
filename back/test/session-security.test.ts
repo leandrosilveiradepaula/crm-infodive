@@ -373,6 +373,8 @@ describe('Better Auth session security, controlled clock, archival revocation, a
                 status: harness.state.status,
                 ms_oid: harness.oid,
                 auth_user_id: 'auth-u1',
+                phone: null,
+                theme_preference: null,
                 last_login_at: new Date(),
                 created_at: new Date('2026-12-01T00:00:00.000Z'),
                 updated_at: new Date('2026-12-09T12:00:00.000Z'),

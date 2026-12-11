@@ -2,11 +2,12 @@ import { CrmApiError } from '../contracts/api-rpc';
 import type { Permission } from '../contracts/auth';
 import { createSellerGoalArgsSchema, deleteSellerGoalArgsSchema, getSellerGoalsSummaryArgsSchema,
     listGoalSellersArgsSchema, listSellerGoalsArgsSchema, updateSellerGoalArgsSchema,
-    type SellerGoalsSummary } from '../contracts/seller-goals';
+    type SellerGoalsSummary, type SellerGoalWithProgress } from '../contracts/seller-goals';
 import { withActor, type Actor } from '../db/actor';
-import { findAnnualQuarterMismatches, totalGoalsByPeriod } from '../domain/seller-goals';
+import { calculateSellerGoalProgress, findAnnualQuarterMismatches, totalGoalsByPeriod } from '../domain/seller-goals';
 import { hasDatabaseErrorCode } from '../lib/database-error';
 import { requireActorPermission } from '../lib/server-authorization';
+import { listItemsByDeal } from '../repositories/opportunity-items-repository';
 import * as repository from '../repositories/seller-goals-repository';
 
 export function createSellerGoalsService(deps: { runWithActor?: typeof withActor } = {}) {
@@ -15,12 +16,17 @@ export function createSellerGoalsService(deps: { runWithActor?: typeof withActor
         requireActorPermission(actor, permission, { organizationId: actor.organizationId, ownerId, hasLinks: false });
     }
     return {
-        async list(actor: Actor, ...args: unknown[]) {
+        async list(actor: Actor, ...args: unknown[]): Promise<SellerGoalWithProgress[]> {
             authorize(actor, 'goals:read');
             const parsed = listSellerGoalsArgsSchema.safeParse(args);
             if (!parsed.success) throw new CrmApiError('CRM_VALIDATION');
             authorize(actor, 'goals:read', parsed.data[0].seller_id ?? actor.userId);
-            return runWithActor(actor, (tx) => repository.listSellerGoals(tx, actor, parsed.data[0]));
+            return runWithActor(actor, async tx => {
+                const goals = await repository.listSellerGoals(tx, actor, parsed.data[0]);
+                const sales = await repository.listGoalSales(tx, goals);
+                const items = await listItemsByDeal(tx, sales.map(sale => sale.id));
+                return calculateSellerGoalProgress(goals, sales.map(sale => ({ ...sale, items: items.get(sale.id) ?? [] })));
+            });
         },
         async summary(actor: Actor, ...args: unknown[]): Promise<SellerGoalsSummary> {
             authorize(actor, 'goals:read');

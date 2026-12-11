@@ -278,8 +278,22 @@
     {
       "idx": 39,
       "version": "7",
-      "when": 1797012876415,
-      "tag": "0037_cancel_sale",
+      "when": 1797014210757,
+      "tag": "0042_opportunity_item_purchased",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797014609711,
+      "tag": "0043_profile_self_service",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797015370536,
+      "tag": "0044_cancel_sale",
       "breakpoints": true
     }
   ]
