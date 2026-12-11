@@ -10,7 +10,7 @@ import { logOperationalError } from '../lib/operational-telemetry';
 import { z } from 'zod';
 import { CrmApiError } from '../contracts/api-rpc';
 import { opportunityItemMutationSchema, type OpportunityItemsSnapshot } from '../contracts/opportunity-item';
-import { priceOpportunityItem, totalOpportunityItems } from '../domain/opportunity-item';
+import { priceOpportunityItem, resolvePurchasedItemIds, totalOpportunityItems } from '../domain/opportunity-item';
 import { quoteItemImportSchema, type QuoteItemImportReport } from '../contracts/quote-item-import';
 import { prepareQuoteItem } from '../domain/quote-item-import';
 import { findCatalogProductsBySku } from '../repositories/catalog-repository';
@@ -204,7 +204,7 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
                         const product = products.get(row.sku.trim().toLowerCase());
                         const { item, sku } = prepareQuoteItem(row, product?.name);
                         const priced = priceOpportunityItem(item);
-                        totalOpportunityItems([{ ...priced, id: String(row.line) }], deal.currency);
+                        totalOpportunityItems([{ ...priced, id: String(row.line), purchased: false }], deal.currency);
                         accepted.push({ item: priced, sku, productId: product?.id ?? null });
                     } catch (error) {
                         if (!(error instanceof CrmApiError) || error.code !== 'CRM_VALIDATION') throw error;
@@ -242,7 +242,7 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
             if (!permissionScope(actor.role, 'deals:close')) throw new CrmApiError('CRM_FORBIDDEN');
             const parsed = winOpportunitySchema.safeParse(input);
             if (!parsed.success) throw new CrmApiError('CRM_VALIDATION', 'Informe o Tipo de faturamento.');
-            const { revision, billing_type: billingType, evidence_file_id: evidenceFileId, evidence_proposal_id: evidenceProposalId } = parsed.data;
+            const { revision, billing_type: billingType, evidence_file_id: evidenceFileId, evidence_proposal_id: evidenceProposalId, purchased_optional_item_ids: purchasedIds } = parsed.data;
             if (evidenceFileId && evidenceProposalId) throw new CrmApiError('CRM_VALIDATION', 'Informe só uma Evidência de fechamento.');
             const previous = await opportunityRepository.lockOpportunity(tx, id);
             if (!previous) throw new CrmApiError('CRM_NOT_FOUND');
@@ -250,7 +250,10 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
             if (!canTransitionOpportunity(previous.stage, 'won')) throw new CrmApiError('CRM_CONFLICT', 'Apenas Oportunidade aberta pode ser ganha.');
             if (previous.revision !== revision) throw new CrmApiError('CRM_CONFLICT');
 
-            const items = await itemRepository.listItems(tx, id);
+            const listed = await itemRepository.listItems(tx, id);
+            const purchased = resolvePurchasedItemIds(listed, purchasedIds);
+            await itemRepository.markItemsPurchased(tx, id, purchased);
+            const items = purchased.length ? await itemRepository.listItems(tx, id) : listed;
             const evidence = evidenceFileId ? await findStoredFileById(tx, evidenceFileId) : null;
             // Read under the actor's RLS, so it is of the same Organization.
             const signedProposal = evidenceProposalId ? await findProposal(tx, evidenceProposalId) ?? null : null;
@@ -260,7 +263,7 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
 
             // The Opportunity turns won first: the database only accepts closing Orders of a won one.
             const closingEvidence = evidence ? { fileId: evidence.id } : { proposalId: signedProposal!.id };
-            const row = await opportunityRepository.markOpportunityWon(tx, previous, { billingType, evidence: closingEvidence }, now());
+            const row = await opportunityRepository.markOpportunityWon(tx, previous, { billingType, valueCents: totalOpportunityItems(items, previous.currency), evidence: closingEvidence }, now());
             if (!row) throw new CrmApiError('CRM_CONFLICT');
             const orders: WonOpportunity['orders'] = [];
             for (const order of closingOrders) orders.push(await insertClosingOrder(tx, id, order));

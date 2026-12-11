@@ -1,8 +1,13 @@
 import { CLOSING_EVIDENCE_CATEGORIES, type BillingType } from '../contracts/opportunity';
 import type { OrderBillingEntity } from '../contracts/order';
-import { totalOrderItems } from './order';
+import { countedOpportunityItems, totalOrderCountedItems } from './opportunity-item';
 
 interface ClosingItem {
+    id: string;
+    parent_id: string | null;
+    is_optional: boolean;
+    purchased: boolean;
+    pricing_model: string;
     distributor_id: string | null;
     quantity: number;
     unit_price_cents: number;
@@ -16,12 +21,12 @@ export interface ClosingOrder<TItem extends ClosingItem> {
 }
 
 /**
- * One Order per Distributor. Until P2 is answered the total stays as crm_close_deal_atomic computes it:
- * quantity x unit price of every Item, optional ones included, with no recurrence multiplier.
+ * One Order per Distributor, with the counted Items only (a bought optional counts, an unbought one stays out). The total
+ * is the same sum the funnel uses: a monthly Item counts 12 months.
  */
 export function buildClosingOrders<TItem extends ClosingItem>(items: readonly TItem[], billingType: BillingType): ClosingOrder<TItem>[] {
     const groups = new Map<string | null, TItem[]>();
-    for (const item of items) {
+    for (const item of countedOpportunityItems(items)) {
         const group = groups.get(item.distributor_id);
         if (group) group.push(item);
         else groups.set(item.distributor_id, [item]);
@@ -29,7 +34,7 @@ export function buildClosingOrders<TItem extends ClosingItem>(items: readonly TI
     return Array.from(groups, ([distributorId, group]) => ({
         distributor_id: distributorId,
         billing_entity: billingType === 'direct' ? 'infodive' : 'distributor',
-        total_cents: totalOrderItems(group),
+        total_cents: totalOrderCountedItems(group),
         items: group,
     }));
 }

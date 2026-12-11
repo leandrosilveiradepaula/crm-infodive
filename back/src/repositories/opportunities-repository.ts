@@ -88,11 +88,11 @@ export async function markOpportunityLost(tx: ActorTransaction, previous: Opport
     return row;
 }
 export async function markOpportunityWon(tx: ActorTransaction, previous: OpportunityRow,
-    closing: { billingType: BillingType; evidence: { fileId: string } | { proposalId: string } }, now: Date) {
+    closing: { billingType: BillingType; valueCents: number; evidence: { fileId: string } | { proposalId: string } }, now: Date) {
     const evidence = 'fileId' in closing.evidence
         ? { closing_evidence_file_id: closing.evidence.fileId } : { closing_evidence_proposal_id: closing.evidence.proposalId };
     const [row] = await tx.update(opportunities).set({ stage: 'won', won_at: now, stage_changed_at: now,
-        billing_type: closing.billingType, ...evidence, revision: previous.revision + 1, updated_at: now,
+        billing_type: closing.billingType, value: centsToNumeric(closing.valueCents), ...evidence, revision: previous.revision + 1, updated_at: now,
     }).where(and(eq(opportunities.organization_id, org), eq(opportunities.id, previous.id),
         eq(opportunities.revision, previous.revision), eq(opportunities.stage, previous.stage))).returning();
     if (row) await auditOpportunity(tx, 'opportunity.won', previous, row);
