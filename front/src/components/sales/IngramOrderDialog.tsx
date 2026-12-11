@@ -40,7 +40,7 @@ export function IngramOrderDialog({ orderId, onClose }: { orderId: string; onClo
                     </DialogHeader>
                     <div className="space-y-2">
                         <Label htmlFor={id}>Faturamento Ingram</Label>
-                        <NativeSelect id={id} value={billing} required disabled={busy} onChange={event => setBilling(event.target.value)}>
+                        <NativeSelect id={id} className="ds-type-control w-full" value={billing} required disabled={busy} onChange={event => setBilling(event.target.value)}>
                             <option value="">Selecione</option>
                             <option value="revenda">Revenda</option>
                             <option value="usuario_final">Usuário Final</option>
