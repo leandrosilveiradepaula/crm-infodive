@@ -1549,7 +1549,6 @@ async function assertGoalsFamilyStates(page, source, capture, artifactDir, scree
         { name: 'Regras de Comissão', landmark: 'Selecione o Usuário', slug: 'commissions' },
         { name: 'Gestão de Campanhas', landmark: 'Nova Campanha', slug: 'campaigns' },
         { name: 'Planejamento Financeiro', landmark: 'Metas e Sazonalidade', slug: 'planning' },
-        { name: 'Extrato de Comissões', landmark: null, slug: 'statement' },
     ];
     let checked = 0;
     const goalsA11yFailures = [];

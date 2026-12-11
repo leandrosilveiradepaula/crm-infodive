@@ -5,6 +5,7 @@ import type { PresignedDownloadGrant, PresignedUploadGrant } from '@crm/back/con
 import type { CommissionPayment, IngramBilling, InstallmentPayment, OrderRecord, OrderStatusChange } from '@crm/back/contracts/order';
 import type { EntityDocument } from '@crm/back/contracts/document';
 import type { SalesAlert } from '@crm/back/contracts/sales-alerts';
+import type { CommissionStatement } from '@crm/back/contracts/commission-statement';
 
 const ENDPOINT = '/api/crm/sales';
 
@@ -15,6 +16,10 @@ export function downloadIngramOrder(orderId: string, billing: IngramBilling): Pr
 
 export async function getSalesAlerts(): Promise<SalesAlert[]> {
     return callDomainApi<SalesAlert[]>(ENDPOINT, 'getSalesAlerts');
+}
+
+export async function getCommissionStatement(): Promise<CommissionStatement> {
+    return callDomainApi<CommissionStatement>(ENDPOINT, 'getCommissionStatement');
 }
 
 export async function getSalesOrders(dealId?: string): Promise<OrderRecord[]> {

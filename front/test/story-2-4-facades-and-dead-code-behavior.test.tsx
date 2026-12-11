@@ -53,7 +53,7 @@ vi.mock('@/hooks/useAuth', () => ({
             avatar_url: '',
             organization_id: 'org-1',
         },
-        permissions: ['dashboard:read', 'deals:read', 'leads:read', 'clients:read', 'contacts:read', 'activities:read', 'orders:read', 'products:read', 'costs:read', 'mail:read', 'goals:read', 'settings:manage_organization', 'settings:manage_users', 'audit:view'],
+        permissions: ['dashboard:read', 'deals:read', 'leads:read', 'clients:read', 'contacts:read', 'activities:read', 'orders:read', 'commissions:read', 'products:read', 'costs:read', 'mail:read', 'goals:read', 'settings:manage_organization', 'settings:manage_users', 'audit:view'],
         signOut: mocks.signOut,
     }),
 }));
