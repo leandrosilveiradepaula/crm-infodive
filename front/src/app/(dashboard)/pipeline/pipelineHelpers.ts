@@ -1,6 +1,4 @@
-import { calculateDealCommission } from '@/utils/commissionCalculator';
 import type { Deal } from '@/types/deal';
-import type { Profile } from '@/types/profile';
 
 export interface PipelineStageConfig {
     id: string;
@@ -8,14 +6,6 @@ export interface PipelineStageConfig {
     accent: string;
     surface: string;
     probability: number;
-}
-
-export interface PipelineMetrics {
-    totalValue: number;
-    weightedValue: number;
-    count: number;
-    projected: number;
-    guaranteed: number;
 }
 
 export function filterPipelineDeals(
@@ -65,42 +55,6 @@ export function groupDealsByStage(
     });
 
     return columns;
-}
-
-export function computePipelineMetrics(
-    filteredDeals: Deal[],
-    userProfile: Profile | null,
-): PipelineMetrics {
-    let totalValue = 0;
-    let weightedValue = 0;
-    let count = 0;
-
-    filteredDeals.forEach((deal) => {
-        if (deal.stage !== 'won' && deal.stage !== 'lost') {
-            const numericValue = Number(deal.value || 0);
-            totalValue += numericValue;
-            weightedValue += (numericValue * (deal.probability || 0)) / 100;
-            count++;
-        }
-    });
-
-    const commissionCalc = filteredDeals.reduce(
-        (acc, deal) => {
-            const isActive = deal.stage !== 'won' && deal.stage !== 'lost';
-            const isWon = deal.stage === 'won';
-            const { commission } = calculateDealCommission(deal, userProfile?.commission_rules, 0);
-
-            if (isActive) {
-                acc.projected += commission * ((deal.probability || 0) / 100);
-            } else if (isWon) {
-                acc.guaranteed += commission;
-            }
-            return acc;
-        },
-        { projected: 0, guaranteed: 0 },
-    );
-
-    return { totalValue, weightedValue, count, ...commissionCalc };
 }
 
 export function formatPipelineCompactCurrency(val: number): string {

@@ -9,6 +9,14 @@ const repository = vi.hoisted(() => ({
 }));
 vi.mock('../src/repositories/sales-orders-repository', () => repository);
 
+const commissionData = vi.hoisted(() => ({ listOrderCommissionItems: vi.fn(), listCommissionRules: vi.fn() }));
+vi.mock('../src/repositories/commission-items-repository', () => ({
+    listOrderCommissionItems: commissionData.listOrderCommissionItems,
+}));
+vi.mock('../src/repositories/commission-rules-repository', () => ({
+    listCommissionRules: commissionData.listCommissionRules,
+}));
+
 import { createSalesApi } from '../src/api/sales';
 import { createOrdersService } from '../src/services/OrderService';
 
@@ -23,7 +31,7 @@ function stored(change: Partial<StoredOrder> = {}): StoredOrder {
         id: orderId, organization_id: organizationId, deal_id: null, distributor_id: null, status: 'pedido_gerado',
         billing_entity: 'infodive', total: '100.00', is_manual: true, revision: 1, billed_at: null, delivered_at: null,
         created_by: actor('admin').userId, created_at: now, updated_at: now,
-        invoice_file_id: null, invoice_number: null, owner_id: null,
+        invoice_file_id: null, invoice_number: null, owner_id: null, is_new_client: null,
         deal_title: null, customer_name: null, seller_name: null, items: [], installments: [], ...change,
     };
 }
@@ -64,6 +72,17 @@ describe('Order list', () => {
             })),
         })]);
         expect((await call('admin', 'getSalesAlerts')).body).toEqual({ ok: true, data: expectedAlerts });
+    });
+
+    it('calculates each Order commission with the rules of the Opportunity owner, not of who asks', async () => {
+        const ownerId = '22222222-2222-4222-8222-222222222222';
+        const rule = (seller_id: string, rate_bps: number) => ({ seller_id, rate_bps, category: 'hardware', account_classification: 'base' });
+        repository.listOrders.mockResolvedValue([stored({ owner_id: ownerId, is_new_client: false }), stored({ id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' })]);
+        commissionData.listOrderCommissionItems.mockResolvedValue([{ recordId: orderId, unitPriceCents: 1_000_000,
+            costCents: 700_000, quantity: 2, pricingModel: 'one_time', productCategory: null }]);
+        commissionData.listCommissionRules.mockResolvedValue([rule(actor('admin').userId, 5000), rule(ownerId, 800)]);
+        const { body } = await call('admin', 'getSalesOrders');
+        expect(body.data.map((order: { commission_cents: number | null }) => order.commission_cents)).toEqual([37_920, null]);
     });
 
     it('raises no alert for a finished Order', async () => {

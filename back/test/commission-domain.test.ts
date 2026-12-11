@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import fixture from '../../test/fixtures/characterization/commission/commission-calculation.cases.json';
-import { calculateDealCommission } from '../src/contracts/commissionCalculator';
 import type { DealProduct } from '../src/contracts/deal';
 import { calculateCommission, type CommissionInput } from '../src/domain/commission';
+import { calculateDealCommission } from './helpers/legacy-commission';
 
 const input: CommissionInput = {
     items: [{ unitPriceCents: 33_333, costCents: 11_111, quantity: 3, category: 'hardware' }],
@@ -11,36 +11,6 @@ const input: CommissionInput = {
 };
 
 describe('commission in integer cents and basis points (Story 9.1)', () => {
-    it('preserves fractional quantities in the legacy adapter', () => {
-        const result = calculateDealCommission({ deal_products: [
-            { unit_price: 100, cost: 20, quantity: 1.5, category: 'Hardware' },
-        ] as DealProduct[] }, null);
-        expect(result.netMargin).toBeCloseTo(94.8, 8);
-        expect(result.commission).toBeCloseTo(1.896, 8);
-    });
-
-    it('preserves subcent unit values before multiplying legacy quantities', () => {
-        const result = calculateDealCommission({ deal_products: [
-            { unit_price: 100, cost: 20.004, quantity: 1000, category: 'Hardware' },
-        ] as DealProduct[] }, null);
-        expect(result.netMargin).toBeCloseTo(63_196.84, 8);
-        expect(result.commission).toBeCloseTo(1263.9368, 8);
-    });
-
-    it('keeps legacy percentage precision and decimal quantities expressed in scientific notation', () => {
-        const product = { unit_price: 100, cost: 20, quantity: 1.5, category: 'Hardware' };
-        const result = calculateDealCommission({ commission_deduction: 20.123,
-            deal_products: [product] as DealProduct[] }, null, 7.555);
-        expect(result.netMargin).toBeCloseTo(95.8524, 8);
-        expect(result.commission).toBeCloseTo(7.24164882, 8);
-        expect(result.appliedRate).toBe(7.555);
-        const tiny = calculateDealCommission({ deal_products: [
-            { ...product, quantity: 5e-7 },
-        ] as DealProduct[] }, null);
-        expect(tiny.netMargin).toBeCloseTo(0.0000316, 14);
-        expect(tiny.commission).toBeCloseTo(0.000000632, 14);
-    });
-
     it('shows frozen sub-cent parity beside the new rounded cents without changing Story 1.3', () => {
         const sample = fixture.calculateDealCommissionCases.find((entry) => entry.name === 'unrounded-floating-point-precision');
         if (!sample || !('ownerRules' in sample)) throw new Error('Missing characterization case');

@@ -234,66 +234,6 @@ describe('Extracted backend services coverage', () => {
             expect(await GoalsCommissionsService.updateUserGoals(USER, { monthly_goal: 20000 })).toEqual({ success: true });
             expect(mocked.requirePermission).toHaveBeenCalledWith('goals:manage');
         });
-
-        it('calculates and commits commission status transitions and rejects stale snapshots', async () => {
-            expect(
-                await GoalsCommissionsService.updateDealCommissionStatus(DEAL_ID, {
-                    commission_status: 'paid',
-                    expected_status: 'pending',
-                    extra_field: true,
-                }),
-            ).toEqual({ success: false, error: 'Alteração de comissão inválida.' });
-
-            const db = setupMockDb({
-                rpc: {
-                    crm_commission_snapshot: [
-                        { data: { status: 'paid', token: 'tok-stale', deal: {} }, error: null },
-                        {
-                            data: {
-                                status: 'pending',
-                                token: 'tok-valid',
-                                rules: {
-                                    hardware: { base: 10, new: 12 },
-                                    software: { base: 8, new: 10 },
-                                    services: { base: 5, new: 7 },
-                                },
-                                deal: {
-                                    commission_deduction: 20,
-                                    is_new_client: false,
-                                    deal_products: [
-                                        {
-                                            organization_id: ORG,
-                                            category: 'Hardware',
-                                            quantity: 2,
-                                            unit_price: 1000,
-                                            cost: 500,
-                                            pricing_model: 'one_time',
-                                        },
-                                    ],
-                                },
-                            },
-                            error: null,
-                        },
-                    ],
-                    crm_commit_commission: [{ data: { success: true, status: 'paid' }, error: null }],
-                },
-            });
-
-            const stale = await GoalsCommissionsService.updateDealCommissionStatus(DEAL_ID, {
-                commission_status: 'paid',
-                expected_status: 'pending',
-            });
-            expect(stale.success).toBe(false);
-
-            const paid = await GoalsCommissionsService.updateDealCommissionStatus(DEAL_ID, {
-                commission_status: 'paid',
-                expected_status: 'pending',
-            });
-            expect(paid).toEqual({ success: true });
-            // grossMargin = (1000 - 500) * 2 = 1000; netMargin = 1000 * 0.8 = 800; rate = 10% => 80
-            expect(db.rpcCalls[2].params.p_value).toBeCloseTo(80, 5);
-            expect(db.rpcCalls[2].params.p_token).toBe('tok-valid');
-        });
     });
 
     describe('ThemeService', () => {

@@ -5,9 +5,11 @@ import { profiles } from './profiles';
 
 const crmApp = pgRole('crm_app').existing();
 const organizationId = sql`NULLIF(current_setting('app.organization_id', true), '')::uuid`;
-const activeAdmin = sql`EXISTS (SELECT 1 FROM public.profiles AS actor
+const userId = sql`NULLIF(current_setting('app.user_id', true), '')::uuid`;
+const activeActor = (role: 'admin' | 'vendedor' | 'operacoes') => sql`EXISTS (SELECT 1 FROM public.profiles AS actor
     WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid
-      AND actor.organization_id = ${organizationId} AND actor.status = 'active' AND actor.role = 'admin')`;
+      AND actor.organization_id = ${organizationId} AND actor.status = 'active' AND actor.role = ${sql.raw(`'${role}'`)})`;
+const activeAdmin = activeActor('admin');
 
 export const commissionRules = pgTable('commission_rules', {
     id: uuid('id').defaultRandom().primaryKey(),
@@ -27,6 +29,11 @@ export const commissionRules = pgTable('commission_rules', {
     check('commission_rules_revision_check', sql`${table.revision} >= 0`),
     pgPolicy('commission_rules_admin_read', { for: 'select', to: crmApp,
         using: sql`${table.organization_id} = ${organizationId} AND ${activeAdmin}` }),
+    // Calculating a commission needs the rates of its owner: Operations reads all, a Seller only their own.
+    // Listing and editing the rules stays Admin-only in the service.
+    pgPolicy('commission_rules_calculation_read', { for: 'select', to: crmApp,
+        using: sql`${table.organization_id} = ${organizationId}
+            AND (${activeActor('operacoes')} OR (${table.seller_id} = ${userId} AND ${activeActor('vendedor')}))` }),
     pgPolicy('commission_rules_admin_insert', { for: 'insert', to: crmApp,
         withCheck: sql`${table.organization_id} = ${organizationId} AND ${activeAdmin}
             AND EXISTS (SELECT 1 FROM public.profiles AS seller WHERE seller.id = ${table.seller_id}

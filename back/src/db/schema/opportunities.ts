@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, date, foreignKey, index, integer, numeric, pgPolicy, pgRole, pgTable, text, timestamp, uuid, type PgTableExtraConfigValue } from 'drizzle-orm/pg-core';
+import { boolean, check, date, foreignKey, index, integer, numeric, pgPolicy, pgRole, pgTable, text, timestamp, uuid, type PgTableExtraConfigValue } from 'drizzle-orm/pg-core';
 import type { BillingType, OpportunityLossReason, OpportunityStage } from '../../contracts/opportunity';
 import { organizations } from './organizations';
 import { profiles } from './profiles';
@@ -27,6 +27,8 @@ export const opportunities = pgTable('deals', {
     stage: text('stage').$type<OpportunityStage>().notNull().default('qualification'),
     value: numeric('value', { precision: 14, scale: 2 }).notNull().default('0'),
     currency: text('currency').$type<'BRL' | 'USD'>().notNull().default('BRL'),
+    /** Selects the new-Account commission rate (FR-27). */
+    is_new_client: boolean('is_new_client').notNull().default(false),
     expected_close_date: date('expected_close_date'),
     won_at: timestamp('won_at', { withTimezone: true }),
     lost_at: timestamp('lost_at', { withTimezone: true }),

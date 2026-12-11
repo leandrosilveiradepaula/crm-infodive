@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mergeDealProductCurrencyFields, normalizeDealProductCurrencyFields } from '@crm/back/contracts/dealProductCurrencyPayload';
 import { normalizePresentInUsdState } from '../src/components/pipeline/product-row/presentInUsd';
 import { calculateDealValue, type ProductPriceItem } from '../src/utils/dealCalculations';
-import { calculateDealCommission } from '../src/utils/commissionCalculator';
+import { calculateDealCommission } from '../../back/test/helpers/legacy-commission';
 
 const product = (overrides: Partial<ProductPriceItem> = {}): ProductPriceItem => ({
     id: overrides.id || 'product-1',

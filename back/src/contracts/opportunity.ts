@@ -31,10 +31,13 @@ const fields = {
     currency: z.enum(['BRL', 'USD']),
     expected_close_date: z.iso.date().nullable().optional(),
     stage: openOpportunityStageSchema,
+    /** A new Account earns a different commission rate. */
+    is_new_client: z.boolean(),
 };
 export const createOpportunitySchema = z.strictObject({ ...fields,
     description: fields.description.default(''), estimated_value: fields.estimated_value.default('0'),
     currency: fields.currency.default('BRL'), stage: fields.stage.default('qualification'),
+    is_new_client: fields.is_new_client.default(false),
 });
 export const updateOpportunitySchema = z.strictObject({ ...z.object(fields).partial().shape,
     revision: z.number().int().positive(),
@@ -113,6 +116,7 @@ export interface OpportunityRecord {
     value_cents: number;
     has_items: boolean;
     currency: 'BRL' | 'USD';
+    is_new_client: boolean;
     expected_close_date: string | null;
     won_at: string | null;
     lost_at: string | null;
@@ -128,7 +132,16 @@ export interface OpportunityRecord {
 export interface OpportunityStageDefinition { id: OpportunityStage; label: string; probability: number }
 /** Amounts in different currencies are never added together. */
 export interface OpportunityTotals { currency: 'BRL' | 'USD'; total_cents: number; weighted_cents: number }
+/** FR-41: forecast with the rules of each owner. Always BRL, like the Item prices. */
+export interface CommissionForecast {
+    /** Only Opportunities with Items that are not lost. */
+    by_opportunity: Record<string, number>;
+    /** Open ones, weighted by stage probability. */
+    projected_cents: number;
+    won_cents: number;
+}
 export interface OpportunitySnapshot {
+    commission: CommissionForecast;
     deals: OpportunityRecord[];
     stages: readonly OpportunityStageDefinition[];
     /** Records the actor can see before search and period filters. */

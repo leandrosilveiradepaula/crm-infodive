@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DealProduct } from '../src/contracts/deal';
 import { calculateDealTotalCost, calculateDealValue, getRecurringPricingMultiplier, type ProductPriceItem } from '../src/contracts/dealCalculations';
-import { calculateDealCommission } from '../src/contracts/commissionCalculator';
+import { calculateDealCommission } from './helpers/legacy-commission';
 
 const product = (overrides: Partial<DealProduct> = {}): DealProduct => ({
     id: overrides.id || 'product-1',

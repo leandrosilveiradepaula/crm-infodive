@@ -15,8 +15,9 @@ export type StoredOrder = SalesOrderRow & {
     deal_title: string | null;
     customer_name: string | null;
     seller_name: string | null;
-    /** Owner of the Opportunity, for the 'own' permission scope. */
+    /** Owner of the Opportunity, for the 'own' permission scope and the commission rules. */
     owner_id: string | null;
+    is_new_client: boolean | null;
     items: OrderItemRecord[];
     installments: OrderInstallmentRecord[];
 };
@@ -30,6 +31,7 @@ export async function listOrders(tx: ActorTransaction, filter: { id?: string; de
         account_name: accounts.name,
         seller_name: profiles.name,
         owner_id: opportunities.owner_id,
+        is_new_client: opportunities.is_new_client,
     }).from(salesOrders)
         .leftJoin(opportunities, and(eq(opportunities.id, salesOrders.deal_id), eq(opportunities.organization_id, org)))
         .leftJoin(accounts, and(eq(accounts.id, opportunities.account_id), eq(accounts.organization_id, org)))
@@ -54,6 +56,7 @@ export async function listOrders(tx: ActorTransaction, filter: { id?: string; de
         customer_name: row.account_name ?? row.deal_company,
         seller_name: row.seller_name,
         owner_id: row.owner_id,
+        is_new_client: row.is_new_client,
         items: (itemsByOrder.get(row.order.id) ?? []).map(item => ({
             id: item.id, sku: item.sku, name: item.name, quantity: item.quantity,
             unit_price_cents: numericToCents(item.unit_price),
