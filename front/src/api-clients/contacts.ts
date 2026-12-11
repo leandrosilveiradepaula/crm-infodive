@@ -1,6 +1,11 @@
 import { callDomainApi } from './rpc-client';
-import type { ContactCreateInput, ContactUpdateInput, ContactRecord } from '@crm/back/contracts/contact';
+import type { ContactCreateInput, ContactUpdateInput, ContactRecord, ContactDirectoryRecord } from '@crm/back/contracts/contact';
 const ENDPOINT = '/api/crm/contacts';
+
+/** Every Contato of the Organization, with the name of its Conta (Parceiros e Stakeholders). */
+export async function getContactDirectory(): Promise<ContactDirectoryRecord[]> {
+    return callDomainApi<ContactDirectoryRecord[]>(ENDPOINT, 'getContactDirectory', []);
+}
 
 export async function getContacts(accountId: string): Promise<ContactRecord[]> {
     return callDomainApi<ContactRecord[]>(ENDPOINT, 'getContacts', [{ account_id: accountId }]);

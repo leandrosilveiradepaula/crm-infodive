@@ -11,26 +11,9 @@ import { requireSessionContext } from '../lib/auth-server';
 import { requirePermission } from '../lib/server-authorization';
 import { createOpportunitiesService } from '../services/DealService';
 import { createClosingEvidenceService } from '../services/ClosingEvidenceService';
-import { AccountService } from '../services/AccountService';
-import { ContactService } from '../services/ContactService';
-import { createProductService } from '../services/ProductService';
 import { DocumentService } from '../services/DocumentService';
 import type { DocumentCategory } from '../contracts/document';
-import type { Contact } from '../contracts/contact';
-
-export async function getAccountContacts(accountId?: string | null): Promise<Contact[]> {
-    const { userId, organizationId } = await requireSessionContext();
-    return await ContactService.getAccountContacts(userId, organizationId, accountId) as unknown as Contact[];
-}
-
-export async function fetchProducts() {
-    return createProductService().list(await requireRequestActor());
-}
-
-export async function getAccounts() {
-    const { userId, organizationId } = await requireSessionContext();
-    return await AccountService.getSimpleAccounts(userId, organizationId);
-}
+// Deal Documents (using generic DocumentService)
 
 export async function getDealDocuments(dealId: string) {
     const { userId, organizationId } = await requireSessionContext();
@@ -112,9 +95,6 @@ export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; s
         handler: async (id: string) => service.listItems(await requestActor(), id) }),
     mutateOpportunityItems: declareRpcOperation({ kind: 'write', schema: mutateOpportunityItemsArgsSchema,
         handler: async (id: string, input: OpportunityItemMutation) => service.mutateItems(await requestActor(), id, input) }),
-    getAccountContacts,
-    fetchProducts,
-    getAccounts,
     getDealDocuments,
     uploadDealDocument,
     getDealDocumentSignedUrl,

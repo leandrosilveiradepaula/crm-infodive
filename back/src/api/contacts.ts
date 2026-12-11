@@ -13,6 +13,8 @@ export function createContactsApi(deps: {
     return createDomainRpcHandler('contacts', {
         getContacts: declareRpcOperation({ kind: 'read', schema: z.tuple([contactListInputSchema]),
             handler: async (input: { account_id: string }) => service.list(await requireActor(), input) }),
+        getContactDirectory: declareRpcOperation({ kind: 'read', schema: z.tuple([]),
+            handler: async () => service.listDirectory(await requireActor()) }),
         createContact: declareRpcOperation({ kind: 'write', schema: z.tuple([contactCreateInputSchema]),
             handler: async (input: ContactCreateInput) => service.create(await requireActor(), input) }),
         updateContact: declareRpcOperation({ kind: 'write', schema: z.tuple([contactUpdateInputSchema]),

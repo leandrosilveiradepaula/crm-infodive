@@ -9,7 +9,7 @@ vi.mock('../../src/lib/supabase/admin', () => ({
 }));
 
 import { DocumentService } from '../../src/services/DocumentService';
-import { ContactService, createContactsService } from '../../src/services/ContactService';
+import { createContactsService } from '../../src/services/ContactService';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const ORG = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -515,17 +515,6 @@ describe('Core backend services coverage', () => {
     });
 
     describe('ContactService', () => {
-        it('preserves org-scoped legacy contact reads for pipeline selectors until 6.1', async () => {
-            const db = setupMockDb({ tables: { account_contacts: [
-                { data: [{ id: CONTACT_ID, account_id: ACCOUNT_ID, name: 'Carlos Sintético' }], error: null },
-            ] } });
-            const accountContacts = await ContactService.getAccountContacts(USER, ORG, ACCOUNT_ID);
-            expect(accountContacts).toHaveLength(1);
-            expect(db.queries[0].table).toBe('account_contacts');
-            expect(hasEqCall(db.queries[0], 'organization_id', ORG)).toBe(true);
-            expect(hasEqCall(db.queries[0], 'account_id', ACCOUNT_ID)).toBe(true);
-        });
-
         it('rejects Operations mutations without touching the legacy Supabase RPC', async () => {
             const db = setupMockDb({});
             const service = createContactsService();
