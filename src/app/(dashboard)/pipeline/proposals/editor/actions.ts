@@ -27,9 +27,11 @@ export async function fetchDealForEditor(dealId: string) {
     if (!deal || deal.id !== id || deal.organization_id !== scope.organizationId ||
         (!scope.viewAll && deal.owner_id !== scope.userId))
         throw new Error('Deal not found or access denied');
-    if (!Array.isArray(deal.deal_products) || deal.deal_products.some(product =>
-        !product || product.organization_id !== scope.organizationId || product.deal_id !== id))
-        throw new Error('Produtos da oportunidade inconsistentes.');
+    if (!Array.isArray(deal.deal_products) || deal.deal_products.some((product: unknown) => {
+        if (!product || typeof product !== 'object' || Array.isArray(product)) return true;
+        const row = product as Record<string, unknown>;
+        return row.organization_id !== scope.organizationId || row.deal_id !== id;
+    })) throw new Error('Produtos da oportunidade inconsistentes.');
 
     // Resolve the owner only inside the confirmed organization.
     if (deal.owner_id) {
