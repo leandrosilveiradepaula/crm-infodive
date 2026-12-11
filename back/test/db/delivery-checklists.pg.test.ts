@@ -10,7 +10,7 @@ import { createHandoverService } from '../../src/services/HandoverService';
 import { createOrdersService } from '../../src/services/OrderService';
 import { pgDsn, useFoundationDatabase } from './pg-harness';
 
-const pdfParse = createRequire(import.meta.url)('pdf-parse') as (bytes: Buffer) => Promise<{ text: string }>;
+const pdfParse = createRequire(import.meta.url)('pdf-parse') as (bytes: Uint8Array) => Promise<{ text: string }>;
 const done = Object.fromEntries(Object.keys(EMPTY_DELIVERY_CHECKLIST).map(key => [key, true])) as typeof EMPTY_DELIVERY_CHECKLIST;
 
 describe.skipIf(!pgDsn)('delivery checklist: responsible, acceptance term, audit and RLS (Story 8.6)', () => {
@@ -129,8 +129,8 @@ describe.skipIf(!pgDsn)('delivery checklist: responsible, acceptance term, audit
         expect(grant.file_id).toBe(first.acceptance_term_file_id);
         const key = grant.download_url.replace('http://localhost/bucket/', '');
         expect(key.startsWith(`${operations.organizationId}/sales_order/${order.id}/`)).toBe(true);
-        // pdf-parse misreads Buffers that are slices of Node's shared pool, so it gets its own memory.
-        const { text } = await pdfParse(Buffer.from(new Uint8Array(objects.get(key)!).buffer));
+        // pdf.js ignores a Buffer's offset in Node's shared pool; a plain Uint8Array copy always starts at zero.
+        const { text } = await pdfParse(new Uint8Array(objects.get(key)!));
         for (const expected of ['QACLIENTE', 'QAPROJETO', 'QASERVIDOR', '[OK] Licenças Geradas', '[PENDENTE] Hardware']) {
             expect(text).toContain(expected);
         }
