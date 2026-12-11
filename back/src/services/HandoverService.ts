@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { CrmApiError } from '../contracts/api-rpc';
 import type { Permission } from '../contracts/auth';
-import type { DeliveryDetails, UpdateDeliveryInput } from '../contracts/handover';
+import { DEFAULT_DELIVERY_STEPS, type DeliveryDetails, type SaveDeliveryTemplateInput, type UpdateDeliveryInput } from '../contracts/handover';
 import { STORED_FILE_MAX_BYTES, type PresignedDownloadGrant } from '../contracts/stored-file';
 import { ActorUnavailableError, withActor, type Actor, type ActorTransaction } from '../db/actor';
-import { deliveryStatusAfterSave } from '../domain/delivery';
+import { buildDeliverySteps, deliveryStatusAfterSave, presentDeliveryTemplates } from '../domain/delivery';
 import { buildStoredFileObjectKey } from '../domain/file-access';
 import { roleAllowsPermission } from '../domain/permission-matrix';
 import { requireActorPermission } from '../lib/server-authorization';
@@ -59,6 +59,19 @@ export function createHandoverService(deps: {
     };
 
     return {
+        listTemplates(actor: Actor) {
+            requireActorPermission(actor, 'settings:manage_organization', { organizationId: actor.organizationId });
+            return run(actor, async tx => presentDeliveryTemplates(await delivery.listDeliveryTemplates(tx)));
+        },
+
+        saveTemplate(actor: Actor, input: SaveDeliveryTemplateInput) {
+            requireActorPermission(actor, 'settings:manage_organization', { organizationId: actor.organizationId });
+            return run(actor, async tx => {
+                if (!await delivery.saveDeliveryTemplate(tx, input)) throw new CrmApiError('CRM_CONFLICT');
+                return presentDeliveryTemplates(await delivery.listDeliveryTemplates(tx));
+            });
+        },
+
         get(actor: Actor, orderId: string): Promise<DeliveryDetails> {
             return run(actor, async tx => {
                 await requireOrder(tx, actor, orderId, 'delivery:read');
@@ -75,7 +88,9 @@ export function createHandoverService(deps: {
             return run(actor, async tx => {
                 await requireOrder(tx, actor, orderId, 'delivery:create');
                 const responsible = await requireResponsible(tx, actor, responsibleId);
-                const row = await delivery.insertDeliveryChecklist(tx, orderId, responsible.id);
+                const categories = await delivery.listOrderItemCategories(tx, orderId);
+                const templates = presentDeliveryTemplates(await delivery.listDeliveryTemplates(tx));
+                const row = await delivery.insertDeliveryChecklist(tx, orderId, responsible.id, buildDeliverySteps(categories, templates));
                 if (!row) throw new CrmApiError('CRM_CONFLICT', 'Este Pedido já tem checklist de entrega.');
                 return delivery.presentDeliveryChecklist(row, responsible.name);
             });
@@ -86,6 +101,10 @@ export function createHandoverService(deps: {
             return run(actor, async tx => {
                 await requireOrder(tx, actor, orderId, 'delivery:edit');
                 const previous = await requireChecklist(tx, orderId, input.revision);
+                const steps = previous.steps ?? DEFAULT_DELIVERY_STEPS;
+                if (Object.keys(input.checklist).length !== steps.length || steps.some(step => !Object.hasOwn(input.checklist, step.key))) {
+                    throw new CrmApiError('CRM_VALIDATION', 'Envie os itens do checklist deste Pedido.');
+                }
                 const responsible = await requireResponsible(tx, actor, input.responsible_id);
                 const row = await delivery.updateDeliveryChecklist(tx, previous, input, deliveryStatusAfterSave(input.checklist), now());
                 if (!row) throw new CrmApiError('CRM_CONFLICT');
@@ -105,6 +124,7 @@ export function createHandoverService(deps: {
                     customerName: order.customer_name ?? 'Cliente',
                     items: order.items.map(({ name, quantity }) => ({ name, quantity })),
                     checklist: checklist.checklist,
+                    steps: checklist.steps ?? DEFAULT_DELIVERY_STEPS,
                     technicalLeadName: responsible.name,
                     date: date.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }),
                 });

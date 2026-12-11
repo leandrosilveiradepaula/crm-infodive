@@ -1,4 +1,4 @@
-import type { DeliveryChecklist, DeliveryDetails, UpdateDeliveryInput } from '@crm/back/contracts/handover';
+import type { DeliveryChecklist, DeliveryDetails, DeliveryTemplates, SaveDeliveryTemplateInput, UpdateDeliveryInput } from '@crm/back/contracts/handover';
 import type { PresignedDownloadGrant } from '@crm/back/contracts/stored-file';
 import { callDomainApi } from './rpc-client';
 
@@ -26,4 +26,12 @@ export async function downloadAcceptanceTerm(orderId: string): Promise<void> {
     link.href = grant.download_url;
     link.download = 'termo_aceite.pdf';
     link.click();
+}
+
+export function listDeliveryTemplates() {
+    return callDomainApi<DeliveryTemplates>(ENDPOINT, 'listDeliveryTemplates', []);
+}
+
+export function saveDeliveryTemplate(input: SaveDeliveryTemplateInput) {
+    return callDomainApi<DeliveryTemplates>(ENDPOINT, 'saveDeliveryTemplate', [input]);
 }
