@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-08-2026 12:00
-last_updated: 12-10-2026 20:28
+last_updated: 12-11-2026 12:00
 project: crm-infodive-leandro
 project_key: NOKEY
 tracking_system: file-system
@@ -139,3 +139,20 @@ development_status:
   12-6-comissões-metas-campanhas-e-planejamento: backlog
   12-7-painel-atividades-e-mail-e-administração: backlog
   epic-12-retrospective: optional
+
+  epic-13: backlog
+  13-1-retirar-o-link-público-e-a-assinatura-online: backlog
+  13-2-vendedor-responsável-pela-conta: backlog
+  13-3-cliente-novo-só-na-primeira-compra: backlog
+  13-4-vendedor-escolhe-o-tipo-do-item-avulso: backlog
+  13-5-regra-de-comissão-do-dia-da-venda: backlog
+  13-6-comissão-padrão-de-10-e-campanha-na-comissão: backlog
+  13-7-comissão-elegível-na-primeira-nf-paga: backlog
+  13-8-pedido-segue-a-ordem-das-etapas: backlog
+  13-9-cancelar-venda: backlog
+  13-10-clonar-oportunidade-fechada: backlog
+  13-11-prazos-de-alerta-configuráveis: backlog
+  13-12-alertas-criados-por-vendedor-e-admin: backlog
+  13-13-checklist-de-entrega-por-tipo-de-venda: backlog
+  13-14-atingimento-de-meta: backlog
+  epic-13-retrospective: optional

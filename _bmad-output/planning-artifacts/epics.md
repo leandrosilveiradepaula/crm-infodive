@@ -19,33 +19,33 @@ Este documento quebra em épicos e histórias os requisitos do PRD da release 1 
 
 - FR-1: Login só com conta Microsoft do tenant Infodive; conta de fora ou sem Usuário ativo é recusada; vínculo pelo identificador imutável; os 6 Usuários vêm do seed; sem login por senha nem convite por senha.
 - FR-2: Sessão segura: logout real, expiração (8 h de inatividade, máx. 7 dias), Usuário arquivado perde a sessão, nenhum token legível por JavaScript.
-- FR-3: Matriz de permissões única (Admin, Vendedor, Operações) aplicada em leitura, escrita, funções do banco e menu; `manager` e `support` saem.
+- FR-3: Matriz de permissões única (Admin, Vendedor, Operações) aplicada em leitura, escrita, funções do banco e menu; `manager` e `support` saem. Vendedor edita só as próprias Contas; Admin e Operações marcam Comissão paga.
 - FR-4: Gestão da equipe: cadastrar Usuário, mudar papel, arquivar com herança de carteira; Oportunidades ganhas e Comissões pendentes não mudam de beneficiário.
 - FR-5: Contas, Filiais e Contatos numa área única; normalização; exclusão bloqueada com vínculos; aviso de conflito em edição simultânea; Contatos só dentro da Conta.
 - FR-6: Importação de até 1.000 Contas por Excel, com prévia, mapeamento manual e relatório de erros por linha.
 - FR-7: Sugestão de Contatos a partir de remetentes do Outlook (aprovar, rejeitar, ignorar). Depende do FR-33.
 - FR-8: Cadastro de Leads só com campos do contrato; lista atualiza sem recarregar; tabela criada por migration.
 - FR-9: Conversão de Lead atômica (Conta + Contato + Oportunidade) e idempotente.
-- FR-10: Funil em quadro e lista; etapas fixas; estagnação após 14 dias; critério único de período no fuso America/Sao_Paulo.
+- FR-10: Funil em quadro e lista; etapas fixas; estagnação com prazo configurável (padrão 14 dias); critério único de período no fuso America/Sao_Paulo.
 - FR-11: Itens da oportunidade: preço = custo ÷ (1 − margem), pacotes, opcionais, recorrência, BRL/USD, Distribuidor; sem fallback ×1,5; margem ≥ 100% recusada.
 - FR-12: Importação de itens de cotação por Excel; item fora do catálogo entra avulso; leitura por IA sai.
-- FR-13: Ganhar Oportunidade com Evidência e Item válido; gera um Pedido por Distribuidor; ganha/perdida só pela operação de fechamento.
+- FR-13: Ganhar Oportunidade com Evidência (arquivo anexado) e Item válido; gera um Pedido por Distribuidor; ganha/perdida só pela operação de fechamento.
 - FR-14: Perder Oportunidade exige motivo.
-- FR-15: Fonte única do Valor da oportunidade; caracterização antes; até a P2, cada lugar mantém o cálculo atual.
+- FR-15: Fonte única do Valor da oportunidade: soma de tudo o que foi vendido; item mensal conta 12 meses; opcional só se comprado.
 - FR-16: Editor de proposta por seções e versões; número único por Organização e versão única por Proposta; marca da Organização; versão assinada imutável.
 - FR-17: Exportação da Proposta em PDF, DOCX e PPTX, tudo no servidor.
-- FR-18: Link público com assinatura; evidências guardadas; expira (30 dias); limite de acessos e tentativas; token aleatório; sem custo nem margem expostos.
-- FR-19: Portal fundido no Link público (responsável e previsão de entrega); links antigos redirecionam ou expiram.
-- FR-20: Ciclo do Pedido só para a frente, por Operações ou Admin; Pedido avulso só por Admin; exclusão só em rascunho.
+- FR-18: [RETIRADO em 2026-12-11] Link público e assinatura online saem; o aceite entra como arquivo anexado.
+- FR-19: [RETIRADO em 2026-12-11] Portal do cliente sai junto com o Link público.
+- FR-20: Ciclo do Pedido uma etapa por vez, sem pular, por Operações ou Admin; Pedido avulso só por Admin; exclusão só em rascunho.
 - FR-21: Formulário Ingram (Excel) a partir do Pedido, até 8 itens.
 - FR-22: Anexar NF (XML ou PDF) lê número e boletos e muda o Pedido para "NF emitida".
 - FR-23: Parcelas com valor, vencimento e status (pendente, pago, parcial com valor recebido e saldo).
-- FR-24: Alertas de Pedido parado calculados no back.
-- FR-25: Checklist de entrega no Pedido com responsável; termo de aceite em PDF gerado no servidor.
-- FR-26: Metas por Vendedor e período; Vendedor vê só as próprias.
-- FR-27: Regras de comissão por Vendedor; fórmula atual como critério de aceite; dedução 21% e reserva 2% até a P1.
+- FR-24: Alertas de Pedido parado calculados no back, com prazos configuráveis pelo Admin; Parcela parcial vencida também alerta.
+- FR-25: Checklist de entrega no Pedido com responsável, itens configuráveis por tipo de venda; termo de aceite em PDF gerado no servidor.
+- FR-26: Metas por Vendedor e período, com atingimento contado no fechamento; Vendedor vê só as próprias.
+- FR-27: Regras de comissão por Vendedor; vale a regra do dia da venda; dedução padrão 21%; sem regra, 10%; cliente novo só na primeira compra; meio centavo para cima.
 - FR-28: Extrato de comissões (Vendedor o próprio, Admin e Operações todos); substitui a aba duplicada.
-- FR-29: Fonte única da Comissão por Pedido com regras do dono; um único "paga"; Operações marca paga só em "cliente pagou"; valor congelado.
+- FR-29: Fonte única da Comissão por Pedido com regras do dono; elegível com a primeira NF paga; Operações ou Admin marcam paga após o repasse do Distribuidor; valor congelado.
 - FR-30: Painel único calculado no servidor, no escopo de cada papel.
 - FR-31: Exportação CSV protegida contra fórmulas, no escopo do FR-3.
 - FR-32: Atividades: Vendedor vê e apaga só as próprias; lembretes por regra sem rótulo de IA; aceitar lembrete cria Atividade.
@@ -55,9 +55,13 @@ Este documento quebra em épicos e histórias os requisitos do PRD da release 1 
 - FR-36: IA desligada: nenhuma chamada externa, rotas inacessíveis, nada rotulado como IA.
 - FR-37: Atividade automática ao criar ou mudar etapa da Oportunidade, sem duplicar; gatilhos inexistentes saem.
 - FR-38: Auditoria na mesma transação, imutável, consultada só por Admin.
-- FR-39: Campanhas com período e objetivo; tabela por migration; fora do cálculo da Comissão até a P1.
+- FR-39: Campanhas com período e objetivo; somam na Comissão (percentual extra num Produto ou bônus por objetivo); Vendedor vê só a própria contribuição.
 - FR-40: Planejamento financeiro: Cenários e distribuição de Metas por pesos, calculados no back.
 - FR-41: Comissão prevista na Oportunidade e no funil, com o cálculo do FR-29 e as regras do dono.
+- FR-42: Conta com Vendedor responsável; só ele e o Admin editam e transferem; a transferência leva as Oportunidades abertas.
+- FR-43: Cancelar venda ganha, quando a opção do Admin permitir.
+- FR-44: Clonar Oportunidade fechada.
+- FR-45: Alertas criados pelo Vendedor e alertas de monitoramento criados pelo Admin.
 
 ### NonFunctional Requirements
 
@@ -161,6 +165,12 @@ Ainda não existe contrato de UX (`DESIGN.md` e `EXPERIENCE.md`). O NFR-13 depen
 | FR-39 | 9 | Campanhas |
 | FR-40 | 9 | Planejamento |
 | FR-41 | 9 | Comissão prevista |
+| FR-42 | 13 | Vendedor responsável pela Conta |
+| FR-43 | 13 | Cancelar venda |
+| FR-44 | 13 | Clonar Oportunidade |
+| FR-45 | 13 | Alertas criados por pessoas |
+
+Mudanças de 2026-12-11 em FRs já entregues (FR-10, 13, 18, 19, 20, 24, 25, 26, 27, 29, 39) estão no épico 13.
 
 NFRs: NFR-1, 2, 4, 7, 8, 10, 12, 20 → épico 3 e aplicados em cada domínio; NFR-3 → 3 (helper), 4 e 7 (limites); NFR-5 → pessoa, fora dos épicos; NFR-6, NFR-19 → 1; NFR-9, NFR-16, NFR-17, NFR-22 → 11; NFR-11 → 1 e toda história; NFR-13, 14, 15 → 12; NFR-18, NFR-21 → 3 (regra) e 11 (fechamento).
 
@@ -215,6 +225,10 @@ O banco novo nasce limpo com a equipe cadastrada, o backup roda para o B2 e o CR
 ### Epic 12: Design novo, tela a tela
 As telas mantidas seguem o design aprovado pelo dono. **Bloqueado até o `bmad-ux` gerar `DESIGN.md` e `EXPERIENCE.md`.**
 **FRs covered:** NFR-13, NFR-14, NFR-15
+
+### Epic 13: Ajustes das regras de negócio
+O sistema passa a seguir as respostas do dono de 2026-12-11. Roda antes da entrada em produção.
+**FRs covered:** FR-42, FR-43, FR-44, FR-45 e ajustes em FR-9, 10, 11, 18, 19, 20, 24, 25, 26, 27, 29, 39
 
 ## Regras para todas as histórias
 
@@ -760,6 +774,8 @@ So that eu não esqueça o próximo passo (FR-37).
 
 ### Story 6.8: Valor único da Oportunidade (bloqueada até a P2)
 
+> Desbloqueada em 2026-12-11. Regra: o valor é a soma de tudo o que foi vendido; item mensal conta 12 meses; ao ganhar, o Vendedor marca quais opcionais foram comprados. Comissões já pagas não mudam.
+
 As a Admin,
 I want que funil, Pedido, Painel e Comissão usem o mesmo valor,
 So that exista um número só (FR-15, SM-3).
@@ -805,6 +821,8 @@ So that os três formatos tenham o mesmo conteúdo (FR-17, AD-11).
 
 ### Story 7.3: Link público seguro
 
+> Entregue e depois retirada do escopo em 2026-12-11: a remoção é a história 13.1.
+
 As a cliente da Infodive,
 I want abrir a Proposta por um link no celular ou no computador,
 So that eu leia sem precisar de conta (FR-18, FR-19, NFR-15, AD-12).
@@ -820,6 +838,8 @@ So that eu leia sem precisar de conta (FR-18, FR-19, NFR-15, AD-12).
 **And** links antigos do portal levam ao Link público equivalente ou mostram que expiraram
 
 ### Story 7.4: Assinatura pelo Link público
+
+> Entregue e depois retirada do escopo em 2026-12-11: a remoção é a história 13.1.
 
 As a cliente da Infodive,
 I want assinar a Proposta pelo link,
@@ -1256,3 +1276,143 @@ So that o sistema inteiro tenha o mesmo padrão (NFR-13).
 **Given** o protótipo aprovado
 **When** as telas de Painel, Atividades, E-mail, equipe, Configurações e auditoria são entregues
 **Then** o dono aprova cada uma, e nenhum botão fica sem ação
+
+## Epic 13: Ajustes das regras de negócio
+
+Aplica as respostas do dono de 2026-12-11 (`respostas-dono-2026-12-11.md`). Roda depois da 6.8 e antes da entrada em produção (11.4) e do design (12). Os itens marcados como "padrão provisório" dependem das dúvidas D1 a D6.
+
+### Story 13.1: Retirar o Link público e a assinatura online
+
+Remove o que as histórias 7.3 e 7.4 entregaram (FR-18, FR-19; D3).
+
+**Acceptance Criteria:**
+
+- Link, página pública, rotas, função pública do banco e a opção de liberar assinatura saem.
+- A Evidência de fechamento aceita só arquivo anexado; Proposta assinada por link deixa de valer para vendas novas.
+- Vendas já fechadas e assinaturas já registradas são preservadas.
+
+### Story 13.2: Vendedor responsável pela Conta
+
+Implementa o FR-42 (D6).
+
+**Acceptance Criteria:**
+
+- A Conta ganha responsável, por migration nova.
+- Vendedor lê todas e edita só as suas, com recusa no servidor e no banco, inclusive Contatos, Filiais e documentos.
+- Transferência por responsável ou Admin leva as Oportunidades abertas e suas Propostas; as fechadas e as Comissões ficam.
+- A transferência é auditada.
+
+### Story 13.3: Cliente novo só na primeira compra
+
+FR-9 e FR-27.
+
+**Acceptance Criteria:**
+
+- O sistema decide se o cliente é novo: não tem venda ganha anterior e não cancelada.
+- Lead convertido entra como novo.
+- A marcação manual sai.
+
+### Story 13.4: Vendedor escolhe o tipo do item avulso
+
+FR-11.
+
+**Acceptance Criteria:**
+
+- Item fora do catálogo exige categoria (hardware, software ou serviços), digitado ou importado.
+- Não há mais categoria presumida.
+
+### Story 13.5: Regra de comissão do dia da venda
+
+FR-27.
+
+**Acceptance Criteria:**
+
+- Ao ganhar, o Pedido guarda as regras aplicadas (alíquotas, dedução, classificação do cliente e Campanhas).
+- O pagamento usa o que foi guardado, mesmo que as regras mudem.
+
+### Story 13.6: Comissão padrão de 10% e Campanha na Comissão
+
+FR-27 e FR-39.
+
+**Acceptance Criteria:**
+
+- Sem regra cadastrada, a alíquota é 10%.
+- Campanha com percentual extra num Produto ou bônus por objetivo soma na Comissão.
+- Só Admin edita; Vendedor vê só a própria contribuição; Comissão paga não muda.
+
+### Story 13.7: Comissão elegível na primeira NF paga
+
+FR-29 (D1).
+
+**Acceptance Criteria:**
+
+- A Comissão fica elegível quando a primeira NF é paga pelo cliente.
+- Admin ou Operações marcam como paga depois que o Distribuidor paga a Infodive; Vendedor é recusado.
+- O Extrato mostra pendente, elegível e paga.
+
+### Story 13.8: Pedido segue a ordem das etapas
+
+FR-20.
+
+**Acceptance Criteria:**
+
+- Cada avanço vai só para a etapa seguinte; pular é recusado no servidor.
+- A tela oferece só a próxima etapa.
+
+### Story 13.9: Cancelar venda
+
+FR-43 (D2).
+
+**Acceptance Criteria:**
+
+- O Admin liga ou desliga a opção nas Configurações; ela começa desligada.
+- Cancelar pede motivo, cancela os Pedidos e tira a venda de Meta, Painel e Comissão, sem apagar nada.
+- Venda com Comissão paga não pode ser cancelada.
+
+### Story 13.10: Clonar Oportunidade fechada
+
+FR-44.
+
+**Acceptance Criteria:**
+
+- Oportunidade ganha ou perdida gera uma cópia aberta com a mesma Conta e os mesmos Itens.
+- A cópia não leva Evidência, Pedidos, Comissão nem Propostas.
+
+### Story 13.11: Prazos de alerta configuráveis
+
+FR-10 e FR-24.
+
+**Acceptance Criteria:**
+
+- O Admin configura os prazos de alerta de Pedido e de estagnação; os padrões são 3, 7, 5, 10 e 14 dias.
+- Parcela paga em parte e vencida gera alerta.
+
+### Story 13.12: Alertas criados por Vendedor e Admin
+
+FR-45 (D5: confirmar o formato antes de começar).
+
+**Acceptance Criteria:**
+
+- Vendedor cria, edita e conclui os próprios alertas.
+- Admin cria alerta de monitoramento sobre Vendedores.
+- Ninguém vê alerta que não é seu, exceto o Admin.
+
+### Story 13.13: Checklist de entrega por tipo de venda
+
+FR-25 (D4: confirmar os tipos antes de começar).
+
+**Acceptance Criteria:**
+
+- O Admin edita os itens de cada tipo; os 5 atuais são o padrão.
+- O Pedido novo monta o checklist pelo tipo de venda; os já criados não mudam.
+- O termo de aceite lista os itens do Pedido.
+
+### Story 13.14: Atingimento de Meta
+
+FR-26.
+
+**Acceptance Criteria:**
+
+- Cada Meta mostra o valor atingido e o percentual, somando vendas pela data de fechamento (regra da 6.8).
+- Venda cancelada não conta.
+- Vendedor vê o próprio; Admin vê todos.
