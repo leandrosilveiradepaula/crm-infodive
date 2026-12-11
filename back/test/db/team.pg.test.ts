@@ -132,7 +132,8 @@ describe.skipIf(!pgDsn)('team lifecycle and portfolio transactions (Story 4.4)',
         const result = await service.archive(admin, { id: target.actor.userId, heirId: seller.userId });
         expect(await accountProviders(target.identity)).toEqual(['microsoft']);
         expect(await accountProviders(colleague.identity)).toEqual(['microsoft', 'microsoft-mail']);
-        expect(result.member.status).toBe('archived'); expect(result.transfers).toEqual([{ domain: 'leads', count: 0 }, { domain: 'opportunities', count: 0 }]);
+        expect(result.member.status).toBe('archived');
+        expect(result.transfers).toEqual([{ domain: 'leads', count: 0 }, { domain: 'accounts', count: 0 }, { domain: 'opportunities', count: 0 }]);
         await expect(app.resolveActor(target.identity)).rejects.toBeInstanceOf(ActorUnavailableError);
         const work = vi.fn(); await expect(app.withActor(target.actor, work)).rejects.toBeInstanceOf(ActorUnavailableError);
         expect(work).not.toHaveBeenCalled();
@@ -164,6 +165,23 @@ describe.skipIf(!pgDsn)('team lifecycle and portfolio transactions (Story 4.4)',
             { id: open.id, owner_id: seller.userId },
             { id: closed.id, owner_id: target.userId },
         ]));
+    });
+
+    it('keeps an archived seller from receiving an account during a concurrent assignment', async () => {
+        const target = (await seedActor(org, 'vendedor')).actor;
+        const accounts = createAccountsService({ runWithActor: app.withActor });
+        const account = await accounts.create(admin, { name: 'Conta em atribuição simultânea' });
+        const [assignment, archive] = await Promise.allSettled([
+            accounts.transfer(admin, { id: account.id, revision: account.revision, seller_id: target.userId }),
+            service.archive(admin, { id: target.userId, heirId: seller.userId }),
+        ]);
+
+        expect(archive).toMatchObject({ status: 'fulfilled', value: { member: { status: 'archived' } } });
+        if (assignment.status === 'rejected') {
+            expect(assignment.reason).toMatchObject({ code: 'CRM_VALIDATION' });
+        }
+        expect((await accounts.get(admin, { id: account.id })).responsible_seller_id)
+            .toBe(assignment.status === 'fulfilled' ? seller.userId : null);
     });
 
     it('prevents self-archive and demoting the only active admin', async () => {

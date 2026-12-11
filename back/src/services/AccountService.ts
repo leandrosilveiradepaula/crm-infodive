@@ -37,6 +37,7 @@ import {
     listAccountDocuments,
     listAccounts,
     listAccountSellers,
+    lockAccountSeller,
     setAccountSeller,
     lockAccountAggregate,
     lockAccountByCnpj,
@@ -498,6 +499,7 @@ export function createAccountsService(deps: {
         if (!parsed.success) throw new CrmApiError('CRM_VALIDATION', parsed.error.issues[0]?.message);
         const { id, revision, seller_id } = parsed.data;
         return runWithActor(actor, async (tx) => {
+            await lockAccountSeller(tx, seller_id);
             const { account } = await lockForWrite(actor, tx, id, 'clients:transfer');
             if (account.revision !== revision) throw new CrmApiError('CRM_CONFLICT');
             if (account.relationship_type !== 'Cliente') {

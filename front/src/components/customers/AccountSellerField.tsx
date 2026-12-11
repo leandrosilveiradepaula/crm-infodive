@@ -5,7 +5,7 @@ import type { Account, AccountSeller } from '@crm/back/contracts/account';
 import { listAccountSellers, transferAccount } from '@/api-clients/customers';
 import { WorkspacePanel, WorkspacePanelHeader } from '@/components/layout/WorkspaceComposition';
 import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { NativeSelect } from '@/components/ui/native-select';
 
 export function AccountSellerField({ account, onTransferred }: {
     account: Account;
@@ -52,14 +52,11 @@ export function AccountSellerField({ account, onTransferred }: {
             {onTransferred && (sellers ? (
                 <div className="space-y-2">
                     {sellers.length > 0 ? (
-                        <Select value={sellerId} onValueChange={setSellerId} disabled={busy}>
-                            <SelectTrigger aria-label="Novo vendedor responsável">
-                                <SelectValue placeholder="Selecione um vendedor" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {sellers.map(({ id, name }) => <SelectItem key={id} value={id}>{name}</SelectItem>)}
-                            </SelectContent>
-                        </Select>
+                        <NativeSelect aria-label="Novo vendedor responsável" value={sellerId} disabled={busy}
+                            onChange={(event) => setSellerId(event.target.value)}>
+                            <option value="">Selecione um vendedor</option>
+                            {sellers.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                        </NativeSelect>
                     ) : <p>Nenhum outro vendedor ativo disponível.</p>}
                     <div className="flex flex-wrap gap-2">
                         <Button type="button" disabled={busy || !sellerId} onClick={() => void saveTransfer()}>

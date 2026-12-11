@@ -359,6 +359,9 @@ LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
 BEGIN
     IF current_user = 'crm_app' AND NEW.relationship_type = 'Cliente'
         AND NEW.responsible_seller_id IS NULL THEN
+        PERFORM pg_advisory_xact_lock(hashtextextended(
+            'account-seller:' || NEW.organization_id::text || ':' || current_setting('app.user_id'), 0
+        ));
         SELECT actor.id INTO NEW.responsible_seller_id
         FROM public.profiles actor
         WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid
@@ -391,6 +394,10 @@ BEGIN
         AND NOT (actor_role IS NOT DISTINCT FROM 'vendedor' AND OLD.responsible_seller_id IS NOT DISTINCT FROM actor_id) THEN
         RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'CRM_FORBIDDEN';
     END IF;
+    -- A profile cannot be archived or change role while becoming responsible.
+    PERFORM pg_advisory_xact_lock(hashtextextended(
+        'account-seller:' || OLD.organization_id::text || ':' || NEW.responsible_seller_id::text, 0
+    ));
     IF NEW.relationship_type <> 'Cliente' OR NOT EXISTS (
         SELECT 1 FROM public.profiles seller WHERE seller.id = NEW.responsible_seller_id
           AND seller.organization_id = OLD.organization_id AND seller.role = 'vendedor' AND seller.status = 'active'

@@ -809,6 +809,13 @@ export async function softDeleteAccountDocument(
 }
 
 
+/** Serialize seller assignment with team changes to the destination profile. */
+export async function lockAccountSeller(tx: ActorTransaction, sellerId: string) {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(
+        'account-seller:' || current_setting('app.organization_id') || ':' || ${sellerId}::uuid::text, 0
+    ))`);
+}
+
 export function listAccountSellers(tx: ActorTransaction) {
     return tx.select({ id: profiles.id, name: profiles.name }).from(profiles)
         .where(and(eq(profiles.role, 'vendedor'), eq(profiles.status, 'active')))

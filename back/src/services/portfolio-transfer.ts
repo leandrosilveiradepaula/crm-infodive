@@ -13,8 +13,8 @@ export interface PortfolioTransferRegistration {
     readonly transferOpenRecords: (tx: ActorTransaction, owners: PortfolioOwners) => Promise<number>;
 }
 
-// Only open Leads and Opportunities transfer with the portfolio.
-// Won opportunities and commission beneficiaries never transfer.
+// Accounts move before the remaining open Opportunities so both paths lock
+// the Account first. Closed Opportunities and commissions retain their owner.
 const registrations: readonly PortfolioTransferRegistration[] = [
     { domain: 'leads', transferOpenRecords: transferOpenLeads },
     { domain: 'accounts', transferOpenRecords: transferOwnedAccounts },
@@ -34,7 +34,7 @@ export function createPortfolioTransfer(steps: readonly PortfolioTransferRegistr
         for (const step of registered) {
             const count = await step.transferOpenRecords(tx, owners);
             if (!Number.isSafeInteger(count) || count < 0) throw new CrmApiError('CRM_INTERNAL');
-            if (step.domain !== 'accounts' || count > 0) transfers.push({ domain: step.domain, count });
+            transfers.push({ domain: step.domain, count });
         }
         return transfers;
     };
