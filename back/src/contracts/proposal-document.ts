@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { itemRecurrenceSchema } from './opportunity-item';
 import { organizationSettingsInputSchema } from './organization';
 
+export const PROPOSAL_EXPORT_FORMATS = ['pdf', 'docx', 'pptx'] as const;
+export type ProposalExportFormat = typeof PROPOSAL_EXPORT_FORMATS[number];
 export const PROPOSAL_STATUSES = ['draft', 'sent', 'viewed', 'signed', 'rejected'] as const;
 /** FR-16: the sections the editor offers, in the order the user chooses. */
 export const PROPOSAL_SECTION_IDS = ['cover', 'confidentiality', 'overview', 'hardware', 'software', 'custom_notes', 'investment', 'differentials'] as const;

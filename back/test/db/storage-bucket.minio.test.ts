@@ -151,6 +151,8 @@ describe.skipIf(!minioConfig)('S3 bucket repository integration against local Mi
         );
         const downloaded = Buffer.from(await getResponse.arrayBuffer());
         expect(downloaded.equals(payload)).toBe(true);
+        expect((await repository.getObject({ organizationId: orgId, objectKey }))?.equals(payload)).toBe(true);
+        expect(await repository.getObject({ organizationId: orgId, objectKey: `${objectKey}.missing` })).toBeNull();
     });
 
     it('rejects PUT uploads when Content-Length or Content-Type diverges from the signed grant', async () => {

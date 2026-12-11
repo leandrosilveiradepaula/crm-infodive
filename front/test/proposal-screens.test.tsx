@@ -18,8 +18,8 @@ const proposal = (changes: Partial<Proposal> = {}) => ({
 function renderActions(current: Proposal) {
     const onUpdateStatus = vi.fn(async () => {});
     const onNewVersion = vi.fn();
-    render(<ViewProposalActionsTab proposal={current} generatingPdf={false} generatingPpt={false} generatingDocx={false}
-        onNewVersion={onNewVersion} onSend={vi.fn()} onDownloadPdf={vi.fn()} onDownloadDocx={vi.fn()} onDownloadPpt={vi.fn()}
+    render(<ViewProposalActionsTab proposal={current} exporting={null}
+        onNewVersion={onNewVersion} onSend={vi.fn()} onExport={vi.fn()}
         onUpdateStatus={onUpdateStatus} getStatusInfo={(status) => ({ label: status, color: '' })} />);
     return { onUpdateStatus, onNewVersion };
 }

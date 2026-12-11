@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState, useContext } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useHandover, type Handover } from '@/hooks/useHandover';
 import {
     X,
@@ -10,8 +10,9 @@ import {
     Download
 } from 'lucide-react';
 import type { Deal } from '@/types/deal';
-import { generateAcceptanceTermPDF } from '@/utils/pdfGenerator';
-import { AuthContext } from '@/components/providers/AuthProvider';
+import { toast } from 'sonner';
+import { ACCEPTANCE_CHECKLIST, type AcceptanceTermRequest } from '@crm/back/contracts/acceptance-term';
+import { downloadAcceptanceTerm } from '@/api-clients/delivery';
 
 interface TechnicalHandoverModalProps {
     deal: Deal;
@@ -20,8 +21,7 @@ interface TechnicalHandoverModalProps {
 
 export const TechnicalHandoverModal: React.FC<TechnicalHandoverModalProps> = ({ deal, onClose }) => {
     const { fetchHandover, createHandover, updateHandover, loading } = useHandover();
-    const { profile, user } = useContext(AuthContext);
-    const userEmail = profile?.email || user?.email || undefined;
+    const [downloadingTerm, setDownloadingTerm] = useState(false);
 
     const [handover, setHandover] = useState<Handover | null>(null);
     const [checklist, setChecklist] = useState<Record<string, boolean>>({
@@ -69,17 +69,25 @@ export const TechnicalHandoverModal: React.FC<TechnicalHandoverModalProps> = ({ 
         onClose();
     };
 
+    const handleDownloadTerm = async () => {
+        setDownloadingTerm(true);
+        try {
+            await downloadAcceptanceTerm({
+                deal_id: deal.id,
+                checklist: Object.fromEntries(Object.keys(ACCEPTANCE_CHECKLIST).map(key => [key, Boolean(checklist[key])])) as AcceptanceTermRequest['checklist'],
+            });
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Não foi possível gerar o termo de aceite.');
+        } finally {
+            setDownloadingTerm(false);
+        }
+    };
+
     const toggleCheckItem = (key: string) => {
         setChecklist(prev => ({ ...prev, [key]: !prev[key] }));
     };
 
-    const checklistItems = [
-        { key: 'licenses_generated', label: 'Licenças Geradas' },
-        { key: 'hardware_shipped', label: 'Hardware Enviado / Entregue' },
-        { key: 'access_credentials_created', label: 'Credenciais de Acesso Criadas' },
-        { key: 'onboarding_scheduled', label: 'Onboarding Agendado' },
-        { key: 'documentation_sent', label: 'Documentação Técnica Enviada' }
-    ];
+    const checklistItems = Object.entries(ACCEPTANCE_CHECKLIST).map(([key, label]) => ({ key, label }));
 
     return (
         <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
@@ -159,18 +167,8 @@ export const TechnicalHandoverModal: React.FC<TechnicalHandoverModalProps> = ({ 
                                         <p className="text-body-ui text-muted-foreground">Gere o documento para assinatura do cliente</p>
                                     </div>
                                     <button
-                                        onClick={() => generateAcceptanceTermPDF({
-                                            dealTitle: deal.title,
-                                            customerName: deal.company || 'Cliente',
-                                            items: (deal.deal_products || []).map(p => ({
-                                                name: p.name,
-                                                quantity: p.quantity,
-                                                description: p.description
-                                            })),
-                                            date: new Date().toLocaleDateString(),
-                                            checklist: checklist,
-                                            technicalLeadName: userEmail || 'Técnico Responsável'
-                                        })}
+                                        onClick={handleDownloadTerm}
+                                        disabled={downloadingTerm}
                                         className="flex items-center gap-2 px-4 py-2 bg-background hover:bg-muted border border-border rounded-[var(--radius-control)] text-body-ui text-foreground transition-colors"
                                     >
                                         <Download className="h-4 w-4" />

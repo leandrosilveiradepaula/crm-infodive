@@ -98,19 +98,19 @@ describe.skipIf(!pgDsn)('public proposal link as crm_public (Story 7.3)', () => 
     });
 
     it('answers the released version without cost, margin, catalog IDs or other records', async () => {
-        const proposal = await released('Visible company');
-        await released('Hidden company');
+        const proposal = await released('Visible Company');
+        await released('Hidden Company');
         const { token } = await link(proposal.id, '2027-03-01');
         const answer = await visitor.read(token);
         expect(answer).toMatchObject({
-            number: proposal.number, version: 1, status: 'viewed', customer_name: 'Visible company', total_cents: 250_000,
+            number: proposal.number, version: 1, status: 'viewed', customer_name: 'Visible Company', total_cents: 250_000,
             delivery_forecast: '2027-03-01', owner: { name: 'Synthetic seller' }, brand: { name: 'Synthetic brand' },
         });
-        expect(answer.items).toEqual([expect.objectContaining({ name: 'Server of Visible company', unit_price_cents: 125_000 })]);
+        expect(answer.items).toEqual([expect.objectContaining({ name: 'Server of Visible Company', unit_price_cents: 125_000 })]);
         const body = JSON.stringify([answer, await call(token)]);
         expect(body).not.toMatch(/cost|margin/i);
         expect(JSON.stringify(answer)).not.toMatch(/product_id|is_bid|deal_id|organization_id|revision/);
-        expect(body).not.toContain('Hidden company');
+        expect(body).not.toContain('Hidden Company');
         expect(body).not.toContain(org);
     });
 
@@ -193,19 +193,21 @@ describe.skipIf(!pgDsn)('public proposal link as crm_public (Story 7.3)', () => 
                     proposals: await ids('SELECT id FROM proposals'),
                     versions: await ids('SELECT proposal_id AS id FROM proposal_versions'),
                     deals: await ids('SELECT id FROM deals'),
+                    // The only write: sent -> viewed, and only on the Proposal of the link.
+                    writable: await ids(`UPDATE proposals SET status = 'viewed', viewed_at = now() WHERE status = 'sent' RETURNING id`),
                 };
             } finally {
                 await client.query('ROLLBACK');
                 client.release();
             }
         };
-        const nothing = { links: [], proposals: [], versions: [], deals: [] };
+        const nothing = { links: [], proposals: [], versions: [], deals: [], writable: [] };
         // The app role gains nothing by setting the hash itself.
         expect(await reachable('crm_app', hashOf(token))).toEqual(nothing);
         expect(await reachable('crm_migrator', '')).toEqual(nothing);
         expect(await reachable('crm_migrator', hashOf('another token'))).toEqual(nothing);
         expect(await reachable('crm_migrator', hashOf(token)))
-            .toEqual({ links: [mine.id], proposals: [mine.id], versions: [mine.id], deals: [mine.deal_id] });
+            .toEqual({ links: [mine.id], proposals: [mine.id], versions: [mine.id], deals: [mine.deal_id], writable: [mine.id] });
         // crm_public may set the setting, but still has no table access.
         const client = await publicPool.connect();
         try {

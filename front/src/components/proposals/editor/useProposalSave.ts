@@ -1,26 +1,12 @@
 'use client';
 
 import { useState, useCallback, useRef } from 'react';
-import type React from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import type { Deal } from '@/types/deal';
 import type { ProposalEditorState, SectionDef } from '@/hooks/useProposalEditorState';
-import type { ProposalContent } from '@crm/back/contracts/proposal-document';
-import { downloadProposalPdf, saveProposal } from '@/api-clients/proposals';
-import { useProposalPpt } from '@/hooks/useProposalPpt';
-import { useProposalDocx } from '@/hooks/useProposalDocx';
-
-interface ExportRefs {
-    coverRef: React.RefObject<HTMLDivElement | null>;
-    overviewRef: React.RefObject<HTMLDivElement | null>;
-    hardwareRef: React.RefObject<HTMLDivElement | null>;
-    softwareRef: React.RefObject<HTMLDivElement | null>;
-    investmentRef: React.RefObject<HTMLDivElement | null>;
-    differentialsRef: React.RefObject<HTMLDivElement | null>;
-    confidentialityRef: React.RefObject<HTMLDivElement | null>;
-    customNotesRef: React.RefObject<HTMLDivElement | null>;
-}
+import type { ProposalContent, ProposalExportFormat } from '@crm/back/contracts/proposal-document';
+import { downloadProposalExport, saveProposal } from '@/api-clients/proposals';
 
 export interface EditedProposal {
     id: string;
@@ -33,7 +19,6 @@ interface UseProposalSaveParams {
     state: ProposalEditorState;
     activeSections: SectionDef[];
     setGenerating: (value: boolean) => void;
-    exportRefs: ExportRefs;
 }
 
 function toContent(state: ProposalEditorState, activeSections: SectionDef[]): ProposalContent {
@@ -49,14 +34,12 @@ function toContent(state: ProposalEditorState, activeSections: SectionDef[]): Pr
     };
 }
 
-export function useProposalSave({ deal, proposal, state, activeSections, setGenerating, exportRefs }: UseProposalSaveParams) {
+export function useProposalSave({ deal, proposal, state, activeSections, setGenerating }: UseProposalSaveParams) {
     const router = useRouter();
     const [isSaving, setIsSaving] = useState(false);
+    const [exporting, setExporting] = useState<ProposalExportFormat | null>(null);
     // After the first save, the following ones are new versions of the same Proposal.
     const edited = useRef<EditedProposal | null>(proposal);
-
-    const { generatingPpt, handleDownloadPpt } = useProposalPpt();
-    const { generatingDocx, handleDownloadDocx } = useProposalDocx();
 
     const persist = useCallback(async () => {
         const content = toContent(state, activeSections);
@@ -79,67 +62,30 @@ export function useProposalSave({ deal, proposal, state, activeSections, setGene
         }
     }, [persist]);
 
-    const handleGenerate = useCallback(async () => {
+    /** The server renders saved versions only, so exporting saves first. */
+    const handleExport = useCallback(async (format: ProposalExportFormat) => {
         setGenerating(true);
+        setExporting(format);
         let savedNumber: string | null = null;
         try {
             const saved = await persist();
             savedNumber = saved.number;
-            await downloadProposalPdf(saved.id, saved.current_version, `proposta-${saved.number}.pdf`);
-            toast.success('PDF gerado com sucesso!');
-            setTimeout(() => router.push(`/pipeline?dealId=${deal.id}&tab=proposals`), 1500);
+            await downloadProposalExport(saved.id, saved.current_version, format, saved.number);
+            toast.success(`${format.toUpperCase()} gerado com sucesso!`);
+            if (format === 'pdf') setTimeout(() => router.push(`/pipeline?dealId=${deal.id}&tab=proposals`), 1500);
         } catch (error) {
-            const reason = error instanceof Error ? error.message : 'Erro ao gerar proposta';
-            toast.error(savedNumber ? `${savedNumber} foi salva, mas o PDF falhou: ${reason}` : reason);
+            const reason = error instanceof Error ? error.message : 'Erro ao exportar proposta';
+            toast.error(savedNumber ? `${savedNumber} foi salva, mas a exportação falhou: ${reason}` : reason);
         } finally {
             setGenerating(false);
+            setExporting(null);
         }
     }, [deal.id, persist, setGenerating, router]);
 
-    const handleGeneratePpt = useCallback(async () => {
-        handleDownloadPpt(
-            {
-                id: 'draft',
-                title: state.editableTexts.proposalTitle,
-                company_name: deal.company,
-                createdAt: new Date().toISOString(),
-                content: {
-                    config: state.config,
-                    editableTexts: state.editableTexts,
-                    aiSummary: state.aiSummary,
-                    objectives: state.objectives,
-                    activeSections: activeSections.map((s) => s.id),
-                },
-            },
-            exportRefs,
-        );
-    }, [deal.company, state, activeSections, handleDownloadPpt, exportRefs]);
-
-    const handleGenerateDocx = useCallback(async () => {
-        handleDownloadDocx({
-            id: 'draft',
-            title: state.editableTexts.proposalTitle,
-            company_name: deal.company,
-            createdAt: new Date().toISOString(),
-            products_json: deal.deal_products || [],
-            content: {
-                config: state.config,
-                editableTexts: state.editableTexts,
-                aiSummary: state.aiSummary,
-                objectives: state.objectives,
-                simplifiedProductNames: state.simplifiedProductNames,
-                activeSections: activeSections.map((s) => s.id),
-            },
-        });
-    }, [deal, state, activeSections, handleDownloadDocx]);
-
     return {
         isSaving,
-        generatingPpt,
-        generatingDocx,
+        exporting,
         handleSave,
-        handleGenerate,
-        handleGeneratePpt,
-        handleGenerateDocx,
+        handleExport,
     };
 }

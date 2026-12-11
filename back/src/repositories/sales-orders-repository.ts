@@ -1,9 +1,10 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { WonOpportunity } from '../contracts/opportunity';
 import type { OpportunityItemRecord } from '../contracts/opportunity-item';
+import type { InvoiceInstallment } from '../contracts/invoice';
 import type { ManualOrderInput, OrderInstallmentRecord, OrderItemRecord, OrderStatus } from '../contracts/order';
 import type { ActorTransaction } from '../db/actor';
-import { accounts, opportunities, profiles, salesOrderItems, salesOrders, type SalesOrderRow } from '../db/schema';
+import { accounts, opportunities, profiles, salesOrderInstallments, salesOrderItems, salesOrders, type SalesOrderRow } from '../db/schema';
 import type { ClosingOrder } from '../domain/opportunity-closing';
 import { appendAuditEvent } from './audit-events-repository';
 import { centsToNumeric, numericToCents } from './money';
@@ -14,6 +15,8 @@ export type StoredOrder = SalesOrderRow & {
     deal_title: string | null;
     customer_name: string | null;
     seller_name: string | null;
+    /** Owner of the Opportunity, for the 'own' permission scope. */
+    owner_id: string | null;
     items: OrderItemRecord[];
     installments: OrderInstallmentRecord[];
 };
@@ -26,6 +29,7 @@ export async function listOrders(tx: ActorTransaction, filter: { id?: string; de
         deal_company: opportunities.company,
         account_name: accounts.name,
         seller_name: profiles.name,
+        owner_id: opportunities.owner_id,
     }).from(salesOrders)
         .leftJoin(opportunities, and(eq(opportunities.id, salesOrders.deal_id), eq(opportunities.organization_id, org)))
         .leftJoin(accounts, and(eq(accounts.id, opportunities.account_id), eq(accounts.organization_id, org)))
@@ -35,21 +39,29 @@ export async function listOrders(tx: ActorTransaction, filter: { id?: string; de
             filter.dealId ? eq(salesOrders.deal_id, filter.dealId) : undefined))
         .orderBy(desc(salesOrders.created_at), asc(salesOrders.id));
     if (!rows.length) return [];
+    const orderIds = rows.map(row => row.order.id);
     const items = await tx.select().from(salesOrderItems)
-        .where(and(eq(salesOrderItems.organization_id, org), inArray(salesOrderItems.sales_order_id, rows.map(row => row.order.id))))
+        .where(and(eq(salesOrderItems.organization_id, org), inArray(salesOrderItems.sales_order_id, orderIds)))
         .orderBy(asc(salesOrderItems.position), asc(salesOrderItems.id));
+    const installments = await tx.select().from(salesOrderInstallments)
+        .where(and(eq(salesOrderInstallments.organization_id, org), inArray(salesOrderInstallments.sales_order_id, orderIds)))
+        .orderBy(asc(salesOrderInstallments.due_date), asc(salesOrderInstallments.id));
     const itemsByOrder = Map.groupBy(items, item => item.sales_order_id);
+    const installmentsByOrder = Map.groupBy(installments, installment => installment.sales_order_id);
     return rows.map(row => ({
         ...row.order,
         deal_title: row.deal_title,
         customer_name: row.account_name ?? row.deal_company,
         seller_name: row.seller_name,
+        owner_id: row.owner_id,
         items: (itemsByOrder.get(row.order.id) ?? []).map(item => ({
             id: item.id, sku: item.sku, name: item.name, quantity: item.quantity,
             unit_price_cents: numericToCents(item.unit_price),
         })),
-        // Installments get their table with the invoice (Story 8.2).
-        installments: [],
+        installments: (installmentsByOrder.get(row.order.id) ?? []).map(installment => ({
+            id: installment.id, due_date: installment.due_date, status: installment.status,
+            amount_cents: numericToCents(installment.amount),
+        })),
     }));
 }
 
@@ -74,6 +86,34 @@ export async function updateOrderStatus(tx: ActorTransaction, previous: SalesOrd
     await appendAuditEvent(tx, { action: 'order.status_changed', entity: 'sales_orders', entity_id: previous.id,
         before: { status: previous.status, revision: previous.revision },
         after: { status, revision: previous.revision + 1 } });
+    return true;
+}
+
+/** Links the invoice file, creates its installments and audits, guarded like any status change. */
+export async function linkInvoice(tx: ActorTransaction, previous: SalesOrderRow, invoice: {
+    fileId: string; number: string; installments: InvoiceInstallment[]; status: OrderStatus; now: Date;
+}): Promise<boolean> {
+    const [row] = await tx.update(salesOrders).set({
+        invoice_file_id: invoice.fileId,
+        invoice_number: invoice.number,
+        status: invoice.status,
+        billed_at: previous.billed_at ?? invoice.now,
+        revision: previous.revision + 1,
+        updated_at: invoice.now,
+    }).where(and(eq(salesOrders.organization_id, org), eq(salesOrders.id, previous.id),
+        eq(salesOrders.status, previous.status), eq(salesOrders.revision, previous.revision)))
+        .returning({ id: salesOrders.id });
+    if (!row) return false;
+    if (invoice.installments.length) {
+        const values = invoice.installments.map(installment =>
+            sql`(${previous.id}, ${centsToNumeric(installment.amount_cents)}::numeric, ${installment.due_date}::date)`);
+        await tx.execute(sql`INSERT INTO ${salesOrderInstallments} (sales_order_id, amount, due_date)
+            VALUES ${sql.join(values, sql`, `)}`);
+    }
+    await appendAuditEvent(tx, { action: 'order.invoice_attached', entity: 'sales_orders', entity_id: previous.id,
+        before: { status: previous.status, revision: previous.revision },
+        after: { status: invoice.status, revision: previous.revision + 1, invoice_number: invoice.number,
+            invoice_file_id: invoice.fileId, installments: invoice.installments.map(installment => ({ ...installment })) } });
     return true;
 }
 

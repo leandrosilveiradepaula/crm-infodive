@@ -34,7 +34,7 @@ export { campaigns, type CampaignRow } from './campaigns';
 export { proposals, proposalVersions, proposalNumberCounters, type ProposalRow, type ProposalVersionRow } from './proposals';
 export { planningScenarios, type PlanningScenarioRow } from './planning-scenarios';
 export { contactSuggestions, contactSuggestionBlocks } from './contact-suggestions';
-export { salesOrders, salesOrderItems, type SalesOrderRow } from './sales-orders';
+export { salesOrders, salesOrderItems, salesOrderInstallments, type SalesOrderRow } from './sales-orders';
 export {
     proposalLinks, publicLinkReadsLink, publicLinkReadsProposal, publicLinkMarksViewed, publicLinkReadsVersion,
     publicLinkReadsOpportunity, publicLinkReadsLogo, publicLinkAuditsView, publicLinkReadsCounter,

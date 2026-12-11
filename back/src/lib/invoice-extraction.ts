@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { SaxesParser } from 'saxes';
 
 export interface InvoiceExtraction {
@@ -43,12 +44,22 @@ function invoiceNumber(value: string): string {
     return String(Number(value));
 }
 
+/** Every duplicata must carry its due date and value; a partial list is never saved. */
+function boleto(due: string, value: string): InvoiceExtraction['boletos'][number] {
+    if (!due || !value) throw new InvoiceExtractionError('Parcelas incompletas no XML. Revise o documento antes de importar.');
+    const parsed = amount(value);
+    if (parsed <= 0) throw new InvoiceExtractionError('Valor de parcela inválido.');
+    return { dueDate: validInvoiceDate(due), amount: parsed };
+}
+
 /** Read a single well-formed NF-e. This extracts data; it does not verify fiscal signatures. */
 export function parseInvoiceXml(xml: string): InvoiceExtraction {
     if (typeof xml !== 'string' || !xml.trim() || xml.length > 25 * 1024 * 1024) throw new InvoiceExtractionError();
     const parser = new SaxesParser({ xmlns: true as const });
     const stack: { name: string; text: string }[] = [];
     const fields = new Map<string, string>();
+    const boletos: InvoiceExtraction['boletos'] = [];
+    let dup = new Map<string, string>();
     let invoices = 0;
     let root = '';
     const relevant: Record<string, string> = {
@@ -76,6 +87,14 @@ export function parseInvoiceXml(xml: string): InvoiceExtraction {
         const index = stack.findIndex(node => node.name === 'infNFe');
         const path = index >= 0 ? stack.slice(index + 1).map(node => node.name).join('/') : '';
         const node = stack.pop();
+        if ((path === 'cobr/dup/dVenc' || path === 'cobr/dup/vDup') && node) {
+            if (dup.has(node.name)) throw new InvoiceExtractionError('Campos fiscais duplicados no XML.');
+            dup.set(node.name, node.text.trim());
+        }
+        if (path === 'cobr/dup') {
+            boletos.push(boleto(dup.get('dVenc') ?? '', dup.get('vDup') ?? ''));
+            dup = new Map();
+        }
         const key = Object.hasOwn(relevant, path) ? relevant[path] : undefined;
         if (key && node) {
             if (fields.has(key)) throw new InvoiceExtractionError('Campos fiscais duplicados no XML.');
@@ -95,7 +114,7 @@ export function parseInvoiceXml(xml: string): InvoiceExtraction {
         date: validInvoiceDate(fields.get('date') || ''),
         total: amount(total),
         issuer,
-        boletos: [],
+        boletos,
     };
 }
 
@@ -139,4 +158,26 @@ export function parseInvoicePdfText(text: string): InvoiceExtraction {
         issuer: 'CNPJ Emitente: ' + cnpj,
         boletos,
     };
+}
+
+async function readPdfWithPdfParse(bytes: Buffer): Promise<string> {
+    const pdfParse = createRequire(import.meta.url)('pdf-parse') as (input: Buffer) => Promise<{ text: string }>;
+    return (await pdfParse(bytes)).text;
+}
+
+/** Reads the uploaded bytes as the declared type. Every failure carries the reason shown to the user. */
+export async function extractInvoice(
+    bytes: Buffer,
+    contentType: string,
+    readPdfText: (bytes: Buffer) => Promise<string> = readPdfWithPdfParse,
+): Promise<InvoiceExtraction> {
+    if (contentType !== 'application/pdf') return parseInvoiceXml(bytes.toString('utf8'));
+    if (bytes.subarray(0, 5).toString('ascii') !== '%PDF-') throw new InvoiceExtractionError('PDF inválido.');
+    let text: string;
+    try {
+        text = await readPdfText(bytes);
+    } catch {
+        throw new InvoiceExtractionError('Não foi possível ler o PDF. Utilize o XML da NF-e.');
+    }
+    return parseInvoicePdfText(text);
 }

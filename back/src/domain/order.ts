@@ -23,6 +23,11 @@ export function canTransitionOrder(from: OrderStatus, to: OrderStatus): boolean 
     return ORDER_TRANSITIONS[from].includes(to);
 }
 
+/** An invoice takes a new Order to 'nf_emitida' and never moves a later one back. */
+export function orderStatusAfterInvoice(status: OrderStatus): OrderStatus {
+    return status === 'pedido_gerado' ? 'nf_emitida' : status;
+}
+
 /** Only an Order created outside a closing, with nothing done on it yet, can be deleted. */
 export function isDraftOrder(order: { is_manual: boolean; status: OrderStatus }): boolean {
     return order.is_manual && order.status === 'pedido_gerado';

@@ -68,6 +68,8 @@ export interface OrderRecord {
     currency: 'BRL';
     is_manual: boolean;
     revision: number;
+    /** Null until an invoice is attached. */
+    invoice_number: string | null;
     billed_at: string | null;
     delivered_at: string | null;
     created_at: string;
