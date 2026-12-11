@@ -69,11 +69,6 @@ export async function bulkAddDealProducts(dealId: string, products: Partial<Deal
     return await DealService.bulkAddDealProducts(userId, dealId, organizationId, products);
 }
 
-export async function getOrCreateRoom(dealId: string) {
-    const { userId, organizationId } = await requireSessionContext();
-    return await DealService.getOrCreateRoom(userId, dealId, organizationId);
-}
-
 // Deal Documents (using generic DocumentService)
 
 export async function getDealDocuments(dealId: string) {
@@ -182,7 +177,6 @@ export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; s
     updateDealProduct,
     reorderDealProducts,
     bulkAddDealProducts,
-    getOrCreateRoom,
     getDealDocuments,
     uploadDealDocument,
     getDealDocumentSignedUrl,

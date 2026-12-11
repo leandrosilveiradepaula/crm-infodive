@@ -14,7 +14,7 @@ const ProposalBrandContext = createContext<ProposalBrandIdentity>({ name: '', cn
 
 /** Organization identity for the preview pages; it comes from the Settings. */
 export function ProposalBrandProvider({ brand, logoUrl, children }: {
-    brand?: ProposalBrand;
+    brand?: Pick<ProposalBrand, 'name' | 'cnpj'>;
     logoUrl?: string | null;
     children: React.ReactNode;
 }) {

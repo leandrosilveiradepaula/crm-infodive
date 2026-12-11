@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { toast } from 'sonner';
+import { ProposalPublicLinkCard } from './ProposalPublicLinkCard';
 import { Button } from '@/components/ui/button';
 import { PROPOSAL_STATUS } from '@/lib/constants';
 import { Zap, Download, Send, FileText, Loader2 } from 'lucide-react';
@@ -57,7 +58,7 @@ export const ViewProposalActionsTab: React.FC<ViewProposalActionsTabProps> = ({
                     </div>
                     <div>
                         <h3 className="text-body-ui font-bold text-foreground">Envio ao cliente</h3>
-                        <p className="text-body-ui text-muted-foreground mt-1">O link público para o cliente ainda não está disponível. Envie o documento exportado.</p>
+                        <p className="text-body-ui text-muted-foreground mt-1">Libere a proposta para gerar o link que o cliente abre sem precisar de conta.</p>
                     </div>
                 </div>
                 <div className="flex flex-col md:flex-row gap-2">
@@ -72,6 +73,7 @@ export const ViewProposalActionsTab: React.FC<ViewProposalActionsTabProps> = ({
                         </Button>
                     )}
                 </div>
+                {(wasSent || isSigned) && <ProposalPublicLinkCard proposalId={proposal.id} />}
             </div>
 
             {/* Download Actions */}

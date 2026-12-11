@@ -56,7 +56,6 @@ export const fullyMigratedModules = Object.freeze([
   'front/src/components/charts/SalesPerformance.tsx',
   'front/src/components/customers/ImportCustomersModal.tsx',
   'front/src/components/leads/LeadConversionModal.tsx',
-  'front/src/components/portal/DealRoomPortal.tsx',
   'front/src/components/products/ProductFormModal.tsx',
   'front/src/components/settings/PipelineSettings.tsx',
   'front/src/components/proposals/ProposalConfidentialityPage.tsx',
