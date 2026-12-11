@@ -4,7 +4,6 @@ import React from 'react';
 import type { Deal } from '@/types/deal';
 import { LostDealModal } from './LostDealModal';
 import { WonDealWizard } from './WonDealWizard';
-import { TechnicalHandoverModal } from '../handover/TechnicalHandoverModal';
 import { ViewProposalModal } from '../proposals/ViewProposalModal';
 import type { useDealModalController } from './useDealModalController';
 
@@ -19,7 +18,6 @@ export function DealSubModals({ controller }: DealSubModalsProps) {
         deal, setDeal,
         showLostModal, setShowLostModal, handleConfirmLost,
         showWonWizard, setShowWonWizard,
-        showHandoverModal, setShowHandoverModal,
         focusedProposal, setFocusedProposal,
         showViewProposalModal, setShowViewProposalModal,
         handleDeleteProposal, handleUpdateProposalStatus,
@@ -41,14 +39,9 @@ export function DealSubModals({ controller }: DealSubModalsProps) {
                     deal={deal}
                     isOpen={showWonWizard}
                     onClose={() => setShowWonWizard(false)}
-                    onSuccess={(updatedDeal: Deal) => {
-                        setDeal(updatedDeal);
-                        setShowHandoverModal(true);
-                    }}
+                    onSuccess={(updatedDeal: Deal) => setDeal(updatedDeal)}
                 />
             )}
-
-            {showHandoverModal && <TechnicalHandoverModal deal={deal} onClose={() => setShowHandoverModal(false)} />}
 
             {focusedProposal && (
                 <ViewProposalModal

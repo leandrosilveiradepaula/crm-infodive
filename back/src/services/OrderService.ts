@@ -9,6 +9,7 @@ import { permissionScope } from '../domain/permission-matrix';
 import { calculateSalesAlerts } from '../domain/sales-alerts';
 import { hasDatabaseErrorCode } from '../lib/database-error';
 import { requireActorPermission } from '../lib/server-authorization';
+import { findDeliveryChecklist } from '../repositories/delivery-checklists-repository';
 import { insertCommissionPayment, listCommissionPayments } from '../repositories/commission-payments-repository';
 import { lockOpportunity } from '../repositories/opportunities-repository';
 import { isDistributor } from '../repositories/opportunity-items-repository';
@@ -196,6 +197,7 @@ export function createOrdersService(deps: { runWithActor?: typeof withActor; now
                 const order = await lockCurrent(tx, id, revision);
                 if (!order.is_manual) throw new CrmApiError('CRM_CONFLICT', 'Pedido gerado no fechamento não pode ser excluído.');
                 if (!isDraftOrder(order)) throw new CrmApiError('CRM_CONFLICT', 'Só rascunho pode ser excluído: este Pedido já avançou.');
+                if (await findDeliveryChecklist(tx, id)) throw new CrmApiError('CRM_CONFLICT', 'Este Pedido possui checklist de entrega.');
                 if (!await orderRepository.deleteOrder(tx, order)) throw new CrmApiError('CRM_CONFLICT');
                 return { id };
             });

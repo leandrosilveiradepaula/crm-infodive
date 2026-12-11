@@ -155,6 +155,21 @@ describe.skipIf(!minioConfig)('S3 bucket repository integration against local Mi
         expect(await repository.getObject({ organizationId: orgId, objectKey: `${objectKey}.missing` })).toBeNull();
     });
 
+    it('stores a server-generated document only under the organization prefix', async () => {
+        const orgId = randomUUID();
+        const bytes = Buffer.from('%PDF-1.4\nSynthetic acceptance term\n', 'utf-8');
+        const objectKey = buildStoredFileObjectKey({
+            organizationId: orgId, entityType: 'sales_order', entityId: randomUUID(), fileId: randomUUID(), fileName: 'termo.pdf',
+        });
+
+        await repository.putObject({ organizationId: orgId, objectKey, contentType: 'application/pdf', bytes });
+
+        expect(await repository.headObject({ organizationId: orgId, objectKey }))
+            .toEqual({ contentType: 'application/pdf', sizeBytes: bytes.length });
+        await expect(repository.putObject({ organizationId: randomUUID(), objectKey, contentType: 'application/pdf', bytes }))
+            .rejects.toThrow();
+    });
+
     it('rejects PUT uploads when Content-Length or Content-Type diverges from the signed grant', async () => {
         const orgId = randomUUID();
         const entityId = randomUUID();

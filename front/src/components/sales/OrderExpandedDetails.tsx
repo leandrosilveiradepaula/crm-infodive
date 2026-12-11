@@ -9,6 +9,7 @@ import {
     uploadSalesOrderDocument,
 } from '@/api-clients/sales';
 import { InstallmentPaymentDialog } from '@/components/sales/InstallmentPaymentDialog';
+import { DeliveryChecklistSection, type DeliveryPermissions } from '@/components/sales/DeliveryChecklistSection';
 import { reverseInstallment } from '@/components/sales/reverse-installment';
 import { DocumentsTab } from '@/components/shared/DocumentsTab';
 import { Badge } from '@/components/ui/badge';
@@ -19,12 +20,14 @@ import { formatCurrency } from '@/utils/format';
 interface OrderExpandedDetailsProps {
     order: OrderRecord;
     canEdit: boolean;
+    deliveryPermissions?: DeliveryPermissions;
     onReload: () => Promise<void>;
 }
 
 export function OrderExpandedDetails({
     order,
     canEdit,
+    deliveryPermissions,
     onReload,
 }: OrderExpandedDetailsProps) {
     const [payingId, setPayingId] = useState<string | null>(null);
@@ -100,6 +103,10 @@ export function OrderExpandedDetails({
                         onClose={() => setPayingId(null)}
                         onSuccess={onReload}
                     />
+
+                    {deliveryPermissions?.read && (
+                        <DeliveryChecklistSection key={order.id} orderId={order.id} permissions={deliveryPermissions} />
+                    )}
 
                     {order.deal_id && (
                         <div className="mt-4 border-t border-border pt-4">

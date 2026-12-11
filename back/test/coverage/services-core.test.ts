@@ -11,18 +11,15 @@ vi.mock('../../src/lib/supabase/admin', () => ({
 import { DocumentService } from '../../src/services/DocumentService';
 import { DealService } from '../../src/services/DealService';
 import { ContactService, createContactsService } from '../../src/services/ContactService';
-import { HandoverService } from '../../src/services/HandoverService';
 import type { Deal } from '../../src/contracts/deal';
 
 const USER = '11111111-1111-4111-8111-111111111111';
-const OTHER_USER = '22222222-2222-4222-8222-222222222222';
 const ORG = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const OTHER_ORG = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const DEAL_ID = '33333333-3333-4333-8333-333333333333';
 const ACCOUNT_ID = '44444444-4444-4444-8444-444444444444';
 const CONTACT_ID = '55555555-5555-4555-8555-555555555555';
 const DOC_ID = '66666666-6666-4666-8666-666666666666';
-const HANDOVER_ID = '14141414-1414-4414-8414-141414141414';
 
 interface QueryError {
     code?: string;
@@ -709,41 +706,6 @@ describe('Core backend services coverage', () => {
             await expect(service.update(actor, {})).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
             await expect(service.remove(actor, {})).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
             expect(db.rpcCalls).toHaveLength(0);
-        });
-    });
-
-    describe('HandoverService', () => {
-        it('reads, creates, and updates handovers scoped by organization and handles PGRST116 as null', async () => {
-            const db = setupMockDb({
-                tables: {
-                    project_handovers: [
-                        { data: null, error: { code: 'PGRST116', message: 'No rows' } },
-                        { data: null, error: { code: '50000', message: 'db crash' } },
-                        { data: { id: HANDOVER_ID, deal_id: DEAL_ID, status: 'pending', checklist_data: {} }, error: null },
-                        { data: { id: HANDOVER_ID, deal_id: DEAL_ID, status: 'completed', checklist_data: { kickoff: true } }, error: null },
-                    ],
-                },
-            });
-
-            expect(await HandoverService.getHandover(USER, DEAL_ID, ORG)).toBeNull();
-            expect(hasEqCall(db.queries[0], 'organization_id', ORG)).toBe(true);
-
-            await expect(HandoverService.getHandover(USER, DEAL_ID, ORG)).rejects.toThrow(
-                'Não foi possível carregar os dados de passagem.',
-            );
-
-            const created = await HandoverService.createHandover(USER, ORG, {
-                deal_id: DEAL_ID,
-                technical_lead_id: OTHER_USER,
-            });
-            expect(created.id).toBe(HANDOVER_ID);
-
-            const updated = await HandoverService.updateHandover(USER, HANDOVER_ID, ORG, {
-                status: 'completed',
-                checklist_data: { kickoff: true },
-            });
-            expect(updated.status).toBe('completed');
-            expect(hasEqCall(db.queries[3], 'organization_id', ORG)).toBe(true);
         });
     });
 });

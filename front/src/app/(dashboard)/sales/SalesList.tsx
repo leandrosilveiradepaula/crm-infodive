@@ -94,6 +94,7 @@ export default function SalesList({ initialTab = 'dashboard' }: { initialTab?: '
                     canEdit={can('orders:edit')}
                     onStatusUpdate={handleStatusUpdate}
                     canEditInstallments={can('installments:edit')}
+                    deliveryPermissions={{ read: can('delivery:read'), create: can('delivery:create'), edit: can('delivery:edit') }}
                     canPayCommission={can('commissions:pay')}
                     onReload={loadOrders}
                     initialFilter={ordersFilter}

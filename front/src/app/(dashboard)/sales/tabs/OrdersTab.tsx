@@ -31,6 +31,7 @@ import { CommissionPaymentDialog } from '@/components/sales/CommissionPaymentDia
 import { InvoiceUploadModal } from '@/components/sales/InvoiceUploadModal';
 import { IngramOrderDialog } from '@/components/sales/IngramOrderDialog';
 import { OrderExpandedDetails } from '@/components/sales/OrderExpandedDetails';
+import type { DeliveryPermissions } from '@/components/sales/DeliveryChecklistSection';
 
 interface StatusVisualConfig {
     label: string;
@@ -73,6 +74,7 @@ interface OrdersTabProps {
     canEdit: boolean;
     onStatusUpdate: (order: OrderRecord, status: OrderStatus) => Promise<void>;
     canEditInstallments: boolean;
+    deliveryPermissions?: DeliveryPermissions;
     canPayCommission: boolean;
     onReload: () => Promise<void>;
     initialFilter?: string | null;
@@ -83,6 +85,7 @@ export function OrdersTab({
     canEdit,
     onStatusUpdate,
     canEditInstallments,
+    deliveryPermissions,
     canPayCommission,
     onReload,
     initialFilter,
@@ -298,6 +301,7 @@ export function OrdersTab({
                                             <OrderExpandedDetails
                                                 order={order}
                                                 canEdit={canEditInstallments}
+                                                deliveryPermissions={deliveryPermissions}
                                                 onReload={onReload}
                                             />
                                         )}

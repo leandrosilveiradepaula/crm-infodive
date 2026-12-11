@@ -1,50 +1,43 @@
 import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
-import { createAcceptanceTermApi } from '../src/api/acceptance-term';
-import { CrmApiError } from '../src/contracts/api-rpc';
-import type { Actor } from '../src/db/actor';
-import type { createAcceptanceTermService } from '../src/services/AcceptanceTermService';
+import { createDeliveryApi } from '../src/api/delivery';
+import { EMPTY_DELIVERY_CHECKLIST } from '../src/contracts/handover';
+import { renderAcceptanceTerm } from '../src/services/AcceptanceTermService';
 
 const pdfParse = createRequire(import.meta.url)('pdf-parse') as (bytes: Buffer) => Promise<{ text: string }>;
-const actor = { userId: 'user', organizationId: 'org', role: 'operacoes' } as unknown as Actor;
-const dealId = '33333333-3333-4333-8333-333333333333';
-const checklist = {
-    licenses_generated: true, hardware_shipped: false, access_credentials_created: false,
-    onboarding_scheduled: false, documentation_sent: false,
-};
-const request = (body: unknown) => new Request('http://localhost/api/delivery/acceptance-term', { method: 'POST', body: JSON.stringify(body) });
+const orderId = '33333333-3333-4333-8333-333333333333';
 
-function api(load: () => Promise<unknown>) {
-    const service = { load: vi.fn(load) };
-    return { service, handle: createAcceptanceTermApi({
-        requestActor: async () => actor, service: service as unknown as ReturnType<typeof createAcceptanceTermService>,
-        now: () => new Date('2026-06-15T12:00:00Z'),
-    }) };
-}
-
-describe('Acceptance term PDF on the server (Story 7.2)', () => {
+describe('Acceptance term PDF on the server', () => {
     it('prints the project, the checklist, the delivered items and the signature lines', async () => {
-        const { service, handle } = api(async () => ({
-            dealTitle: 'QAPROJETO', customerName: 'QACLIENTE', technicalLeadName: 'qa@example.invalid',
+        const bytes = await renderAcceptanceTerm({
+            dealTitle: 'QAPROJETO', customerName: 'QACLIENTE', technicalLeadName: 'Responsável Sintético',
             items: [{ name: 'QASERVIDOR', quantity: 3 }],
-        }));
-        const response = await handle(request({ deal_id: dealId, checklist }));
-        expect(response.status).toBe(200);
-        expect(response.headers.get('content-type')).toBe('application/pdf');
-        expect(response.headers.get('content-disposition')).toContain('termo_aceite_qaprojeto.pdf');
-        const text = (await pdfParse(Buffer.from(await response.arrayBuffer()))).text;
+            checklist: { ...EMPTY_DELIVERY_CHECKLIST, licenses_generated: true }, date: '15/06/2026',
+        });
+        const { text } = await pdfParse(bytes);
         for (const expected of [
             'Termo de Aceite de Entrega', 'Cliente: QACLIENTE', 'Projeto/Oportunidade: QAPROJETO', 'Data de Entrega: 15/06/2026',
             '[OK] Licenças Geradas', '[PENDENTE] Hardware Enviado / Entregue', '[PENDENTE] Documentação Técnica Enviada',
-            'QASERVIDOR', 'Declaramos para os devidos fins', 'Assinatura do Cliente', 'Assinatura do Responsável Técnico', 'qa@example.invalid',
+            'QASERVIDOR', 'Declaramos para os devidos fins', 'Assinatura do Cliente', 'Assinatura do Responsável Técnico', 'Responsável Sintético',
         ]) expect(text).toContain(expected);
-        expect(service.load).toHaveBeenCalledWith(actor, dealId);
     }, 30_000);
 
-    it('refuses items sent by the client and passes the permission error through', async () => {
-        const refused = api(async () => { throw new CrmApiError('CRM_NOT_FOUND'); });
-        expect((await refused.handle(request({ deal_id: dealId, checklist, items: [] }))).status).toBe(400);
-        expect(refused.service.load).not.toHaveBeenCalled();
-        expect((await refused.handle(request({ deal_id: dealId, checklist }))).status).toBe(404);
+    it.each([
+        ['createDeliveryChecklist', [orderId, {}]],
+        ['issueAcceptanceTerm', [orderId, 1, { checklist: EMPTY_DELIVERY_CHECKLIST }]],
+    ])('rejects invalid input to %s with CRM_VALIDATION', async (op, args) => {
+        vi.stubEnv('SITE_URL', 'http://localhost');
+        try {
+            const requestActor = vi.fn();
+            const api = createDeliveryApi({ requestActor });
+            const response = await api(new Request('http://localhost/api/crm/delivery', {
+                method: 'POST', headers: { Origin: 'http://localhost' }, body: JSON.stringify({ op, args }),
+            }));
+            expect(response.status).toBe(400);
+            expect(await response.json()).toMatchObject({ ok: false, error: { code: 'CRM_VALIDATION' } });
+            expect(requestActor).not.toHaveBeenCalled();
+        } finally {
+            vi.unstubAllEnvs();
+        }
     });
 });
