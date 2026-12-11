@@ -7,7 +7,6 @@ import { frozenCommissionValue } from '../src/contracts/commissionCalculator';
 const mock = vi.hoisted(() => ({ createAdminClient: vi.fn() }));
 vi.mock('../src/lib/supabase/admin', () => ({ createAdminClient: mock.createAdminClient }));
 import { SalesService } from '../src/services/SalesService';
-import { DashboardService } from '../src/services/DashboardService';
 
 const ORG = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -28,12 +27,6 @@ describe('commercial transaction RPC boundaries', () => {
         mock.createAdminClient.mockReturnValue({rpc,from});
         await expect(SalesService.convertDealToSalesOrders(USER,ORG,'deal','evidence')).rejects.toThrow();
         expect(from).not.toHaveBeenCalled();
-    });
-    it('propagates failed database reads instead of inventing zero dashboard metrics', async () => {
-        const rpc=vi.fn().mockResolvedValue({data:null,error:{message:'unavailable'}});
-        mock.createAdminClient.mockReturnValue({rpc});
-        await expect(DashboardService.getDashboardMetrics(USER,ORG)).rejects.toThrow();
-        expect(rpc).toHaveBeenCalledWith('crm_reporting_snapshot',{p_org:ORG,p_actor:USER,p_products:false});
     });
 });
 

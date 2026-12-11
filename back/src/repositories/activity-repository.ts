@@ -6,13 +6,14 @@ import { OPEN_OPPORTUNITY_STAGES } from "../domain/opportunity";
 const organization = sql`NULLIF(current_setting('app.organization_id', true), '')::uuid`;
 const openStatuses = ["pending", "in_progress"] as const;
 
-export function listActivities(tx: ActorTransaction, options: { dealId?: string; upcoming?: boolean }) {
+export function listActivities(tx: ActorTransaction, options: { dealId?: string; upcoming?: boolean; ownerId?: string }) {
     const query = tx.select({ activity: activities, dealTitle: opportunities.title, leadName: leads.company, ownerName: profiles.name })
         .from(activities)
         .leftJoin(opportunities, and(eq(activities.deal_id, opportunities.id), eq(opportunities.organization_id, organization)))
         .leftJoin(leads, and(eq(activities.lead_id, leads.id), eq(leads.organization_id, organization)))
         .innerJoin(profiles, and(eq(activities.owner_id, profiles.id), eq(profiles.organization_id, organization)))
         .where(and(eq(activities.organization_id, organization),
+            options.ownerId ? eq(activities.owner_id, options.ownerId) : undefined,
             options.dealId ? eq(activities.deal_id, options.dealId) : undefined,
             options.upcoming ? inArray(activities.status, openStatuses) : undefined))
         .orderBy(asc(activities.due_date), asc(activities.due_time), asc(activities.id));

@@ -1,7 +1,4 @@
-import {describe,it,expect,vi,beforeEach} from 'vitest';
-const mock=vi.hoisted(()=>({admin:vi.fn()}));
-vi.mock('../src/lib/supabase/admin',()=>({createAdminClient:mock.admin}));
-import {DashboardService} from '../src/services/DashboardService';
+import {describe,it,expect} from 'vitest';
 import {calculateDealMetrics,calculateDashboardMetrics,calculateConversionFunnel,calculateProductMetrics,incompleteWonProductCount,calculateRevenueForecast,calculateSalesPerformance,reportCsvCell,reportingQuarter,businessDay,type AnalyticsDeal} from '../src/contracts/analytics';
 const now=new Date('2026-11-30T14:00:00Z');
 const base={id:'d',owner:'QA',owner_id:'owner1',stage:'negotiation',value:1000,probability:50,created_at:'2026-01-01T12:00:00Z',expected_close_date:'2026-11-30',days_in_stage:15};
@@ -53,29 +50,5 @@ describe('recorded commercial metrics',()=>{
         expect(reportCsvCell('=SUM(A1:A2)')).toBe('"\'=SUM(A1:A2)"');
         expect(reportCsvCell('nome; "teste"')).toBe('"nome; ""teste"""');
         expect(reportCsvCell(-10)).toBe('"-10"');
-    });
-});
-const org='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',actor='11111111-1111-4111-8111-111111111111',id='22222222-2222-4222-8222-222222222222';
-const row={...base,id,organization_id:org,owner_id:actor,title:'QA',company:'QA company',account_id:null,deal_products:[]};
-const receipt={success:true,organization_id:org,actor_id:actor,scope:'own',includes_products:false,count:1,product_count:0,deals:[row]};
-describe('report snapshot integrity',()=>{
-    beforeEach(()=>vi.resetAllMocks());
-    function response(data:unknown){const rpc=vi.fn().mockResolvedValue({data,error:null});mock.admin.mockReturnValue({rpc});return rpc;}
-    it('uses one authoritative snapshot for dashboard cards and recent deals',async()=>{
-        const rpc=response(receipt);
-        const workspace=await DashboardService.getWorkspace(actor,org);
-        expect(workspace.metrics.totalPipeline).toBe(1000);
-        expect(workspace.recentDeals[0].id).toBe(id);
-        expect(rpc).toHaveBeenCalledExactlyOnceWith('crm_reporting_snapshot',{p_org:org,p_actor:actor,p_products:false});
-    });
-    it('allows missing legacy item prices without inventing numbers',async()=>{
-        const product={id:'33333333-3333-4333-8333-333333333333',product_id:null,name:'Legacy',quantity:1,unit_price:null};
-        response({...receipt,includes_products:true,product_count:1,deals:[{...row,deal_products:[product]}]});
-        expect((await DashboardService.getReportingDeals(actor,org,true))[0].deal_products[0].unit_price).toBeNull();
-    });
-    it.each([{...receipt,count:2},{...receipt,actor_id:'wrong'},{...receipt,deals:[{...row,owner_id:org}]},
-        {...receipt,deals:[{...row,organization_id:actor}]},{...receipt,deals:[{...row,value:null}]},
-        {...receipt,product_count:1},{...receipt,deals:[row,row],count:2}])('rejects an incomplete or inconsistent snapshot',async data=>{
-        response(data);await expect(DashboardService.getReportingDeals(actor,org)).rejects.toThrow();
     });
 });

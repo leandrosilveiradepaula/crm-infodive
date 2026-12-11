@@ -39,6 +39,9 @@ type OpportunityPeriodDates = Pick<OpportunityRecord, 'stage' | 'won_at' | 'lost
 /** Date-only forecasts are calendar dates; real closing instants use the business timezone. */
 export function opportunityQuarter(deal: OpportunityPeriodDates): string | null {
     const date = deal.stage === 'won' ? deal.won_at : deal.stage === 'lost' ? deal.lost_at : deal.expected_close_date;
+    return businessQuarter(date);
+}
+export function businessQuarter(date: string | null): string | null {
     if (!date) return null;
     let year: number;
     let month: number;

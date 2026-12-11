@@ -1,0 +1,58 @@
+import { and, eq } from 'drizzle-orm';
+import type { Actor, ActorTransaction } from '../db/actor';
+import { opportunities, opportunityItems, salesOrderInstallments, salesOrders } from '../db/schema';
+import { listActivities } from './activity-repository';
+import { numericToCents } from './money';
+import { listOpportunities } from './opportunities-repository';
+
+export async function readDashboardCommercial(tx: ActorTransaction, actor: Actor, ownerId?: string) {
+    const org = actor.organizationId;
+    const [deals, products, tasks] = await Promise.all([
+        listOpportunities(tx, { ownerId }),
+        tx.select({
+            id: opportunityItems.id, dealId: opportunityItems.deal_id, productId: opportunityItems.product_id,
+            name: opportunityItems.name, quantity: opportunityItems.quantity, price: opportunityItems.unit_price,
+        }).from(opportunityItems).innerJoin(opportunities, and(eq(opportunityItems.deal_id, opportunities.id),
+            eq(opportunities.organization_id, org), eq(opportunities.stage, 'won')))
+            .where(and(eq(opportunityItems.organization_id, org), eq(opportunityItems.is_optional, false),
+                ownerId ? eq(opportunities.owner_id, ownerId) : undefined))
+            .orderBy(opportunityItems.position),
+        listActivities(tx, { upcoming: true, ownerId }),
+    ]);
+    return {
+        deals: deals.map((deal) => ({
+            id: deal.id, title: deal.title, company: deal.company, ownerId: deal.owner_id, owner: deal.owner_name ?? '',
+            stage: deal.stage, currency: deal.currency, value_cents: numericToCents(deal.value), loss_reason: deal.loss_reason,
+            won_at: deal.won_at?.toISOString() ?? null, lost_at: deal.lost_at?.toISOString() ?? null,
+            expected_close_date: deal.expected_close_date,
+        })),
+        products: products.map(({ price, ...row }) => ({ ...row, unitPriceCents: numericToCents(price) })),
+        tasks: tasks.map(({ activity, ownerName }) => ({
+            id: activity.id, title: activity.title, dueDate: activity.due_date, owner: ownerName,
+        })),
+    };
+}
+
+export async function readDashboardOperations(tx: ActorTransaction, actor: Actor, ownerId?: string) {
+    const org = actor.organizationId;
+    const visibleDeal = and(eq(opportunities.id, salesOrders.deal_id), eq(opportunities.organization_id, org));
+    const ownerFilter = ownerId ? eq(opportunities.owner_id, ownerId) : undefined;
+    const [orders, installments] = await Promise.all([
+        tx.select({ id: salesOrders.id, status: salesOrders.status, date: salesOrders.created_at, amount: salesOrders.total })
+            .from(salesOrders).leftJoin(opportunities, visibleDeal)
+            .where(and(eq(salesOrders.organization_id, org), ownerFilter)).orderBy(salesOrders.id),
+        tx.select({ id: salesOrderInstallments.id, orderId: salesOrderInstallments.sales_order_id,
+            status: salesOrderInstallments.status, date: salesOrderInstallments.due_date, amount: salesOrderInstallments.amount })
+            .from(salesOrderInstallments).innerJoin(salesOrders, and(eq(salesOrders.id, salesOrderInstallments.sales_order_id),
+                eq(salesOrders.organization_id, org)))
+            .leftJoin(opportunities, visibleDeal)
+            .where(and(eq(salesOrderInstallments.organization_id, org), ownerFilter)).orderBy(salesOrderInstallments.id),
+    ]);
+    // These two tables store amounts in BRL by contract.
+    return {
+        orders: orders.map(({ date, amount, ...row }) => ({ ...row, date: date.toISOString(),
+            currency: 'BRL' as const, value_cents: numericToCents(amount) })),
+        installments: installments.map(({ amount, ...row }) => ({ ...row,
+            currency: 'BRL' as const, value_cents: numericToCents(amount) })),
+    };
+}
