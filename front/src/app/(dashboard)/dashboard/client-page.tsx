@@ -128,7 +128,7 @@ export function DashboardWorkspaceView({ workspace, selectedQuarter }: { workspa
         <PageHeader title="Painel">
             <form action="/dashboard" className="flex flex-wrap items-center gap-2">
                 <label htmlFor="dashboard-quarter" className="ds-type-label">Trimestre</label>
-                <NativeSelect id="dashboard-quarter" name="quarter" defaultValue={selectedQuarter}>
+                <NativeSelect id="dashboard-quarter" name="quarter" className="ds-type-control" defaultValue={selectedQuarter}>
                     <option value="">Todos os períodos</option>
                     {workspace.quarters.map((quarter) => <option key={quarter} value={quarter}>{quarter.replace('-Q', ' · T')}</option>)}
                 </NativeSelect>
