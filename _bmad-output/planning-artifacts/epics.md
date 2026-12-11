@@ -1279,7 +1279,7 @@ So that o sistema inteiro tenha o mesmo padrão (NFR-13).
 
 ## Epic 13: Ajustes das regras de negócio
 
-Aplica as respostas do dono de 2026-12-11 (`respostas-dono-2026-12-11.md`). Roda depois da 6.8 e antes da entrada em produção (11.4) e do design (12). Os itens marcados como "padrão provisório" dependem das dúvidas D1 a D6.
+Aplica as respostas do dono de 2026-12-11 (`respostas-dono-2026-12-11.md`). Roda depois da 6.8 e antes da entrada em produção (11.4) e do design (12). As dúvidas D1 a D6 foram respondidas em 2026-12-11.
 
 ### Story 13.1: Retirar o Link público e a assinatura online
 
@@ -1367,7 +1367,7 @@ FR-43 (D2).
 
 - O Admin liga ou desliga a opção nas Configurações; ela começa desligada.
 - Cancelar pede motivo, cancela os Pedidos e tira a venda de Meta, Painel e Comissão, sem apagar nada.
-- Venda com Comissão paga não pode ser cancelada.
+- Só o Admin cancela. Venda que o cliente já pagou, mesmo em parte, não pode ser cancelada.
 
 ### Story 13.10: Clonar Oportunidade fechada
 
@@ -1389,21 +1389,21 @@ FR-10 e FR-24.
 
 ### Story 13.12: Alertas criados por Vendedor e Admin
 
-FR-45 (D5: confirmar o formato antes de começar).
+FR-45 (D5).
 
 **Acceptance Criteria:**
 
-- Vendedor cria, edita e conclui os próprios alertas.
-- Admin cria alerta de monitoramento sobre Vendedores.
+- Vendedor cria, edita e conclui os próprios alertas: lembrete com data, ligado a Conta ou Oportunidade.
+- Admin cria alerta que o avisa quando um Vendedor passa de N dias sem movimentar uma Oportunidade.
 - Ninguém vê alerta que não é seu, exceto o Admin.
 
 ### Story 13.13: Checklist de entrega por tipo de venda
 
-FR-25 (D4: confirmar os tipos antes de começar).
+FR-25 (D4).
 
 **Acceptance Criteria:**
 
-- O Admin edita os itens de cada tipo; os 5 atuais são o padrão.
+- O Admin edita os itens de cada tipo (hardware, software, serviços); os 5 atuais são o padrão.
 - O Pedido novo monta o checklist pelo tipo de venda; os já criados não mudam.
 - O termo de aceite lista os itens do Pedido.
 

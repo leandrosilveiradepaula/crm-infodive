@@ -231,7 +231,7 @@ Admin cadastra Usuário (vinculado à conta Microsoft), muda papel e arquiva.
 - `[MUDA]` Todos os Vendedores leem todas as Contas; só o responsável e o Admin editam a Conta e os Contatos dela. Operações continua editando os dados de faturamento.
 - `[NOVO]` Só o responsável e o Admin transferem a Conta.
 - `[NOVO]` Na transferência, as Oportunidades abertas da Conta e suas Propostas passam ao novo Vendedor. Oportunidades fechadas (ganhas ou perdidas), suas Propostas e Comissões ficam com o antigo.
-- `[ASSUMPTION]` Conta criada ou importada pelo Admin fica sem responsável até ele atribuir.
+- `[NOVO]` Conta criada ou importada pelo Admin fica sem responsável até ele atribuir.
 
 #### FR-6: Importação de Contas por planilha
 
@@ -308,7 +308,8 @@ Realiza UJ-1.
 
 - `[NOVO]` Uma opção nas Configurações define se uma venda ganha pode ser cancelada. Só o Admin altera a opção.
 - `[NOVO]` O cancelamento pede o motivo, cancela os Pedidos da venda e a tira do atingimento de Meta, do Painel e da Comissão. Nada é apagado, e a auditoria registra quem cancelou.
-- `[ASSUMPTION]` Só o Admin cancela; venda com Comissão paga não pode ser cancelada; a opção começa desligada.
+- `[NOVO]` Só o Admin cancela. Venda que o cliente já pagou, mesmo em parte, não pode ser cancelada.
+- `[ASSUMPTION]` A opção começa desligada.
 
 #### FR-44: Clonar Oportunidade fechada
 
@@ -349,6 +350,7 @@ Retirados em 2026-12-11 por decisão do dono.
 - `[MUDA]` Saem o Link público, a assinatura online e o portal do cliente. Links já emitidos param de funcionar.
 - `[MUDA]` O aceite do cliente entra como Evidência de fechamento por arquivo anexado.
 - `[ASSUMPTION]` Assinaturas já registradas são preservadas como histórico.
+- O Vendedor envia o PDF ao cliente e anexa o aceite.
 
 ### 4.6 Pedidos, notas e parcelas [MANTER]
 
@@ -391,13 +393,14 @@ Realiza UJ-2.
 
 - `[NOVO]` O Vendedor cria os próprios alertas.
 - `[NOVO]` O Admin cria alertas de monitoramento dos Vendedores.
-- `[ASSUMPTION]` Alerta do Vendedor: lembrete com data, ligado a Conta ou Oportunidade. Alerta de monitoramento: aviso quando um Vendedor passa de N dias sem movimentar uma Oportunidade.
+- `[NOVO]` O alerta do Vendedor é um lembrete com data, ligado a Conta ou Oportunidade. O alerta de monitoramento avisa o Admin quando um Vendedor passa de N dias sem movimentar uma Oportunidade.
 
 #### FR-25: Checklist de entrega no Pedido
 
 - `[MUDA]` A passagem técnica vira o Checklist de entrega do Pedido, com responsável obrigatório e validação de Organização.
 - `[MUDA]` O Admin configura os itens do checklist por tipo de venda. Os 5 itens atuais são o padrão. Mudar o modelo não altera checklists já criados.
-- `[ASSUMPTION]` Os tipos de venda são hardware, software e serviços; venda mista junta os itens dos tipos presentes.
+- `[NOVO]` Os tipos de venda são hardware, software e serviços.
+- `[ASSUMPTION]` Venda mista junta os itens dos tipos presentes.
 - `[EXISTE]` O termo de aceite em PDF continua. `[MUDA]` Ele passa a ser gerado no servidor.
 
 Em todo o módulo: `[MUDA]` falhas mostram o motivo real, não uma mensagem genérica.
@@ -439,7 +442,7 @@ Realiza UJ-2 e UJ-3.
 - `[MUDA]` Existe um único registro de "paga". Hoje há dois, um na Oportunidade e outro no Pedido, que podem divergir.
 - `[MUDA]` A Comissão fica elegível quando o cliente paga a primeira NF.
 - `[MUDA]` Operações ou Admin marcam como paga, depois que o Distribuidor paga a Infodive.
-- `[ASSUMPTION]` A Comissão é paga inteira, de uma vez, mesmo com Parcelas do cliente em aberto.
+- `[MUDA]` A Comissão é paga inteira, de uma vez, mesmo com Parcelas do cliente em aberto.
 - `[EXISTE]` Marcar como paga congela o valor; mudar as regras depois não o altera.
 
 #### FR-41: Comissão prevista
@@ -749,14 +752,8 @@ Cada pergunta tem um padrão provisório, para não travar o trabalho.
 | P5 | Quais são os formulários dos outros Distribuidores? | Só o formulário Ingram. |
 | P6 | A caixa do Outlook dentro do CRM é usada? | Fica (FR-33). |
 | P11 | Como converter USD em BRL nos totais (câmbio fixo por Oportunidade ou do dia)? | Mantém o comportamento atual, coberto por NFR-19. |
-| D1 | A Comissão é paga inteira depois da primeira NF paga, mesmo com Parcelas em aberto? | Sim, depois que o Distribuidor pagar a Infodive (FR-29). |
-| D2 | Quem cancela uma venda, e pode cancelar com Comissão paga? | Só o Admin; não pode (FR-43). |
-| D3 | Retirar o link inclui a assinatura online? | Sim (FR-18). |
-| D4 | Quais são os tipos de venda do checklist? | Hardware, software e serviços (FR-25). |
-| D5 | Que alertas o Vendedor e o Admin criam? | Ver FR-45. |
-| D6 | De quem é a Conta criada ou importada pelo Admin? | Fica sem responsável (FR-42). |
 
-Respondidas em 2026-12-11: P1a (21% como padrão), P1b (10%), P1c (meio centavo para cima), P1d (Campanha soma na Comissão) e P2 (FR-15). P9 deixou de existir com a retirada do link.
+Respondidas em 2026-12-11: P1a (21% como padrão), P1b (10%), P1c (meio centavo para cima), P1d (Campanha soma na Comissão) e P2 (FR-15). P9 deixou de existir com a retirada do link. As dúvidas D1 a D6, abertas na mesma rodada, também foram respondidas.
 
 P3 (IA e LGPD) e P10 (dados dos módulos retirados) estão no backlog da release 2. P7 (agendador) foi decidida: a automação por tempo fica para a release 2.
 
@@ -770,11 +767,8 @@ P3 (IA e LGPD) e P10 (dados dos módulos retirados) estão no backlog da release
 - FR-12: Item de cotação sem Produto no catálogo entra como item avulso.
 - FR-15: `RiskRadar` e `DealDoctorFinal` saem se não tiverem uso comprovado.
 - FR-18: assinaturas já registradas são preservadas.
-- FR-25: tipos de venda do checklist.
-- FR-29: Comissão paga inteira depois da primeira NF paga.
-- FR-42: Conta criada pelo Admin fica sem responsável.
-- FR-43: só o Admin cancela, nunca com Comissão paga, e a opção começa desligada.
-- FR-45: formato dos alertas criados por pessoas.
+- FR-25: venda mista junta os itens dos tipos presentes.
+- FR-43: a opção de cancelar começa desligada.
 - FR-20: Pedido fora do fechamento só por Admin.
 - FR-23: Parcela "parcial" guarda o valor recebido e o saldo.
 - §4.16: tabelas com dados não são apagadas na release 1.
