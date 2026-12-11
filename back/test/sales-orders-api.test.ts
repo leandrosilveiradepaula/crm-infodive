@@ -1,3 +1,4 @@
+import { DEFAULT_ALERT_THRESHOLDS } from '../src/contracts/alert-thresholds';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import salesAlertsFixture from '../../test/fixtures/characterization/commission/sales-alerts.cases.json';
 import type { ManualOrderInput } from '../src/contracts/order';
@@ -7,6 +8,8 @@ import type { StoredOrder } from '../src/repositories/sales-orders-repository';
 const repository = vi.hoisted(() => ({
     listOrders: vi.fn(), lockOrder: vi.fn(), updateOrderStatus: vi.fn(), insertManualOrder: vi.fn(), deleteOrder: vi.fn(),
 }));
+const findAlertThresholds = vi.hoisted(() => vi.fn());
+vi.mock("../src/repositories/organizations-repository", () => ({ findAlertThresholds }));
 vi.mock('../src/repositories/sales-orders-repository', () => repository);
 const findDeliveryChecklist = vi.hoisted(() => vi.fn());
 vi.mock('../src/repositories/delivery-checklists-repository', () => ({ findDeliveryChecklist }));
@@ -52,7 +55,10 @@ const manualOrder: ManualOrderInput = { deal_id: null, distributor_id: null, bil
 
 beforeAll(() => { vi.stubEnv('SITE_URL', 'http://localhost'); });
 afterAll(() => { vi.unstubAllEnvs(); });
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+    vi.resetAllMocks();
+    findAlertThresholds.mockResolvedValue(DEFAULT_ALERT_THRESHOLDS);
+});
 
 describe('Order list', () => {
     it('returns money in cents, the allowed next statuses and the alerts calculated by the back', async () => {
@@ -60,8 +66,18 @@ describe('Order list', () => {
         const result = await call('operacoes', 'getSalesOrders');
         expect(result.status).toBe(200);
         expect(result.body.data).toMatchObject([{ id: orderId, total_cents: 10_000, currency: 'BRL', revision: 1,
-            next_statuses: ['nf_emitida', 'entregue', 'cliente_pagou', 'distribuidor_pagou'],
+            next_statuses: ['nf_emitida'],
             alerts: [{ type: 'faturamento_atrasado', days: 3 }] }]);
+    });
+
+    it("uses the organization thresholds when the API returns order alerts", async () => {
+        repository.listOrders.mockResolvedValue([stored({ updated_at: new Date(now.getTime() - 3 * 86_400_000) })]);
+        findAlertThresholds.mockResolvedValue({ ...DEFAULT_ALERT_THRESHOLDS, order_invoice_alert_days: 4 });
+        expect(await call("operacoes", "getSalesAlerts")).toMatchObject({ status: 200, body: { data: [] } });
+        findAlertThresholds.mockResolvedValue({ ...DEFAULT_ALERT_THRESHOLDS, order_invoice_alert_days: 2, order_invoice_high_alert_days: 2 });
+        expect(await call("operacoes", "getSalesAlerts")).toMatchObject({
+            status: 200, body: { data: [{ type: "faturamento_atrasado", severity: "high", days: 3 }] },
+        });
     });
 
     it.each(salesAlertsFixture.cases)('keeps the Story 1.3 alerts: $name', async ({ order, expectedAlerts }) => {
@@ -136,8 +152,8 @@ describe('Order permissions (FR-3, FR-20)', () => {
 describe('Order status change (AD-18)', () => {
     const advance = (status: string, revision = 1) => call('operacoes', 'updateSalesOrderStatus', [orderId, { revision, status }]);
 
-    it('moves forward with the locked row as the origin', async () => {
-        const locked = stored();
+    it('moves to the next step with the locked row as the origin', async () => {
+        const locked = stored({ status: 'nf_emitida' });
         repository.lockOrder.mockResolvedValue(locked);
         repository.updateOrderStatus.mockResolvedValue(true);
         repository.listOrders.mockResolvedValue([stored({ status: 'entregue', revision: 2 })]);
@@ -146,7 +162,8 @@ describe('Order status change (AD-18)', () => {
     });
 
     it.each([
-        ['entregue', 'nf_emitida', 'O Pedido só avança: não é possível mudar de "Entregue" para "NF emitida".'],
+        ['entregue', 'nf_emitida', 'Avance uma etapa por vez: a próxima etapa é "Cliente pagou".'],
+        ['pedido_gerado', 'entregue', 'Avance uma etapa por vez: a próxima etapa é "NF emitida".'],
         ['entregue', 'entregue', 'O Pedido já está em "Entregue".'],
         ['cliente_pagou', 'comissao_paga', 'A Comissão paga é registrada pelo pagamento de comissão, não pela mudança de status.'],
     ])('refuses %s -> %s saying why', async (from, to, message) => {

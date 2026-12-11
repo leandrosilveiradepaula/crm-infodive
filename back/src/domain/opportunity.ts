@@ -1,3 +1,4 @@
+import { DEFAULT_ALERT_THRESHOLDS } from '../contracts/alert-thresholds';
 import type { OpportunityRecord, OpportunityStage, OpportunityStageDefinition, OpportunityTotals } from '../contracts/opportunity';
 import { CrmApiError } from '../contracts/api-rpc';
 import { roundCommissionRatio } from './commission';
@@ -61,9 +62,14 @@ export function businessQuarter(date: string | null): string | null {
 export function matchesOpportunityPeriod(deal: OpportunityPeriodDates, quarters: readonly string[]): boolean {
     return quarters.length === 0 || quarters.includes(opportunityQuarter(deal) ?? '');
 }
-export function opportunityStagnation(stage: OpportunityStage, changedAt: Date, now: Date) {
+export function opportunityStagnation(
+    stage: OpportunityStage,
+    changedAt: Date,
+    now: Date,
+    stagnationDays: number = DEFAULT_ALERT_THRESHOLDS.opportunity_stagnation_days,
+) {
     const elapsed = Math.max(0, now.getTime() - changedAt.getTime());
-    return { days_in_stage: Math.floor(elapsed / 86_400_000), is_stagnant: isOpenOpportunity(stage) && elapsed > 14 * 86_400_000 };
+    return { days_in_stage: Math.floor(elapsed / 86_400_000), is_stagnant: isOpenOpportunity(stage) && elapsed > stagnationDays * 86_400_000 };
 }
 /** Gross and probability-weighted sums per currency. */
 export function totalOpportunities(deals: readonly Pick<OpportunityRecord, 'stage' | 'currency' | 'value_cents'>[]): OpportunityTotals[] {
@@ -78,4 +84,25 @@ export function totalOpportunities(deals: readonly Pick<OpportunityRecord, 'stag
         }
         return [{ currency, total_cents: Number(total), weighted_cents: roundCommissionRatio(weighted, BigInt(100)) }];
     });
+}
+
+/** What a clone keeps from its source. Evidência, Pedidos, Comissão and Propostas are never copied (FR-44). */
+export interface ClonableOpportunity {
+    title: string;
+    company: string;
+    account_id: string | null;
+    description: string;
+    value_cents: number;
+    currency: 'BRL' | 'USD';
+    expected_close_date: string | null;
+    is_new_client: boolean;
+}
+
+/** FR-44 (13.10): the copy opens in the first stage, with the same Conta and the same Items. */
+export function cloneOpportunityValues(source: ClonableOpportunity) {
+    return {
+        title: source.title, company: source.company, account_id: source.account_id, description: source.description,
+        stage: 'qualification' as const, value_cents: source.value_cents, currency: source.currency,
+        expected_close_date: source.expected_close_date, is_new_client: source.is_new_client,
+    };
 }

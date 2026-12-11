@@ -2,25 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocked = vi.hoisted(() => ({
     requireSessionContext: vi.fn(),
-    createServerClient: vi.fn(),
     createAdminClient: vi.fn(),
-    createSupabaseClient: vi.fn(),
 }));
 
 vi.mock('../../src/lib/auth-server', () => ({
     requireSessionContext: mocked.requireSessionContext,
 }));
 
-vi.mock('../../src/utils/supabase/server', () => ({
-    createClient: mocked.createServerClient,
-}));
-
 vi.mock('../../src/lib/supabase/admin', () => ({
     createAdminClient: mocked.createAdminClient,
-}));
-
-vi.mock('@supabase/supabase-js', () => ({
-    createClient: mocked.createSupabaseClient,
 }));
 
 import { getSessionSecret } from '../../src/lib/session-secret';
@@ -31,7 +21,7 @@ import {
 } from '../../src/lib/storage-upload-intent';
 import { createDomainRpcHandler } from '../../src/api/rpc-handler';
 import { CrmApiError } from '../../src/contracts/api-rpc';
-import { getAdminDb, getUserScopedDb, type AdminDb } from '../../src/lib/supabase/context';
+import { getAdminDb, type AdminDb } from '../../src/lib/supabase/context';
 
 const VALID_SECRET = '0123456789abcdef0123456789abcdef0123456789abcdef';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -221,27 +211,5 @@ describe('supabase context factory', () => {
         const fakeAdmin = { from: vi.fn() };
         mocked.createAdminClient.mockReturnValue(fakeAdmin);
         expect(getAdminDb()).toBe(fakeAdmin);
-    });
-
-    it('validates env vars and forwards Bearer token on getUserScopedDb()', () => {
-        vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '');
-        vi.stubEnv('SUPABASE_URL', '');
-        vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', '');
-        vi.stubEnv('SUPABASE_ANON_KEY', '');
-        expect(() => getUserScopedDb()).toThrow(/Supabase public URL or anon key/);
-
-        vi.stubEnv('SUPABASE_URL', 'https://qa.supabase.co');
-        vi.stubEnv('SUPABASE_ANON_KEY', 'anon-key-synthetic');
-        const fakeScoped = { from: vi.fn() };
-        mocked.createSupabaseClient.mockReturnValue(fakeScoped);
-
-        expect(getUserScopedDb('  jwt-token-123  ')).toBe(fakeScoped);
-        expect(mocked.createSupabaseClient).toHaveBeenCalledWith(
-            'https://qa.supabase.co',
-            'anon-key-synthetic',
-            expect.objectContaining({
-                global: { headers: { Authorization: 'Bearer jwt-token-123' } },
-            }),
-        );
     });
 });

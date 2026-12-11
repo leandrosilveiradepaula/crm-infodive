@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { ContactSuggestion } from '@crm/back/contracts/contact-suggestion';
-import { getSimpleAccounts } from '@/api-clients/customers';
+import { getAccounts } from '@/api-clients/customers';
 import { approveContactSuggestion, getContactSuggestions, ignoreContactSender, rejectContactSuggestion } from '@/api-clients/mail';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -31,7 +31,7 @@ export function ContactSuggestionsWidget({ showEmptyState = false }: { showEmpty
     async function startApproval(id: string) {
         setApproving(id); setAccountId(''); setError(null);
         if (accounts) return;
-        try { setAccounts(await getSimpleAccounts()); }
+        try { setAccounts(await getAccounts()); }
         catch { setApproving(null); setError('Não foi possível consultar as Contas.'); }
     }
 

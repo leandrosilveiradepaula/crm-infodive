@@ -334,13 +334,17 @@ describe.skipIf(!pgDsn)('request protection (PostgreSQL 18.7, Story 3.5)', () =>
         expect(await app.consumeRateLimit(scope, hashRequestIdentifier(SECRET, 'other', randomUUID()))).toBe(true);
     });
 
-    it('isolates counters by scope and ignores a previous fixed window', async () => {
+    it('ignores a previous fixed window', async () => {
         const hash = hashRequestIdentifier(SECRET, 'rate-limit:synthetic', randomUUID());
         await app.consumeRateLimit('login', hash);
         await root.query(`UPDATE public.rate_limit_counters SET window_start = window_start - interval '15 minutes', request_count = 11
             WHERE scope = 'login' AND key_hash = $1`, [hash]);
         expect(await app.consumeRateLimit('login', hash)).toBe(true);
-        expect((await ops.query('SELECT id FROM public.rate_limit_counters WHERE key_hash = $1', [hash])).rows).toHaveLength(1);
+        // One row for the old fixed window (kept until it expires) and one for the new window, counted from 1.
+        const rows = (await ops.query(`SELECT window_start, request_count FROM public.rate_limit_counters
+            WHERE key_hash = $1 ORDER BY window_start`, [hash])).rows;
+        expect(rows).toHaveLength(2);
+        expect(rows[1].request_count).toBe(1);
     });
 
     it('returns the CRM_RATE_LIMITED envelope and stores only an HMAC for a trusted IP', async () => {

@@ -8,6 +8,7 @@ import { canAccessPermission } from '../../src/domain/permission-matrix';
 import { createActivityService } from '../../src/services/ActivityService';
 import { createLeadsService } from '../../src/services/LeadService';
 import { createOpportunitiesService } from '../../src/services/DealService';
+import { createOrganizationSettingsService } from '../../src/services/SettingsService';
 import { createTeamService } from '../../src/services/TeamService';
 import { pgDsn, useFoundationDatabase } from './pg-harness';
 
@@ -205,4 +206,28 @@ describe.skipIf(!pgDsn)('activities, reminders and role parity (Story 10.3)', ()
             await fixtures.query('ALTER TABLE audit_events DROP CONSTRAINT synthetic_reminder_audit_fail');
         }
     });
+    it("uses the Admin configuration for opportunity stagnation and activity reminders", async () => {
+        const dealId = await seedDeal(seller, "2026-12-31", "2026-12-05T01:30:00Z");
+        const opportunities = createOpportunitiesService({ runWithActor: app.withActor, now: () => now });
+        const pipelineRecord = async () => (await opportunities.list(seller)).deals.find(({ id }) => id === dealId);
+        const settings = createOrganizationSettingsService({ runWithActor: app.withActor });
+        const current = await settings.getOrganization(admin);
+        const saveThreshold = (revision: number, days: number) => settings.saveOrganization(admin, {
+            name: current.name, revision, opportunity_stagnation_days: days,
+        });
+
+        expect(await pipelineRecord()).toMatchObject({ is_stagnant: false, days_in_stage: 5 });
+        expect((await service.reminders(seller, dealId, true)).suggestions).toEqual([]);
+
+        const lowered = await saveThreshold(current.revision, 4);
+        expect(await pipelineRecord()).toMatchObject({ is_stagnant: true, days_in_stage: 5 });
+        const [reminder] = (await service.reminders(seller, dealId, true)).suggestions;
+        expect(reminder).toMatchObject({ dealId, title: "Revisar oportunidade parada" });
+
+        await saveThreshold(lowered.revision, 5);
+        expect(await pipelineRecord()).toMatchObject({ is_stagnant: false, days_in_stage: 5 });
+        expect((await service.reminders(seller, dealId)).suggestions).toEqual([]);
+        await expect(service.decide(seller, reminder.id, "accepted")).rejects.toMatchObject({ code: "CRM_CONFLICT" });
+    });
+
 });

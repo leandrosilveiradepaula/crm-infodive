@@ -54,6 +54,8 @@ export type UpdateOpportunityInput = z.infer<typeof updateOpportunitySchema>;
 export const listOpportunitiesArgsSchema = z.tuple([opportunityPeriodSchema]);
 export const opportunityStagesArgsSchema = z.tuple([]);
 export const createOpportunityArgsSchema = z.tuple([createOpportunitySchema]);
+/** FR-44 (13.10): only a won or lost Opportunity can be cloned; the server checks the stage. */
+export const cloneOpportunityArgsSchema = z.tuple([z.uuid()]);
 export const updateOpportunityArgsSchema = z.tuple([z.uuid(), updateOpportunitySchema]);
 export const deleteOpportunityArgsSchema = z.tuple([z.uuid(), z.number().int().positive()]);
 
