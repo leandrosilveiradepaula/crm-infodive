@@ -14,7 +14,7 @@ export function createIngramOrderApi(deps: {
         const actor = await requestActor();
         const parsed = ingramOrderRequestSchema.safeParse(await request.json().catch(() => null));
         if (!parsed.success) throw new CrmApiError('CRM_VALIDATION');
-        const { buffer, fileName } = await service.generate(actor, parsed.data.order_id);
+        const { buffer, fileName } = await service.generate(actor, parsed.data.order_id, parsed.data.ingram_billing);
         return fileResponse(buffer, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', fileName);
     });
 }

@@ -37,7 +37,9 @@ export const orderStatusChangeSchema = z.strictObject({ revision, status: orderS
 export type OrderStatusChange = z.infer<typeof orderStatusChangeSchema>;
 
 export const listOrdersArgsSchema = z.tuple([z.uuid().optional()]);
-export const ingramOrderRequestSchema = z.strictObject({ order_id: z.uuid() });
+export const ingramBillingSchema = z.enum(['revenda', 'usuario_final']);
+export type IngramBilling = z.infer<typeof ingramBillingSchema>;
+export const ingramOrderRequestSchema = z.strictObject({ order_id: z.uuid(), ingram_billing: ingramBillingSchema });
 export const createManualOrderArgsSchema = z.tuple([manualOrderSchema]);
 export const updateOrderStatusArgsSchema = z.tuple([z.uuid(), orderStatusChangeSchema]);
 export const deleteDraftOrderArgsSchema = z.tuple([z.uuid(), revision]);

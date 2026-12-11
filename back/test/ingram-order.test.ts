@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import ExcelJS from 'exceljs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createIngramOrderApi } from '../src/api/ingram-order';
@@ -19,7 +20,7 @@ const actor = {
     organizationId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     role: 'operacoes',
 } as Actor;
-const request = (body: unknown = { order_id: id }) => new Request('http://localhost/api/crm/sales/ingram-order', {
+const request = (body: unknown = { order_id: id, ingram_billing: 'revenda' }) => new Request('http://localhost/api/crm/sales/ingram-order', {
     method: 'POST', body: JSON.stringify(body),
 });
 const service = createDistributorOrderService({ runWithActor: async (_actor, work) => work(tx) });
@@ -40,16 +41,17 @@ describe('formulário Ingram do Pedido', () => {
         vi.resetAllMocks();
         setOrder(8);
         repos.findOpportunity.mockResolvedValue({ account_id: 'account', billing_type: 'direct' });
-        repos.findAccountById.mockResolvedValue({ name: 'Cliente teste', contacts: [{ name: 'Contato teste', is_primary: true }] });
+        repos.findAccountById.mockResolvedValue({
+            name: 'Cliente teste', zip: '12345-000', state: 'SP', contacts: [{ name: 'Contato teste', is_primary: true }],
+        });
         repos.findOrganization.mockResolvedValue({ name: 'Revenda teste' });
     });
 
     it.each([
-        { billingType: 'direct', marker: 'C29', unit: 'D39', total: 'E39', otherUnit: 'F39' },
-        { billingType: 'indirect', marker: 'E29', unit: 'F39', total: 'G39', otherUnit: 'D39' },
-    ])('fills the actual template for $billingType', async ({ billingType, marker, unit, total, otherUnit }) => {
-        repos.findOpportunity.mockResolvedValue({ account_id: 'account', billing_type: billingType });
-        const response = await endpoint()(request());
+        { billing: 'revenda', marker: 'E29', otherMarker: 'G29', unit: 'D39', total: 'E39', otherUnit: 'F39', otherTotal: 'G39' },
+        { billing: 'usuario_final', marker: 'G29', otherMarker: 'E29', unit: 'F39', total: 'G39', otherUnit: 'D39', otherTotal: 'E39' },
+    ])('fills the actual template for $billing', async ({ billing, marker, otherMarker, unit, total, otherUnit, otherTotal }) => {
+        const response = await endpoint()(request({ order_id: id, ingram_billing: billing }));
         expect(response.status).toBe(200);
         expect(response.headers.get('content-disposition')).toContain('Pedido_Ingram_bbbbbbbb.xlsx');
         expect(repos.listOrders).toHaveBeenCalledWith(tx, { id });
@@ -62,14 +64,38 @@ describe('formulário Ingram do Pedido', () => {
         expect(sheet.getCell('C11').value).toBe('bbbbbbbb');
         expect(sheet.getCell('E26').value).toBeNull();
         expect(sheet.getCell('B34').value).toBeNull();
+        expect(sheet.getCell('F18').value).toBe('CEP: 12345-000');
+        expect(sheet.getCell('F19').value).toBe('Estado: SP');
         expect(sheet.getCell(marker).value).toBe('X');
+        expect(sheet.getCell(otherMarker).value).toBeNull();
         expect(sheet.getCell('B39').value).toBe('SKU-1');
         expect(sheet.getCell('C39').value).toBe(3);
         expect(sheet.getCell(unit).value).toBe(123.45);
         expect(sheet.getCell(total).value).toBe(370.35);
         expect(sheet.getCell(`${total[0]}47`).result).toBe(2962.8);
         expect(sheet.getCell(otherUnit).value).toBeNull();
+        expect(sheet.getCell(otherTotal).value).toBeNull();
         expect(sheet.getCell('B46').value).toBe('SKU-8');
+    });
+
+    it('clears the sample values in every input area of the actual template', async () => {
+        setOrder(1);
+        const template = new ExcelJS.Workbook();
+        await template.xlsx.readFile(fileURLToPath(new URL('../assets/templates/FORMULÁRIO DE PEDIDOS HW Ingram.xlsx', import.meta.url)));
+        const before = template.getWorksheet('Pedido HW')!;
+        const response = await endpoint()(request({ order_id: id, ingram_billing: 'usuario_final' }));
+        const output = new ExcelJS.Workbook();
+        await output.xlsx.load(await response.arrayBuffer());
+        const after = output.getWorksheet('Pedido HW')!;
+        const addresses = [
+            'C9', 'C10', 'C11', ...Array.from({ length: 9 }, (_, i) => `C${14 + i}`),
+            'F18', 'F19', 'E26', 'E29', 'G29', 'B34',
+            ...Array.from({ length: 8 }, (_, i) => [...'BCDEFG'].map(column => `${column}${39 + i}`)).flat(),
+        ];
+        for (const address of addresses) {
+            const original = before.getCell(address).value;
+            if (original !== null) expect(after.getCell(address).value, address).not.toEqual(original);
+        }
     });
 
     it('refuses more than eight items with the template limit message', async () => {
@@ -88,7 +114,13 @@ describe('formulário Ingram do Pedido', () => {
     });
 
     it('rejects replacement items supplied by the client', async () => {
-        const response = await endpoint('admin')(request({ order_id: id, items: [] }));
+        const response = await endpoint('admin')(request({ order_id: id, ingram_billing: 'revenda', items: [] }));
+        expect(response.status).toBe(400);
+        expect(repos.listOrders).not.toHaveBeenCalled();
+    });
+
+    it('requires an explicit Ingram billing choice', async () => {
+        const response = await endpoint()(request({ order_id: id }));
         expect(response.status).toBe(400);
         expect(repos.listOrders).not.toHaveBeenCalled();
     });

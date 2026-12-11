@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { SettingsService } from './SettingsService';
 import { DealService } from './DealService';
 import { CrmApiError } from '../contracts/api-rpc';
+import type { IngramBilling } from '../contracts/order';
 import { ActorUnavailableError, withActor, type Actor } from '../db/actor';
 import { totalOrderItems } from '../domain/order';
 import { requireActorPermission } from '../lib/server-authorization';
@@ -77,7 +78,7 @@ async function loadTemplate() {
 export function createDistributorOrderService(deps: { runWithActor?: typeof withActor } = {}) {
     const runWithActor = deps.runWithActor ?? withActor;
     return {
-        async generate(actor: Actor, orderId: string) {
+        async generate(actor: Actor, orderId: string, billing: IngramBilling) {
             requireActorPermission(actor, 'orders:edit', { organizationId: actor.organizationId });
             let sources;
             try {
@@ -93,7 +94,7 @@ export function createDistributorOrderService(deps: { runWithActor?: typeof with
                     const opportunity = order.deal_id ? await findOpportunity(tx, order.deal_id) : undefined;
                     const account = opportunity?.account_id ? await findAccountById(tx, opportunity.account_id) : null;
                     const organization = await findOrganization(tx);
-                    return { order, products: validatedProducts, opportunity, account, organization };
+                    return { order, products: validatedProducts, account, organization };
                 });
             } catch (error) {
                 if (error instanceof ActorUnavailableError) throw new CrmApiError('CRM_UNAUTHENTICATED');
@@ -101,7 +102,7 @@ export function createDistributorOrderService(deps: { runWithActor?: typeof with
                 throw error;
             }
 
-            const { order, products, opportunity, account, organization } = sources;
+            const { order, products, account, organization } = sources;
             const { workbook, worksheet } = await loadTemplate();
             const contact = account?.contacts.find(person => person.is_primary) ?? account?.contacts[0];
             const street = [account?.street, account?.number].filter(Boolean).join(', ');
@@ -109,15 +110,16 @@ export function createDistributorOrderService(deps: { runWithActor?: typeof with
             const values = {
                 C9: organization.name, C10: organization.cnpj, C11: order.id.slice(0, 8),
                 C14: account?.name ?? order.customer_name, C15: account?.cnpj, C16: account?.ie,
-                C17: address, C18: account?.neighborhood, G18: account?.zip, C19: account?.city, G19: account?.state,
+                C17: address, C18: account?.neighborhood, F18: `CEP: ${account?.zip ?? ''}`,
+                C19: account?.city, F19: `Estado: ${account?.state ?? ''}`,
                 C20: contact?.name, C21: contact?.mobile_phone || contact?.landline_phone, C22: contact?.email,
                 E26: null, B34: null,
-                C29: opportunity?.billing_type === 'direct' ? 'X' : null,
-                E29: opportunity?.billing_type === 'indirect' ? 'X' : null,
+                E29: billing === 'revenda' ? 'X' : null,
+                G29: billing === 'usuario_final' ? 'X' : null,
             };
             for (const [cell, value] of Object.entries(values)) worksheet.getCell(cell).value = value ?? null;
 
-            const [unitColumn, totalColumn] = opportunity?.billing_type === 'indirect' ? ['F', 'G'] : ['D', 'E'];
+            const [unitColumn, totalColumn] = billing === 'revenda' ? ['D', 'E'] : ['F', 'G'];
             for (let index = 0; index < 8; index++) {
                 const row = 39 + index;
                 for (const column of ['B', 'C', 'D', 'E', 'F', 'G']) worksheet.getCell(`${column}${row}`).value = null;

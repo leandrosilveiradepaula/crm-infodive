@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { toast } from 'sonner';
-import { downloadIngramOrder, getInvoiceDownloadUrl } from '@/api-clients/sales';
+import { getInvoiceDownloadUrl } from '@/api-clients/sales';
 import { type OrderRecord, type OrderStatus } from '@/hooks/useSalesOrders';
 import { formatCurrency } from '@/utils/format';
 import {
@@ -27,6 +27,7 @@ import { FilterBar } from '@/components/layout/FilterBar';
 import { ThemeInput } from '@/components/ui/theme/ThemeComponents';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 import { InvoiceUploadModal } from '@/components/sales/InvoiceUploadModal';
+import { IngramOrderDialog } from '@/components/sales/IngramOrderDialog';
 import { OrderExpandedDetails } from '@/components/sales/OrderExpandedDetails';
 
 interface StatusVisualConfig {
@@ -88,6 +89,7 @@ export function OrdersTab({
     const [searchTerm, setSearchTerm] = useState('');
     const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
     const [uploadOrderId, setUploadOrderId] = useState<string | null>(null);
+    const [ingramOrderId, setIngramOrderId] = useState<string | null>(null);
 
     const filteredOrders = orders.filter((order) => {
         const matchesStatus =
@@ -109,14 +111,6 @@ export function OrdersTab({
             window.open(await getInvoiceDownloadUrl(orderId), '_blank', 'noopener');
         } catch (error) {
             toast.error(error instanceof Error ? error.message : 'Não foi possível abrir a nota fiscal.');
-        }
-    };
-
-    const downloadIngram = async (orderId: string) => {
-        try {
-            await downloadIngramOrder(orderId);
-        } catch (error) {
-            toast.error(error instanceof Error ? error.message : 'Não foi possível baixar o formulário Ingram.');
         }
     };
 
@@ -263,7 +257,7 @@ export function OrdersTab({
                                                         canEdit && {
                                                             label: 'Baixar formulário Ingram',
                                                             icon: FileDown,
-                                                            onAction: () => void downloadIngram(order.id),
+                                                            onAction: () => setIngramOrderId(order.id),
                                                         },
                                                         order.invoice_number !== null && {
                                                             label: 'Ver nota fiscal',
@@ -334,6 +328,7 @@ export function OrdersTab({
                 onOpenChange={(open) => { if (!open) setUploadOrderId(null); }}
                 onSuccess={onReload}
             />
+            {ingramOrderId && <IngramOrderDialog orderId={ingramOrderId} onClose={() => setIngramOrderId(null)} />}
         </div>
     );
 }

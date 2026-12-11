@@ -111,7 +111,7 @@ describe.skipIf(!pgDsn)('order lifecycle: transitions, manual orders, drafts and
         await ops.query("UPDATE deals SET stage = 'won', won_at = $2 WHERE id = $1", [deal, clock]);
         const order = await createOrder({ deal_id: deal });
         const ingram = createDistributorOrderService({ runWithActor: app.withActor });
-        const { buffer } = await ingram.generate(operations, order.id);
+        const { buffer } = await ingram.generate(operations, order.id, 'revenda');
         const workbook = new ExcelJS.Workbook();
         await workbook.xlsx.load(Uint8Array.from(buffer).buffer);
         const sheet = workbook.getWorksheet('Pedido HW')!;
@@ -119,8 +119,8 @@ describe.skipIf(!pgDsn)('order lifecycle: transitions, manual orders, drafts and
         expect(sheet.getCell('C14').value).toBe('Synthetic company');
         expect(sheet.getCell('B39').value).toBe('SYN-1');
         expect(sheet.getCell('D39').value).toBe(33.33);
-        await expect(ingram.generate(outsider, order.id)).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });
-        await expect(ingram.generate(seller, order.id)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        await expect(ingram.generate(outsider, order.id, 'revenda')).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });
+        await expect(ingram.generate(seller, order.id, 'revenda')).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
     });
 
     it('moves forward, stamping the dates and auditing each change', async () => {
