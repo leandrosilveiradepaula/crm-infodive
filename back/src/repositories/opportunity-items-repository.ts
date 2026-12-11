@@ -62,12 +62,12 @@ export async function addItems(tx: ActorTransaction, dealId: string, items: read
         const rows = items.slice(offset, offset + batchSize).map(({ item, sku, productId }) => {
             const values = dbValues(item);
             return sql`(${dealId}, ${values.parent_id}, ${values.distributor_id}, ${values.name}, ${values.quantity},
-                ${values.pricing_model}, ${values.is_optional}, ${values.is_bid}, ${values.cost_currency}, ${values.present_in_usd},
+                ${values.pricing_model}, ${values.is_optional}, ${values.category}, ${values.is_bid}, ${values.cost_currency}, ${values.present_in_usd},
                 ${values.cost}, ${values.usd_cost}, ${values.exchange_rate}, ${values.margin_bps}, ${values.explicit_price},
                 ${values.effective_cost}, ${values.unit_price}, ${sku ?? null}, ${productId ?? null})`;
         });
         const result = await tx.execute<OpportunityItemRow>(sql`INSERT INTO ${opportunityItems}
-            (deal_id, parent_id, distributor_id, name, quantity, pricing_model, is_optional, is_bid, cost_currency, present_in_usd,
+            (deal_id, parent_id, distributor_id, name, quantity, pricing_model, is_optional, category, is_bid, cost_currency, present_in_usd,
              cost, usd_cost, exchange_rate, margin_bps, explicit_price, effective_cost, unit_price, sku, product_id)
             VALUES ${sql.join(rows, sql`, `)} RETURNING *`);
         const batch = result.rows.map(project);

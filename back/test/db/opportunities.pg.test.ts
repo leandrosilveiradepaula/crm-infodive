@@ -199,7 +199,7 @@ describe.skipIf(!pgDsn)('opportunities: strict API, RLS parity, revision, audit 
             expect(removed).toMatchObject({ revision: 4, value_cents: 50_000, items: [{ id: child.id, parent_id: null }] });
         });
 
-        const quoteRow = { sku: '', name: '', quantity: '1', cost: '', margin: '', price: '', exchange_rate: '' };
+        const quoteRow = { sku: '', name: '', quantity: '1', cost: '', margin: '', price: '', exchange_rate: '', category: '' };
 
         it('imports valid rows in spreadsheet order, links the Product by SKU and reports the invalid ones', async () => {
             const deal = await create(seller);
@@ -212,22 +212,34 @@ describe.skipIf(!pgDsn)('opportunities: strict API, RLS parity, revision, audit 
             const report = await service.importItems(seller, deal.id, { revision: 1, rows: [
                 { ...quoteRow, line: 2, sku: 'syn-router', quantity: '2', cost: '400,00', margin: '20' },
                 { ...quoteRow, line: 3, name: 'Broken row', cost: 'a combinar', margin: '20' },
-                { ...quoteRow, line: 5, sku: 'SYN-Foreign', name: 'Loose item', price: '10' },
-                { ...quoteRow, line: 6, sku: 'SYN-NEW', price: '5' },
+                { ...quoteRow, line: 5, sku: 'SYN-Foreign', name: 'Loose item', price: '10', category: 'Software' },
+                { ...quoteRow, line: 6, sku: 'SYN-NEW', price: '5', category: 'hardware' },
+                { ...quoteRow, line: 7, name: 'No category', price: '5' },
             ] });
             expect(report.imported).toBe(3);
-            expect(report.rejected).toEqual([{ line: 3, reason: 'Custo unitário inválido.' }]);
+            expect(report.rejected).toEqual([{ line: 3, reason: 'Custo unitário inválido.' },
+                { line: 7, reason: 'Informe a categoria do Item: hardware, software ou serviços.' }]);
             expect(report.snapshot).toMatchObject({ revision: 2, value_cents: 101_500 });
-            expect(report.snapshot.items.map(row => [row.name, row.sku, row.product_id])).toEqual([
-                ['Synthetic catalog router', 'syn-router', product],
-                ['Loose item', 'SYN-Foreign', undefined],
-                ['SYN-NEW', 'SYN-NEW', undefined],
+            expect(report.snapshot.items.map(row => [row.name, row.sku, row.product_id, row.category])).toEqual([
+                ['Synthetic catalog router', 'syn-router', product, null],
+                ['Loose item', 'SYN-Foreign', undefined, 'software'],
+                ['SYN-NEW', 'SYN-NEW', undefined, 'hardware'],
             ]);
             expect((await ops.query('SELECT count(*)::int AS total FROM products WHERE organization_id = $1', [org])).rows[0].total).toBe(1);
             const audit = await fixtures.query("SELECT 1 FROM audit_events WHERE action = 'opportunity_item.created' AND \"after\"->>'deal_id' = $1", [deal.id]);
             expect(audit.rows).toHaveLength(3);
             await expect(ops.query('DELETE FROM products WHERE id = $1', [product]))
                 .rejects.toMatchObject({ code: expect.stringMatching(/^(23001|23503)$/) });
+        });
+
+        it('refuses an Item outside the catalog without a category, on add and on edit, before the database (Story 13.4)', async () => {
+            const deal = await create(seller);
+            await expect(service.mutateItems(seller, deal.id, { action: 'add', revision: 1, item: { ...item, category: null } }))
+                .rejects.toMatchObject({ code: 'CRM_VALIDATION' });
+            const added = await service.mutateItems(seller, deal.id, { action: 'add', revision: 1, item });
+            await expect(service.mutateItems(seller, deal.id, { action: 'edit', revision: added.revision, id: added.items[0].id,
+                item: { ...item, category: null } })).rejects.toMatchObject({ code: 'CRM_VALIDATION' });
+            expect(await service.listItems(seller, deal.id)).toMatchObject({ items: [{ category: 'hardware' }] });
         });
 
         it('refuses imports from other actors, stale revisions and closed opportunities without writing', async () => {

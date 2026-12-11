@@ -63,7 +63,7 @@ describe.skipIf(!pgDsn)('commission per Opportunity and per Order, with the rule
         dealId = deal.id;
         // 10.000 sale price over a 7.000 cost, twice: the pipeline case frozen by Story 1.3.
         await opportunities.mutateItems(seller, deal.id, { action: 'add', revision: deal.revision, item: {
-            name: 'Synthetic hardware', quantity: 2, pricing_model: 'one_time', is_optional: false, parent_id: null,
+            name: 'Synthetic hardware', quantity: 2, pricing_model: 'one_time', is_optional: false, category: 'hardware', parent_id: null,
             distributor_id: null, is_bid: false, is_usd: false, present_in_usd: false, cost_cents: 700_000,
             usd_cost_cents: null, exchange_rate: null, margin_bps: null, explicit_price_cents: 1_000_000,
         } });

@@ -37,7 +37,7 @@ describe.skipIf(!pgDsn)('public proposal link as crm_public (Story 7.3)', () => 
     async function draftProposal(company = 'Synthetic company', owner: Actor = seller) {
         const deal = await opportunities.create(owner, { title: 'Synthetic project', company });
         await opportunities.mutateItems(owner, deal.id, { action: 'add', revision: 1, item: {
-            name: `Server of ${company}`, quantity: 2, pricing_model: 'one_time', is_optional: false, parent_id: null,
+            name: `Server of ${company}`, quantity: 2, pricing_model: 'one_time', is_optional: false, category: 'hardware', parent_id: null,
             distributor_id: null, is_bid: false, is_usd: false, present_in_usd: false, cost_cents: 100_000,
             usd_cost_cents: null, exchange_rate: null, margin_bps: 2000, explicit_price_cents: null,
         } });
