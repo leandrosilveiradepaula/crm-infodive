@@ -42,11 +42,12 @@ describe.skipIf(!pgDsn)('delivery checklist: responsible, acceptance term, audit
         await ops.query(`INSERT INTO organizations(id,name,slug) VALUES ($1,'Synthetic delivery',$2)`, [id, id]);
         return id;
     }
-    /** A manual Order on an Opportunity owned by the seller. */
+    /** An Order on a won Opportunity of the seller; Operations only sees the Opportunity once it is won. */
     async function seedOrder() {
         const deal = randomUUID();
         await ops.query(`INSERT INTO deals (id, organization_id, owner_id, title, company) VALUES ($1,$2,$3,'QAPROJETO','QACLIENTE')`,
             [deal, seller.organizationId, seller.userId]);
+        await ops.query(`UPDATE deals SET stage='won', won_at=now() WHERE id=$1`, [deal]);
         const order = await app.withActor(admin, tx => orders.createManual(admin, tx, { deal_id: deal, distributor_id: null,
             billing_entity: 'infodive', items: [{ name: 'QASERVIDOR', sku: 'SYN-1', quantity: 3, unit_price_cents: 10_000, unit_cost_cents: 0 }] }));
         return order;
