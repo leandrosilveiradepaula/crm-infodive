@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Building2, Loader2, Save } from 'lucide-react';
 import Image from 'next/image';
+import type { AlertThresholds } from '@crm/back/contracts/alert-thresholds';
 import type { Organization, OrganizationSettingsInput } from '@crm/back/contracts/organization';
 import { getOrganization, getOrganizationLogo, saveOrgSettings, uploadOrganizationLogo } from '@/api-clients/settings';
 import { organizationBrandDefaults } from '@/design-system/domain-visual-defaults';
@@ -17,6 +18,14 @@ const identityFields = [
     ['cnpj', 'CNPJ'], ['ie', 'Inscrição estadual'], ['zip', 'CEP'], ['street', 'Logradouro'],
     ['number', 'Número'], ['complement', 'Complemento'], ['neighborhood', 'Bairro'], ['city', 'Cidade'], ['state', 'UF'],
 ] as const;
+
+const alertFields = [
+    ["order_invoice_alert_days", "Pedido aguardando nota fiscal"],
+    ["order_invoice_high_alert_days", "Pedido aguardando nota fiscal com alerta alto"],
+    ["order_delivery_alert_days", "Nota emitida sem entrega"],
+    ["order_inactivity_alert_days", "Pedido sem movimento"],
+    ["opportunity_stagnation_days", "Oportunidade parada na mesma etapa"],
+] as const satisfies ReadonlyArray<readonly [keyof AlertThresholds, string]>;
 
 function editableFields(organization: Organization): OrganizationSettingsInput {
     const { id, updated_at, ...fields } = organization;
@@ -153,6 +162,17 @@ export function OrganizationSettings() {
                         onChange={(event) => setForm({ ...form, [key]: event.target.value })} />
                 </div>)}
             </div>
+            <fieldset className="space-y-3">
+                <legend className="text-body-ui font-semibold">Prazos de alerta em dias</legend>
+                <div className="grid grid-cols-1 gap-[var(--ds-card-gap)] md:grid-cols-2">
+                    {alertFields.map(([key, label]) => <div key={key} className="space-y-2">
+                        <Label htmlFor={`organization-${key}`}>{label}</Label>
+                        <Input id={`organization-${key}`} type="number" min={1} max={365} step={1} required
+                            value={Number.isNaN(form[key]) ? "" : form[key]}
+                            onChange={(event) => setForm({ ...form, [key]: event.target.valueAsNumber })} />
+                    </div>)}
+                </div>
+            </fieldset>
         </fieldset>
         <div className="flex justify-end">
             <Button type="submit" disabled={saving || uploading}>

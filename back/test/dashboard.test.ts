@@ -35,7 +35,7 @@ describe('dashboard aggregates', () => {
     it('combines catalog products and returns only the five highest recorded revenues', () => {
         const items = Array.from({ length: 7 }, (_, index) => ({
             id: String(index), productId: String(index), dealId: deal.id, name: 'Produto sintético',
-            quantity: 2, unitPriceCents: index + 1, currency: 'BRL' as const, exchangeRate: null,
+            quantity: 2, unitPriceCents: index + 1, pricingModel: 'one_time', currency: 'BRL' as const, exchangeRate: null,
         }));
         const result = summarizeDashboardCommercial([{ ...deal, stage: 'won' }],
             [...items, { ...items[0], id: 'repeat', quantity: 20 }], [], now());
@@ -44,9 +44,15 @@ describe('dashboard aggregates', () => {
         ]);
     });
 
+    it('counts a monthly product as 12 months in its revenue (Story 6.8)', () => {
+        const monthly = { id: 'm', productId: 'support', dealId: 'd', name: 'Suporte sintético', quantity: 1, unitPriceCents: 10_000,
+            pricingModel: 'monthly', exchangeRate: null, currency: 'BRL' as const };
+        expect(summarizeDashboardCommercial([], [monthly], [], now()).products).toMatchObject([{ id: 'support', revenue_cents: 120_000 }]);
+    });
+
     it('ranks the same product separately in BRL and USD using the recorded item rate', () => {
         const product = { id: 'brl-item', productId: 'product', dealId: 'brl-deal', name: 'Produto sintético',
-            quantity: 2, unitPriceCents: 1000, exchangeRate: null, currency: 'BRL' as const };
+            quantity: 2, unitPriceCents: 1000, pricingModel: 'one_time', exchangeRate: null, currency: 'BRL' as const };
         const usd = { ...product, id: 'usd-item', dealId: 'usd-deal', currency: 'USD' as const, exchangeRate: '5.00' };
         const products = [product, { ...product, id: 'brl-repeat' }, usd];
         expect(summarizeDashboardCommercial([], products, [], now())).toMatchObject({

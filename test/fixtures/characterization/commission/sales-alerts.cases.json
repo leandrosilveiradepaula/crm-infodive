@@ -225,7 +225,7 @@
       ]
     },
     {
-      "name": "partial-installment-past-due-currently-not-alerted",
+      "name": "partial-installment-past-due-alerts",
       "order": {
         "id": "10000000-0000-4000-8000-000000000011",
         "status": "entregue",
@@ -238,7 +238,18 @@
         "customerName": "Conta Sintética K",
         "dealTitle": "Oportunidade Sintética 11"
       },
-      "expectedAlerts": []
+      "expectedAlerts": [
+        {
+          "id": "overdue-10000000-0000-4000-8000-000000000011",
+          "orderId": "10000000-0000-4000-8000-000000000011",
+          "customer": "Conta Sintética K",
+          "title": "Oportunidade Sintética 11",
+          "type": "pagamento_atrasado",
+          "severity": "high",
+          "message": "Parcela vencida com a Infodive. Realize a cobrança direta ou verifique o extrato.",
+          "days": 0
+        }
+      ]
     },
     {
       "name": "paid-past-due-and-future-pending-or-overdue-do-not-alert",

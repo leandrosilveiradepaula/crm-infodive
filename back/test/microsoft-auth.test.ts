@@ -209,7 +209,7 @@ describe('Better Auth Microsoft HTTP flow with mocked Entra provider (Story 4.1)
 
     function setupHarness(options: {
         resolveActor?: (identity: ActorIdentity) => Promise<Actor>;
-        rateLimitCounter?: (scope: 'login' | 'proposal_link' | 'signature', keyHash: string) => Promise<boolean>;
+        rateLimitCounter?: (scope: 'login', keyHash: string) => Promise<boolean>;
     } = {}) {
         const memoryDb: Record<string, Array<Record<string, unknown>>> = {
             user: [],

@@ -99,7 +99,6 @@ const optionalUuidSchema = (varName: string) =>
  * presentes até as histórias que as consomem. Variáveis de IA não fazem parte do contrato.
  */
 export const structuralSeedOptionalEnvSchema = z.object({
-    DATABASE_URL_PUBLIC: optionalPostgresUrlSchema('DATABASE_URL_PUBLIC'),
     DATABASE_URL_MIGRATOR: optionalPostgresUrlSchema('DATABASE_URL_MIGRATOR'),
     DATABASE_URL_OPS: optionalPostgresUrlSchema('DATABASE_URL_OPS'),
     DATABASE_URL_BACKUP: optionalPostgresUrlSchema('DATABASE_URL_BACKUP'),
@@ -131,11 +130,6 @@ export const requestProtectionEnvSchema = z.object({
     CRM_REQUEST_HASH_SECRET: z.string({ error: 'CRM_REQUEST_HASH_SECRET é obrigatória.' })
         .trim().min(32, 'CRM_REQUEST_HASH_SECRET deve ter pelo menos 32 caracteres.'),
     CRM_TRUSTED_PROXY: z.enum(['none', 'vercel']).default('none'),
-});
-
-/** AD-12: the public link has its own role and never falls back to DATABASE_URL. */
-export const publicLinkEnvSchema = z.object({
-    DATABASE_URL_PUBLIC: requiredPostgresUrlSchema('DATABASE_URL_PUBLIC'),
 });
 
 export const migratorEnvSchema = z.object({
@@ -193,7 +187,6 @@ export const storageEnvSchema = z.object({
 export const bootstrapRolesEnvSchema = z.object({
     CRM_MIGRATOR_PASSWORD: requiredPasswordSchema('CRM_MIGRATOR_PASSWORD'),
     CRM_APP_PASSWORD: requiredPasswordSchema('CRM_APP_PASSWORD'),
-    CRM_PUBLIC_PASSWORD: requiredPasswordSchema('CRM_PUBLIC_PASSWORD'),
     CRM_OPS_PASSWORD: requiredPasswordSchema('CRM_OPS_PASSWORD'),
     CRM_BACKUP_PASSWORD: requiredPasswordSchema('CRM_BACKUP_PASSWORD'),
 });
@@ -235,7 +228,6 @@ export type MicrosoftAuthEnv = z.infer<typeof microsoftAuthEnvSchema>;
 
 export const STRUCTURAL_SEED_ENV_KEYS = [
     'DATABASE_URL',
-    'DATABASE_URL_PUBLIC',
     'DATABASE_URL_MIGRATOR',
     'DATABASE_URL_OPS',
     'DATABASE_URL_BACKUP',
@@ -316,10 +308,6 @@ export function parseStorageEnv(
 
 export function parseRequestProtectionEnv(rawEnv: Record<string, string | undefined> = process.env) {
     return parseWithSchema('request-protection', requestProtectionEnvSchema, rawEnv);
-}
-
-export function parsePublicLinkEnv(rawEnv: Record<string, string | undefined> = process.env) {
-    return parseWithSchema('public-link', publicLinkEnvSchema, rawEnv);
 }
 
 export function parseBootstrapRolesEnv(
