@@ -3,7 +3,6 @@ import { CrmApiError } from '@crm/back/contracts/api-rpc';
 
 const mocked = vi.hoisted(() => ({
   requirePermission: vi.fn(),
-  requireAuditedAdminAction: vi.fn(),
   requireSessionContext: vi.fn(),
   requireRequestActor: vi.fn(),
   withActor: vi.fn(),
@@ -18,7 +17,6 @@ const mocked = vi.hoisted(() => ({
 }));
 
 vi.mock('@crm/back/lib/server-authorization',()=>({requirePermission:mocked.requirePermission}));
-vi.mock('@crm/back/lib/admin-audit',()=>({requireAuditedAdminAction:mocked.requireAuditedAdminAction}));
 vi.mock('@crm/back/lib/auth-server',()=>({requireSessionContext:mocked.requireSessionContext}));
 vi.mock('@crm/back/lib/request-actor',()=>({requireRequestActor:mocked.requireRequestActor}));
 vi.mock('@crm/back/db/actor',()=>({withActor:mocked.withActor}));
@@ -41,7 +39,6 @@ describe('direct Server Action RBAC, not UI hiding',()=>{
   beforeEach(()=>{
     vi.resetAllMocks();
     mocked.requirePermission.mockRejectedValue(new Error('Forbidden: server-side permission required'));
-    mocked.requireAuditedAdminAction.mockRejectedValue(new Error('Forbidden: server-side permission required'));
     mocked.requireSessionContext.mockRejectedValue(new Error('Unauthorized'));
     mocked.requireRequestActor.mockRejectedValue(new CrmApiError('CRM_UNAUTHENTICATED'));
   });
@@ -82,7 +79,6 @@ describe('direct Server Action RBAC, not UI hiding',()=>{
     mocked.userService.updateMyProfile.mockResolvedValue({success:true});
     await expect(settings.updateMyProfile({full_name:'Example'})).resolves.toMatchObject({success:true});
     expect(mocked.userService.updateMyProfile).toHaveBeenCalledWith(ID,ORG,{full_name:'Example'});
-    expect(mocked.requireAuditedAdminAction).not.toHaveBeenCalled();
   });
 
   it('denies /api/auth/me on revoked session rather than returning 200',async ()=>{

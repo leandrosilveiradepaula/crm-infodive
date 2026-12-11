@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
-import { ACCEPTANCE_CHECKLIST, type AcceptanceChecklistKey } from '@crm/back/contracts/acceptance-term';
-import { EMPTY_DELIVERY_CHECKLIST, type DeliveryChecklist, type DeliveryDetails } from '@crm/back/contracts/handover';
+import { type DeliveryChecks, type DeliveryChecklist, type DeliveryDetails } from '@crm/back/contracts/handover';
 import {
     createDeliveryChecklist, downloadAcceptanceTerm, getDeliveryChecklist, issueAcceptanceTerm, updateDeliveryChecklist,
 } from '@/api-clients/delivery';
@@ -14,14 +13,13 @@ import { NativeSelect } from '@/components/ui/native-select';
 export type DeliveryPermissions = { read: boolean; create: boolean; edit: boolean };
 
 const STATUS_LABELS = { pending: 'Pendente', in_progress: 'Em andamento', completed: 'Concluído' };
-const STEPS = Object.keys(ACCEPTANCE_CHECKLIST) as AcceptanceChecklistKey[];
 const failureMessage = (error: unknown) => error instanceof Error ? error.message : 'Não foi possível acessar o checklist.';
 
 export function DeliveryChecklistSection({ orderId, permissions }: { orderId: string; permissions: DeliveryPermissions }) {
     const id = useId();
     const [details, setDetails] = useState<DeliveryDetails>();
     const [responsible, setResponsible] = useState('');
-    const [steps, setSteps] = useState(EMPTY_DELIVERY_CHECKLIST);
+    const [steps, setSteps] = useState<DeliveryChecks>({});
     const [failure, setFailure] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [reload, setReload] = useState(0);
@@ -32,14 +30,14 @@ export function DeliveryChecklistSection({ orderId, permissions }: { orderId: st
             if (!active) return;
             setDetails(data);
             setResponsible(data.checklist?.responsible_id ?? '');
-            setSteps(data.checklist?.checklist ?? EMPTY_DELIVERY_CHECKLIST);
+            setSteps(data.checklist?.checklist ?? {});
         }, error => { if (active) setFailure(failureMessage(error)); });
         return () => { active = false; };
     }, [orderId, reload]);
 
     const checklist = details?.checklist;
     const canWrite = checklist ? permissions.edit : permissions.create;
-    const changed = !!checklist && (responsible !== checklist.responsible_id || STEPS.some(key => steps[key] !== checklist.checklist[key]));
+    const changed = !!checklist && (responsible !== checklist.responsible_id || checklist.steps.some(({ key }) => steps[key] !== checklist.checklist[key]));
 
     async function run(action: () => Promise<DeliveryChecklist | void>) {
         if (!details) return;
@@ -92,11 +90,11 @@ export function DeliveryChecklistSection({ orderId, permissions }: { orderId: st
                         <>
                             <p className="ds-type-body">{STATUS_LABELS[checklist.status]}{!canWrite && ` · ${checklist.responsible_name}`}</p>
                             <div className="space-y-2">
-                                {STEPS.map(key => (
+                                {checklist.steps.map(({ key, label }) => (
                                     <div key={key} className="flex items-center gap-2">
                                         <Checkbox id={id + key} checked={steps[key]} disabled={!canWrite || busy}
                                             onCheckedChange={value => setSteps(previous => ({ ...previous, [key]: value === true }))} />
-                                        <Label htmlFor={id + key}>{ACCEPTANCE_CHECKLIST[key]}</Label>
+                                        <Label htmlFor={id + key}>{label}</Label>
                                     </div>
                                 ))}
                             </div>

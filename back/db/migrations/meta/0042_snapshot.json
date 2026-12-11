@@ -1,6 +1,6 @@
 {
-  "id": "a4817a7e-b675-412f-ae31-ca6d327892c7",
-  "prevId": "0840f498-5171-4874-968c-1b769bafa779",
+  "id": "0e760c6d-d022-4839-bf25-78fb404b14a5",
+  "prevId": "24e5b3f4-af0d-45c4-a835-c6b66615e8cf",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3437,6 +3437,109 @@
       },
       "isRLSEnabled": false
     },
+    "public.delivery_checklist_templates": {
+      "name": "delivery_checklist_templates",
+      "schema": "",
+      "columns": {
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "NULLIF(current_setting('app.organization_id', true), '')::uuid"
+        },
+        "sale_type": {
+          "name": "sale_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "labels": {
+          "name": "labels",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "delivery_checklist_templates_organization_id_organizations_id_fk": {
+          "name": "delivery_checklist_templates_organization_id_organizations_id_fk",
+          "tableFrom": "delivery_checklist_templates",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "delivery_checklist_templates_organization_id_sale_type_pk": {
+          "name": "delivery_checklist_templates_organization_id_sale_type_pk",
+          "columns": [
+            "organization_id",
+            "sale_type"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {
+        "delivery_checklist_templates_read": {
+          "name": "delivery_checklist_templates_read",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"delivery_checklist_templates\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('admin', 'operacoes'))"
+        },
+        "delivery_checklist_templates_insert": {
+          "name": "delivery_checklist_templates_insert",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "crm_app"
+          ],
+          "withCheck": "\"delivery_checklist_templates\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n        AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin')"
+        },
+        "delivery_checklist_templates_update": {
+          "name": "delivery_checklist_templates_update",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"delivery_checklist_templates\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n        AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin')",
+          "withCheck": "\"delivery_checklist_templates\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n        AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin')"
+        }
+      },
+      "checkConstraints": {
+        "delivery_checklist_templates_type_check": {
+          "name": "delivery_checklist_templates_type_check",
+          "value": "\"delivery_checklist_templates\".\"sale_type\" IN ('hardware', 'software', 'services')"
+        },
+        "delivery_checklist_templates_labels_check": {
+          "name": "delivery_checklist_templates_labels_check",
+          "value": "cardinality(\"delivery_checklist_templates\".\"labels\") BETWEEN 1 AND 30"
+        },
+        "delivery_checklist_templates_revision_check": {
+          "name": "delivery_checklist_templates_revision_check",
+          "value": "\"delivery_checklist_templates\".\"revision\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.delivery_checklists": {
       "name": "delivery_checklists",
       "schema": "",
@@ -3472,6 +3575,12 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true
+        },
+        "steps": {
+          "name": "steps",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "status": {
           "name": "status",
@@ -5077,6 +5186,41 @@
           "primaryKey": false,
           "notNull": false
         },
+        "order_invoice_alert_days": {
+          "name": "order_invoice_alert_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 3
+        },
+        "order_invoice_high_alert_days": {
+          "name": "order_invoice_high_alert_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 7
+        },
+        "order_delivery_alert_days": {
+          "name": "order_delivery_alert_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 5
+        },
+        "order_inactivity_alert_days": {
+          "name": "order_inactivity_alert_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 10
+        },
+        "opportunity_stagnation_days": {
+          "name": "opportunity_stagnation_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 14
+        },
         "revision": {
           "name": "revision",
           "type": "integer",
@@ -5150,6 +5294,30 @@
         "organizations_name_not_blank": {
           "name": "organizations_name_not_blank",
           "value": "length(btrim(\"organizations\".\"name\")) BETWEEN 1 AND 200"
+        },
+        "organizations_order_invoice_alert_days_check": {
+          "name": "organizations_order_invoice_alert_days_check",
+          "value": "\"organizations\".\"order_invoice_alert_days\" BETWEEN 1 AND 365"
+        },
+        "organizations_order_invoice_high_alert_days_check": {
+          "name": "organizations_order_invoice_high_alert_days_check",
+          "value": "\"organizations\".\"order_invoice_high_alert_days\" BETWEEN 1 AND 365"
+        },
+        "organizations_order_delivery_alert_days_check": {
+          "name": "organizations_order_delivery_alert_days_check",
+          "value": "\"organizations\".\"order_delivery_alert_days\" BETWEEN 1 AND 365"
+        },
+        "organizations_order_inactivity_alert_days_check": {
+          "name": "organizations_order_inactivity_alert_days_check",
+          "value": "\"organizations\".\"order_inactivity_alert_days\" BETWEEN 1 AND 365"
+        },
+        "organizations_opportunity_stagnation_days_check": {
+          "name": "organizations_opportunity_stagnation_days_check",
+          "value": "\"organizations\".\"opportunity_stagnation_days\" BETWEEN 1 AND 365"
+        },
+        "organizations_invoice_alert_order_check": {
+          "name": "organizations_invoice_alert_order_check",
+          "value": "\"organizations\".\"order_invoice_high_alert_days\" >= \"organizations\".\"order_invoice_alert_days\""
         },
         "organizations_revision_check": {
           "name": "organizations_revision_check",
