@@ -376,4 +376,3 @@ describe('ThemeProvider', () => {
         errorSpy.mockRestore();
     });
 });
-
