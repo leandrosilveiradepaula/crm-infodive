@@ -3,6 +3,8 @@ import type { Contract } from '../types/contract';
 import { commercialRpcError } from '../lib/commercial-rpc-errors';
 
 export class ContractServiceError extends Error {}
+/** Only confirmed input/scope denials map to an unavailable record (404). */
+export class ContractNotFoundError extends ContractServiceError {}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HASH = /^[a-f0-9]{64}$/;
@@ -100,12 +102,18 @@ export class ContractService {
     }
 
     static async getContract(userId: string, organizationId: string, id: string) {
-        if (!isUuid(id)) throw new ContractServiceError('Contrato inválido.');
+        if (!isUuid(id)) throw new ContractNotFoundError('Contrato inválido.');
         const canonicalId = id.toLowerCase();
         const { data, error } = await createAdminClient().rpc('crm_read_contracts',
             {p_org:organizationId,p_actor:userId,p_id:canonicalId});
-        if (error || data?.success!==true || data.contract?.id!==canonicalId) {
-            throw new ContractServiceError(commercialRpcError(error,'Contrato não encontrado ou acesso negado.'));
+        if (error) {
+            if (error.message === 'CRM_CONTRACT_DENIED' || error.message === 'CRM_ACTOR_DENIED') {
+                throw new ContractNotFoundError(commercialRpcError(error,'Contrato não encontrado ou acesso negado.'));
+            }
+            throw new ContractServiceError('Não foi possível abrir o contrato.');
+        }
+        if (data?.success!==true || data.contract?.id!==canonicalId) {
+            throw new ContractServiceError('Resposta de contrato inválida.');
         }
         return mapContract(data.contract,organizationId,true);
     }

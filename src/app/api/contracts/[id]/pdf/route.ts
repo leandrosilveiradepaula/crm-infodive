@@ -1,9 +1,9 @@
-import { observeApi } from '@/lib/operational-telemetry';
+import { observeApi } from '../../../../../lib/operational-telemetry';
 import React from 'react';
 import { NextResponse } from 'next/server';
 import { renderToBuffer } from '@react-pdf/renderer';
 import { requireSessionContext } from '@/lib/auth-server';
-import { ContractService } from '@/services/ContractService';
+import { ContractService, ContractNotFoundError } from '../../../../../services/ContractService';
 import { ContractPdfDocument } from '@/components/contracts/ContractPdfDocument';
 
 export const dynamic='force-dynamic';
@@ -15,8 +15,15 @@ async function handleGET(_request:Request,{params}:{params:Promise<{id:string}>}
     try{
         const {id}=await params;
         contract=await ContractService.getContract(ctx.userId,ctx.organizationId,id);
-    }catch{return NextResponse.json({error:'Contrato indisponível.'},{status:404});}
-    if(!contract.content_json?.text?.trim()||contract.content_json.text.length>100000)
+    }catch(error){
+        // Only a confirmed input/scope denial is a missing contract.
+        // Transport, RPC and malformed projection failures remain server errors.
+        if(error instanceof ContractNotFoundError)
+            return NextResponse.json({error:'Contrato indisponível.'},{status:404});
+        return NextResponse.json({error:'Não foi possível carregar o contrato.'},{status:502});
+    }
+    const text=contract.content_json?.text;
+    if(typeof text!=='string'||!text.trim()||text.length>100000)
         return NextResponse.json({error:'O contrato não possui texto válido para exportação.'},{status:409});
     if(contract.acceptance&&!contract.acceptance.matchesDocument)
         return NextResponse.json({error:'O comprovante precisa ser reconciliado.'},{status:409});
