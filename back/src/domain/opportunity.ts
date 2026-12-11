@@ -100,4 +100,3 @@ export function cloneOpportunityValues(source: ClonableOpportunity) {
         expected_close_date: source.expected_close_date, is_new_client: source.is_new_client,
     };
 }
-
