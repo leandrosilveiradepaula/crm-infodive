@@ -173,8 +173,8 @@ export function createOrdersService(deps: { runWithActor?: typeof withActor; now
             if (!isCommissionEligible(row.installments)) {
                 throw new CrmApiError('CRM_INVALID_STATE', 'A comissão fica elegível quando a primeira Parcela do Pedido é paga pelo cliente.');
             }
-            if (!isCommissionPayable(row, row.installments)) {
-                throw new CrmApiError('CRM_INVALID_STATE', row.billing_entity === 'distributor'
+            if (!isCommissionPayable(order, row.installments)) {
+                throw new CrmApiError('CRM_INVALID_STATE', order.billing_entity === 'distributor'
                     ? `A comissão só é paga depois que o Distribuidor paga a Infodive. Situação atual: "${ORDER_STATUS_LABELS[order.status]}".`
                     : `A comissão só é paga depois que o cliente paga o Pedido. Situação atual: "${ORDER_STATUS_LABELS[order.status]}".`);
             }
