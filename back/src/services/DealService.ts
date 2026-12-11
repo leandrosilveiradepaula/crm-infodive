@@ -10,7 +10,7 @@ import { logOperationalError } from '../lib/operational-telemetry';
 import { z } from 'zod';
 import { CrmApiError } from '../contracts/api-rpc';
 import { opportunityItemMutationSchema, type OpportunityItemsSnapshot } from '../contracts/opportunity-item';
-import { priceOpportunityItem, resolvePurchasedItemIds, totalOpportunityItems } from '../domain/opportunity-item';
+import { countedOpportunityItems, priceOpportunityItem, resolvePurchasedItemIds, totalOpportunityItems } from '../domain/opportunity-item';
 import { quoteItemImportSchema, type QuoteItemImportReport } from '../contracts/quote-item-import';
 import { prepareQuoteItem } from '../domain/quote-item-import';
 import { findCatalogProductsBySku } from '../repositories/catalog-repository';
@@ -257,7 +257,7 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
             const evidence = evidenceFileId ? await findStoredFileById(tx, evidenceFileId) : null;
             // Read under the actor's RLS, so it is of the same Organization.
             const signedProposal = evidenceProposalId ? await findProposal(tx, evidenceProposalId) ?? null : null;
-            const missing = missingClosingRequirements(id, evidence, items.length, signedProposal);
+            const missing = missingClosingRequirements(id, evidence, countedOpportunityItems(items).length, signedProposal, items.length);
             if (missing.length) throw new CrmApiError('CRM_VALIDATION', 'Para ganhar a Oportunidade falta: ' + missing.join('; ') + '.');
             const closingOrders = buildClosingOrders(items, billingType);
 

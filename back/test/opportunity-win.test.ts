@@ -64,6 +64,13 @@ describe('closing orders (Story 6.5)', () => {
         });
     });
 
+    it('asks to mark a bought optional Item when the only Items are optional and none was bought', () => {
+        const evidence = { entity_type: 'deal', entity_id: ID, status: 'active', category: 'ordem_compra' };
+        expect(missingClosingRequirements(ID, evidence, 0, null, 2)).toEqual(['marcar ao menos um Item opcional comprado']);
+        expect(missingClosingRequirements(ID, evidence, 0, null, 0)).toEqual(['cadastrar ao menos um Item']);
+        expect(missingClosingRequirements(ID, evidence, 1, null, 2)).toEqual([]);
+    });
+
     it('refuses a total above the stored limit', () => {
         expect(() => buildClosingOrders([{ id: 'a', parent_id: null, is_optional: false, purchased: false, pricing_model: 'one_time', distributor_id: null, quantity: 100_000, unit_price_cents: 99_999_999_999 }], 'direct'))
             .toThrow('excede o limite');

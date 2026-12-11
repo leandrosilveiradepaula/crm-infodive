@@ -58,13 +58,14 @@ export function isSignedProposalEvidence(dealId: string, proposal: SignedProposa
 }
 
 export function missingClosingRequirements(dealId: string, evidence: EvidenceCandidate | null, itemCount: number,
-    signedProposal: SignedProposalCandidate | null = null): string[] {
+    signedProposal: SignedProposalCandidate | null = null, registeredItemCount = itemCount): string[] {
     const missing: string[] = [];
     const validFile = evidence?.entity_type === 'deal' && evidence.entity_id === dealId && evidence.status === 'active'
         && CLOSING_EVIDENCE_CATEGORIES.some(category => category.id === evidence.category);
     if (!validFile && !isSignedProposalEvidence(dealId, signedProposal)) {
         missing.push('anexar a Evidência de fechamento (' + CLOSING_EVIDENCE_CATEGORIES.map(category => category.label).join(', ') + ')');
     }
-    if (itemCount === 0) missing.push('cadastrar ao menos um Item');
+    // Items that exist but do not count: only optional ones, none of them marked as bought.
+    if (itemCount === 0) missing.push(registeredItemCount > 0 ? 'marcar ao menos um Item opcional comprado' : 'cadastrar ao menos um Item');
     return missing;
 }
