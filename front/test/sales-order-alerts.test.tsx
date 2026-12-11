@@ -22,7 +22,7 @@ const order: OrderRecord = {
 };
 
 function renderOrders(orders: OrderRecord[], canEdit = true, onStatusUpdate = vi.fn()) {
-    render(<OrdersTab orders={orders} canEdit={canEdit} onStatusUpdate={onStatusUpdate} onInstallmentUpdate={vi.fn()} onReload={vi.fn()} />);
+    render(<OrdersTab orders={orders} canEdit={canEdit} onStatusUpdate={onStatusUpdate} canEditInstallments={canEdit} onReload={vi.fn()} />);
     return onStatusUpdate;
 }
 

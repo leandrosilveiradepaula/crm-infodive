@@ -12,7 +12,7 @@ import { CommissionsTab } from './tabs/CommissionsTab';
 import { Activity, LayoutDashboard, Package, CreditCard, Coins } from 'lucide-react';
 
 export default function SalesList({ initialTab = 'dashboard' }: { initialTab?: 'dashboard' | 'orders' }) {
-    const { fetchSalesOrders, updateOrderStatus, updateInstallment, loading, readError } = useSalesOrders();
+    const { fetchSalesOrders, updateOrderStatus, loading, readError } = useSalesOrders();
     const { can } = usePermissions();
     const [orders, setOrders] = useState<OrderRecord[]>([]);
     const [activeTab, setActiveTab] = useState<string>(initialTab);
@@ -41,10 +41,6 @@ export default function SalesList({ initialTab = 'dashboard' }: { initialTab?: '
         } else {
             await loadOrders();
         }
-    };
-
-    const handleInstallmentUpdate = async (id: string, status: string) => {
-        return await updateInstallment(id, status);
     };
 
     const navigateToOrders = (filter?: string) => {
@@ -102,7 +98,7 @@ export default function SalesList({ initialTab = 'dashboard' }: { initialTab?: '
                     orders={orders}
                     canEdit={can('orders:edit')}
                     onStatusUpdate={handleStatusUpdate}
-                    onInstallmentUpdate={handleInstallmentUpdate}
+                    canEditInstallments={can('installments:edit')}
                     onReload={loadOrders}
                     initialFilter={ordersFilter}
                 />
@@ -111,7 +107,8 @@ export default function SalesList({ initialTab = 'dashboard' }: { initialTab?: '
             <TabsContent value="installments">
                 <InstallmentsTab 
                     orders={orders}
-                    onUpdateStatus={handleInstallmentUpdate}
+                    canEdit={can('installments:edit')}
+                    onReload={loadOrders}
                 />
             </TabsContent>
 

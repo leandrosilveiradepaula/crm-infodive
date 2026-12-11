@@ -3,6 +3,10 @@
 import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import React from 'react';
 import type { OrderRecord } from '@/hooks/useSalesOrders';
+import type { OrderInstallmentRecord } from '@crm/back/contracts/order';
+import { registerInstallmentPayment } from '@/api-clients/sales';
+import { InstallmentPaymentDialog } from '@/components/sales/InstallmentPaymentDialog';
+import { reverseInstallment } from '@/components/sales/reverse-installment';
 import { formatCurrency } from '@/utils/format';
 import { toast } from 'sonner';
 import {
@@ -29,23 +33,25 @@ import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 import { FilterBar } from '@/components/layout/FilterBar';
 import { ThemeInput } from '@/components/ui/theme/ThemeComponents';
 
-interface InstallmentItem {
-    id: string;
+interface InstallmentItem extends OrderInstallmentRecord {
     amount: number;
-    due_date: string;
-    status: string;
     orderId: string;
+    /** A paid commission closes the Order to reversals. */
+    reversible: boolean;
     customerName: string;
     dealTitle?: string;
 }
 
 interface InstallmentsTabProps {
     orders: OrderRecord[];
-    onUpdateStatus: (installmentId: string, status: string) => Promise<boolean>;
+    canEdit: boolean;
+    onReload: () => Promise<void>;
 }
 
-export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps) {
+export function InstallmentsTab({ orders, canEdit, onReload }: InstallmentsTabProps) {
     const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
+    const [payingId, setPayingId] = React.useState<string | null>(null);
+    const [paying, setPaying] = React.useState(false);
     const [filter, setFilter] = React.useState<'all' | 'pending' | 'paid' | 'overdue'>('all');
     const [searchTerm, setSearchTerm] = React.useState('');
 
@@ -56,6 +62,7 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
             ...i,
             amount: i.amount_cents / 100,
             orderId: o.id,
+            reversible: o.status !== 'comissao_paga',
             customerName: o.deal?.customer?.name || 'Cliente Desconhecido',
             dealTitle: o.deal?.title
         }))), [orders]);
@@ -67,7 +74,7 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
 
             const matchesFilter =
                 filter === 'all' ||
-                (filter === 'pending' && i.status === 'pending') ||
+                (filter === 'pending' && i.status !== 'paid') ||
                 (filter === 'paid' && i.status === 'paid') ||
                 (filter === 'overdue' && isOverdue);
 
@@ -79,7 +86,7 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
     }, [allInstallments, filter, searchTerm]);
 
     const selectedInstallments = allInstallments.filter(i => selectedIds.includes(i.id));
-    const totalSelectedValue = selectedInstallments.reduce((sum, i) => sum + i.amount, 0);
+    const totalSelectedValue = selectedInstallments.reduce((sum, i) => sum + i.balance_cents, 0) / 100;
 
     const toggleSelect = (id: string) => {
         setSelectedIds(prev => prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]);
@@ -95,20 +102,26 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
     };
 
     const handleBatchPay = async () => {
-        if (selectedIds.length === 0) return;
-        const toastId = toast.loading(`Processando ${selectedIds.length} pagamentos...`);
-        try {
-            await Promise.all(selectedIds.map(id => onUpdateStatus(id, 'paid')));
-            toast.success('Pagamentos processados com sucesso!', { id: toastId });
-            setSelectedIds([]);
-        } catch {
-            toast.error('Erro ao processar pagamentos em lote.', { id: toastId });
+        setPaying(true);
+        const results = await Promise.allSettled(selectedInstallments.map(i =>
+            registerInstallmentPayment(i.id, { amount_cents: i.balance_cents }, crypto.randomUUID())));
+        const failures = results.filter(result => result.status === 'rejected');
+        if (failures.length) {
+            const reason = failures[0].reason instanceof Error ? failures[0].reason.message : 'erro desconhecido';
+            toast.error(`${failures.length} de ${results.length} pagamentos não foram registrados: ${reason}`);
+        } else {
+            toast.success('Pagamentos registrados.');
         }
+        setSelectedIds([]);
+        await onReload();
+        setPaying(false);
     };
 
-    const totalPending = allInstallments.filter(i => i.status !== 'paid').reduce((s, i) => s + i.amount, 0);
-    const totalPaid = allInstallments.filter(i => i.status === 'paid').reduce((s, i) => s + i.amount, 0);
-    const totalOverdue = allInstallments.filter(i => i.status !== 'paid' && new Date(i.due_date) < now).reduce((s, i) => s + i.amount, 0);
+    const sumCents = (items: InstallmentItem[], field: 'balance_cents' | 'received_cents') =>
+        items.reduce((sum, i) => sum + i[field], 0) / 100;
+    const totalPending = sumCents(allInstallments, 'balance_cents');
+    const totalPaid = sumCents(allInstallments, 'received_cents');
+    const totalOverdue = sumCents(allInstallments.filter(i => new Date(i.due_date) < now), 'balance_cents');
 
     return (
         <div className="space-y-6">
@@ -171,11 +184,14 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
                     <TableHeader className="bg-muted/50">
                         <TableRow className="border-border hover:bg-transparent">
                             <TableHead className="w-12 py-5">
-                                <Checkbox
-                                    checked={filtered.length > 0 && selectedIds.length === filtered.filter(f => f.status !== 'paid').length}
-                                    onCheckedChange={toggleSelectAll}
-                                    className="border-muted-foreground/30 data-[state=checked]:bg-primary rounded-[var(--radius-control)]"
-                                />
+                                {canEdit && (
+                                    <Checkbox
+                                        aria-label="Selecionar todas as parcelas em aberto"
+                                        checked={selectedIds.length > 0 && selectedIds.length === filtered.filter(f => f.status !== 'paid').length}
+                                        onCheckedChange={toggleSelectAll}
+                                        className="border-muted-foreground/30 data-[state=checked]:bg-primary rounded-[var(--radius-control)]"
+                                    />
+                                )}
                             </TableHead>
                             <TableHead className="text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground py-5">Status</TableHead>
                             <TableHead className="text-metadata-ui font-semibold ds-case-default tracking-normal text-muted-foreground py-5">Cliente / Origem</TableHead>
@@ -205,8 +221,9 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
                                 return (
                                     <TableRow key={i.id} className="border-border/50 hover:bg-primary/[0.02] transition-colors group">
                                         <TableCell className="py-5">
-                                            {i.status !== 'paid' ? (
+                                            {i.status !== 'paid' ? canEdit && (
                                                 <Checkbox
+                                                    aria-label={`Selecionar parcela ${i.dealTitle || i.customerName}`}
                                                     checked={selectedIds.includes(i.id)}
                                                     onCheckedChange={() => toggleSelect(i.id)}
                                                     className="border-muted-foreground/30 data-[state=checked]:bg-primary rounded-[var(--radius-control)]"
@@ -226,7 +243,7 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
                                                     'bg-warning-subtle text-warning-readable border-warning/20'
                                                 }`}
                                             >
-                                                {i.status === 'paid' ? 'Pago' : isOverdue ? 'Vencido' : 'Pendente'}
+                                                {i.status === 'paid' ? 'Pago' : isOverdue ? 'Vencido' : i.status === 'partial' ? 'Parcial' : 'Pendente'}
                                             </Badge>
                                         </TableCell>
                                         <TableCell className="py-5">
@@ -237,6 +254,11 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
                                         </TableCell>
                                         <TableCell className="py-5 text-right">
                                             <span className="text-body-ui font-semibold text-foreground tracking-normal">{formatCurrency(i.amount)}</span>
+                                            {i.status === 'partial' && (
+                                                <span className="block text-metadata-ui text-muted-foreground">
+                                                    Recebido {formatCurrency(i.received_cents / 100)} · Saldo {formatCurrency(i.balance_cents / 100)}
+                                                </span>
+                                            )}
                                         </TableCell>
                                         <TableCell className="py-5">
                                             <div className={`flex items-center gap-2 text-metadata-ui font-semibold tracking-normal ds-case-default ${isOverdue ? 'text-destructive-readable' : 'text-muted-foreground'}`}>
@@ -245,11 +267,12 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
                                             </div>
                                         </TableCell>
                                         <TableCell className="py-5 text-right">
-                                            <RowActionsMenu label={`Ações da parcela ${i.dealTitle || i.customerName}`} actions={[
-                                                i.status !== 'paid'
-                                                    ? {label:'Marcar como pago', icon:CheckCircle2, onAction:()=>void onUpdateStatus(i.id,'paid')}
-                                                    : {label:'Reverter para pendente', icon:Undo2, onAction:()=>void onUpdateStatus(i.id,'pending')}
-                                            ]} />
+                                            {canEdit && (i.balance_cents > 0 || i.reversible) && (
+                                                <RowActionsMenu label={`Ações da parcela ${i.dealTitle || i.customerName}`} actions={[
+                                                    i.balance_cents > 0 && {label:'Registrar pagamento', icon:CheckCircle2, onAction:()=>setPayingId(i.id)},
+                                                    i.received_cents > 0 && i.reversible && {label:'Reverter para pendente', icon:Undo2, onAction:()=>void reverseInstallment(i.id, onReload)},
+                                                ]} />
+                                            )}
                                         </TableCell>
                                     </TableRow>
                                 );
@@ -258,6 +281,12 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
                     </TableBody>
                 </Table>
             </div>
+
+            <InstallmentPaymentDialog
+                installment={allInstallments.find(i => i.id === payingId) ?? null}
+                onClose={() => setPayingId(null)}
+                onSuccess={onReload}
+            />
 
             {/* Batch Action Bar */}
             {selectedIds.length > 0 && (
@@ -274,6 +303,7 @@ export function InstallmentsTab({ orders, onUpdateStatus }: InstallmentsTabProps
                         </div>
                         <Button
                             onClick={handleBatchPay}
+                            disabled={paying}
                             className="bg-success hover:bg-success text-primary-foreground font-semibold ds-case-default tracking-normal text-metadata-ui px-10 h-14 rounded-[var(--radius-panel)] shadow-overlay-ui shadow-success/30 hover:scale-105 active:scale-95 transition-all"
                         >
                             Confirmar Pagamento

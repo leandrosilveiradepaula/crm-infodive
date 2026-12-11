@@ -1,8 +1,9 @@
 import { CrmApiError } from '../contracts/api-rpc';
-import { ORDER_STATUS_LABELS, type ManualOrderInput, type OrderRecord, type OrderStatusChange } from '../contracts/order';
+import { ORDER_STATUS_LABELS, type InstallmentPayment, type ManualOrderInput, type OrderRecord, type OrderStatusChange } from '../contracts/order';
 import type { SalesAlert } from '../contracts/sales-alerts';
 import { ActorUnavailableError, withActor, type Actor, type ActorTransaction } from '../db/actor';
 import type { SalesOrderRow } from '../db/schema';
+import { installmentStatus } from '../domain/installment';
 import { canCreateManualOrder, canTransitionOrder, isDraftOrder, nextOrderStatuses, totalOrderItems } from '../domain/order';
 import { permissionScope } from '../domain/permission-matrix';
 import { calculateSalesAlerts } from '../domain/sales-alerts';
@@ -69,6 +70,26 @@ export function createOrdersService(deps: { runWithActor?: typeof withActor; now
         return order;
     }
 
+    async function lockInstallment(tx: ActorTransaction, id: string) {
+        const locked = await orderRepository.lockInstallment(tx, id);
+        if (!locked) throw new CrmApiError('CRM_NOT_FOUND', 'Parcela não encontrada.');
+        return locked;
+    }
+
+    async function saveReceived(
+        tx: ActorTransaction,
+        { order, installment }: orderRepository.LockedInstallment,
+        receivedCents: number,
+        action: orderRepository.InstallmentPaymentAction,
+    ): Promise<OrderRecord> {
+        const saved = await orderRepository.saveInstallmentPayment(tx, {
+            orderId: order.id, installment, received_cents: receivedCents,
+            status: installmentStatus(installment.amount_cents, receivedCents), action, now: now(),
+        });
+        if (!saved) throw new CrmApiError('CRM_CONFLICT');
+        return read(tx, order.id);
+    }
+
     async function list(actor: Actor, dealId?: string): Promise<OrderRecord[]> {
         if (!permissionScope(actor.role, 'orders:read')) throw new CrmApiError('CRM_FORBIDDEN');
         return run(actor, async tx => projectAll(tx, await orderRepository.listOrders(tx, { dealId })));
@@ -111,6 +132,32 @@ export function createOrdersService(deps: { runWithActor?: typeof withActor; now
                 }
                 if (!await orderRepository.updateOrderStatus(tx, order, status, now())) throw new CrmApiError('CRM_CONFLICT');
                 return read(tx, id);
+            });
+        },
+        /** Runs inside the idempotent transaction, so a repeated request never counts twice (AD-19). */
+        async registerPayment(actor: Actor, tx: ActorTransaction, id: string, { amount_cents }: InstallmentPayment): Promise<OrderRecord> {
+            requireActorPermission(actor, 'installments:edit', { organizationId: actor.organizationId });
+            const locked = await lockInstallment(tx, id);
+            const balance = locked.installment.amount_cents - locked.installment.received_cents;
+            if (balance === 0) throw new CrmApiError('CRM_CONFLICT', 'A Parcela já está paga.');
+            if (amount_cents > balance) {
+                const left = (balance / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+                throw new CrmApiError('CRM_VALIDATION', `O pagamento passa do saldo da Parcela (R$ ${left}).`);
+            }
+            return saveReceived(tx, locked, locked.installment.received_cents + amount_cents, 'installment.payment_registered');
+        },
+        /** Takes back everything received on the installment. */
+        async reversePayment(actor: Actor, id: string): Promise<OrderRecord> {
+            requireActorPermission(actor, 'installments:edit', { organizationId: actor.organizationId });
+            return run(actor, async tx => {
+                const locked = await lockInstallment(tx, id);
+                if (locked.order.status === 'comissao_paga') {
+                    throw new CrmApiError('CRM_CONFLICT', 'A comissão deste Pedido já foi paga; o estorno não é permitido.');
+                }
+                if (locked.installment.received_cents === 0) {
+                    throw new CrmApiError('CRM_CONFLICT', 'A Parcela não tem pagamento para estornar.');
+                }
+                return saveReceived(tx, locked, 0, 'installment.payment_reversed');
             });
         },
         async deleteDraft(actor: Actor, id: string, revision: number): Promise<{ id: string }> {

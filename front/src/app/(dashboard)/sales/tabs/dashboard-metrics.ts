@@ -136,7 +136,7 @@ export function computeSalesDashboardMetrics(
                 (isAfter(addWeeks(today, i), inst.date) || isSameWeek(addWeeks(today, i), inst.date)),
         );
 
-        const weekAmount = installsThisWeek.reduce((s, inst) => s + inst.amount_cents, 0) / 100;
+        const weekAmount = installsThisWeek.reduce((s, inst) => s + inst.balance_cents, 0) / 100;
         currentCumulative += weekAmount;
 
         cashFlowData.push({
@@ -152,7 +152,7 @@ export function computeSalesDashboardMetrics(
         const start = startOfWeek(date);
         const amount = allInstallments
             .filter((inst) => inst.status !== 'paid' && isSameWeek(new Date(inst.due_date), date))
-            .reduce((s, inst) => s + inst.amount_cents, 0) / 100;
+            .reduce((s, inst) => s + inst.balance_cents, 0) / 100;
 
         return {
             label: `Semana ${i + 1}`,

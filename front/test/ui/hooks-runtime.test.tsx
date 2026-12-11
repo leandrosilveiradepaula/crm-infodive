@@ -36,7 +36,6 @@ const mocks = vi.hoisted(() => ({
     // sales
     getSalesOrders: vi.fn(),
     updateSalesOrderStatus: vi.fn(),
-    updateInstallmentStatusAction: vi.fn(),
 
     // settings / users
 
@@ -70,7 +69,6 @@ vi.mock('@/api-clients/activities', () => ({
 vi.mock('@/api-clients/sales', () => ({
     getSalesOrders: mocks.getSalesOrders,
     updateSalesOrderStatus: mocks.updateSalesOrderStatus,
-    updateInstallmentStatusAction: mocks.updateInstallmentStatusAction,
 }));
 
 vi.mock('@/api-clients/reports', () => ({
@@ -539,7 +537,7 @@ describe('useSalesOrders', () => {
         vi.clearAllMocks();
     });
 
-    it('fetches and advances orders, updates installments, and shows the reason of each failure', async () => {
+    it('fetches and advances orders, and shows the reason of each failure', async () => {
         const order = makeSalesOrder();
         const updatedOrder = makeSalesOrder({ status: 'nf_emitida', revision: 2 });
 
@@ -549,9 +547,6 @@ describe('useSalesOrders', () => {
         mocks.updateSalesOrderStatus
             .mockResolvedValueOnce(updatedOrder)
             .mockRejectedValueOnce(new Error('O Pedido já está em "NF emitida".'));
-        mocks.updateInstallmentStatusAction
-            .mockResolvedValueOnce({ success: true })
-            .mockResolvedValueOnce({ success: false, error: 'Parcela liquidada' });
 
         const { result } = renderHook(() => useSalesOrders());
 
@@ -575,16 +570,6 @@ describe('useSalesOrders', () => {
             expect(await result.current.updateOrderStatus(order, 'nf_emitida')).toBeNull();
         });
         expect(mocks.toastError).toHaveBeenCalledWith('O Pedido já está em "NF emitida".');
-
-        await act(async () => {
-            expect(await result.current.updateInstallment('inst-1', 'paid')).toBe(true);
-        });
-        expect(mocks.updateInstallmentStatusAction).toHaveBeenCalledWith('inst-1', 'paid');
-
-        await act(async () => {
-            expect(await result.current.updateInstallment('inst-1', 'cancelled')).toBe(false);
-        });
-        expect(mocks.toastError).toHaveBeenCalledWith('Parcela liquidada');
     });
 });
 

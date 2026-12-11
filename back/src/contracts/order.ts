@@ -53,8 +53,17 @@ export interface OrderInstallmentRecord {
     id: string;
     due_date: string;
     amount_cents: number;
+    received_cents: number;
+    balance_cents: number;
     status: 'pending' | 'partial' | 'paid';
 }
+
+export const installmentPaymentSchema = z.strictObject({
+    amount_cents: z.number().int().positive('Informe um valor maior que zero.').max(Number.MAX_SAFE_INTEGER),
+});
+export type InstallmentPayment = z.infer<typeof installmentPaymentSchema>;
+export const registerInstallmentPaymentArgsSchema = z.tuple([z.uuid(), installmentPaymentSchema]);
+export const reverseInstallmentPaymentArgsSchema = z.tuple([z.uuid()]);
 
 export interface OrderRecord {
     id: string;

@@ -36,20 +36,5 @@ export const useSalesOrders = () => {
         }
     };
 
-    const updateInstallment = async (installmentId: string, status: string) => {
-        setLoading(true);
-        try {
-            const { updateInstallmentStatusAction } = await import('@/api-clients/sales');
-            const result = await updateInstallmentStatusAction(installmentId, status);
-            if (!result.success) throw new Error(result.error);
-            return true;
-        } catch (error) {
-            toast.error(messageOf(error, 'Erro ao atualizar parcela'));
-            return false;
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    return { fetchSalesOrders, updateOrderStatus, updateInstallment, loading, readError };
+    return { fetchSalesOrders, updateOrderStatus, loading, readError };
 };

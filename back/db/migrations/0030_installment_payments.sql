@@ -1,0 +1,11 @@
+ALTER TABLE "sales_order_installments" ADD COLUMN "received_amount" numeric(14, 2) DEFAULT '0' NOT NULL;--> statement-breakpoint
+ALTER TABLE "sales_order_installments" ADD CONSTRAINT "sales_order_installments_received_check" CHECK (("sales_order_installments"."status" = 'pending' AND "sales_order_installments"."received_amount" = 0)
+            OR ("sales_order_installments"."status" = 'partial' AND "sales_order_installments"."received_amount" > 0 AND "sales_order_installments"."received_amount" < "sales_order_installments"."amount")
+            OR ("sales_order_installments"."status" = 'paid' AND "sales_order_installments"."received_amount" = "sales_order_installments"."amount"));--> statement-breakpoint
+CREATE POLICY "sales_order_installments_payment_update" ON "sales_order_installments" AS PERMISSIVE FOR UPDATE TO "crm_app" USING ("sales_order_installments"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.sales_orders parent WHERE parent.id = "sales_order_installments"."sales_order_id"
+        AND parent.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid) AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid
+    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('admin', 'operacoes'))) WITH CHECK ("sales_order_installments"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.sales_orders parent WHERE parent.id = "sales_order_installments"."sales_order_id"
+        AND parent.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid) AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid
+    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('admin', 'operacoes')));
+--> statement-breakpoint
+GRANT UPDATE (received_amount, status, updated_at) ON public.sales_order_installments TO crm_app;

@@ -211,6 +211,13 @@
       "when": 1796933661395,
       "tag": "0029_order_invoice",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796991679187,
+      "tag": "0030_installment_payments",
+      "breakpoints": true
     }
   ]
 }

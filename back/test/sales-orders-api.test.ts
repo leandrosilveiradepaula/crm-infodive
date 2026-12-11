@@ -67,7 +67,7 @@ describe('Order list', () => {
             created_at: new Date(order.created_at), updated_at: new Date(order.updated_at || order.created_at),
             deal_title: order.dealTitle, customer_name: order.customerName,
             installments: order.installments.map((installment, index) => ({
-                id: `synthetic-${index}`, amount_cents: 100, due_date: installment.due_date,
+                id: `synthetic-${index}`, amount_cents: 100, received_cents: 0, balance_cents: 100, due_date: installment.due_date,
                 status: installment.status as 'pending',
             })),
         })]);
