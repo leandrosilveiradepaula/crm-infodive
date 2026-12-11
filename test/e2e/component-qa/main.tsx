@@ -2,7 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import '../../../front/src/app/globals.css';
 import { ActivityRemindersPanel } from '@/components/activities/ActivityRemindersPanel';
-import { DashboardSellerTable } from '@/app/(dashboard)/dashboard/client-page';
+import { DashboardSellerPerformance } from '@/app/(dashboard)/dashboard/client-page';
 import type { DashboardWorkspace } from '@crm/back/contracts/dashboard';
 import { GoalsTab } from '@/components/goals/tabs/GoalsTab';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -86,7 +86,7 @@ function App() {
                     <ActivityRemindersPanel dealId="synthetic-active" maxItems={5} />
                 </section>
                 <section aria-label="Líderes de desempenho" className="min-w-0">
-                    <DashboardSellerTable sellers={performers} />
+                    <DashboardSellerPerformance sellers={performers} />
                 </section>
                 <section aria-label="Campos em ambos os temas" className="min-w-0 rounded-xl border border-border bg-card p-3">
                     <Input aria-label="Campo sintético" placeholder="Nome sintético" value="Entrada de teste" readOnly />

@@ -36,10 +36,12 @@ function DashboardTable({ title, columns, rows }: {
         <WorkspacePanelHeader title={title} />
         {rows.length === 0
             ? <p className="ds-type-body text-muted-foreground">Nenhum registro.</p>
-            : <Table aria-label={title}>
-                <TableHeader><TableRow>{columns.map((column) => <TableHead key={column} scope="col">{column}</TableHead>)}</TableRow></TableHeader>
+            : <Table aria-label={title} className="table-fixed">
+                <TableHeader><TableRow>{columns.map((column) => <TableHead key={column} scope="col"
+                    className="h-auto whitespace-normal px-1 py-2 [overflow-wrap:anywhere] sm:px-2">{column}</TableHead>)}</TableRow></TableHeader>
                 <TableBody>{rows.map(({ id, cells }) => <TableRow key={id}>
-                    {cells.map((cell, index) => <TableCell key={columns[index]}>{cell}</TableCell>)}
+                    {cells.map((cell, index) => <TableCell key={columns[index]}
+                        className="whitespace-normal px-1 [overflow-wrap:anywhere] sm:px-2">{cell}</TableCell>)}
                 </TableRow>)}</TableBody>
             </Table>}
     </WorkspacePanel>;
@@ -53,11 +55,23 @@ function OperationsTable({ title, rows, labels }: {
     }))} />;
 }
 
-export function DashboardSellerTable({ sellers }: { sellers: NonNullable<DashboardWorkspace['commercial']>['sellers'] }) {
-    return <DashboardTable title="Desempenho por vendedor"
-        columns={['Responsável', 'Ganhas', 'Perdidas', 'Taxa de ganho', 'Valor ganho']} rows={sellers.map((row) => ({
-            id: row.id, cells: [row.name || 'Sem nome', row.won, row.lost, percent(row.winRateBps), amounts(row.revenue)],
-        }))} />;
+export function DashboardSellerPerformance({ sellers }: { sellers: NonNullable<DashboardWorkspace['commercial']>['sellers'] }) {
+    return <WorkspacePanel>
+        <WorkspacePanelHeader title="Desempenho por vendedor" />
+        {sellers.length === 0 ? <p className="ds-type-body text-muted-foreground">Nenhum registro.</p> :
+            <ul className="divide-y divide-border">
+                {sellers.map((row) => <li key={row.id} className="py-2">
+                    <p className="ds-type-record [overflow-wrap:anywhere]">{row.name || 'Sem nome'}</p>
+                    <dl className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        {Object.entries({ Ganhas: row.won, Perdidas: row.lost, 'Taxa de ganho': percent(row.winRateBps),
+                            'Valor ganho': amounts(row.revenue) }).map(([label, value]) => <div key={label} className="min-w-0">
+                            <dt className="ds-type-metadata text-muted-foreground">{label}</dt>
+                            <dd className="ds-type-body [overflow-wrap:anywhere]">{value}</dd>
+                        </div>)}
+                    </dl>
+                </li>)}
+            </ul>}
+    </WorkspacePanel>;
 }
 
 interface DashboardWidget {
@@ -93,7 +107,7 @@ function dashboardWidgets(workspace: DashboardWorkspace): DashboardWidget[] {
                 id: row.month, cells: [monthLabel(row.month), amounts(row.amounts)],
             }))} /> },
         { id: 'performers', label: 'Desempenho por responsável', span: 'main', isVisible: true,
-            content: <DashboardSellerTable sellers={data.sellers} /> },
+            content: <DashboardSellerPerformance sellers={data.sellers} /> },
         { id: 'losses', label: 'Motivos de perda', span: 'aside', isVisible: true, content: <DashboardTable title="Motivos de perda"
             columns={['Motivo', 'Ocorrências']} rows={data.losses.map((row) => ({
                 id: row.reason, cells: [OPPORTUNITY_LOSS_REASONS.find((reason) => reason.id === row.reason)?.label ?? 'Não especificado', row.count],
