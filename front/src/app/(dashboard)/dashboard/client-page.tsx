@@ -53,6 +53,13 @@ function OperationsTable({ title, rows, labels }: {
     }))} />;
 }
 
+export function DashboardSellerTable({ sellers }: { sellers: NonNullable<DashboardWorkspace['commercial']>['sellers'] }) {
+    return <DashboardTable title="Desempenho por vendedor"
+        columns={['Responsável', 'Ganhas', 'Perdidas', 'Taxa de ganho', 'Valor ganho']} rows={sellers.map((row) => ({
+            id: row.id, cells: [row.name || 'Sem nome', row.won, row.lost, percent(row.winRateBps), amounts(row.revenue)],
+        }))} />;
+}
+
 interface DashboardWidget {
     id: string;
     label: string;
@@ -85,10 +92,8 @@ function dashboardWidgets(workspace: DashboardWorkspace): DashboardWidget[] {
             columns={['Mês', 'Valor ponderado']} rows={data.forecast.map((row) => ({
                 id: row.month, cells: [monthLabel(row.month), amounts(row.amounts)],
             }))} /> },
-        { id: 'performers', label: 'Desempenho por responsável', span: 'main', isVisible: true, content: <DashboardTable title="Desempenho por vendedor"
-            columns={['Responsável', 'Ganhas', 'Perdidas', 'Taxa de ganho', 'Valor ganho']} rows={data.sellers.map((row) => ({
-                id: row.id, cells: [row.name || 'Sem nome', row.won, row.lost, percent(row.winRateBps), amounts(row.revenue)],
-            }))} /> },
+        { id: 'performers', label: 'Desempenho por responsável', span: 'main', isVisible: true,
+            content: <DashboardSellerTable sellers={data.sellers} /> },
         { id: 'losses', label: 'Motivos de perda', span: 'aside', isVisible: true, content: <DashboardTable title="Motivos de perda"
             columns={['Motivo', 'Ocorrências']} rows={data.losses.map((row) => ({
                 id: row.reason, cells: [OPPORTUNITY_LOSS_REASONS.find((reason) => reason.id === row.reason)?.label ?? 'Não especificado', row.count],
