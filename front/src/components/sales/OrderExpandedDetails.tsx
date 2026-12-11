@@ -2,6 +2,7 @@
 
 import { CheckCircle2, DollarSign, FileText, FolderOpen, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
+import { usePermissions } from '@/hooks/usePermissions';
 import {
     deleteOpportunityDocument,
     getOpportunityDocumentSignedUrl,
@@ -30,6 +31,7 @@ export function OrderExpandedDetails({
     deliveryPermissions,
     onReload,
 }: OrderExpandedDetailsProps) {
+    const { can } = usePermissions();
     const [payingId, setPayingId] = useState<string | null>(null);
     const sortedInstallments = [...order.installments].sort(
         (a, b) => new Date(a.due_date).getTime() - new Date(b.due_date).getTime(),
@@ -116,6 +118,7 @@ export function OrderExpandedDetails({
                             <DocumentsTab
                                 entityType="deal"
                                 entityId={order.deal_id}
+                                canDelete={can('files:delete')}
                                 fetchDocuments={(id) => listOpportunityDocuments(id)}
                                 uploadDocument={(id, fd) => uploadOpportunityDocument(id, fd)}
                                 getSignedUrl={(docId) => getOpportunityDocumentSignedUrl(docId)}
