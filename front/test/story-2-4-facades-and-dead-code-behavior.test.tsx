@@ -106,6 +106,7 @@ import { Header } from '@/components/layout/Header';
 import { SettingsClientPage } from '@/app/(dashboard)/settings/client-page';
 import * as priceListBackApi from '@crm/back/api/price-lists';
 import PriceListsPage from '@/app/(dashboard)/price-lists/page';
+import ReportsPage from '@/app/(dashboard)/reports/page';
 import { GET as getHealthRoute } from '@/app/api/health/route';
 
 const LIVE_MENU_ROUTES = new Set([
@@ -117,12 +118,11 @@ const LIVE_MENU_ROUTES = new Set([
     '/sales',
     '/products',
     '/inbox',
-    '/reports',
     '/goals',
     '/settings', '/audit',
 ]);
 
-const REMOVED_ROUTES = ['/automations', '/design-preview', '/debug', '/goals-commissions', '/sales-orders', '/proposals', '/contacts'];
+const REMOVED_ROUTES = ['/automations', '/design-preview', '/debug', '/goals-commissions', '/sales-orders', '/proposals', '/contacts', '/reports'];
 
 function makeOrgSettings() {
     return organizationSchema.parse({
@@ -139,7 +139,7 @@ describe('Story 2.4 — Facades, legacy redirects, and dead code removed', () =>
     });
 
     it('renders Sidebar across all areas with only live routes and no removed redirect or facade links', () => {
-        const areas = ['/dashboard', '/pipeline', '/activities', '/sales', '/inbox', '/reports', '/settings'];
+        const areas = ['/dashboard', '/pipeline', '/activities', '/sales', '/inbox', '/goals', '/settings'];
         const seenHrefs = new Set<string>();
 
         for (const areaPath of areas) {
@@ -164,6 +164,11 @@ describe('Story 2.4 — Facades, legacy redirects, and dead code removed', () =>
         }
 
         expect(seenHrefs).toEqual(LIVE_MENU_ROUTES);
+    });
+
+    it('redirects the old reports address to the unified dashboard', () => {
+        ReportsPage();
+        expect(mocks.redirect).toHaveBeenCalledWith('/dashboard');
     });
 
     it('renders Header without the permanently disabled notification bell facade', () => {

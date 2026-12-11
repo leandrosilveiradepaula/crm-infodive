@@ -221,7 +221,7 @@ export const CommandBar = ({ open, onOpenChange }: CommandBarProps) => {
                                     <Command.Group heading="Navegação" className="command-group">
                                         <PermissionGate permission="dashboard:read"><Command.Item value="nav-dashboard" onSelect={() => handleSelect(() => router.push('/dashboard'))} className="command-item">
                                             <LayoutDashboard className="command-icon" />
-                                            <span>Dashboard</span>
+                                            <span>Painel</span>
                                         </Command.Item></PermissionGate>
                                         <PermissionGate permission="deals:read"><Command.Item value="nav-pipeline" onSelect={() => handleSelect(() => router.push('/pipeline'))} className="command-item">
                                             <Briefcase className="command-icon" />

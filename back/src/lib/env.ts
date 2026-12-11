@@ -133,6 +133,11 @@ export const requestProtectionEnvSchema = z.object({
     CRM_TRUSTED_PROXY: z.enum(['none', 'vercel']).default('none'),
 });
 
+/** AD-12: the public link has its own role and never falls back to DATABASE_URL. */
+export const publicLinkEnvSchema = z.object({
+    DATABASE_URL_PUBLIC: requiredPostgresUrlSchema('DATABASE_URL_PUBLIC'),
+});
+
 export const migratorEnvSchema = z.object({
     DATABASE_URL_MIGRATOR: requiredPostgresUrlSchema('DATABASE_URL_MIGRATOR'),
 });
@@ -311,6 +316,10 @@ export function parseStorageEnv(
 
 export function parseRequestProtectionEnv(rawEnv: Record<string, string | undefined> = process.env) {
     return parseWithSchema('request-protection', requestProtectionEnvSchema, rawEnv);
+}
+
+export function parsePublicLinkEnv(rawEnv: Record<string, string | undefined> = process.env) {
+    return parseWithSchema('public-link', publicLinkEnvSchema, rawEnv);
 }
 
 export function parseBootstrapRolesEnv(

@@ -11,6 +11,9 @@ describe('public route policy', () => {
     expect(isPublicRoute('/proposals/public/abcdef1234567890')).toBe(true);
     expect(isPublicRoute('/portal/abcdef1234567890abcdef1234567890')).toBe(true);
     expect(isPublicRoute('/api/proposals/public/abcdef1234567890')).toBe(true);
+    expect(isPublicRoute(`/proposals/public/${'Ab_-'.repeat(10)}xyz`)).toBe(true);
+    expect(isPublicRoute(`/api/proposals/public/${'Ab_-'.repeat(10)}xyz`)).toBe(true);
+    expect(isPublicRoute(`/api/proposals/public/${'a'.repeat(44)}x`)).toBe(false);
   });
 
   it('keeps authenticated and removed password routes out of public paths', () => {

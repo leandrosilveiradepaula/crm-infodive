@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
-import { BarChart3, Building2, Calendar, CircleDollarSign, FileSpreadsheet, Target, Inbox, Kanban, LayoutDashboard, LogOut, Package, PieChart, Settings, Users, X } from 'lucide-react';
+import { BarChart3, Building2, Calendar, CircleDollarSign, FileSpreadsheet, Target, Inbox, Kanban, LayoutDashboard, LogOut, Package, Settings, Users, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import type { Permission } from '@/types/auth';
@@ -20,7 +20,7 @@ type NavEntry = { href: string; label: string; icon: LucideIcon; permission: Per
 type NavArea = { label: string; href: string; icon: LucideIcon; items: NavEntry[] };
 
 const navigationAreas: NavArea[] = [
-    { label: 'Visão geral', href: '/dashboard', icon: LayoutDashboard, items: [{ permission: 'dashboard:read', href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard }] },
+    { label: 'Visão geral', href: '/dashboard', icon: LayoutDashboard, items: [{ permission: 'dashboard:read', href: '/dashboard', label: 'Painel', icon: LayoutDashboard }] },
     { label: 'Comercial', href: '/pipeline', icon: Kanban, items: [
         { permission: 'deals:read', href: '/pipeline', label: 'Pipeline', icon: Kanban, match: (path) => path.startsWith('/pipeline') },
         { permission: 'leads:read', href: '/leads', label: 'Leads', icon: Users },
@@ -36,8 +36,7 @@ const navigationAreas: NavArea[] = [
     { label: 'Operação', href: '/inbox', icon: Inbox, items: [
         { permission: 'mail:read', href: '/inbox', label: 'Inbox', icon: Inbox },
     ] },
-    { label: 'Análises', href: '/reports', icon: PieChart, items: [
-        { permission: 'dashboard:read', href: '/reports', label: 'Relatórios', icon: PieChart },
+    { label: 'Análises', href: '/goals', icon: Target, items: [
         { permission: 'goals:read', href: '/goals', label: 'Metas', icon: Target },
     ] },
     { label: 'Administração', href: '/settings', icon: Settings, items: [

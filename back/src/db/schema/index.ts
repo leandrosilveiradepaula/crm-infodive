@@ -36,3 +36,8 @@ export { planningScenarios, type PlanningScenarioRow } from './planning-scenario
 export { contactSuggestions, contactSuggestionBlocks } from './contact-suggestions';
 export { salesOrders, salesOrderItems, salesOrderInstallments, type SalesOrderRow } from './sales-orders';
 export { deliveryChecklists, type DeliveryChecklistRow } from './delivery-checklists';
+export {
+    proposalLinks, publicLinkReadsLink, publicLinkReadsProposal, publicLinkMarksViewed, publicLinkReadsVersion,
+    publicLinkReadsOpportunity, publicLinkReadsLogo, publicLinkAuditsView, publicLinkReadsCounter,
+    publicLinkCreatesCounter, publicLinkIncrementsCounter,
+} from './proposal-links';

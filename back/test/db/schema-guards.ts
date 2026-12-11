@@ -36,6 +36,12 @@ export const SECURITY_DEFINER_INVENTORY: readonly SecurityDefinerInventoryEntry[
         approvedBy:
             'ARCHITECTURE-SPINE AD-16 (Histórias 3.2/4.1/4.2, migrations 0002/0007/0009)',
     },
+    {
+        schema: 'public',
+        name: 'read_proposal_link',
+        argTypes: 'text',
+        approvedBy: 'ARCHITECTURE-SPINE AD-5/AD-12 (História 7.3, migration 0032)',
+    },
 ] as const;
 
 export const DEFAULT_MIGRATIONS_DIR = resolve(__dirname, '../../db/migrations');
