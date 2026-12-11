@@ -147,6 +147,14 @@ describe.skipIf(!pgDsn)('public proposal link as crm_public (Story 7.3)', () => 
         await expect(visitor.read(closed.token)).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });
     });
 
+    it('writes no counter for a token that no link has', async () => {
+        const unknown = 'B'.repeat(43);
+        const counters = async () => (await fixtures.query(`SELECT count(*)::int AS total FROM rate_limit_counters`)).rows[0].total;
+        const before = await counters();
+        expect(await call(unknown)).toEqual({ outcome: 'not_found' });
+        expect(await counters()).toBe(before);
+    });
+
     it('answers 429 after the hourly limit of one token, without touching other tokens', async () => {
         const proposal = await released();
         const busy = await link(proposal.id);
