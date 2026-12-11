@@ -157,8 +157,10 @@ describe.skipIf(!pgDsn)('signature by the public link (Story 7.4)', () => {
             .rejects.toMatchObject({ code: 'CRM_CONFLICT' });
     });
 
-    it('answers an unknown or expired link as unavailable', async () => {
-        await expect(sign('A'.repeat(43))).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });
+    it('answers an unknown or expired link as unavailable, writing no counter for an unknown one', async () => {
+        const unknown = 'C'.repeat(43);
+        await expect(sign(unknown)).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });
+        expect((await fixtures.query(`SELECT 1 FROM rate_limit_counters WHERE key_hash=$1`, [hashOf(unknown)])).rowCount).toBe(0);
         const proposal = await released();
         await ops.query(`UPDATE proposal_links SET expires_at = now() - interval '1 second' WHERE proposal_id=$1`, [proposal.id]);
         await expect(sign(proposal.token)).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });

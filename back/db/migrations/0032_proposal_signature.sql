@@ -115,6 +115,13 @@ BEGIN
     v_hash := encode(sha256(convert_to(p_token, 'UTF8')), 'hex');
     PERFORM set_config('app.public_link_hash', v_hash, true);
 
+    -- Only an issued link is counted: made-up tokens never write a row.
+    SELECT link.* INTO v_link FROM public.proposal_links AS link WHERE link.token_hash = v_hash;
+    IF NOT FOUND THEN
+        PERFORM set_config('app.public_link_hash', '', true);
+        RETURN jsonb_build_object('outcome', 'not_found');
+    END IF;
+
     v_window := date_bin(interval '1 hour', v_now, '1970-01-01'::timestamptz);
     INSERT INTO public.rate_limit_counters AS counter (scope, key_hash, window_start, request_count, expires_at)
     VALUES ('signature', v_hash, v_window, 1, v_window + interval '24 hours')
@@ -126,9 +133,7 @@ BEGIN
         RETURN jsonb_build_object('outcome', 'rate_limited');
     END IF;
 
-    SELECT link.* INTO v_link FROM public.proposal_links AS link
-    WHERE link.token_hash = v_hash AND link.expires_at > v_now;
-    IF NOT FOUND THEN
+    IF v_link.expires_at <= v_now THEN
         PERFORM set_config('app.public_link_hash', '', true);
         RETURN jsonb_build_object('outcome', 'not_found');
     END IF;
