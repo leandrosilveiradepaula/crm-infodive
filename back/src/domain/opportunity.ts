@@ -79,3 +79,25 @@ export function totalOpportunities(deals: readonly Pick<OpportunityRecord, 'stag
         return [{ currency, total_cents: Number(total), weighted_cents: roundCommissionRatio(weighted, BigInt(100)) }];
     });
 }
+
+/** What a clone keeps from its source. Evidência, Pedidos, Comissão and Propostas are never copied (FR-44). */
+export interface ClonableOpportunity {
+    title: string;
+    company: string;
+    account_id: string | null;
+    description: string;
+    value_cents: number;
+    currency: 'BRL' | 'USD';
+    expected_close_date: string | null;
+    is_new_client: boolean;
+}
+
+/** FR-44 (13.10): the copy opens in the first stage, with the same Conta and the same Items. */
+export function cloneOpportunityValues(source: ClonableOpportunity) {
+    return {
+        title: source.title, company: source.company, account_id: source.account_id, description: source.description,
+        stage: 'qualification' as const, value_cents: source.value_cents, currency: source.currency,
+        expected_close_date: source.expected_close_date, is_new_client: source.is_new_client,
+    };
+}
+

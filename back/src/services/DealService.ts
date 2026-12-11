@@ -9,7 +9,7 @@ import { commercialRpcError } from '../lib/commercial-rpc-errors';
 import { logOperationalError } from '../lib/operational-telemetry';
 import { z } from 'zod';
 import { CrmApiError } from '../contracts/api-rpc';
-import { opportunityItemMutationSchema, type OpportunityItemsSnapshot } from '../contracts/opportunity-item';
+import { opportunityItemMutationSchema, type OpportunityItemRecord, type OpportunityItemsSnapshot } from '../contracts/opportunity-item';
 import { priceOpportunityItem, totalOpportunityItems } from '../domain/opportunity-item';
 import { quoteItemImportSchema, type QuoteItemImportReport } from '../contracts/quote-item-import';
 import { prepareQuoteItem } from '../domain/quote-item-import';
@@ -21,13 +21,22 @@ import { insertClosingOrder } from '../repositories/sales-orders-repository';
 import { findStoredFileById } from '../repositories/stored-files-repository';
 import { createOpportunitySchema, loseOpportunitySchema, opportunityPeriodSchema, updateOpportunitySchema, winOpportunitySchema, type WonOpportunity, type OpportunityRecord, type OpportunitySnapshot, type OpportunityStage } from '../contracts/opportunity';
 import { ActorUnavailableError, withActor, type Actor, type ActorTransaction } from '../db/actor';
-import { canTransitionOpportunity, decimalInputToCents, isOpenOpportunity, matchesOpportunityPeriod, OPPORTUNITY_STAGES, opportunityProbability, opportunityStagnation, totalOpportunities } from '../domain/opportunity';
+import { canTransitionOpportunity, cloneOpportunityValues, decimalInputToCents, isOpenOpportunity, matchesOpportunityPeriod, OPPORTUNITY_STAGES, opportunityProbability, opportunityStagnation, totalOpportunities } from '../domain/opportunity';
 import { permissionScope } from '../domain/permission-matrix';
 import type { OpportunityRow } from '../db/schema';
 import { requireActorPermission } from '../lib/server-authorization';
 import { hasDatabaseErrorCode } from '../lib/database-error';
 import * as opportunityRepository from '../repositories/opportunities-repository';
 import { createOpportunityFollowUp, releaseOpportunityActivities } from './opportunity-follow-up';
+
+/** The values an Item copies: everything but its own identifiers, which the insert creates again. */
+function itemCopyValues(item: OpportunityItemRecord): Omit<OpportunityItemRecord, 'id' | 'sku' | 'product_id'> {
+    const copy: Partial<OpportunityItemRecord> = { ...item, parent_id: null };
+    delete copy.id;
+    delete copy.sku;
+    delete copy.product_id;
+    return copy as Omit<OpportunityItemRecord, 'id' | 'sku' | 'product_id'>;
+}
 import { totalPredictedCommission } from '../domain/commission';
 import { calculateOpportunityCommissions } from './commission-calculation';
 
@@ -110,6 +119,33 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
                     value_cents: decimalInputToCents(parsed.data.estimated_value) });
                 await createOpportunityFollowUp(tx, row, 'created', now());
                 return project({ ...row, has_items: false, owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) });
+            });
+        },
+        /** FR-44 (13.10): a won or lost Opportunity becomes an open copy in the first stage, owned by the one who clones it. */
+        async clone(actor: Actor, id: string): Promise<OpportunityRecord> {
+            requireActorPermission(actor, 'deals:create', { organizationId: actor.organizationId, ownerId: actor.userId });
+            if (!z.uuid().safeParse(id).success) throw new CrmApiError('CRM_VALIDATION');
+            return run(actor, async (tx) => {
+                // Read under the actor's RLS: a Seller only clones what they can already see.
+                const source = await opportunityRepository.lockOpportunity(tx, id);
+                if (!source) throw new CrmApiError('CRM_NOT_FOUND');
+                if (isOpenOpportunity(source.stage)) throw new CrmApiError('CRM_CONFLICT', 'Só Oportunidade ganha ou perdida pode ser clonada.');
+                const row = await opportunityRepository.insertOpportunity(tx, cloneOpportunityValues({
+                    ...source, value_cents: opportunityRepository.numericToCents(source.value),
+                }), actor.userId);
+                const sourceItems = await itemRepository.listItems(tx, id);
+                const copies = await itemRepository.addItems(tx, row.id, sourceItems.map((item) => ({
+                    item: itemCopyValues(item), sku: item.sku ?? null, productId: item.product_id ?? null,
+                })));
+                // Children point at the copies of their parents, which exist only after the insert.
+                const copyIdOf = new Map(sourceItems.map((item, index) => [item.id, copies[index].id]));
+                for (const [index, item] of sourceItems.entries()) {
+                    if (!item.parent_id) continue;
+                    const parentId = copyIdOf.get(item.parent_id) ?? null;
+                    await itemRepository.editItem(tx, row.id, copies[index], { ...itemCopyValues(copies[index]), parent_id: parentId });
+                }
+                await createOpportunityFollowUp(tx, row, 'created', now());
+                return project({ ...row, has_items: copies.length > 0, owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) });
             });
         },
         async update(actor: Actor, id: unknown, input: unknown): Promise<OpportunityRecord> {
