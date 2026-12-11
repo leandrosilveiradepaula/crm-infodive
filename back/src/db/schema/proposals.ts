@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, foreignKey, index, integer, jsonb, numeric, pgPolicy, pgRole, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, foreignKey, index, integer, jsonb, numeric, pgPolicy, pgRole, pgTable, text, timestamp, unique, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { ProposalBrand, ProposalContent, ProposalDistributor, ProposalItem, ProposalState } from '../../contracts/proposal-document';
 import { organizations } from './organizations';
 import { opportunities } from './opportunities';
@@ -20,7 +20,7 @@ const timestamps = () => ({
 export const proposals = pgTable('proposals', {
     id: uuid('id').defaultRandom().primaryKey(),
     organization_id: uuid('organization_id').notNull().default(org).references(() => organizations.id, { onDelete: 'restrict' }),
-    deal_id: uuid('deal_id').notNull().references(() => opportunities.id, { onDelete: 'restrict' }),
+    deal_id: uuid('deal_id').notNull().references((): AnyPgColumn => opportunities.id, { onDelete: 'restrict' }),
     number: text('number').notNull(),
     status: text('status').$type<ProposalState>().notNull().default('draft'),
     current_version: integer('current_version').notNull().default(1),

@@ -93,7 +93,7 @@ vi.mock('@crm/back/lib/operational-telemetry', () => ({
     logOperationalError: mocks.logOperationalError,
 }));
 
-import { POST as proposalSignPost } from '@/app/api/proposals/sign/route';
+import { POST as publicSignaturePost } from '@/app/api/proposals/public/[token]/signature/route';
 import { GET as publicProposalGet } from '@/app/api/proposals/public/[token]/route';
 
 const TEST_SESSION_SECRET = '0123456789abcdef0123456789abcdef0123456789abcdef';
@@ -127,29 +127,6 @@ function makeNextRequest(
     });
 }
 
-function makeAdminMock(overrides?: {
-    rpcResult?: MockAdminRpcResult;
-    queryResult?: MockAdminQueryResult;
-    maybeSingleResult?: { data: unknown; error: unknown };
-}): MockAdminClient {
-    const builder = {} as MockAdminQueryBuilder;
-    builder.select = vi.fn(() => builder);
-    builder.eq = vi.fn(() => builder);
-    builder.in = vi.fn(() => builder);
-    builder.limit = vi.fn(
-        async () => overrides?.queryResult ?? { data: [], count: 0, error: null },
-    );
-    builder.maybeSingle = vi.fn(
-        async () => overrides?.maybeSingleResult ?? { data: null, error: null },
-    );
-    const client: MockAdminClient = {
-        from: vi.fn(() => builder),
-        rpc: vi.fn(async () => overrides?.rpcResult ?? { data: null, error: null }),
-    };
-    mocks.createAdminClient.mockReturnValue(client);
-    return client;
-}
-
 describe('sales and proposals API routes', () => {
     beforeEach(() => {
         vi.resetAllMocks();
@@ -168,74 +145,6 @@ describe('sales and proposals API routes', () => {
     });
 
     describe('proposals and contract PDF routes', () => {
-        it('POST /api/proposals/sign validates terms, token, signature format (400), and succeeds with certificate hash (200)', async () => {
-            const missingTerms = await proposalSignPost(
-                makeNextRequest('/api/proposals/sign', {
-                    method: 'POST',
-                    body: JSON.stringify({
-                        agreedToTerms: false,
-                        token: 'abcdef1234567890',
-                        signatureData: 'data:image/png;base64,YWJjZA==',
-                        signatureType: 'draw',
-                        signerName: 'Maria Silva',
-                        signerEmail: 'maria@cliente.com',
-                    }),
-                }),
-            );
-            expect(missingTerms.status).toBe(400);
-
-            const shortToken = await proposalSignPost(
-                makeNextRequest('/api/proposals/sign', {
-                    method: 'POST',
-                    body: JSON.stringify({
-                        agreedToTerms: true,
-                        token: 'short',
-                        signatureData: 'data:image/png;base64,YWJjZA==',
-                        signatureType: 'draw',
-                        signerName: 'Maria Silva',
-                        signerEmail: 'maria@cliente.com',
-                    }),
-                }),
-            );
-            expect(shortToken.status).toBe(400);
-
-            const certHash = 'a'.repeat(64);
-            makeAdminMock({
-                rpcResult: {
-                    error: null,
-                    data: {
-                        success: true,
-                        signatureId: 'sig-123',
-                        certificateHash: certHash,
-                        replayed: false,
-                    },
-                },
-            });
-
-            const ok = await proposalSignPost(
-                makeNextRequest('/api/proposals/sign', {
-                    method: 'POST',
-                    headers: { 'x-forwarded-for': '203.0.113.10', 'user-agent': 'Vitest' },
-                    body: JSON.stringify({
-                        agreedToTerms: true,
-                        token: 'abcdef1234567890',
-                        signatureData: 'data:image/png;base64,YWJjZA==',
-                        signatureType: 'draw',
-                        signerName: 'Maria Silva',
-                        signerEmail: 'MARIA@Cliente.com',
-                    }),
-                }),
-            );
-            expect(ok.status).toBe(200);
-            expect(ok.headers.get('Cache-Control')).toBe('private, no-store');
-            expect(await ok.json()).toEqual({
-                success: true,
-                signatureId: 'sig-123',
-                certificateHash: certHash,
-                replayed: false,
-            });
-        });
-
         it('GET /api/proposals/public/[token] answers an old token as an unavailable link, without a session', async () => {
             const response = await publicProposalGet(
                 makeNextRequest('/api/proposals/public/abcdef1234567890'),
@@ -244,6 +153,15 @@ describe('sales and proposals API routes', () => {
             expect(response.status).toBe(404);
             expect(response.headers.get('Cache-Control')).toBe('private, no-store');
             expect(await response.json()).toMatchObject({ ok: false, error: { code: 'CRM_NOT_FOUND' } });
+        });
+
+        it('POST /api/proposals/public/[token]/signature answers a token in the wrong format without a session', async () => {
+            const response = await publicSignaturePost(
+                makeNextRequest('/api/proposals/public/short/signature', { method: 'POST', body: '{}' }),
+                { params: Promise.resolve({ token: 'short' }) },
+            );
+            expect(response.status).toBe(404);
+            expect(response.headers.get('Cache-Control')).toBe('private, no-store');
         });
     });
 });

@@ -1,7 +1,10 @@
-import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import type { DashboardWorkspace } from '@crm/back/contracts/dashboard';
 import { DashboardWorkspaceView } from '@/app/(dashboard)/dashboard/client-page';
+
+const download = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+vi.mock('@/api-clients/file-download', () => ({ downloadFile: download }));
 
 describe('unified dashboard', () => {
     it('shows only orders and installments when the server returns an operations workspace', () => {
@@ -20,5 +23,14 @@ describe('unified dashboard', () => {
         expect(within(screen.getByRole('table', { name: 'Parcelas' })).getByRole('row', { name: /Paga 1 .*43,21/ })).toBeVisible();
         expect(screen.queryByRole('heading', { name: 'Desempenho por vendedor' })).not.toBeInTheDocument();
         expect(screen.queryByRole('heading', { name: 'Tarefas em aberto' })).not.toBeInTheDocument();
+    });
+
+    it('requests the CSV for the applied quarter through the server', async () => {
+        render(<DashboardWorkspaceView workspace={{ quarters: ['2027-Q1'], commercial: null,
+            operations: { orders: [], installments: [] } }} selectedQuarter="2027-Q1" />);
+        fireEvent.click(screen.getByRole('button', { name: 'Exportar CSV' }));
+        expect(download).toHaveBeenCalledWith('/api/crm/dashboard/export',
+            { quarters: ['2027-Q1'] }, 'painel.csv', 'Não foi possível exportar o CSV.');
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Exportar CSV' })).toBeEnabled());
     });
 });
