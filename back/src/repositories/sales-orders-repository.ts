@@ -58,10 +58,12 @@ export async function listOrders(tx: ActorTransaction, filter: { id?: string; de
             id: item.id, sku: item.sku, name: item.name, quantity: item.quantity,
             unit_price_cents: numericToCents(item.unit_price),
         })),
-        installments: (installmentsByOrder.get(row.order.id) ?? []).map(installment => ({
-            id: installment.id, due_date: installment.due_date, status: installment.status,
-            amount_cents: numericToCents(installment.amount),
-        })),
+        installments: (installmentsByOrder.get(row.order.id) ?? []).map(installment => {
+            const amount = numericToCents(installment.amount);
+            const received = numericToCents(installment.received_amount);
+            return { id: installment.id, due_date: installment.due_date, status: installment.status,
+                amount_cents: amount, received_cents: received, balance_cents: amount - received };
+        }),
     }));
 }
 
@@ -114,6 +116,46 @@ export async function linkInvoice(tx: ActorTransaction, previous: SalesOrderRow,
         before: { status: previous.status, revision: previous.revision },
         after: { status: invoice.status, revision: previous.revision + 1, invoice_number: invoice.number,
             invoice_file_id: invoice.fileId, installments: invoice.installments.map(installment => ({ ...installment })) } });
+    return true;
+}
+
+export interface LockedInstallment {
+    order: SalesOrderRow;
+    installment: { id: string; amount_cents: number; received_cents: number };
+}
+export type InstallmentPaymentAction = 'installment.payment_registered' | 'installment.payment_reversed';
+
+/** Locks the Order first, like every other write on it, then the installment. */
+export async function lockInstallment(tx: ActorTransaction, id: string): Promise<LockedInstallment | null> {
+    const where = and(eq(salesOrderInstallments.organization_id, org), eq(salesOrderInstallments.id, id));
+    const [found] = await tx.select({ orderId: salesOrderInstallments.sales_order_id }).from(salesOrderInstallments).where(where);
+    if (!found) return null;
+    const order = await lockOrder(tx, found.orderId);
+    if (!order) return null;
+    const [row] = await tx.select().from(salesOrderInstallments).where(where).for('update');
+    if (!row) return null;
+    return { order, installment: { id: row.id, amount_cents: numericToCents(row.amount), received_cents: numericToCents(row.received_amount) } };
+}
+
+export async function saveInstallmentPayment(tx: ActorTransaction, change: {
+    orderId: string;
+    installment: LockedInstallment['installment'];
+    received_cents: number;
+    status: OrderInstallmentRecord['status'];
+    action: InstallmentPaymentAction;
+    now: Date;
+}): Promise<boolean> {
+    const { installment } = change;
+    const [row] = await tx.update(salesOrderInstallments)
+        .set({ received_amount: centsToNumeric(change.received_cents), status: change.status, updated_at: change.now })
+        .where(and(eq(salesOrderInstallments.organization_id, org), eq(salesOrderInstallments.id, installment.id),
+            eq(salesOrderInstallments.received_amount, centsToNumeric(installment.received_cents))))
+        .returning({ id: salesOrderInstallments.id });
+    if (!row) return false;
+    await appendAuditEvent(tx, { action: change.action, entity: 'sales_order_installments', entity_id: installment.id,
+        before: { sales_order_id: change.orderId, received_cents: installment.received_cents },
+        after: { sales_order_id: change.orderId, received_cents: change.received_cents, status: change.status,
+            amount_cents: installment.amount_cents } });
     return true;
 }
 

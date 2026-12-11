@@ -1,13 +1,15 @@
 'use client';
 
 import { CheckCircle2, DollarSign, FileText, FolderOpen, RotateCcw } from 'lucide-react';
-import { toast } from 'sonner';
+import { useState } from 'react';
 import {
     deleteSalesDocument,
     getSalesDocumentSignedUrl,
     getSalesOrderDocuments,
     uploadSalesOrderDocument,
 } from '@/api-clients/sales';
+import { InstallmentPaymentDialog } from '@/components/sales/InstallmentPaymentDialog';
+import { reverseInstallment } from '@/components/sales/reverse-installment';
 import { DocumentsTab } from '@/components/shared/DocumentsTab';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -16,15 +18,16 @@ import { formatCurrency } from '@/utils/format';
 
 interface OrderExpandedDetailsProps {
     order: OrderRecord;
-    onInstallmentUpdate: (id: string, status: string) => Promise<boolean>;
+    canEdit: boolean;
     onReload: () => Promise<void>;
 }
 
 export function OrderExpandedDetails({
     order,
-    onInstallmentUpdate,
+    canEdit,
     onReload,
 }: OrderExpandedDetailsProps) {
+    const [payingId, setPayingId] = useState<string | null>(null);
     const sortedInstallments = [...order.installments].sort(
         (a, b) => new Date(a.due_date).getTime() - new Date(b.due_date).getTime(),
     );
@@ -57,25 +60,30 @@ export function OrderExpandedDetails({
                                     <div className="text-section-title font-semibold text-foreground">
                                         {formatCurrency(inst.amount_cents / 100)}
                                     </div>
-                                    <Button
-                                        variant={inst.status === 'paid' ? 'outline' : 'default'}
-                                        size="sm"
-                                        className={`w-full text-metadata-ui h-8 ds-case-default font-bold tracking-normal ${inst.status === 'paid' ? 'text-muted-foreground border-dashed hover:text-warning-readable' : 'bg-primary hover:bg-primary/90 shadow-control-ui'} transition-all`}
-                                        onClick={async () => {
-                                            const newStatus = inst.status === 'paid' ? 'pending' : 'paid';
-                                            const success = await onInstallmentUpdate(inst.id, newStatus);
-                                            if (success) {
-                                                toast.success(`Parcela marcada como ${newStatus === 'paid' ? 'Paga' : 'Pendente'}`);
-                                                await onReload();
-                                            }
-                                        }}
-                                    >
-                                        {inst.status === 'paid' ? (
-                                            <><RotateCcw className="w-3 h-3 mr-1" /> Reverter Status</>
-                                        ) : (
-                                            <><CheckCircle2 className="w-3 h-3 mr-1" /> Marcar como Pago</>
-                                        )}
-                                    </Button>
+                                    {inst.status === 'partial' && (
+                                        <p className="text-metadata-ui text-muted-foreground">
+                                            Recebido {formatCurrency(inst.received_cents / 100)} · Saldo {formatCurrency(inst.balance_cents / 100)}
+                                        </p>
+                                    )}
+                                    {canEdit && inst.balance_cents > 0 && (
+                                        <Button
+                                            size="sm"
+                                            className="w-full text-metadata-ui h-8 ds-case-default font-bold tracking-normal"
+                                            onClick={() => setPayingId(inst.id)}
+                                        >
+                                            <CheckCircle2 className="w-3 h-3 mr-1" /> Registrar pagamento
+                                        </Button>
+                                    )}
+                                    {canEdit && inst.received_cents > 0 && order.status !== 'comissao_paga' && (
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            className="w-full text-metadata-ui h-8 ds-case-default font-bold tracking-normal text-muted-foreground border-dashed hover:text-warning-readable"
+                                            onClick={() => void reverseInstallment(inst.id, onReload)}
+                                        >
+                                            <RotateCcw className="w-3 h-3 mr-1" /> Reverter para pendente
+                                        </Button>
+                                    )}
                                 </div>
                             ))}
                         </div>
@@ -86,6 +94,12 @@ export function OrderExpandedDetails({
                             <p className="text-metadata-ui opacity-70 mt-1">Faça o upload da Nota Fiscal para gerar as parcelas automaticamente.</p>
                         </div>
                     )}
+
+                    <InstallmentPaymentDialog
+                        installment={order.installments.find((inst) => inst.id === payingId) ?? null}
+                        onClose={() => setPayingId(null)}
+                        onSuccess={onReload}
+                    />
 
                     {order.deal_id && (
                         <div className="mt-4 border-t border-border pt-4">
