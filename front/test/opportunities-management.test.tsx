@@ -193,7 +193,10 @@ describe('opportunities on the new database (Story 6.1)', () => {
         expect(mocks.lose).toHaveBeenCalledExactlyOnceWith(deal.id,
             { reason: 'competitor', notes: 'Nota sintética', revision: 1 }, expect.any(String));
         expect(await screen.findByRole('region', { name: 'Perdido: 1 oportunidades' })).toHaveTextContent(deal.title);
-        expect(screen.queryByRole('button', { name: 'Ações da oportunidade Projeto Sintético' })).toBeNull();
+        // Closed Opportunities keep their row menu for Clonar; the open-stage actions are gone.
+        await user.click(screen.getByRole('button', { name: 'Ações da oportunidade Projeto Sintético' }));
+        expect(await screen.findByRole('menuitem', { name: 'Clonar oportunidade' })).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', { name: 'Marcar como perdida' })).toBeNull();
     });
     it('keeps the loss dialog open with the server message and reuses the key when the same request is retried', async () => {
         const user = userEvent.setup(); mocks.permissions.add('deals:close');
@@ -237,28 +240,8 @@ describe('opportunities on the new database (Story 6.1)', () => {
         await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ganhar Oportunidade' })).toBeNull());
         expect(mocks.evidence).toHaveBeenCalledWith(deal.id, file, 'proposta_assinada');
         expect(mocks.win).toHaveBeenCalledWith(deal.id,
-            { revision: 1, billing_type: 'indirect', evidence_file_id: '66666666-6666-4666-8666-666666666666' }, expect.any(String));
+            { revision: 1, billing_type: 'indirect', purchased_optional_item_ids: [], evidence_file_id: '66666666-6666-4666-8666-666666666666' }, expect.any(String));
         await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(2));
-    });
-
-    it('wins with the Proposal signed by the public link, without uploading a file (Story 7.4)', async () => {
-        const user = userEvent.setup(); mocks.permissions.add('deals:close');
-        mocks.proposals.mockResolvedValue([
-            { id: '77777777-7777-4777-8777-777777777777', number: 'PROP-2026-0007', status: 'signed', signed_source: 'public_link' },
-            { id: '88888888-8888-4888-8888-888888888888', number: 'PROP-2026-0008', status: 'signed', signed_source: 'manual' },
-        ]);
-        mocks.win.mockResolvedValue({ opportunity: { ...deal, stage: 'won' }, orders: [] });
-        render(<PipelineClientPage />);
-        const dialog = await openWinDialog(user);
-        await within(dialog).findByRole('option', { name: 'Proposta assinada pelo link (PROP-2026-0007)' });
-        expect(within(dialog).queryByRole('option', { name: /PROP-2026-0008/ })).toBeNull();
-        await user.selectOptions(within(dialog).getByLabelText('Tipo de faturamento'), 'direct');
-        await user.selectOptions(within(dialog).getByLabelText('Tipo de evidência'), '77777777-7777-4777-8777-777777777777');
-        expect(within(dialog).queryByLabelText('Arquivo da evidência')).toBeNull();
-        await user.click(within(dialog).getByRole('button', { name: 'Confirmar ganho' }));
-        await waitFor(() => expect(mocks.win).toHaveBeenCalledWith(deal.id,
-            { revision: 1, billing_type: 'direct', evidence_proposal_id: '77777777-7777-4777-8777-777777777777' }, expect.any(String)));
-        expect(mocks.evidence).not.toHaveBeenCalled();
     });
 
     it('shows what the server says is missing, and a retry reuses the uploaded file and the key (Story 6.5)', async () => {
@@ -286,7 +269,7 @@ describe('opportunities on the new database (Story 6.1)', () => {
         await user.click(within(dialog).getByRole('button', { name: 'Confirmar ganho' }));
         expect(await within(dialog).findByRole('alert')).toHaveTextContent('Evidência de fechamento');
         expect(mocks.evidence).not.toHaveBeenCalled();
-        expect(mocks.win).toHaveBeenCalledWith(deal.id, { revision: 1, billing_type: 'direct' }, expect.any(String));
+        expect(mocks.win).toHaveBeenCalledWith(deal.id, { revision: 1, billing_type: 'direct', purchased_optional_item_ids: [] }, expect.any(String));
     });
 
     it('does not offer to win without the permission to close', async () => {

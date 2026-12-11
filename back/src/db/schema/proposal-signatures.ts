@@ -1,17 +1,14 @@
 import { sql } from 'drizzle-orm';
 import { check, customType, foreignKey, integer, pgPolicy, pgRole, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import type { SignatureImageType, SignatureMethod } from '../../contracts/proposal-signature';
-import { auditEvents } from './audit-events';
 import { organizations } from './organizations';
 import { proposals } from './proposals';
 
 const app = pgRole('crm_app').existing();
-const owner = pgRole('crm_migrator').existing();
 const org = sql`NULLIF(current_setting('app.organization_id', true), '')::uuid`;
-const linkHash = sql`NULLIF(current_setting('app.public_link_hash', true), '')`;
 const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
 
-/** One signature per Proposal, written only by `sign_proposal_link`. */
+/** Historical: the public signature was retired in 13.1; the rows stay as record. */
 export const proposalSignatures = pgTable('proposal_signatures', {
     id: uuid('id').defaultRandom().primaryKey(),
     organization_id: uuid('organization_id').notNull().references(() => organizations.id, { onDelete: 'restrict' }),
@@ -52,30 +49,3 @@ export const proposalSignatures = pgTable('proposal_signatures', {
     pgPolicy('proposal_signatures_read', { for: 'select', to: app, using: sql`${table.organization_id} = ${org} AND EXISTS (
         SELECT 1 FROM public.proposals proposal WHERE proposal.id = ${table.proposal_id} AND proposal.organization_id = ${org})` }),
 ]);
-
-/* Policies of `sign_proposal_link`, bound to the link like the ones of the read function. */
-const linkedProposal = sql`EXISTS (SELECT 1 FROM public.proposal_links link WHERE link.token_hash = ${linkHash}
-    AND link.proposal_id = proposals.id AND link.organization_id = proposals.organization_id)`;
-const linkedSignature = sql`EXISTS (SELECT 1 FROM public.proposal_links link WHERE link.token_hash = ${linkHash}
-    AND link.proposal_id = proposal_signatures.proposal_id AND link.version = proposal_signatures.version
-    AND link.organization_id = proposal_signatures.organization_id)`;
-
-export const publicLinkReadsSignature = pgPolicy('proposal_signatures_public_read', {
-    for: 'select', to: owner, using: linkedSignature,
-}).link(proposalSignatures);
-
-export const publicLinkCreatesSignature = pgPolicy('proposal_signatures_public_insert', {
-    for: 'insert', to: owner, withCheck: linkedSignature,
-}).link(proposalSignatures);
-
-/** Only a released Proposal whose Seller allowed the signature. */
-export const publicLinkSignsProposal = pgPolicy('proposals_public_signed', {
-    for: 'update', to: owner, using: sql`status IN ('sent','viewed') AND allow_signature AND ${linkedProposal}`,
-    withCheck: sql`status = 'signed' AND signed_source = 'public_link' AND accepted_by IS NULL AND ${linkedProposal}`,
-}).link(proposals);
-
-export const publicLinkAuditsSignature = pgPolicy('audit_events_public_link_signature_insert', {
-    for: 'insert', to: owner, withCheck: sql`action = 'proposal.signed' AND entity = 'proposals' AND EXISTS (
-        SELECT 1 FROM public.proposal_links link WHERE link.token_hash = ${linkHash} AND link.proposal_id = audit_events.entity_id
-          AND link.organization_id = audit_events.organization_id AND link.created_by = audit_events.actor_id)`,
-}).link(auditEvents);

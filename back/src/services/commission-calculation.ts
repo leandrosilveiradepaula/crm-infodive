@@ -1,5 +1,6 @@
 import type { ActorTransaction } from '../db/actor';
 import { calculateOwnerCommission } from '../domain/commission';
+import { countedOpportunityItems } from '../domain/opportunity-item';
 import {
     listOpportunityCommissionItems, listOrderCommissionItems, type CommissionItemRow,
 } from '../repositories/commission-items-repository';
@@ -31,8 +32,9 @@ async function calculate(
 }
 
 /** Records without Items are left out: there is nothing to forecast. */
+/** Only the Items that count toward the sale value are a commission base: optional ones once bought. */
 export const calculateOpportunityCommissions = (tx: ActorTransaction, deals: readonly CommissionSubject[]) =>
-    calculate(tx, deals, listOpportunityCommissionItems);
+    calculate(tx, deals, async (transaction, ids) => countedOpportunityItems(await listOpportunityCommissionItems(transaction, ids)));
 
 export const calculateOrderCommissions = (tx: ActorTransaction, orders: readonly CommissionSubject[]) =>
     calculate(tx, orders, listOrderCommissionItems);

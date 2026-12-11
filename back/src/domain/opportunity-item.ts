@@ -24,7 +24,7 @@ function roundCents(numerator: bigint, denominator: bigint): number {
 export function priceOpportunityItem(
     item: OpportunityItemInput,
     previous?: OpportunityItemRecord,
-): Omit<OpportunityItemRecord, 'id' | 'sku' | 'product_id'> {
+): Omit<OpportunityItemRecord, 'id' | 'sku' | 'product_id' | 'purchased'> {
     const pricedFromMargin = item.margin_bps !== null;
     if (item.margin_bps !== null && item.margin_bps >= 10_000) {
         throw new CrmApiError('CRM_VALIDATION', 'A margem deve ser menor que 100%.');
@@ -75,42 +75,73 @@ export function opportunityItemUnitPrice(cents: number, currency: 'BRL' | 'USD',
     return roundCents(BigInt(cents) * scale, rate);
 }
 
-export function totalOpportunityItems(items: readonly OpportunityItemRecord[], currency: 'BRL' | 'USD'): number {
-    const remainingChildren = new Map(items.map(item => [item.id, 0]));
-    const subtotals = new Map<string, bigint>();
-    for (const item of items) {
-        const price = opportunityItemUnitPrice(item.unit_price_cents, currency, item.exchange_rate);
-        subtotals.set(item.id, BigInt(price) * BigInt(item.quantity) * BigInt(getRecurringPricingMultiplier(item.pricing_model)));
-        if (item.parent_id) {
-            const count = remainingChildren.get(item.parent_id);
-            if (count === undefined) throw new CrmApiError('CRM_VALIDATION', 'O pacote deve pertencer à mesma oportunidade.');
-            remainingChildren.set(item.parent_id, count + 1);
-        }
-    }
+interface CountableItem {
+    id: string;
+    parent_id: string | null;
+    is_optional: boolean;
+    purchased: boolean;
+}
 
-    const leaves = items.filter(item => remainingChildren.get(item.id) === 0);
-    let processed = 0;
-    let base = BigInt(0);
-    let bestOption = BigInt(0);
-
-    // Sum from leaves to roots, including all descendants of each root package.
+/**
+ * FR-15: the sale value is everything that was sold. A root Item counts when it is not optional or when it was bought,
+ * and its descendants follow the root. An optional root that was not bought leaves its whole package out.
+ */
+export function countedOpportunityItems<T extends CountableItem>(items: readonly T[]): T[] {
     const byId = new Map(items.map(item => [item.id, item]));
-    while (leaves.length) {
-        const item = leaves.pop()!;
-        const subtotal = subtotals.get(item.id)!;
-        processed += 1;
-        if (item.parent_id) {
-            const parentId = item.parent_id;
-            subtotals.set(parentId, subtotals.get(parentId)! + subtotal);
-            const left = remainingChildren.get(parentId)! - 1;
-            remainingChildren.set(parentId, left);
-            if (left === 0) leaves.push(byId.get(parentId)!);
-        } else if (!item.is_optional) {
-            base += subtotal;
-        } else if (subtotal > bestOption) {
-            bestOption = subtotal;
+    const counts = (item: T): boolean => {
+        const seen = new Set<string>();
+        let root = item;
+        while (root.parent_id) {
+            if (seen.has(root.id)) throw new CrmApiError('CRM_VALIDATION', 'Um pacote não pode conter a si mesmo.');
+            seen.add(root.id);
+            const parent = byId.get(root.parent_id);
+            if (!parent) throw new CrmApiError('CRM_VALIDATION', 'O pacote deve pertencer à mesma oportunidade.');
+            root = parent;
+        }
+        return !root.is_optional || root.purchased;
+    };
+    return items.filter(counts);
+}
+
+/** One Item at its full contract value: quantity x unit price, with a monthly Item counting 12 months. */
+export function itemSubtotalCents(item: { quantity: number; unit_price_cents: number; pricing_model: string }): bigint {
+    return BigInt(item.unit_price_cents) * BigInt(item.quantity) * BigInt(getRecurringPricingMultiplier(item.pricing_model));
+}
+
+/** The only sale value: funnel, Order, Dashboard and Commission base all come from the counted Items. */
+export function totalOpportunityItems(items: readonly OpportunityItemRecord[], currency: 'BRL' | 'USD'): number {
+    let total = BigInt(0);
+    for (const item of countedOpportunityItems(items)) {
+        const price = opportunityItemUnitPrice(item.unit_price_cents, currency, item.exchange_rate);
+        total += itemSubtotalCents({ ...item, unit_price_cents: price });
+    }
+    return boundedCents(total);
+}
+
+/** Order total of the counted Items of one Distributor, in BRL as the Order stores it. */
+export function totalOrderCountedItems(items: readonly { quantity: number; unit_price_cents: number; pricing_model: string }[]): number {
+    return boundedCents(items.reduce((sum, item) => sum + itemSubtotalCents(item), BigInt(0)));
+}
+
+/**
+ * The Seller marks which optional packages were bought when winning. Only top-level optional Items can be marked, and a
+ * bought package brings all its descendants. Returns the ids to flag as purchased.
+ */
+export function resolvePurchasedItemIds(items: readonly CountableItem[], selectedIds: readonly string[]): string[] {
+    const byId = new Map(items.map(item => [item.id, item]));
+    const selected = new Set(selectedIds);
+    for (const id of selected) {
+        const item = byId.get(id);
+        if (!item) throw new CrmApiError('CRM_VALIDATION', 'O Item comprado deve pertencer à Oportunidade.');
+        if (!item.is_optional || item.parent_id) throw new CrmApiError('CRM_VALIDATION', 'Só um Item opcional de nível mais alto pode ser marcado como comprado.');
+    }
+    const resolved = new Set(selected);
+    let grew = resolved.size > 0;
+    while (grew) {
+        grew = false;
+        for (const item of items) {
+            if (item.parent_id && resolved.has(item.parent_id) && !resolved.has(item.id)) { resolved.add(item.id); grew = true; }
         }
     }
-    if (processed !== items.length) throw new CrmApiError('CRM_VALIDATION', 'Um pacote não pode conter a si mesmo.');
-    return boundedCents(base > 0 ? base : bestOption);
+    return [...resolved];
 }

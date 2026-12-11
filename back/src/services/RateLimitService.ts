@@ -30,13 +30,6 @@ export async function enforceLoginRateLimit(request: Request, counter: Counter =
     await enforce('login', ip, env.CRM_REQUEST_HASH_SECRET, counter);
 }
 
-export async function enforcePublicTokenRateLimit(scope: Exclude<RateLimitScope, 'login'>, token: string,
-    counter: Counter = consumeRateLimit): Promise<void> {
-    const env = parseRequestProtectionEnv();
-    if (!token.trim()) throw new CrmApiError('CRM_RATE_LIMITED');
-    await enforce(scope, token, env.CRM_REQUEST_HASH_SECRET, counter);
-}
-
 async function enforce(scope: RateLimitScope, identifier: string, secret: string, counter: Counter): Promise<void> {
     const keyHash = hashRequestIdentifier(secret, `rate-limit:${scope}`, identifier);
     if (!await counter(scope, keyHash)) throw new CrmApiError('CRM_RATE_LIMITED');
