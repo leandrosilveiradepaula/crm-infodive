@@ -33,8 +33,9 @@ describe.skipIf(!pgDsn)('commission payment: frozen, once, by Operations only (S
     /** An Order of the seller worth R$ 379,20 of commission at the 8% rule. */
     async function seedOrder(status: OrderStatus = 'cliente_pagou') {
         const deal = randomUUID();
-        await ops.query(`INSERT INTO deals (id, organization_id, owner_id, title, company) VALUES ($1,$2,$3,'Synthetic project','Synthetic company')`,
-            [deal, seller.organizationId, seller.userId]);
+        // Operations only reads won Opportunities, which is where Orders come from.
+        await ops.query(`INSERT INTO deals (id, organization_id, owner_id, title, company, stage, won_at)
+            VALUES ($1,$2,$3,'Synthetic project','Synthetic company','won',now())`, [deal, seller.organizationId, seller.userId]);
         const order = await app.withActor(admin, tx => service.createManual(admin, tx, { deal_id: deal, distributor_id: null,
             billing_entity: 'infodive', items: [{ name: 'Synthetic hardware', sku: null, quantity: 2, unit_price_cents: 1_000_000, unit_cost_cents: 700_000 }] }));
         if (status === 'pedido_gerado') return order;
