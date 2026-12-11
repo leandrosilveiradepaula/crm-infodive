@@ -6,6 +6,7 @@ export type { Profile };
 export type Role = 'admin' | 'vendedor' | 'operacoes';
 
 export type Permission =
+    | 'activities:monitor' | 'activities:personal_reminder'
     | `${'leads' | 'deals' | 'activities' | 'items' | 'proposals' | 'clients' | 'contacts' | 'orders' | 'invoices' | 'installments' | 'delivery' | 'goals' | 'campaigns' | 'planning' | 'commission_rules' | 'products' | 'costs'}:${'read' | 'create' | 'edit' | 'delete'}`
     | 'deals:close'
     | 'clients:edit_billing'
