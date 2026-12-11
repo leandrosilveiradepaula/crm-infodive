@@ -130,6 +130,11 @@ describe.skipIf(!pgDsn)('proposals: versions, numbering, ownership and the froze
             await migrator.end();
         }
 
+        try { await accounts.transfer(seller, change); } catch (error) {
+            const pol = await fixtures.query("select polname, pg_get_expr(polwithcheck, polrelid) as wc from pg_policy where polrelid='public.deals'::regclass and polname='deals_commercial_update'");
+            const acc = await fixtures.query('select responsible_seller_id from accounts where id=$1', [account.id]);
+            throw new Error('DIAG ' + JSON.stringify({ wc: pol.rows[0]?.wc?.includes('transfer_account'), acc: acc.rows, from: seller.userId, to: otherSeller.userId, err: String(error) }));
+        }
         await expect(accounts.transfer(seller, change)).resolves.toMatchObject({
             responsible_seller_id: otherSeller.userId, revision: account.revision + 1,
         });
