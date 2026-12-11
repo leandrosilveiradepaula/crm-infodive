@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
-import type { ProposalDocument, ProposalState, ProposalSummary, ProposalVersionSummary } from '../contracts/proposal-document';
+import type { ProposalDocument, ProposalSigner, ProposalState, ProposalSummary, ProposalVersionSummary } from '../contracts/proposal-document';
 import type { ActorTransaction } from '../db/actor';
-import { products, proposalNumberCounters, proposals, proposalVersions, type ProposalRow, type ProposalVersionRow } from '../db/schema';
+import { products, proposalNumberCounters, proposals, proposalSignatures, proposalVersions, type ProposalRow, type ProposalVersionRow } from '../db/schema';
 import { appendAuditEvent } from './audit-events-repository';
 import { centsToNumeric, numericToCents } from './money';
 
@@ -39,6 +39,16 @@ export async function listProposals(tx: ActorTransaction, dealId: string): Promi
         .where(and(eq(proposals.organization_id, org), eq(proposals.deal_id, dealId)))
         .orderBy(desc(proposals.created_at), desc(proposals.number));
     return rows.map(row => toSummary(row.proposal, row.version));
+}
+
+/** The image, IP and user-agent stay in the database: no screen needs them. */
+export async function findSigner(tx: ActorTransaction, proposalId: string): Promise<ProposalSigner | null> {
+    const [row] = await tx.select({
+        name: proposalSignatures.signer_name, email: proposalSignatures.signer_email, company: proposalSignatures.signer_company,
+        title: proposalSignatures.signer_title, signed_at: proposalSignatures.signed_at,
+    }).from(proposalSignatures)
+        .where(and(eq(proposalSignatures.organization_id, org), eq(proposalSignatures.proposal_id, proposalId)));
+    return row ? { ...row, signed_at: new Date(row.signed_at).toISOString() } : null;
 }
 
 export async function findProposal(tx: ActorTransaction, id: string) {

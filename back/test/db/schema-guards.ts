@@ -46,7 +46,7 @@ export const SECURITY_DEFINER_INVENTORY: readonly SecurityDefinerInventoryEntry[
         schema: 'public',
         name: 'sign_proposal_link',
         argTypes: 'text, jsonb, bytea',
-        approvedBy: 'ARCHITECTURE-SPINE AD-5/AD-12/AD-18 (História 7.4, migration 0031)',
+        approvedBy: 'ARCHITECTURE-SPINE AD-5/AD-12/AD-18 (História 7.4, migration 0032)',
     },
 ] as const;
 

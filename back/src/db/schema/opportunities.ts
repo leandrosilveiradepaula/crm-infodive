@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, date, foreignKey, index, integer, numeric, pgPolicy, pgRole, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { check, date, foreignKey, index, integer, numeric, pgPolicy, pgRole, pgTable, text, timestamp, uuid, type PgTableExtraConfigValue } from 'drizzle-orm/pg-core';
 import type { BillingType, OpportunityLossReason, OpportunityStage } from '../../contracts/opportunity';
 import { organizations } from './organizations';
 import { profiles } from './profiles';
@@ -40,7 +40,8 @@ export const opportunities = pgTable('deals', {
     revision: integer('revision').notNull().default(1),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-}, (table) => {
+// The return type is written out: the foreign key to proposals, which refers back here, would make it circular.
+}, (table): PgTableExtraConfigValue[] => {
     const commercial = sql`${table.organization_id} = ${org} AND (${admin} OR (${seller} AND ${table.owner_id} = ${user}))`;
     const relations = sql`EXISTS (SELECT 1 FROM public.profiles owner WHERE owner.id = ${table.owner_id} AND owner.organization_id = ${org})
         AND (${table.account_id} IS NULL OR EXISTS (SELECT 1 FROM public.accounts account WHERE account.id = ${table.account_id} AND account.organization_id = ${org}))`;

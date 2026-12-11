@@ -139,6 +139,7 @@ export function createProposalService(deps: { runWithActor?: typeof withActor; n
         if (!current || !shown) throw new CrmApiError('CRM_NOT_FOUND', 'Versão da proposta não encontrada.');
         return {
             ...repository.toSummary(proposal, current),
+            signer: proposal.signed_source === 'public_link' ? await repository.findSigner(tx, proposal.id) : null,
             document: repository.toDocument(proposal.number, shown),
             versions: await repository.listVersions(tx, proposal.id),
         };
