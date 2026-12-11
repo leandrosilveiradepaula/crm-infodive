@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createDeliveryApi } from '../../src/api/delivery';
-import { EMPTY_DELIVERY_CHECKLIST, type DeliveryChecklist } from '../../src/contracts/handover';
+import { DEFAULT_DELIVERY_STEPS, EMPTY_DELIVERY_CHECKLIST, type DeliveryChecklist } from '../../src/contracts/handover';
 import { createActorDatabase, type Actor } from '../../src/db/actor';
 import { createHandoverService } from '../../src/services/HandoverService';
 import { createOrdersService } from '../../src/services/OrderService';
@@ -188,4 +188,44 @@ describe.skipIf(!pgDsn)('delivery checklist: responsible, acceptance term, audit
             sql`UPDATE delivery_checklists SET responsible_id = ${outsider.userId} WHERE sales_order_id = ${order.id}`)))
             .rejects.toThrow();
     });
+
+    it('snapshots models for mixed Orders and restricts template edits to the Admin', async () => {
+        const before = await seedOrder();
+        const old = (await create(operations, before.id)).body.data;
+        // Rows created before the migration have no step snapshot.
+        await ops.query('UPDATE delivery_checklists SET steps = NULL WHERE id = $1', [old.id]);
+        const defaults = (await call(admin, 'listDeliveryTemplates', [])).body.data;
+        expect(defaults.hardware).toEqual({ labels: DEFAULT_DELIVERY_STEPS.map(step => step.label), revision: 0 });
+        const hardware = { type: 'hardware', labels: ['Conferir entrega', 'Registrar série'], revision: 0 };
+        expect((await call(operations, 'saveDeliveryTemplate', [hardware])).status).toBe(403);
+        await expect(app.withActor(operations, tx => tx.execute(sql`
+            INSERT INTO delivery_checklist_templates (sale_type, labels) VALUES ('hardware', ARRAY['Sintético'])
+        `))).rejects.toThrow();
+
+        expect((await call(admin, 'saveDeliveryTemplate', [hardware])).status).toBe(200);
+        expect((await call(admin, 'saveDeliveryTemplate', [hardware])).status).toBe(409);
+        expect((await call(admin, 'saveDeliveryTemplate', [
+            { type: 'software', labels: ['conferir entrega', 'Liberar licença'], revision: 0 },
+        ])).status).toBe(200);
+        expect((await call(outsider, 'listDeliveryTemplates', [])).body.data).toEqual(defaults);
+
+        const mixed = await seedOrder();
+        const product = randomUUID();
+        await ops.query(`INSERT INTO products (id, organization_id, name, sku, brand, category)
+            VALUES ($1, $2, 'Licença sintética', 'CAT-QA', 'Sintético', 'Software')`, [product, admin.organizationId]);
+        await ops.query(`INSERT INTO sales_order_items
+            (organization_id, sales_order_id, product_id, name, quantity, pricing_model, is_optional, unit_price, unit_cost, position)
+            VALUES ($1, $2, $3, 'Licença sintética', 1, 'one_time', false, 100, 0, 1)`, [admin.organizationId, mixed.id, product]);
+
+        const created = await create(operations, mixed.id);
+        expect(created.status).toBe(200);
+        expect(created.body.data.steps.map((step: { label: string }) => step.label))
+            .toEqual(['Conferir entrega', 'Registrar série', 'Liberar licença']);
+        expect((await save(operations, mixed.id, created.body.data, { checklist: done })).status).toBe(400);
+        expect((await call(admin, 'saveDeliveryTemplate', [{ ...hardware, labels: ['Novo rótulo'], revision: 1 }])).status).toBe(200);
+        expect((await call(operations, 'getDeliveryChecklist', [mixed.id])).body.data.checklist).toEqual(created.body.data);
+        expect((await call(operations, 'getDeliveryChecklist', [before.id])).body.data.checklist).toEqual(old);
+        expect(await actions(admin.organizationId)).toEqual(['delivery.template_saved', 'delivery.template_saved', 'delivery.template_saved']);
+    });
+
 });

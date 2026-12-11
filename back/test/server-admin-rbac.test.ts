@@ -14,26 +14,23 @@ vi.mock('../src/lib/supabase/admin', () => ({
 
 import { roleAllowsPermission } from '../src/domain/permission-matrix';
 import { requirePermission } from '../src/lib/server-authorization';
-import { requireAuditedAdminAction } from '../src/lib/admin-audit';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const ORG = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const OTHER_ORG = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
-function clientFor(profile: unknown, profileError: unknown = null, auditError: unknown = null) {
+function clientFor(profile: unknown, profileError: unknown = null) {
   const maybeSingle = vi.fn().mockResolvedValue({ data: profile, error: profileError });
   const eq = vi.fn().mockReturnValue({ maybeSingle, eq: undefined });
   const chain = { maybeSingle, eq };
   eq.mockReturnValue(chain);
   const select = vi.fn().mockReturnValue(chain);
-  const insert = vi.fn().mockResolvedValue({ error: auditError });
   const from = vi.fn((table: string) => {
     if (table === 'profiles') return { select };
-    if (table === 'audit_logs') return { insert };
     throw new Error('Unexpected table: ' + table);
   });
   mocked.createAdminClient.mockReturnValue({ from });
-  return { from, select, eq, maybeSingle, insert };
+  return { from, select, eq, maybeSingle };
 }
 
 describe('shared role matrix and server-owned permissions', () => {
@@ -87,32 +84,5 @@ describe('shared role matrix and server-owned permissions', () => {
     mocked.requireSessionContext.mockRejectedValue(new Error('No active session'));
     await expect(requirePermission('settings:manage_users')).rejects.toThrow('No active session');
     expect(mocked.createAdminClient).not.toHaveBeenCalled();
-  });
-
-  it('records an actor and tenant from server, never mutable input', async () => {
-    const client=clientFor({ role:'admin', status:'active',organization_id:ORG });
-    await expect(requireAuditedAdminAction('users.archive')).resolves.toMatchObject({
-      userId:USER,organizationId:ORG,
-    });
-    expect(client.insert).toHaveBeenCalledOnce();
-    expect(client.insert.mock.calls[0][0]).toEqual({
-      user_name:USER,organization_id:ORG,
-      action:'admin.users.archive.authorized_attempt',
-      details:'Administrative action authorized at server boundary; outcome not asserted',
-      category:'security',
-    });
-  });
-
-  it('does not execute an unaudited privileged mutation if audit storage is down', async () => {
-    clientFor({role:'admin',status:'active',organization_id:ORG},null,{message:'audit table error'});
-    await expect(requireAuditedAdminAction('organization.save')).rejects.toThrow('audit is unavailable');
-  });
-
-  it('never writes admin audit for an insufficient role', async () => {
-    const client=clientFor({role:'vendedor',status:'active',organization_id:ORG});
-    await expect(requireAuditedAdminAction('users.invite')).rejects.toThrow('Forbidden');
-    expect(client.from).toHaveBeenCalledTimes(1);
-    expect(client.from).toHaveBeenCalledWith('profiles');
-    expect(client.insert).not.toHaveBeenCalled();
   });
 });

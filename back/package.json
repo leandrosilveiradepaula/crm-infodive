@@ -11,8 +11,7 @@
     "./pdf/*": "./src/pdf/*.tsx",
     "./pdf/pdfAssetsLoader": "./src/pdf/pdfAssetsLoader.ts",
     "./pdf/pdfStyles": "./src/pdf/pdfStyles.ts",
-    "./services/*": "./src/services/*.ts",
-    "./utils/supabase/*": "./src/utils/supabase/*.ts"
+    "./services/*": "./src/services/*.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

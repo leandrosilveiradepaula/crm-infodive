@@ -1,3 +1,4 @@
+import { DEFAULT_ALERT_THRESHOLDS } from '../contracts/alert-thresholds';
 import type { OpportunityRecord, OpportunityStage, OpportunityStageDefinition, OpportunityTotals } from '../contracts/opportunity';
 import { CrmApiError } from '../contracts/api-rpc';
 import { roundCommissionRatio } from './commission';
@@ -63,9 +64,14 @@ export function businessQuarter(date: string | null): string | null {
 export function matchesOpportunityPeriod(deal: OpportunityPeriodDates, quarters: readonly string[]): boolean {
     return quarters.length === 0 || quarters.includes(opportunityQuarter(deal) ?? '');
 }
-export function opportunityStagnation(stage: OpportunityStage, changedAt: Date, now: Date) {
+export function opportunityStagnation(
+    stage: OpportunityStage,
+    changedAt: Date,
+    now: Date,
+    stagnationDays: number = DEFAULT_ALERT_THRESHOLDS.opportunity_stagnation_days,
+) {
     const elapsed = Math.max(0, now.getTime() - changedAt.getTime());
-    return { days_in_stage: Math.floor(elapsed / 86_400_000), is_stagnant: isOpenOpportunity(stage) && elapsed > 14 * 86_400_000 };
+    return { days_in_stage: Math.floor(elapsed / 86_400_000), is_stagnant: isOpenOpportunity(stage) && elapsed > stagnationDays * 86_400_000 };
 }
 /** Gross and probability-weighted sums per currency. */
 export function totalOpportunities(deals: readonly Pick<OpportunityRecord, 'stage' | 'currency' | 'value_cents'>[]): OpportunityTotals[] {
