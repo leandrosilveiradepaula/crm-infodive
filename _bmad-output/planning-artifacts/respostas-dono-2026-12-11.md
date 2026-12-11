@@ -66,15 +66,15 @@ Cada linha é uma história do épico 13 em `epics.md`, salvo onde indicado.
 
 A resposta 15 não muda nada.
 
-## 3. Dúvidas que sobraram
+## 3. Dúvidas respondidas
 
-Cada uma tem um padrão provisório, usado se não houver resposta.
+Respondidas pelo dono em 2026-12-11.
 
-| # | Dúvida | Padrão provisório |
+| # | Dúvida | Resposta |
 | --- | --- | --- |
-| D1 | Depois da primeira nota paga e do repasse do distribuidor, o vendedor recebe a comissão inteira de uma vez, mesmo com parcelas do cliente em aberto? | Sim, inteira, depois que o distribuidor pagar a Infodive. |
-| D2 | Quando o cancelamento estiver permitido, quem cancela? E se a comissão já foi paga? | Só o Admin cancela; venda com comissão paga não pode ser cancelada. A regra começa desligada. |
-| D3 | Retirar o link inclui a assinatura online do cliente? | Sim. O cliente recebe o PDF e o vendedor anexa o aceite. |
-| D4 | Quais são os "tipos de venda" do checklist? | Hardware, software e serviços. Venda mista junta os itens dos tipos presentes. |
-| D5 | Que alertas o vendedor e o Admin precisam criar? | Vendedor: lembrete com data, ligado a Conta ou Oportunidade. Admin: aviso quando um vendedor passar de N dias sem movimentar uma Oportunidade. |
-| D6 | De quem é um cliente criado ou importado pelo Admin? | Fica sem vendedor até o Admin atribuir; enquanto isso só o Admin edita. |
+| D1 | O vendedor recebe a comissão inteira, mesmo com parcelas do cliente em aberto? | Sim, depois que o distribuidor pagar a Infodive. |
+| D2 | Quem cancela uma venda, e quando não pode? | Só o Admin. Não se cancela venda que o cliente já pagou. A regra começa desligada (padrão proposto, não discutido). |
+| D3 | Retirar o link inclui a assinatura online? | Sim. |
+| D4 | Os tipos de venda do checklist são hardware, software e serviços? | Sim. |
+| D5 | Vendedor cria lembretes com data; Admin é avisado quando um vendedor deixa uma Oportunidade parada? | Sim. |
+| D6 | Cliente criado pelo Admin fica sem vendedor até ele atribuir? | Sim. |
