@@ -87,6 +87,7 @@ export const salesOrderItems = pgTable('sales_order_items', {
     quantity: integer('quantity').notNull(),
     pricing_model: text('pricing_model').$type<OpportunityItemInput['pricing_model']>().notNull(),
     is_optional: boolean('is_optional').notNull(),
+    category: text('category').$type<'hardware' | 'software' | 'services'>(),
     unit_price: numeric('unit_price', { precision: 14, scale: 2 }).notNull(),
     unit_cost: numeric('unit_cost', { precision: 14, scale: 2 }).notNull(),
     margin_bps: integer('margin_bps'),
