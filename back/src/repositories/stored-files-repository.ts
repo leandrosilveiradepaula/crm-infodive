@@ -1,6 +1,6 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { storedFileSchema, type StoredFileRecord } from '../contracts/stored-file';
+import { storedFileSchema, type StoredFileEntityType, type StoredFileRecord } from '../contracts/stored-file';
 import type { Actor, ActorTransaction } from '../db/actor';
 import { storedFiles, type StoredFileRow } from '../db/schema';
 import type {
@@ -195,4 +195,16 @@ export function createDatabaseStoredFilesStore(
         softDeleteFile: (actor, fileId, canDelete) =>
             runWithActor(actor, (tx) => softDeleteStoredFile(tx, fileId, canDelete)),
     };
+}
+
+/** Arquivos ativos de uma entidade, mais recentes primeiro. O RLS limita à Organização do ator. */
+export async function listActiveStoredFiles(
+    tx: ActorTransaction,
+    entityType: StoredFileEntityType,
+    entityId: string,
+): Promise<StoredFileRecord[]> {
+    const rows = await tx.select().from(storedFiles)
+        .where(and(eq(storedFiles.entity_type, entityType), eq(storedFiles.entity_id, entityId), eq(storedFiles.status, 'active')))
+        .orderBy(desc(storedFiles.created_at), asc(storedFiles.id));
+    return rows.map(serializeStoredFile);
 }

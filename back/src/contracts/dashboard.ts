@@ -43,3 +43,9 @@ export interface DashboardWorkspace {
         tasks: DashboardTask[];
     } | null;
 }
+
+/** Resultado da pesquisa rápida da barra de comandos (valores em centavos). */
+export interface GlobalSearchResult {
+    deals: Array<{ id: string; title: string; company: string; stage: string; value_cents: number }>;
+    customers: Array<{ id: string; name: string; segment: string | null; status: string | null }>;
+}
