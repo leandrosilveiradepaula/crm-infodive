@@ -1,3 +1,4 @@
+import { DEFAULT_ALERT_THRESHOLDS } from '../src/contracts/alert-thresholds';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import salesAlertsFixture from '../../test/fixtures/characterization/commission/sales-alerts.cases.json';
 import type { ManualOrderInput } from '../src/contracts/order';
@@ -7,6 +8,8 @@ import type { StoredOrder } from '../src/repositories/sales-orders-repository';
 const repository = vi.hoisted(() => ({
     listOrders: vi.fn(), lockOrder: vi.fn(), updateOrderStatus: vi.fn(), insertManualOrder: vi.fn(), deleteOrder: vi.fn(),
 }));
+const findAlertThresholds = vi.hoisted(() => vi.fn());
+vi.mock("../src/repositories/organizations-repository", () => ({ findAlertThresholds }));
 vi.mock('../src/repositories/sales-orders-repository', () => repository);
 const findDeliveryChecklist = vi.hoisted(() => vi.fn());
 vi.mock('../src/repositories/delivery-checklists-repository', () => ({ findDeliveryChecklist }));
@@ -52,7 +55,10 @@ const manualOrder: ManualOrderInput = { deal_id: null, distributor_id: null, bil
 
 beforeAll(() => { vi.stubEnv('SITE_URL', 'http://localhost'); });
 afterAll(() => { vi.unstubAllEnvs(); });
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+    vi.resetAllMocks();
+    findAlertThresholds.mockResolvedValue(DEFAULT_ALERT_THRESHOLDS);
+});
 
 describe('Order list', () => {
     it('returns money in cents, the allowed next statuses and the alerts calculated by the back', async () => {
@@ -62,6 +68,16 @@ describe('Order list', () => {
         expect(result.body.data).toMatchObject([{ id: orderId, total_cents: 10_000, currency: 'BRL', revision: 1,
             next_statuses: ['nf_emitida', 'entregue', 'cliente_pagou', 'distribuidor_pagou'],
             alerts: [{ type: 'faturamento_atrasado', days: 3 }] }]);
+    });
+
+    it("uses the organization thresholds when the API returns order alerts", async () => {
+        repository.listOrders.mockResolvedValue([stored({ updated_at: new Date(now.getTime() - 3 * 86_400_000) })]);
+        findAlertThresholds.mockResolvedValue({ ...DEFAULT_ALERT_THRESHOLDS, order_invoice_alert_days: 4 });
+        expect(await call("operacoes", "getSalesAlerts")).toMatchObject({ status: 200, body: { data: [] } });
+        findAlertThresholds.mockResolvedValue({ ...DEFAULT_ALERT_THRESHOLDS, order_invoice_alert_days: 2, order_invoice_high_alert_days: 2 });
+        expect(await call("operacoes", "getSalesAlerts")).toMatchObject({
+            status: 200, body: { data: [{ type: "faturamento_atrasado", severity: "high", days: 3 }] },
+        });
     });
 
     it.each(salesAlertsFixture.cases)('keeps the Story 1.3 alerts: $name', async ({ order, expectedAlerts }) => {

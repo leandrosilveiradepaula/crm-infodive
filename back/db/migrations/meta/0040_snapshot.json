@@ -1,6 +1,6 @@
 {
-  "id": "f8a66ef7-a911-4ab0-a14e-b820fcc281d5",
-  "prevId": "0840f498-5171-4874-968c-1b769bafa779",
+  "id": "24e5b3f4-af0d-45c4-a835-c6b66615e8cf",
+  "prevId": "02942885-192e-4a0a-a930-15ce7e5ebe52",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -5179,6 +5179,41 @@
           "primaryKey": false,
           "notNull": false
         },
+        "order_invoice_alert_days": {
+          "name": "order_invoice_alert_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 3
+        },
+        "order_invoice_high_alert_days": {
+          "name": "order_invoice_high_alert_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 7
+        },
+        "order_delivery_alert_days": {
+          "name": "order_delivery_alert_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 5
+        },
+        "order_inactivity_alert_days": {
+          "name": "order_inactivity_alert_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 10
+        },
+        "opportunity_stagnation_days": {
+          "name": "opportunity_stagnation_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 14
+        },
         "revision": {
           "name": "revision",
           "type": "integer",
@@ -5252,6 +5287,30 @@
         "organizations_name_not_blank": {
           "name": "organizations_name_not_blank",
           "value": "length(btrim(\"organizations\".\"name\")) BETWEEN 1 AND 200"
+        },
+        "organizations_order_invoice_alert_days_check": {
+          "name": "organizations_order_invoice_alert_days_check",
+          "value": "\"organizations\".\"order_invoice_alert_days\" BETWEEN 1 AND 365"
+        },
+        "organizations_order_invoice_high_alert_days_check": {
+          "name": "organizations_order_invoice_high_alert_days_check",
+          "value": "\"organizations\".\"order_invoice_high_alert_days\" BETWEEN 1 AND 365"
+        },
+        "organizations_order_delivery_alert_days_check": {
+          "name": "organizations_order_delivery_alert_days_check",
+          "value": "\"organizations\".\"order_delivery_alert_days\" BETWEEN 1 AND 365"
+        },
+        "organizations_order_inactivity_alert_days_check": {
+          "name": "organizations_order_inactivity_alert_days_check",
+          "value": "\"organizations\".\"order_inactivity_alert_days\" BETWEEN 1 AND 365"
+        },
+        "organizations_opportunity_stagnation_days_check": {
+          "name": "organizations_opportunity_stagnation_days_check",
+          "value": "\"organizations\".\"opportunity_stagnation_days\" BETWEEN 1 AND 365"
+        },
+        "organizations_invoice_alert_order_check": {
+          "name": "organizations_invoice_alert_order_check",
+          "value": "\"organizations\".\"order_invoice_high_alert_days\" >= \"organizations\".\"order_invoice_alert_days\""
         },
         "organizations_revision_check": {
           "name": "organizations_revision_check",

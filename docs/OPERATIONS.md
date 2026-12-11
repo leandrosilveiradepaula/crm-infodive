@@ -82,6 +82,8 @@ Para verificar: `supabase migration list --linked` ou `select version from supab
 
 **História 9.7 — Planejamento financeiro:** `0024_planning_scenarios` cria `public.planning_scenarios`, Cenários pessoais: FORCE RLS deixa só o Admin que salvou ler, aplicar e excluir. O cálculo roda no servidor (`/api/crm/planning`). Aplicar um Cenário exige `Idempotency-Key` e grava em `seller_goals`, numa transação, a Meta anual, as trimestrais e as mensais em BRL de cada Vendedor ativo, sobrescrevendo as existentes; reaplicar sem mudança não grava nada. As funções `crm_apply_goals_atomic` e `crm_save_personal_scenario` e os Cenários do Supabase não são mais usados nem migrados. Agentes não aplicam essa migration em banco hospedado.
 
+> **História 13.11 — prazos de alerta:** `0039_alert_thresholds` adiciona a `organizations` cinco prazos com padrão de 3, 7, 5, 10 e 14 dias. O grant de atualização cobre apenas as novas colunas e continua sob a RLS do Admin. O back usa os prazos da Organização nos alertas de Pedido, no funil e nos lembretes de estagnação. A parcela parcial vencida gera alerta. Aplicar a migration antes de publicar o código.
+
 **História 13.13 — modelos do Checklist de entrega:** a migration `0040_delivery_checklist_templates` cria modelos por Organização e tipo, com FORCE RLS e escrita auditada pelo Admin. O Pedido guarda os rótulos no checklist na primeira criação. Os registros anteriores continuam usando os cinco rótulos originais. Agentes só aplicam a migration em banco local ou no CI.
 
 ## 4. Como aplicar uma migration em produção

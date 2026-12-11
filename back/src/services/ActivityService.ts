@@ -1,3 +1,4 @@
+import { findAlertThresholds } from "../repositories/organizations-repository";
 import { CrmApiError } from "../contracts/api-rpc";
 import { createActivitySchema, updateActivitySchema, type Activity } from "../contracts/activity";
 import type { ActivityReminder, ActivitySuggestionResolution } from "../contracts/activity-reminder";
@@ -41,16 +42,16 @@ async function requireLink(tx: ActorTransaction, leadId: string | null, dealId: 
 
 type ReminderOpportunity = Awaited<ReturnType<typeof repository.reminderOpportunities>>[number];
 
-function activeRule(entry: ReminderOpportunity, now: Date) {
+function activeRule(entry: ReminderOpportunity, now: Date, stagnationDays: number) {
     return entry.ownerStatus === "active" && canReceivePortfolio(entry.ownerRole)
-        ? getReminderRule(entry.deal, now) : null;
+        ? getReminderRule(entry.deal, now, stagnationDays) : null;
 }
 
-function projectReminders(rows: ActivityReminderRow[], entries: ReminderOpportunity[], now: Date): ActivityReminder[] {
+function projectReminders(rows: ActivityReminderRow[], entries: ReminderOpportunity[], now: Date, stagnationDays: number): ActivityReminder[] {
     const deals = new Map(entries.map((entry) => [entry.deal.id, entry]));
     return rows.flatMap((row) => {
         const entry = deals.get(row.deal_id);
-        if (!entry || entry.deal.owner_id !== row.owner_id || activeRule(entry, now) !== row.rule) return [];
+        if (!entry || entry.deal.owner_id !== row.owner_id || activeRule(entry, now, stagnationDays) !== row.rule) return [];
         return [{ id: row.id, dealId: row.deal_id, dealTitle: entry.deal.title, companyName: entry.deal.company,
             expiresAt: row.expires_at.toISOString(), suggestedDueDate: row.rule_day, ...reminderContent[row.rule] }];
     });
@@ -156,10 +157,11 @@ export function createActivityService(deps: { runWithActor?: typeof withActor; n
                 }
                 if (dealId && entries.length === 0) throw new CrmApiError("CRM_NOT_FOUND");
                 const now = clock();
+                const { opportunity_stagnation_days: stagnationDays } = await findAlertThresholds(tx);
                 const pending = await repository.pendingReminders(tx, now, dealId);
                 let created: ActivityReminderRow[] = [];
                 if (refresh) {
-                    const active = projectReminders(pending, entries, now);
+                    const active = projectReminders(pending, entries, now, stagnationDays);
                     const activeIds = new Set(active.map(({ id }) => id));
                     const occupied = new Set(pending.filter(({ id }) => activeIds.has(id))
                         .map((row) => reminderKey(row.deal_id, row.owner_id)));
@@ -168,7 +170,7 @@ export function createActivityService(deps: { runWithActor?: typeof withActor; n
                     const expiresAt = new Date(now.getTime() + REMINDER_DURATION_MS);
                     created = await repository.insertReminders(tx, entries.flatMap((entry) => {
                         const { deal } = entry;
-                        const rule = activeRule(entry, now);
+                        const rule = activeRule(entry, now, stagnationDays);
                         return rule && !occupied.has(reminderKey(deal.id, deal.owner_id))
                             ? [{ owner_id: deal.owner_id, deal_id: deal.id, rule, rule_day: ruleDay, expires_at: expiresAt }] : [];
                     }));
@@ -178,7 +180,7 @@ export function createActivityService(deps: { runWithActor?: typeof withActor; n
                     });
                 }
                 return {
-                    suggestions: projectReminders([...pending, ...created], entries, now),
+                    suggestions: projectReminders([...pending, ...created], entries, now, stagnationDays),
                     created: created.length, canManage: true, source: "commercial_rules_v1" as const,
                 };
             });
@@ -197,7 +199,8 @@ export function createActivityService(deps: { runWithActor?: typeof withActor; n
                 if (row.status === status) return { success: true, id, status, activityId: row.activity_id, replayed: true };
 
                 const now = clock();
-                if (row.status !== "pending" || row.expires_at <= now || activeRule(entry, now) !== row.rule) {
+                const { opportunity_stagnation_days: stagnationDays } = await findAlertThresholds(tx);
+                if (row.status !== "pending" || row.expires_at <= now || activeRule(entry, now, stagnationDays) !== row.rule) {
                     throw new CrmApiError("CRM_CONFLICT", "Este lembrete expirou ou ficou desatualizado.");
                 }
 

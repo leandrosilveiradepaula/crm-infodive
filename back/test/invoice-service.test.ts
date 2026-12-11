@@ -1,3 +1,4 @@
+import { DEFAULT_ALERT_THRESHOLDS } from '../src/contracts/alert-thresholds';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StoredFileRecord } from '../src/contracts/stored-file';
 import type { Actor, ActorTransaction } from '../src/db/actor';
@@ -5,6 +6,7 @@ import type { StoredOrder } from '../src/repositories/sales-orders-repository';
 
 const orders = vi.hoisted(() => ({ listOrders: vi.fn(), lockOrder: vi.fn(), linkInvoice: vi.fn() }));
 const files = vi.hoisted(() => ({ findStoredFileById: vi.fn(), activatePendingStoredFile: vi.fn() }));
+vi.mock('../src/repositories/organizations-repository', () => ({ findAlertThresholds: async () => DEFAULT_ALERT_THRESHOLDS }));
 vi.mock('../src/repositories/sales-orders-repository', () => orders);
 vi.mock('../src/repositories/stored-files-repository', async original => ({
     ...await original<typeof import('../src/repositories/stored-files-repository')>(),
