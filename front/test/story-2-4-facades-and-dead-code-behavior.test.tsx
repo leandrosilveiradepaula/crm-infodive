@@ -130,7 +130,7 @@ function makeOrgSettings() {
     return organizationSchema.parse({
         ...DEFAULT_ALERT_THRESHOLDS,
         id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Empresa Sintética',
-        revision: 0, updated_at: '2026-12-01T12:00:00.000Z',
+        revision: 0, updated_at: '2026-12-01T12:00:00.000Z', allow_sale_cancellation: false,
     });
 }
 

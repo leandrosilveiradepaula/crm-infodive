@@ -129,6 +129,9 @@ export interface OpportunityRecord {
     lost_at: string | null;
     loss_reason: OpportunityLossReason | null;
     loss_notes: string;
+    /** Set when an Admin cancels a won sale (FR-43); the record stays. */
+    cancelled_at: string | null;
+    cancel_reason: string | null;
     stage_changed_at: string;
     days_in_stage: number;
     is_stagnant: boolean;
