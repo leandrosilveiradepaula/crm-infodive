@@ -37,7 +37,7 @@ export const mutateOpportunityItems = (id: string, change: OpportunityItemMutati
 export const importOpportunityItems = (id: string, input: QuoteItemImport) =>
     callDomainApi<QuoteItemImportReport>(endpoint, 'importOpportunityItems', [id, input]);
 
-/** Arquivo do banco novo exposto no formato da lista de documentos (DocumentsTab). A descrição não é persistida. */
+/** Arquivo do banco novo no formato da lista de documentos (DocumentsTab). Os anexos de Negócio não têm descrição. */
 function toDealDocument(dealId: string, file: StoredFileRecord): EntityDocument {
     return {
         id: file.id,
