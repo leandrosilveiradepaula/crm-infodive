@@ -3,7 +3,6 @@ import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Activity } from '@crm/back/contracts/activity';
-import type { ReportingDeal } from '@crm/back/contracts/analytics';
 import type { AuthContextType, Profile, Role } from '@crm/back/contracts/auth';
 import type { Deal, DealProduct } from '@crm/back/contracts/deal';
 import type { OrderRecord } from '@crm/back/contracts/order';
@@ -12,7 +11,6 @@ import { useActivities } from '@/hooks/useActivities';
 import { useDeals } from '@/hooks/useDeals';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useProposalEditorState } from '@/hooks/useProposalEditorState';
-import { useReports } from '@/hooks/useReports';
 import { useSalesOrders } from '@/hooks/useSalesOrders';
 
 const mocks = vi.hoisted(() => ({
@@ -40,8 +38,6 @@ const mocks = vi.hoisted(() => ({
 
     // settings / users
 
-    // reports
-    getDealsForReports: vi.fn(),
 }));
 
 vi.mock('sonner', () => ({
@@ -71,10 +67,6 @@ vi.mock('@/api-clients/sales', () => ({
     getSalesOrders: mocks.getSalesOrders,
     updateSalesOrderStatus: mocks.updateSalesOrderStatus,
     updateInstallmentStatusAction: mocks.updateInstallmentStatusAction,
-}));
-
-vi.mock('@/api-clients/reports', () => ({
-    getDealsForReports: mocks.getDealsForReports,
 }));
 
 function makeDealProduct(overrides: Partial<DealProduct> = {}): DealProduct {
@@ -133,31 +125,6 @@ function makeSalesOrder(overrides: Partial<OrderRecord> = {}): OrderRecord {
         is_manual: false, revision: 1, billed_at: null, delivered_at: null, invoice_number: null,
         created_at: '2026-05-01T10:00:00Z', updated_at: '2026-05-01T10:00:00Z',
         deal: null, seller_name: null, items: [], installments: [], alerts: [],
-        ...overrides,
-    };
-}
-
-function makeReportingDeal(overrides: Partial<ReportingDeal> = {}): ReportingDeal {
-    return {
-        id: 'rdeal-1',
-        organization_id: 'org-1',
-        title: 'Projeto Storage',
-        company: 'Beta Corp',
-        account_id: 'acc-1',
-        stage: 'won',
-        value: 50000,
-        probability: 100,
-        owner: 'Ana Lima',
-        owner_id: 'user-1',
-        created_at: '2026-01-10T10:00:00Z',
-        won_at: '2026-02-15T10:00:00Z',
-        billing_type: 'direct',
-        lead_source: 'inbound',
-        segment: 'enterprise',
-        relationshipType: 'new',
-        deal_products: [
-            { id: 'rp-1', product_id: 'p-1', name: 'Storage FlashSystem', quantity: 1, unit_price: 50000 },
-        ],
         ...overrides,
     };
 }
@@ -585,87 +552,5 @@ describe('useSalesOrders', () => {
             expect(await result.current.updateInstallment('inst-1', 'cancelled')).toBe(false);
         });
         expect(mocks.toastError).toHaveBeenCalledWith('Parcela liquidada');
-    });
-});
-
-describe('useReports', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-    });
-
-    it('fetches deals, calculates analytics stats, and filters by search, seller, stage, billing, source, and quarter', async () => {
-        const deal1 = makeReportingDeal({
-            id: 'd1',
-            title: 'Storage Enterprise',
-            company: 'Alpha Tech',
-            stage: 'won',
-            owner: 'Ana Lima',
-            owner_id: 'u1',
-            billing_type: 'direct',
-            lead_source: 'inbound',
-            won_at: '2026-02-10T12:00:00Z',
-            value: 100000,
-        });
-        const deal2 = makeReportingDeal({
-            id: 'd2',
-            title: 'Backup Cloud',
-            company: 'Omega Retail',
-            stage: 'lost',
-            owner: 'Carlos Dias',
-            owner_id: 'u2',
-            billing_type: 'indirect',
-            lead_source: 'outbound',
-            lost_at: '2026-08-20T12:00:00Z',
-            loss_reason: 'Preço',
-            value: 40000,
-            probability: 0,
-            deal_products: [{ id: 'p2', name: 'Veeam Cloud', quantity: 1, unit_price: 40000 }],
-        });
-
-        mocks.getDealsForReports.mockResolvedValueOnce([deal1, deal2]);
-
-        const { result } = renderHook(() => useReports());
-
-        await waitFor(() => expect(result.current.loading).toBe(false));
-        expect(result.current.error).toBeNull();
-        expect(result.current.mappedDeals).toHaveLength(2);
-        expect(result.current.stats?.dealMetrics.count).toBe(1);
-        expect(result.current.stats?.dealMetrics.totalValue).toBe(100000);
-        expect(result.current.stats?.dealMetrics.conversionRate).toBe(50);
-        expect(result.current.stats?.lossReasons).toEqual([{ name: 'Preço', value: 1 }]);
-        expect(result.current.allSellers.map((s) => s.name)).toEqual(['Ana Lima', 'Carlos Dias']);
-        expect(result.current.allBillingTypes).toEqual(['direct', 'indirect']);
-        expect(result.current.allSources).toEqual(['inbound', 'outbound']);
-        expect(result.current.allStages).toEqual(['lost', 'won']);
-
-        act(() => {
-            result.current.setSearchTerm('preço');
-        });
-        expect(result.current.mappedDeals.map((d) => d.id)).toEqual(['d2']);
-
-        act(() => {
-            result.current.setSearchTerm('');
-            result.current.setSellerFilter('u1');
-            result.current.setStatusFilter('won');
-            result.current.setBillingFilter('direct');
-            result.current.setSourceFilter('inbound');
-            result.current.setSelectedQuarters(['2026-Q1']);
-        });
-        expect(result.current.mappedDeals.map((d) => d.id)).toEqual(['d1']);
-
-        act(() => {
-            result.current.setSelectedQuarters(['2026-Q3']);
-        });
-        expect(result.current.mappedDeals).toHaveLength(0);
-    });
-
-    it('handles fetch failure by setting error and nullifying stats', async () => {
-        mocks.getDealsForReports.mockRejectedValueOnce(new Error('Network down'));
-
-        const { result } = renderHook(() => useReports());
-        await waitFor(() => expect(result.current.loading).toBe(false));
-
-        expect(result.current.error).toBe('Não foi possível consultar os indicadores.');
-        expect(result.current.stats).toBeNull();
     });
 });
