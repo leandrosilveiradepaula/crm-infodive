@@ -88,35 +88,35 @@ development_status:
   6-8-valor-único-da-oportunidade-bloqueada-até-a-p2: backlog
   epic-6-retrospective: optional
 
-  epic-7: in-progress
+  epic-7: done
   7-1-editor-de-proposta-na-base-nova: done
   7-2-exportação-no-servidor: done
-  7-3-link-público-seguro: backlog
-  7-4-assinatura-pelo-link-público: backlog
+  7-3-link-público-seguro: done
+  7-4-assinatura-pelo-link-público: done
   epic-7-retrospective: optional
 
-  epic-8: in-progress
+  epic-8: done
   8-1-ciclo-do-pedido: done
   8-2-nota-fiscal: done
-  8-3-parcelas-e-pagamentos: in-progress
-  8-4-formulário-ingram: backlog
+  8-3-parcelas-e-pagamentos: done
+  8-4-formulário-ingram: done
   8-5-alertas-de-pedido-no-back: done
-  8-6-checklist-de-entrega: backlog
+  8-6-checklist-de-entrega: done
   epic-8-retrospective: optional
 
-  epic-9: in-progress
+  epic-9: done
   9-1-regras-de-comissão-e-cálculo-no-domain: done
-  9-2-comissão-por-pedido-e-comissão-prevista: backlog
-  9-3-marcar-comissão-como-paga: backlog
-  9-4-extrato-de-comissões: backlog
+  9-2-comissão-por-pedido-e-comissão-prevista: done
+  9-3-marcar-comissão-como-paga: done
+  9-4-extrato-de-comissões: done
   9-5-metas-por-vendedor: done
   9-6-campanhas: done
   9-7-planejamento-financeiro-no-back: done
   epic-9-retrospective: optional
 
-  epic-10: in-progress
-  10-1-painel-único-no-servidor: backlog
-  10-2-exportação-csv: backlog
+  epic-10: done
+  10-1-painel-único-no-servidor: done
+  10-2-exportação-csv: done
   10-3-atividades-e-lembretes: done
   10-4-conexão-do-outlook-com-consentimento-separado: done
   10-5-caixa-de-e-mail-no-crm: done
