@@ -1,47 +1,9 @@
-import { createAdminClient } from '../lib/supabase/admin';
-import { logOperationalError } from '../lib/operational-telemetry';
 import { CrmApiError } from '../contracts/api-rpc';
 import { contactCreateInputSchema, contactIdInputSchema, contactListInputSchema, contactUpdateInputSchema, type ContactCreateInput } from '../contracts/contact';
 import { withActor, type Actor, type ActorTransaction } from '../db/actor';
 import { canAccessPermission } from '../domain/permission-matrix';
 import { normalizeContactFields } from '../domain/contact-validation';
-import { deleteContact, insertContact, listContacts, lockContactAccount, updateContact } from '../repositories/contacts-repository';
-
-export class ContactService {
-    /** Leitura Supabase preservada até a Story 6.1 portar seletores do funil para a base nova. */
-    static async getAccountContacts(userId: string, organizationId: string, accountId?: string | null) {
-        const supabase = createAdminClient();
-
-        let query = supabase
-            .from('account_contacts')
-            .select(`
-                id, 
-                account_id, 
-                name, 
-                email, 
-                mobile_phone, 
-                landline_phone, 
-                role, 
-                is_primary, 
-                account:accounts(id, name)
-            `)
-            .eq('organization_id', organizationId)
-            .order('name');
-
-        if (accountId) {
-            query = query.eq('account_id', accountId);
-        }
-
-        const { data, error } = await query;
-
-        if (error) {
-            logOperationalError('service.contact.fetch_account_contacts', error);
-            return [];
-        }
-        return data || [];
-    }
-
-}
+import { deleteContact, insertContact, listContactDirectory, listContacts, lockContactAccount, updateContact } from '../repositories/contacts-repository';
 
 export function createContactsService(deps: { readonly runWithActor?: typeof withActor } = {}) {
     const runWithActor = deps.runWithActor ?? withActor;
@@ -97,5 +59,9 @@ export function createContactsService(deps: { readonly runWithActor?: typeof wit
             return { id: parsed.data.id, deleted: true as const };
         });
     }
-    return { list, create, createInTransaction, update, remove };
+    async function listDirectory(actor: Actor) {
+        authorize(actor, 'read');
+        return runWithActor(actor, listContactDirectory);
+    }
+    return { list, listDirectory, create, createInTransaction, update, remove };
 }

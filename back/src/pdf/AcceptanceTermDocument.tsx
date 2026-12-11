@@ -1,6 +1,6 @@
 import React from 'react';
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
-import { ACCEPTANCE_CHECKLIST, type AcceptanceChecklistKey } from '../contracts/acceptance-term';
+import type { DeliveryChecks, DeliveryStep } from '../contracts/handover';
 import { proposalDocumentPrimitives } from '../contracts/proposal-document-colors';
 
 const styles = StyleSheet.create({
@@ -23,10 +23,11 @@ export interface AcceptanceTermDocumentProps {
     items: Array<{ name: string; quantity: number }>;
     technicalLeadName: string;
     date: string;
-    checklist: Record<AcceptanceChecklistKey, boolean>;
+    checklist: DeliveryChecks;
+    steps: DeliveryStep[];
 }
 
-export function AcceptanceTermDocument({ dealTitle, customerName, items, technicalLeadName, date, checklist }: AcceptanceTermDocumentProps) {
+export function AcceptanceTermDocument({ dealTitle, customerName, items, technicalLeadName, date, checklist, steps }: AcceptanceTermDocumentProps) {
     return (
         <Document>
             <Page size="A4" style={styles.page}>
@@ -39,8 +40,8 @@ export function AcceptanceTermDocument({ dealTitle, customerName, items, technic
                 <Text style={styles.line}>Data de Entrega: {date}</Text>
 
                 <Text style={styles.heading}>Checklist de Entrega Técnica:</Text>
-                {(Object.keys(ACCEPTANCE_CHECKLIST) as AcceptanceChecklistKey[]).map(key => (
-                    <Text key={key} style={styles.line}>{checklist[key] ? '[OK]' : '[PENDENTE]'} {ACCEPTANCE_CHECKLIST[key]}</Text>
+                {steps.map(({ key, label }) => (
+                    <Text key={key} style={styles.line}>{checklist[key] ? '[OK]' : '[PENDENTE]'} {label}</Text>
                 ))}
 
                 {items.length > 0 && (

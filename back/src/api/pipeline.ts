@@ -11,28 +11,9 @@ import { requireSessionContext } from '../lib/auth-server';
 import { requirePermission } from '../lib/server-authorization';
 import { createOpportunitiesService, DealService } from '../services/DealService';
 import { createClosingEvidenceService } from '../services/ClosingEvidenceService';
-import { AccountService } from '../services/AccountService';
-import { ContactService } from '../services/ContactService';
-import { createProductService } from '../services/ProductService';
 import { DocumentService } from '../services/DocumentService';
 import type { DocumentCategory } from '../contracts/document';
 import type { DealProduct } from '../contracts/deal';
-import type { Contact } from '../contracts/contact';
-
-export async function getAccountContacts(accountId?: string | null): Promise<Contact[]> {
-    const { userId, organizationId } = await requireSessionContext();
-    return await ContactService.getAccountContacts(userId, organizationId, accountId) as unknown as Contact[];
-}
-
-export async function fetchProducts() {
-    return createProductService().list(await requireRequestActor());
-}
-
-export async function getAccounts() {
-    const { userId, organizationId } = await requireSessionContext();
-    return await AccountService.getSimpleAccounts(userId, organizationId);
-}
-
 export async function addDealProduct(dealId: string, product: Partial<DealProduct>) {
     const { userId, organizationId } = await requirePermission('deals:edit');
     return await DealService.addDealProduct(userId, dealId, organizationId, product);
@@ -149,9 +130,6 @@ export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; s
         handler: async (id: string) => service.listItems(await requestActor(), id) }),
     mutateOpportunityItems: declareRpcOperation({ kind: 'write', schema: mutateOpportunityItemsArgsSchema,
         handler: async (id: string, input: OpportunityItemMutation) => service.mutateItems(await requestActor(), id, input) }),
-    getAccountContacts,
-    fetchProducts,
-    getAccounts,
     addDealProduct,
     removeDealProduct,
     bulkRemoveDealProducts,
