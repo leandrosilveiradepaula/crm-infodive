@@ -1,60 +1,13 @@
-import { createAdminClient } from '../lib/supabase/admin';
-import { requireSessionContext } from '../lib/auth-server';
-import { SettingsService } from './SettingsService';
-import { logOperationalError } from '../lib/operational-telemetry';
 import { CrmApiError } from '../contracts/api-rpc';
+import type { ThemePreference } from '../contracts/profile-self-service';
+import { requireRequestActor } from '../lib/request-actor';
+import { logOperationalError } from '../lib/operational-telemetry';
+import { createProfileSelfService } from './ProfileSelfService';
+
+const profileSelf = createProfileSelfService();
 
 export async function updateUserTheme(theme: 'light' | 'dark') {
-    // A theme is an individual preference. Preserve trusted session identity;
-    // service-role writes must still target the authenticated profile only.
-    let userId: string;
-    try {
-        ({ userId } = await requireSessionContext());
-    } catch {
-        console.error('CRM_THEME_WRITE_DIAGNOSTIC=AUTH');
-        throw new Error('Failed to authorize theme preference');
-    }
-
-    let supabase: ReturnType<typeof createAdminClient>;
-    try {
-        supabase = createAdminClient();
-    } catch {
-        console.error('CRM_THEME_WRITE_DIAGNOSTIC=CLIENT');
-        throw new Error('Failed to initialize theme preference storage');
-    }
-
-    let data: { id: string; theme_preference: string | null } | null = null;
-    let error: { code?: string } | null = null;
-    try {
-        const result = await supabase
-            .from('profiles')
-            .update({ theme_preference: theme })
-            .eq('id', userId)
-            .select('id,theme_preference')
-            .maybeSingle();
-        data = result.data;
-        error = result.error;
-    } catch {
-        console.error('CRM_THEME_WRITE_DIAGNOSTIC=TRANSPORT');
-        throw new Error('Failed to contact theme preference storage');
-    }
-
-    // Update without a returned row is NOT proof of persistence; fail closed.
-    if (error || !data || data.theme_preference !== theme) {
-        // Safe bounded code only, never user IDs, SQL, content or credentials.
-        const storageCode = error?.code && /^[A-Z0-9_]{2,32}$/i.test(error.code)
-            ? error.code
-            : !data
-              ? 'NO_ROW'
-              : 'WRITE_MISMATCH';
-        console.error('CRM_THEME_WRITE_DIAGNOSTIC=' + storageCode);
-        throw new Error('Failed to persist theme preference');
-    }
-
-    // A root-layout revalidation can race the already-applied client theme and
-    // reset it from an older Server Component payload. The next navigation
-    // or page reload reads the persisted profile preference as usual.
-    return { success: true };
+    return profileSelf.setThemePreference(await requireRequestActor(), theme);
 }
 
 export async function updateOrgTheme(_theme: 'light' | 'dark') {
@@ -62,55 +15,18 @@ export async function updateOrgTheme(_theme: 'light' | 'dark') {
     throw new CrmApiError('CRM_VALIDATION', 'O modo claro ou escuro é uma preferência individual.');
 }
 
-export async function getUserTheme(): Promise<'light' | 'dark'> {
-    const { userId, organizationId } = await requireSessionContext().catch(() => ({
-        userId: null,
-        organizationId: null,
-    }));
-    if (!userId) {
-        return 'light';
-    }
-    const supabase = createAdminClient();
-
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('theme_preference')
-        .eq('id', userId)
-        .single();
-
-    const orgTheme = 'light';
-    if (organizationId) {
-        try {
-            await SettingsService.getOrgSettings(organizationId);
-        } catch (e) {
-            logOperationalError('actions.theme.get_user_org_theme', e);
-        }
-    }
-
-    if (!profile) {
-        return 'light';
-    }
-
-    // Priority: user preference > org default > system default
-    return (profile.theme_preference || orgTheme || 'light') as 'light' | 'dark';
+/** Read by the root layout before any session exists, so a missing actor means the default theme. */
+export async function getUserTheme(): Promise<ThemePreference> {
+    const actor = await requireRequestActor().catch(() => null);
+    if (!actor) return 'light';
+    return (await profileSelf.getThemePreference(actor)) ?? 'light';
 }
 
 export async function getOrganizationTheme() {
-    const { organizationId } = await requireSessionContext().catch(() => ({
-        organizationId: null,
-    }));
-
-    if (!organizationId) {
-        return { theme_primary: null, theme_accent: null };
-    }
-
+    const actor = await requireRequestActor().catch(() => null);
+    if (!actor) return { theme_primary: null, theme_accent: null };
     try {
-        const settings = await SettingsService.getOrgSettings(organizationId);
-
-        return {
-            theme_primary: settings.primary_color || null,
-            theme_accent: settings.secondary_color || null,
-        };
+        return await profileSelf.getOrganizationBrand(actor);
     } catch (error) {
         logOperationalError('actions.theme.get_org', error);
         return { theme_primary: null, theme_accent: null };

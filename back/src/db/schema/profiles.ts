@@ -24,6 +24,8 @@ export const profiles = pgTable(
         email: text('email').notNull(),
         role: text('role', { enum: ['admin', 'vendedor', 'operacoes'] }).notNull(),
         status: text('status', { enum: ['active', 'archived'] }).default('active').notNull(),
+        phone: text('phone'),
+        theme_preference: text('theme_preference', { enum: ['light', 'dark'] }),
         auth_user_id: text('auth_user_id').unique(),
         ms_oid: uuid('ms_oid').unique(),
         last_login_at: timestamp('last_login_at', { withTimezone: true }),
@@ -37,6 +39,7 @@ export const profiles = pgTable(
         check('profiles_email_not_blank', sql`length(btrim(${table.email})) > 0 AND ${table.email} = btrim(${table.email})`),
         check('profiles_role_check', sql`${table.role} IN ('admin', 'vendedor', 'operacoes')`),
         check('profiles_status_check', sql`${table.status} IN ('active', 'archived')`),
+        check('profiles_theme_preference_check', sql`${table.theme_preference} IS NULL OR ${table.theme_preference} IN ('light', 'dark')`),
         check('profiles_identity_pair_check', sql`(${table.auth_user_id} IS NULL AND ${table.ms_oid} IS NULL)
             OR (${table.auth_user_id} IS NOT NULL AND length(btrim(${table.auth_user_id})) > 0 AND ${table.ms_oid} IS NOT NULL)`),
         pgPolicy('profiles_tenant_read', {
@@ -46,6 +49,13 @@ export const profiles = pgTable(
         pgPolicy('profiles_admin_insert', {
             for: 'insert', to: crmAppRole,
             withCheck: sql`${table.organization_id} = ${currentOrganizationId} AND ${activeAdmin}`,
+        }),
+        // Self-service edits (name, phone, theme). A trigger in migration 0041 refuses
+        // changes to role, status, email, organization and id unless the actor is an active admin.
+        pgPolicy('profiles_self_update', {
+            for: 'update', to: crmAppRole,
+            using: sql`${table.id} = ${currentUserId} AND ${table.organization_id} = ${currentOrganizationId}`,
+            withCheck: sql`${table.id} = ${currentUserId} AND ${table.organization_id} = ${currentOrganizationId}`,
         }),
         pgPolicy('profiles_admin_update', {
             for: 'update', to: crmAppRole,

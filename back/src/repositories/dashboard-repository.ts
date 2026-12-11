@@ -1,6 +1,7 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Actor, ActorTransaction } from '../db/actor';
 import { opportunities, opportunityItems, salesOrderInstallments, salesOrders } from '../db/schema';
+import { countedOpportunityItems } from '../domain/opportunity-item';
 import { listActivities } from './activity-repository';
 import { numericToCents } from './money';
 import { listOpportunities } from './opportunities-repository';
@@ -10,12 +11,13 @@ export async function readDashboardCommercial(tx: ActorTransaction, actor: Actor
     const [deals, products, tasks] = await Promise.all([
         listOpportunities(tx, { ownerId, activeOnly: true }),
         tx.select({
-            id: opportunityItems.id, dealId: opportunityItems.deal_id, productId: opportunityItems.product_id,
-            name: opportunityItems.name, quantity: opportunityItems.quantity, price: opportunityItems.unit_price,
+            id: opportunityItems.id, parentId: opportunityItems.parent_id, isOptional: opportunityItems.is_optional,
+            purchased: opportunityItems.purchased, dealId: opportunityItems.deal_id, productId: opportunityItems.product_id,
+            name: opportunityItems.name, quantity: opportunityItems.quantity, price: opportunityItems.unit_price, pricingModel: opportunityItems.pricing_model,
             currency: opportunities.currency, exchangeRate: opportunityItems.exchange_rate,
         }).from(opportunityItems).innerJoin(opportunities, and(eq(opportunityItems.deal_id, opportunities.id),
             eq(opportunities.organization_id, org), eq(opportunities.stage, 'won'), isNull(opportunities.cancelled_at)))
-            .where(and(eq(opportunityItems.organization_id, org), eq(opportunityItems.is_optional, false),
+            .where(and(eq(opportunityItems.organization_id, org),
                 ownerId ? eq(opportunities.owner_id, ownerId) : undefined))
             .orderBy(opportunityItems.position),
         listActivities(tx, { upcoming: true, ownerId }),
@@ -27,7 +29,11 @@ export async function readDashboardCommercial(tx: ActorTransaction, actor: Actor
             won_at: deal.won_at?.toISOString() ?? null, lost_at: deal.lost_at?.toISOString() ?? null,
             expected_close_date: deal.expected_close_date,
         })),
-        products: products.map(({ price, ...row }) => ({ ...row, unitPriceCents: numericToCents(price) })),
+        // The Dashboard shows what was sold: the counted Items of each won Opportunity.
+        products: countedOpportunityItems(products.map(row => ({ ...row, parent_id: row.parentId, is_optional: row.isOptional })))
+            .map(row => ({ id: row.id, dealId: row.dealId, productId: row.productId, name: row.name, quantity: row.quantity,
+                pricingModel: row.pricingModel, currency: row.currency, exchangeRate: row.exchangeRate,
+                unitPriceCents: numericToCents(row.price) })),
         tasks: tasks.map(({ activity, ownerName }) => ({
             id: activity.id, title: activity.title, dueDate: activity.due_date, owner: ownerName,
         })),
