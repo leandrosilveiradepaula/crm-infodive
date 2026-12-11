@@ -2,9 +2,10 @@
 
 import { useSyncExternalStore } from 'react';
 import { useTheme } from 'next-themes';
-import { Building2, Database, Settings, Users } from 'lucide-react';
+import { Building2, ClipboardList, Database, Settings, Users } from 'lucide-react';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useAuth } from '@/hooks/useAuth';
+import { DeliveryChecklistSettings } from '@/components/settings/DeliveryChecklistSettings';
 import { OrganizationSettings } from '@/components/settings/OrganizationSettings';
 import { OrganizationThemeSettings } from '@/components/settings/OrganizationThemeSettings';
 import { ProfileSettings } from '@/components/settings/ProfileSettings';
@@ -41,12 +42,14 @@ export function SettingsClientPage() {
         <Tabs defaultValue={manageOrganization ? 'organization' : 'profile'} className="w-full">
             <TabsList layout="workspace" aria-label="Seções de configurações" className="mb-3">
                 {manageOrganization && <TabsTrigger value="organization"><Building2 className="h-4 w-4" /> Organização</TabsTrigger>}
+                {manageOrganization && <TabsTrigger value="delivery-checklists"><ClipboardList className="h-4 w-4" /> Checklist de entrega</TabsTrigger>}
                 <TabsTrigger value="profile"><Settings className="h-4 w-4" /> Perfil</TabsTrigger>
                 {can('settings:manage_users') && <TabsTrigger value="users"><Users className="h-4 w-4" /> Equipe</TabsTrigger>}
                 {can('audit:view') && <TabsTrigger value="audit"><Database className="h-4 w-4" /> Auditoria</TabsTrigger>}
             </TabsList>
             <WorkspacePanel>
                 {manageOrganization && <TabsContent value="organization" className="mt-0"><OrganizationSettings /></TabsContent>}
+                {manageOrganization && <TabsContent value="delivery-checklists" className="mt-0"><DeliveryChecklistSettings /></TabsContent>}
                 <TabsContent value="profile" className="mt-0 space-y-6"><ProfileSettings /><PersonalAppearance /></TabsContent>
                 {can('settings:manage_users') && <TabsContent value="users" className="mt-0"><UsersSettings /></TabsContent>}
                 {can('audit:view') && <TabsContent value="audit" className="mt-0"><AuditLogTab /></TabsContent>}
