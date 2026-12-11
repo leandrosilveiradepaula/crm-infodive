@@ -55,13 +55,21 @@ describe('mark a commission as paid (Story 9.3)', () => {
         expect(orders.updateOrderStatus).toHaveBeenCalledWith(tx, stored(), 'comissao_paga', now);
     });
 
+    it('also pays once the distributor paid, which comes after the customer paid', async () => {
+        orders.lockOrder.mockResolvedValue(stored({ status: 'distribuidor_pagou' }));
+        orders.listOrders.mockResolvedValue([stored({ status: 'distribuidor_pagou' })]);
+        await pay();
+        expect(payments.insertCommissionPayment).toHaveBeenCalledOnce();
+        expect(orders.updateOrderStatus).toHaveBeenCalledWith(tx, stored({ status: 'distribuidor_pagou' }), 'comissao_paga', now);
+    });
+
     it.each(['admin', 'vendedor'] as const)('refuses %s with CRM_FORBIDDEN before reading the Order', async (role) => {
         await expect(pay(role)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
         expect(orders.lockOrder).not.toHaveBeenCalled();
         expect(payments.insertCommissionPayment).not.toHaveBeenCalled();
     });
 
-    it.each(['pedido_gerado', 'nf_emitida', 'entregue', 'distribuidor_pagou', 'comissao_paga'] as const)(
+    it.each(['pedido_gerado', 'nf_emitida', 'entregue', 'comissao_paga'] as const)(
         'answers CRM_INVALID_STATE for an Order in %s', async (status) => {
             orders.lockOrder.mockResolvedValue(stored({ status }));
             await expect(pay()).rejects.toMatchObject({ code: 'CRM_INVALID_STATE', status: 409 });

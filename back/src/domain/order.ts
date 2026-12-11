@@ -43,3 +43,8 @@ export function totalOrderItems(items: readonly { quantity: number; unit_price_c
     if (total > BigInt(MAX_OPPORTUNITY_CENTS)) throw new CrmApiError('CRM_VALIDATION', 'O total do Pedido excede o limite.');
     return Number(total);
 }
+
+/** The commission is payable once the customer paid and until it is paid: the distributor pays after the customer. */
+export function provesCustomerPaid(status: string | undefined): boolean {
+    return status === 'cliente_pagou' || status === 'distribuidor_pagou';
+}

@@ -1,5 +1,6 @@
 import type { Permission, Role } from '../contracts/auth';
 import type { PermissionScope } from '../contracts/permission-matrix';
+import { provesCustomerPaid } from './order';
 
 type Grants = Readonly<Partial<Record<Permission, PermissionScope>>>;
 
@@ -94,7 +95,7 @@ export function canAccessPermission(actor: PermissionActor, permission: Permissi
         case 'won': return target.opportunityStatus === 'won';
         case 'orders': return target.area === 'orders' || target.area === 'installments';
         case 'unlinked': return target.hasLinks === false;
-        case 'customer_paid': return target.orderStatus === 'cliente_pagou';
+        case 'customer_paid': return provesCustomerPaid(target.orderStatus);
         default: return false;
     }
 }

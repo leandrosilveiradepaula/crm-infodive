@@ -36,6 +36,6 @@ export const commissionPayments = pgTable('commission_payments', {
                 AND EXISTS (SELECT 1 FROM public.sales_orders paid_order
                     JOIN public.deals deal ON deal.id = paid_order.deal_id
                     WHERE paid_order.id = ${table.sales_order_id} AND paid_order.organization_id = ${org}
-                        AND paid_order.status = 'cliente_pagou' AND deal.owner_id = ${table.seller_id})` }),
+                        AND paid_order.status IN ('cliente_pagou', 'distribuidor_pagou') AND deal.owner_id = ${table.seller_id})` }),
     ];
 }).enableRLS();
