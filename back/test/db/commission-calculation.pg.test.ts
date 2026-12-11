@@ -106,6 +106,8 @@ describe.skipIf(!pgDsn)('commission per Opportunity and per Order, with the rule
             expect(snapshot.commission.by_opportunity[repeat.id]).toBe(37_920);
         } finally {
             await asOps('DELETE FROM public.opportunity_items WHERE deal_id = $1', [repeat.id]);
+            // The follow-up Activity of the Opportunity keeps the row from being deleted.
+            await asOps('DELETE FROM public.activities WHERE deal_id = ANY($1::uuid[])', [[repeat.id, priorWin]]);
             await asOps('DELETE FROM public.deals WHERE id = ANY($1::uuid[])', [[repeat.id, priorWin]]);
         }
     });
