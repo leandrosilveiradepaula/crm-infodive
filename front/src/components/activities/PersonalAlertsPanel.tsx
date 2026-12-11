@@ -8,7 +8,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Typography } from '@/components/ui/typography';
 import { useAuth } from '@/hooks/useAuth';
 import {
-    createActivity, createActivityMonitoring, getActivities, getActivityLinks, getActivityMonitoring, updateActivity,
+    createActivity, createActivityMonitoring, deleteActivityMonitoring, updateActivityMonitoring, getActivities, getActivityLinks, getActivityMonitoring, updateActivity,
 } from '@/api-clients/activities';
 import type { Activity, ActivityLinks } from '@crm/back/contracts/activity';
 import type { ActivityMonitoringWorkspace } from '@crm/back/contracts/activity-monitoring';
@@ -109,6 +109,11 @@ function AdminMonitoring() {
         }
     };
 
+    const change = async (action: () => Promise<void>, fallback: string) => {
+        try { await action(); await load(); }
+        catch (err: unknown) { toast.error(errorMessage(err, fallback)); }
+    };
+
     return (
         <section aria-label="Monitoramento de Vendedores" className="space-y-3">
             <Typography variant="sectionTitle">Monitoramento de Vendedores</Typography>
@@ -121,6 +126,23 @@ function AdminMonitoring() {
                     onChange={(e) => setDays(e.target.value)} className="max-w-28" />
                 <Button type="submit">Monitorar</Button>
             </form>
+            <ul className="space-y-1" aria-label="Regras de monitoramento">
+                {(data?.rules ?? []).map((rule) => (
+                    <li key={rule.id} className="flex items-center gap-2">
+                        <span>{rule.sellerName}</span>
+                        <Input aria-label={`Dias sem movimento de ${rule.sellerName}`} type="number" min={1} max={365}
+                            defaultValue={rule.inactivityDays} className="max-w-28"
+                            onBlur={(e) => {
+                                const value = Number(e.target.value);
+                                if (value !== rule.inactivityDays) void change(() => updateActivityMonitoring(rule.id, value), 'Não foi possível alterar os dias.');
+                            }} />
+                        <Button size="sm" variant="outline"
+                            onClick={() => void change(() => deleteActivityMonitoring(rule.id), 'Não foi possível remover o monitoramento.')}>
+                            Remover
+                        </Button>
+                    </li>
+                ))}
+            </ul>
             <ul className="space-y-1">
                 {(data?.alerts ?? []).map((a) => (
                     <li key={`${a.ruleId}-${a.dealId}`}>{a.sellerName}: {a.dealTitle} está há {a.days} dias sem movimento.</li>

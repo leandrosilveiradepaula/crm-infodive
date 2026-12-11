@@ -125,5 +125,7 @@ export const activityMonitoringRules = pgTable("activity_monitoring_rules", {
         check("activity_monitoring_rules_inactivity_days", sql`${table.inactivity_days} BETWEEN 1 AND 365`),
         pgPolicy("activity_monitoring_rules_read", { for: "select", to: app, using: adminScope }),
         pgPolicy("activity_monitoring_rules_insert", { for: "insert", to: app, withCheck: sql`${adminScope} AND ${activeSeller}` }),
+        pgPolicy("activity_monitoring_rules_update", { for: "update", to: app, using: adminScope, withCheck: adminScope }),
+        pgPolicy("activity_monitoring_rules_delete", { for: "delete", to: app, using: adminScope }),
     ];
 });

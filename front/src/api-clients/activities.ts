@@ -71,3 +71,11 @@ export async function getActivityMonitoring(): Promise<ActivityMonitoringWorkspa
 export async function createActivityMonitoring(input: CreateActivityMonitoringRule): Promise<{ id: string }> {
     return callDomainApi<{ id: string }>(ENDPOINT, 'createActivityMonitoring', [input]);
 }
+
+export async function updateActivityMonitoring(id: string, inactivityDays: number): Promise<void> {
+    await callDomainApi<null>(ENDPOINT, 'updateActivityMonitoring', [id, { inactivityDays }]);
+}
+
+export async function deleteActivityMonitoring(id: string): Promise<void> {
+    await callDomainApi<null>(ENDPOINT, 'deleteActivityMonitoring', [id]);
+}

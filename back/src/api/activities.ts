@@ -1,4 +1,4 @@
-import { createActivityMonitoringRuleArgsSchema, type CreateActivityMonitoringRule } from "../contracts/activity-monitoring";
+import { createActivityMonitoringRuleArgsSchema, deleteActivityMonitoringRuleArgsSchema, updateActivityMonitoringRuleArgsSchema, type CreateActivityMonitoringRule } from "../contracts/activity-monitoring";
 import type { Actor } from "../db/actor";
 import { activityDropdownArgsSchema, activityIdArgsSchema, activityListArgsSchema, createActivityArgsSchema, updateActivityArgsSchema,
     type CreateActivityInput, type UpdateActivityInput } from "../contracts/activity";
@@ -24,6 +24,10 @@ export function createActivitiesApi(deps: { requestActor?: () => Promise<Actor>;
             handler: async () => service.monitoring(await requestActor()) }),
         createActivityMonitoring: declareRpcOperation({ kind: "write", schema: createActivityMonitoringRuleArgsSchema,
             handler: async (input: CreateActivityMonitoringRule) => service.createMonitoring(await requestActor(), input) }),
+        updateActivityMonitoring: declareRpcOperation({ kind: "write", schema: updateActivityMonitoringRuleArgsSchema,
+            handler: async (id: string, input: { inactivityDays: number }) => service.updateMonitoring(await requestActor(), id, input) }),
+        deleteActivityMonitoring: declareRpcOperation({ kind: "write", schema: deleteActivityMonitoringRuleArgsSchema,
+            handler: async (id: string) => service.deleteMonitoring(await requestActor(), id) }),
         getSuggestions: declareRpcOperation({ kind: "read", schema: activityListArgsSchema,
             handler: async (dealId?: string) => service.reminders(await requestActor(), dealId) }),
         refreshSuggestions: declareRpcOperation({ kind: "write", schema: activityListArgsSchema,

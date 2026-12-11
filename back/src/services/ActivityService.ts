@@ -1,4 +1,4 @@
-import { createActivityMonitoringRuleSchema, type ActivityMonitoringWorkspace } from "../contracts/activity-monitoring";
+import { createActivityMonitoringRuleSchema, updateActivityMonitoringRuleArgsSchema, deleteActivityMonitoringRuleArgsSchema, type ActivityMonitoringWorkspace } from "../contracts/activity-monitoring";
 import { findAlertThresholds } from "../repositories/organizations-repository";
 import { CrmApiError } from "../contracts/api-rpc";
 import { createActivitySchema, updateActivitySchema, type Activity } from "../contracts/activity";
@@ -194,6 +194,32 @@ export function createActivityService(deps: { runWithActor?: typeof withActor; n
                 await appendAuditEvent(tx, { action: "activity_monitoring.created", entity: "activity_monitoring_rules",
                     entity_id: id, before: null, after: { seller_id: sellerId, inactivity_days: inactivityDays } });
                 return { id };
+            });
+        },
+
+        async updateMonitoring(actor: Actor, id: string, input: unknown) {
+            requireActorPermission(actor, "activities:monitor", { organizationId: actor.organizationId });
+            const parsed = updateActivityMonitoringRuleArgsSchema.safeParse([id, input]);
+            if (!parsed.success) throw new CrmApiError("CRM_VALIDATION");
+            const days = parsed.data[1].inactivityDays;
+            return run(actor, async (tx) => {
+                const row = await repository.updateMonitoringRule(tx, id, days);
+                if (!row) throw new CrmApiError("CRM_NOT_FOUND");
+                await appendAuditEvent(tx, { action: "activity_monitoring.updated", entity: "activity_monitoring_rules",
+                    entity_id: id, before: null, after: { seller_id: row.seller_id, inactivity_days: row.inactivity_days } });
+                return null;
+            });
+        },
+
+        async deleteMonitoring(actor: Actor, id: string) {
+            requireActorPermission(actor, "activities:monitor", { organizationId: actor.organizationId });
+            if (!deleteActivityMonitoringRuleArgsSchema.safeParse([id]).success) throw new CrmApiError("CRM_VALIDATION");
+            return run(actor, async (tx) => {
+                const row = await repository.deleteMonitoringRule(tx, id);
+                if (!row) throw new CrmApiError("CRM_NOT_FOUND");
+                await appendAuditEvent(tx, { action: "activity_monitoring.deleted", entity: "activity_monitoring_rules",
+                    entity_id: id, before: { seller_id: row.seller_id, inactivity_days: row.inactivity_days }, after: null });
+                return null;
             });
         },
 

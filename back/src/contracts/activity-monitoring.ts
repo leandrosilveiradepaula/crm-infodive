@@ -5,6 +5,8 @@ export const createActivityMonitoringRuleSchema = z.strictObject({
     inactivityDays: z.number().int().min(1).max(365),
 });
 
+export const updateActivityMonitoringRuleArgsSchema = z.tuple([z.uuid(), z.strictObject({ inactivityDays: z.number().int().min(1).max(365) })]);
+export const deleteActivityMonitoringRuleArgsSchema = z.tuple([z.uuid()]);
 export const createActivityMonitoringRuleArgsSchema = z.tuple([createActivityMonitoringRuleSchema]);
 export type CreateActivityMonitoringRule = z.infer<typeof createActivityMonitoringRuleSchema>;
 

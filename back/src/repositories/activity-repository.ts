@@ -178,6 +178,20 @@ export async function insertMonitoringRule(tx: ActorTransaction, sellerId: strin
     return result.rows[0]?.id;
 }
 
+export async function updateMonitoringRule(tx: ActorTransaction, id: string, days: number) {
+    const [row] = await tx.update(activityMonitoringRules).set({ inactivity_days: days })
+        .where(and(eq(activityMonitoringRules.id, id), eq(activityMonitoringRules.organization_id, organization)))
+        .returning({ seller_id: activityMonitoringRules.seller_id, inactivity_days: activityMonitoringRules.inactivity_days });
+    return row;
+}
+
+export async function deleteMonitoringRule(tx: ActorTransaction, id: string) {
+    const [row] = await tx.delete(activityMonitoringRules)
+        .where(and(eq(activityMonitoringRules.id, id), eq(activityMonitoringRules.organization_id, organization)))
+        .returning({ seller_id: activityMonitoringRules.seller_id, inactivity_days: activityMonitoringRules.inactivity_days });
+    return row;
+}
+
 export function listMonitoringAlerts(tx: ActorTransaction, today: string) {
     const lastCompletion = sql`(SELECT max(${activities.completed_at}) FROM ${activities}
         WHERE ${activities.organization_id} = ${organization} AND ${activities.deal_id} = ${opportunities.id}

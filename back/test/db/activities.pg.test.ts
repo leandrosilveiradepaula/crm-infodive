@@ -276,4 +276,27 @@ describe.skipIf(!pgDsn)('activities, reminders and role parity (Story 10.3)', ()
         await expect(service.monitoring(seller)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
     });
 
+    it('lets only the owning Admin change and remove a monitoring rule', async () => {
+        const org = await seedOrganization();
+        const owner = await seedActor(org, 'admin');
+        const otherAdmin = await seedActor(org, 'admin');
+        const sellerInOrg = await seedActor(org, 'vendedor');
+        const foreign = await seedActor(await seedOrganization(), 'admin');
+        const { id } = await service.createMonitoring(owner, { sellerId: sellerInOrg.userId, inactivityDays: 7 });
+
+        for (const actor of [otherAdmin, foreign]) {
+            await expect(service.updateMonitoring(actor, id, { inactivityDays: 3 })).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });
+            await expect(service.deleteMonitoring(actor, id)).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });
+        }
+        await expect(service.updateMonitoring(sellerInOrg, id, { inactivityDays: 3 })).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        await expect(service.deleteMonitoring(sellerInOrg, id)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        expect((await service.monitoring(otherAdmin)).rules).toEqual([]);
+        expect((await service.monitoring(foreign)).rules).toEqual([]);
+
+        await expect(service.updateMonitoring(owner, id, { inactivityDays: 0 })).rejects.toMatchObject({ code: 'CRM_VALIDATION' });
+        await service.updateMonitoring(owner, id, { inactivityDays: 3 });
+        expect((await service.monitoring(owner)).rules).toMatchObject([{ id, inactivityDays: 3 }]);
+        await service.deleteMonitoring(owner, id);
+        expect((await service.monitoring(owner)).rules).toEqual([]);
+    });
 });

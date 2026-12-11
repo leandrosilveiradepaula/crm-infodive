@@ -1282,6 +1282,25 @@
             "crm_app"
           ],
           "withCheck": "\"activity_monitoring_rules\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"activity_monitoring_rules\".\"admin_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid\n        AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n            AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.role = 'admin' AND actor.status = 'active') AND EXISTS (SELECT 1 FROM public.profiles seller WHERE seller.id = \"activity_monitoring_rules\".\"seller_id\"\n        AND seller.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND seller.role = 'vendedor' AND seller.status = 'active')"
+        },
+        "activity_monitoring_rules_update": {
+          "name": "activity_monitoring_rules_update",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"activity_monitoring_rules\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"activity_monitoring_rules\".\"admin_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid\n        AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n            AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.role = 'admin' AND actor.status = 'active')",
+          "withCheck": "\"activity_monitoring_rules\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"activity_monitoring_rules\".\"admin_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid\n        AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n            AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.role = 'admin' AND actor.status = 'active')"
+        },
+        "activity_monitoring_rules_delete": {
+          "name": "activity_monitoring_rules_delete",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"activity_monitoring_rules\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"activity_monitoring_rules\".\"admin_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid\n        AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n            AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.role = 'admin' AND actor.status = 'active')"
         }
       },
       "checkConstraints": {

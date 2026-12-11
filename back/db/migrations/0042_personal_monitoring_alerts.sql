@@ -30,6 +30,14 @@ CREATE POLICY "activity_monitoring_rules_insert" ON "activity_monitoring_rules" 
         AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid
             AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.role = 'admin' AND actor.status = 'active') AND EXISTS (SELECT 1 FROM public.profiles seller WHERE seller.id = "activity_monitoring_rules"."seller_id"
         AND seller.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND seller.role = 'vendedor' AND seller.status = 'active'));--> statement-breakpoint
+CREATE POLICY "activity_monitoring_rules_update" ON "activity_monitoring_rules" AS PERMISSIVE FOR UPDATE TO "crm_app" USING ("activity_monitoring_rules"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND "activity_monitoring_rules"."admin_id" = NULLIF(current_setting('app.user_id', true), '')::uuid
+        AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid
+            AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.role = 'admin' AND actor.status = 'active')) WITH CHECK ("activity_monitoring_rules"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND "activity_monitoring_rules"."admin_id" = NULLIF(current_setting('app.user_id', true), '')::uuid
+        AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid
+            AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.role = 'admin' AND actor.status = 'active'));--> statement-breakpoint
+CREATE POLICY "activity_monitoring_rules_delete" ON "activity_monitoring_rules" AS PERMISSIVE FOR DELETE TO "crm_app" USING ("activity_monitoring_rules"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND "activity_monitoring_rules"."admin_id" = NULLIF(current_setting('app.user_id', true), '')::uuid
+        AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid
+            AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.role = 'admin' AND actor.status = 'active'));--> statement-breakpoint
 ALTER POLICY "activities_insert" ON "activities" TO crm_app WITH CHECK ("activities"."organization_id" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (
         SELECT 1 FROM public.profiles actor
         WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid
@@ -69,6 +77,8 @@ ALTER TABLE public.activity_monitoring_rules FORCE ROW LEVEL SECURITY;
 GRANT SELECT ON public.activity_monitoring_rules TO crm_app, crm_backup;
 --> statement-breakpoint
 GRANT INSERT (seller_id, inactivity_days) ON public.activity_monitoring_rules TO crm_app;
+--> statement-breakpoint
+GRANT UPDATE (inactivity_days), DELETE ON public.activity_monitoring_rules TO crm_app;
 --> statement-breakpoint
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.activity_monitoring_rules TO crm_ops;
 --> statement-breakpoint
