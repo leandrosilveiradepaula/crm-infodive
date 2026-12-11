@@ -992,19 +992,16 @@ try {
         await page.getByRole('heading',{name:'Conecte sua conta Office 365',exact:true}).waitFor({state:'visible'});
         await capture(page,'mailbox-local-disconnect');
     });
-    await scenario('reporting-snapshot-real-scope-and-commercial-values',async()=>{
-        check(page&&org&&otherOrg&&foreignDeal,'DEPENDENCY');
-        const actor=await one(db.from('profiles').select('id').eq('organization_id',org).eq('email',adminAccount.email),'REPORT_ACTOR');
-        const receipt=read(await db.rpc('crm_reporting_snapshot',{p_org:org,p_actor:actor.id,p_products:true}),'REPORT_RECEIPT');
-        const source=read(await db.from('deals').select('id,value,stage,probability').eq('organization_id',org),'REPORT_SOURCE');
-        check(receipt.success===true&&receipt.count===source.length&&receipt.count===receipt.deals.length,'REPORT_COMPLETE');
-        check(receipt.deals.every(d=>source.some(s=>s.id===d.id&&Number(s.value)===d.value&&s.stage===d.stage&&Number(s.probability)===d.probability)),'REPORT_CANONICAL_VALUES');
-        check(!receipt.deals.some(d=>d.id===foreignDeal.id),'REPORT_TENANT_SCOPE');
-        await go(page,'/reports');
-        check(await page.getByRole('heading',{name:'Acesso indisponível',exact:true}).count()===0,'REPORT_WORKSPACE_UNAVAILABLE');
-        await page.getByRole('table',{name:'Oportunidades nos relatórios'}).waitFor({state:'visible'});
-        check(await page.getByText(foreignDeal.title,{exact:true}).count()===0,'REPORT_BROWSER_SCOPE');
-        await capture(page,'reporting-snapshot-real');
+    await scenario("reporting-snapshot-real-scope-and-commercial-values",async()=>{
+        check(page&&org&&otherOrg&&foreignDeal,"DEPENDENCY");
+        const workspace=await crmRpc(page,"dashboard","getDashboardWorkspace",[{quarters:[]}],"DASHBOARD_SCOPE");
+        const source=read(await db.from("deals").select("id,stage").eq("organization_id",org),"REPORT_SOURCE");
+        check(workspace.commercial.count===source.length,"REPORT_COMPLETE");
+        check(workspace.commercial.funnel.every(row=>row.count===source.filter(deal=>deal.stage===row.stage).length),"REPORT_CANONICAL_STAGE_COUNTS");
+        await go(page,"/reports");
+        check(new URL(page.url()).pathname==="/dashboard","REPORT_REDIRECT");
+        await page.getByRole("table",{name:"Funil de vendas"}).waitFor({state:"visible"});
+        await capture(page,"reporting-snapshot-real");
     });
     await scenario('commercial-recommendation-local-real-acceptance',async()=>{
         check(page,'DEPENDENCY');

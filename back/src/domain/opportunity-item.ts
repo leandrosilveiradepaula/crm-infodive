@@ -68,16 +68,18 @@ export function priceOpportunityItem(
     };
 }
 
+export function opportunityItemUnitPrice(cents: number, currency: 'BRL' | 'USD', exchangeRate: string | null): number {
+    if (currency === 'BRL' || cents === 0) return cents;
+    if (!exchangeRate) throw new CrmApiError('CRM_VALIDATION', 'Informe o câmbio por Item para totalizar a oportunidade em USD.');
+    const [rate, scale] = rateParts(exchangeRate);
+    return roundCents(BigInt(cents) * scale, rate);
+}
+
 export function totalOpportunityItems(items: readonly OpportunityItemRecord[], currency: 'BRL' | 'USD'): number {
     const remainingChildren = new Map(items.map(item => [item.id, 0]));
     const subtotals = new Map<string, bigint>();
     for (const item of items) {
-        let price = item.unit_price_cents;
-        if (currency === 'USD' && price > 0) {
-            if (!item.exchange_rate) throw new CrmApiError('CRM_VALIDATION', 'Informe o câmbio por Item para totalizar a oportunidade em USD.');
-            const [rate, scale] = rateParts(item.exchange_rate);
-            price = roundCents(BigInt(price) * scale, rate);
-        }
+        const price = opportunityItemUnitPrice(item.unit_price_cents, currency, item.exchange_rate);
         subtotals.set(item.id, BigInt(price) * BigInt(item.quantity) * BigInt(getRecurringPricingMultiplier(item.pricing_model)));
         if (item.parent_id) {
             const count = remainingChildren.get(item.parent_id);

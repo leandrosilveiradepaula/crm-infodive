@@ -1,58 +1,69 @@
-import type { DashboardRecentDeal } from '../contracts/deal';
-import {createAdminClient} from '../lib/supabase/admin';
-import {calculateDashboardMetrics,type ReportingDeal} from '../contracts/analytics';
+import { CrmApiError } from "../contracts/api-rpc";
+import type { DashboardPeriod, DashboardWorkspace } from "../contracts/dashboard";
+import { ActorUnavailableError, withActor, type Actor } from "../db/actor";
+import { summarizeDashboardCommercial, summarizeDashboardOperations } from "../domain/dashboard";
+import { businessQuarter, matchesOpportunityPeriod, opportunityQuarter } from "../domain/opportunity";
+import { permissionScope } from "../domain/permission-matrix";
+import { createAdminClient } from "../lib/supabase/admin";
+import { readDashboardCommercial, readDashboardOperations } from "../repositories/dashboard-repository";
 
-const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const finite=(v:unknown)=>typeof v==='number'&&Number.isFinite(v);
-const optionalDate=(v:unknown)=>v==null||(typeof v==='string'&&Number.isFinite(Date.parse(v)));
-function validDeal(raw: unknown, organizationId: string){
-    if(!raw||typeof raw!=='object'||Array.isArray(raw))return false;
-    const d=raw as Record<string,unknown>;
-    return typeof d.id==='string'&&uuid.test(d.id)&&d.organization_id===organizationId&&typeof d.title==='string'&&typeof d.company==='string'&&
-        typeof d.owner==='string'&&typeof d.stage==='string'&&d.stage.length>0&&
-        (d.owner_id==null||(typeof d.owner_id==='string'&&uuid.test(d.owner_id)))&&(d.account_id==null||(typeof d.account_id==='string'&&uuid.test(d.account_id)))&&
-        finite(d.value)&&finite(d.probability)&&(d.probability as number)>=0&&(d.probability as number)<=100&&
-        (d.days_in_stage==null||finite(d.days_in_stage))&&
-        [d.created_at,d.won_at,d.lost_at,d.expected_close_date].every(optionalDate)&&
-        Array.isArray(d.deal_products)&&d.deal_products.every((item:unknown)=>{
-            if(!item||typeof item!=='object'||Array.isArray(item))return false;
-            const p=item as Record<string,unknown>;
-            return typeof p.id==='string'&&uuid.test(p.id)&&
-                (p.product_id==null||(typeof p.product_id==='string'&&uuid.test(p.product_id)))&&typeof p.name==='string'&&
-                (p.quantity===null||finite(p.quantity))&&(p.unit_price===null||finite(p.unit_price));
-        });
+export function createDashboardService(deps: {
+    runWithActor?: typeof withActor;
+    readCommercial?: typeof readDashboardCommercial;
+    readOperations?: typeof readDashboardOperations;
+    now?: () => Date;
+} = {}) {
+    async function readRows(actor: Actor, period: DashboardPeriod, permission: "dashboard:read" | "reports:export") {
+        const scope = permissionScope(actor.role, permission);
+        if (scope !== "all" && scope !== "own" && scope !== "orders") throw new CrmApiError("CRM_FORBIDDEN");
+        const ownerId = scope === "own" ? actor.userId : undefined;
+        try {
+            return await (deps.runWithActor ?? withActor)(actor, async (tx) => {
+                const [commercial, operations] = await Promise.all([
+                    scope === "orders" ? null : (deps.readCommercial ?? readDashboardCommercial)(tx, actor, ownerId),
+                    (deps.readOperations ?? readDashboardOperations)(tx, actor, ownerId),
+                ]);
+                const available = new Set(period.quarters);
+                for (const deal of commercial?.deals ?? []) {
+                    const quarter = opportunityQuarter(deal);
+                    if (quarter) available.add(quarter);
+                }
+                for (const row of [...operations.orders, ...operations.installments]) {
+                    const quarter = businessQuarter(row.date);
+                    if (quarter) available.add(quarter);
+                }
+                const deals = commercial?.deals.filter((deal) => matchesOpportunityPeriod(deal, period.quarters)) ?? [];
+                const ids = new Set(deals.map((deal) => deal.id));
+                const inPeriod = ({ date }: { date: string }) =>
+                    period.quarters.length === 0 || period.quarters.includes(businessQuarter(date) ?? "");
+                return {
+                    quarters: [...available].sort().reverse(),
+                    commercial: commercial && { deals, products: commercial.products.filter((product) => ids.has(product.dealId)),
+                        tasks: commercial.tasks },
+                    orders: operations.orders.filter(inPeriod),
+                    installments: operations.installments.filter(inPeriod),
+                };
+            });
+        } catch (error) {
+            if (error instanceof ActorUnavailableError) throw new CrmApiError("CRM_UNAUTHENTICATED");
+            throw error;
+        }
+    }
+
+    return {
+        async workspace(actor: Actor, period: DashboardPeriod): Promise<DashboardWorkspace> {
+            const { quarters, commercial, orders, installments } = await readRows(actor, period, "dashboard:read");
+            return {
+                quarters,
+                commercial: commercial && summarizeDashboardCommercial(commercial.deals, commercial.products,
+                    commercial.tasks, (deps.now ?? (() => new Date()))()),
+                operations: { orders: summarizeDashboardOperations(orders), installments: summarizeDashboardOperations(installments) },
+            };
+        },
+    };
 }
+
 export class DashboardService {
-    static async getReportingDeals(userId:string,organizationId:string,products=false):Promise<ReportingDeal[]>{
-        const {data,error}=await createAdminClient().rpc('crm_reporting_snapshot',{
-            p_org:organizationId,p_actor:userId,p_products:products
-        });
-        if(error||data?.success!==true||data.organization_id!==organizationId||data.actor_id!==userId||
-            (data.scope!=='tenant'&&data.scope!=='own')||data.includes_products!==products||!Array.isArray(data.deals)||
-            typeof data.count!=='number'||data.count!==data.deals.length||data.count>5000||
-            typeof data.product_count!=='number'||!Number.isSafeInteger(data.product_count)||data.product_count<0||
-            data.product_count>50000||data.deals.some((d:unknown)=>!validDeal(d,organizationId)||(data.scope==='own'&&(d as Record<string,unknown>).owner_id!==userId)))
-            throw Error('Não foi possível confirmar os dados dos indicadores comerciais.');
-        const deals=data.deals as ReportingDeal[];
-        const count=deals.reduce((s,d)=>s+d.deal_products.length,0);
-        const ids=deals.flatMap(d=>d.deal_products.map(p=>p.id));
-        if(new Set(deals.map(d=>d.id)).size!==deals.length||new Set(ids).size!==ids.length||count!==data.product_count||(!products&&count!==0))
-            throw Error('Consulta de indicadores incompleta ou inconsistente.');
-        return deals;
-    }
-    private static recent(deals:ReportingDeal[]): DashboardRecentDeal[] {
-        return deals.slice(0,5).map(d=>({id:d.id,name:d.title,value:d.value,stage:d.stage,owner_name:d.owner,account_name:d.company}));
-    }
-    static async getWorkspace(userId:string,organizationId:string){
-        const deals=await this.getReportingDeals(userId,organizationId);
-        return {deals,metrics:calculateDashboardMetrics(deals),recentDeals:this.recent(deals)};
-    }
-    static async getDashboardMetrics(userId:string,organizationId:string){
-        return (await this.getWorkspace(userId,organizationId)).metrics;
-    }
-    static async getRecentDeals(userId:string,organizationId:string){
-        return this.recent(await this.getReportingDeals(userId,organizationId));
-    }
     static async searchGlobal(userId:string,organizationId:string,query:string){
         const term=typeof query==='string'?query.trim():'';
         if(term.length<2||term.length>100)return {deals:[],customers:[]};
