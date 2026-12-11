@@ -9,14 +9,13 @@ import { createOpportunityArgsSchema, deleteOpportunityArgsSchema, listOpportuni
 import type { ClosingEvidenceUploadInput, CreateOpportunityInput, UpdateOpportunityInput } from '../contracts/opportunity';
 import { requireSessionContext } from '../lib/auth-server';
 import { requirePermission } from '../lib/server-authorization';
-import { createOpportunitiesService, DealService } from '../services/DealService';
+import { createOpportunitiesService } from '../services/DealService';
 import { createClosingEvidenceService } from '../services/ClosingEvidenceService';
 import { AccountService } from '../services/AccountService';
 import { ContactService } from '../services/ContactService';
 import { createProductService } from '../services/ProductService';
 import { DocumentService } from '../services/DocumentService';
 import type { DocumentCategory } from '../contracts/document';
-import type { DealProduct } from '../contracts/deal';
 import type { Contact } from '../contracts/contact';
 
 export async function getAccountContacts(accountId?: string | null): Promise<Contact[]> {
@@ -32,42 +31,6 @@ export async function getAccounts() {
     const { userId, organizationId } = await requireSessionContext();
     return await AccountService.getSimpleAccounts(userId, organizationId);
 }
-
-export async function addDealProduct(dealId: string, product: Partial<DealProduct>) {
-    const { userId, organizationId } = await requirePermission('deals:edit');
-    return await DealService.addDealProduct(userId, dealId, organizationId, product);
-}
-
-export async function removeDealProduct(itemId: string) {
-    const { userId, organizationId } = await requirePermission('deals:edit');
-    await DealService.removeDealProduct(userId, itemId, organizationId);
-    return true;
-}
-
-export async function bulkRemoveDealProducts(itemIds: string[]) {
-    const { userId, organizationId } = await requirePermission('deals:edit');
-    await DealService.bulkRemoveDealProducts(userId, itemIds, organizationId);
-    return true;
-}
-
-export async function updateDealProduct(itemId: string, updates: Partial<DealProduct>) {
-    const { userId, organizationId } = await requirePermission('deals:edit');
-    await DealService.updateDealProduct(userId, itemId, organizationId, updates);
-    return true;
-}
-
-export async function reorderDealProducts(items: { id: string; display_order: number }[]) {
-    const { userId, organizationId } = await requirePermission('deals:edit');
-    await DealService.reorderDealProducts(userId, organizationId, items);
-    return true;
-}
-
-export async function bulkAddDealProducts(dealId: string, products: Partial<DealProduct>[]) {
-    const { userId, organizationId } = await requirePermission('deals:edit');
-    return await DealService.bulkAddDealProducts(userId, dealId, organizationId, products);
-}
-
-// Deal Documents (using generic DocumentService)
 
 export async function getDealDocuments(dealId: string) {
     const { userId, organizationId } = await requireSessionContext();
@@ -152,12 +115,6 @@ export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; s
     getAccountContacts,
     fetchProducts,
     getAccounts,
-    addDealProduct,
-    removeDealProduct,
-    bulkRemoveDealProducts,
-    updateDealProduct,
-    reorderDealProducts,
-    bulkAddDealProducts,
     getDealDocuments,
     uploadDealDocument,
     getDealDocumentSignedUrl,
