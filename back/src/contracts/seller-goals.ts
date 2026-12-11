@@ -45,6 +45,10 @@ export const updateSellerGoalArgsSchema = z.tuple([z.uuid(), sellerGoalUpdateSch
 export const deleteSellerGoalArgsSchema = z.tuple([z.uuid(), revisionSchema]);
 
 export type SellerGoal = z.infer<typeof sellerGoalSchema>;
+export type SellerGoalWithProgress = SellerGoal & {
+    achieved_cents: number;
+    progress_percent: number | null;
+};
 export type SellerGoalCreate = z.infer<typeof sellerGoalCreateSchema>;
 export type SellerGoalUpdate = z.infer<typeof sellerGoalUpdateSchema>;
 export type SellerGoalFilters = z.infer<typeof sellerGoalFiltersSchema>;

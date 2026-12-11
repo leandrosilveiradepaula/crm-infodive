@@ -38,6 +38,15 @@ export async function listItems(tx: ActorTransaction, dealId: string) {
     return rows.map(project);
 }
 
+export async function listItemsByDeal(tx: ActorTransaction, dealIds: readonly string[]) {
+    if (!dealIds.length) return new Map<string, OpportunityItemRecord[]>();
+    const rows = await tx.select().from(opportunityItems).where(and(
+        eq(opportunityItems.organization_id, org), sql`${opportunityItems.deal_id} = ANY(${sql.param(dealIds)}::uuid[])`,
+    ));
+    const byDealId = Map.groupBy(rows, row => row.deal_id);
+    return new Map(Array.from(byDealId, ([dealId, items]) => [dealId, items.map(project)]));
+}
+
 export async function isDistributor(tx: ActorTransaction, id: string) {
     const [row] = await tx.select({ id: accounts.id }).from(accounts)
         .where(and(eq(accounts.organization_id, org), eq(accounts.id, id), eq(accounts.relationship_type, 'Distribuidor')));

@@ -35,6 +35,10 @@ export function decimalInputToCents(value: string): number {
     return cents;
 }
 const saoPauloDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit' });
+export function businessMonth(instant: Date) {
+    const parts = saoPauloDate.formatToParts(instant);
+    return { year: Number(parts.find(part => part.type === 'year')!.value), month: Number(parts.find(part => part.type === 'month')!.value) };
+}
 type OpportunityPeriodDates = Pick<OpportunityRecord, 'stage' | 'won_at' | 'lost_at' | 'expected_close_date'>;
 export function opportunityPeriodDate(deal: OpportunityPeriodDates): string | null {
     return deal.stage === 'won' ? deal.won_at : deal.stage === 'lost' ? deal.lost_at : deal.expected_close_date;
@@ -52,9 +56,7 @@ export function businessQuarter(date: string | null): string | null {
     } else {
         const instant = new Date(date);
         if (!Number.isFinite(instant.getTime())) return null;
-        const parts = saoPauloDate.formatToParts(instant);
-        year = Number(parts.find((part) => part.type === 'year')!.value);
-        month = Number(parts.find((part) => part.type === 'month')!.value);
+        ({ year, month } = businessMonth(instant));
     }
     return `${year}-Q${Math.ceil(month / 3)}`;
 }

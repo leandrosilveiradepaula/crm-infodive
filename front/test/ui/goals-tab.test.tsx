@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Permission } from '@crm/back/contracts/auth';
-import type { SellerGoal } from '@crm/back/contracts/seller-goals';
+import type { SellerGoalWithProgress } from '@crm/back/contracts/seller-goals';
 import { RpcClientError } from '@/api-clients/rpc-client';
 
 const mocks = vi.hoisted(() => ({
@@ -37,10 +37,11 @@ const YEAR = new Date().getFullYear();
 const ANA = { id: '11111111-1111-4111-8111-111111111111', name: 'Ana Sintética' };
 const BIA = { id: '22222222-2222-4222-8222-222222222222', name: 'Bia Sintética' };
 
-function goal(overrides: Partial<SellerGoal> = {}): SellerGoal {
+function goal(overrides: Partial<SellerGoalWithProgress> = {}): SellerGoalWithProgress {
     return {
         id: '33333333-3333-4333-8333-333333333333', seller_id: ANA.id, seller_name: ANA.name,
         year: YEAR, period: 'year', period_number: 1, currency: 'BRL', target_cents: 12_000_000, revision: 2,
+        achieved_cents: 6_000_000, progress_percent: 50,
         ...overrides,
     };
 }
@@ -61,7 +62,7 @@ describe('GoalsTab on the new API (Story 9.5)', () => {
         vi.unstubAllGlobals();
     });
 
-    it('shows a Seller their own goal read-only and says realized and progress are unavailable', async () => {
+    it('shows a Seller their own target, achieved amount and percentage read-only', async () => {
         mocks.permissions = ['goals:read'];
         mocks.listSellerGoals.mockResolvedValue([goal()]);
 
@@ -69,11 +70,21 @@ describe('GoalsTab on the new API (Story 9.5)', () => {
 
         const row = await screen.findByRole('row', { name: /Ana Sintética/ });
         expect(row).toHaveTextContent('R$ 120.000,00');
-        expect(within(row).getAllByText('Indisponível')).toHaveLength(2);
-        expect(screen.getByText(/voltam quando Oportunidades e Pedidos forem portados/)).toBeVisible();
+        expect(within(row).getByText('R$ 60.000,00')).toBeVisible();
+        expect(within(row).getByText('50%')).toBeVisible();
         expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /Ações da meta/ })).not.toBeInTheDocument();
         expect(mocks.listGoalSellers).not.toHaveBeenCalled();
+    });
+
+    it('shows achieved sales with an unavailable percentage for a zero target', async () => {
+        mocks.permissions = ['goals:read'];
+        mocks.listSellerGoals.mockResolvedValue([goal({ target_cents: 0, achieved_cents: 12_500, progress_percent: null })]);
+        render(<GoalsTab />);
+
+        const row = await screen.findByRole('row', { name: /Ana Sintética/ });
+        expect(within(row).getByText('R$ 125,00')).toBeVisible();
+        expect(within(row).getByText('Indisponível')).toBeVisible();
     });
 
     it('tells a Seller without a goal that none was defined instead of showing zero', async () => {
