@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, integer, pgPolicy, pgRole, pgTable, text, timestamp, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { boolean, check, integer, pgPolicy, pgRole, pgTable, text, timestamp, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { storedFiles } from './stored-files';
 
 const crmAppRole = pgRole('crm_app').existing();
@@ -29,6 +29,8 @@ export const organizations = pgTable(
         primary_color: text('primary_color'),
         secondary_color: text('secondary_color'),
         logo_file_id: uuid('logo_file_id').references((): AnyPgColumn => storedFiles.id, { onDelete: 'restrict' }),
+        /** FR-43 (D2): the Admin turns sale cancellation on; it starts off. */
+        allow_sale_cancellation: boolean('allow_sale_cancellation').default(false).notNull(),
         revision: integer('revision').default(0).notNull(),
         created_at: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
         updated_at: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),

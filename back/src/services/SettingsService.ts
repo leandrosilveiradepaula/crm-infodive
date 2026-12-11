@@ -1,10 +1,10 @@
 import { createAdminClient } from '../lib/supabase/admin';
 import type { OrgSettings } from '../contracts/settings';
 import { CrmApiError } from '../contracts/api-rpc';
-import { organizationLogoUploadInputSchema, organizationSettingsInputSchema } from '../contracts/organization';
+import { organizationLogoUploadInputSchema, organizationSettingsInputSchema, saleCancellationSettingSchema } from '../contracts/organization';
 import { withActor, type Actor } from '../db/actor';
 import { canAccessPermission } from '../domain/permission-matrix';
-import { findOrganization, updateOrganization } from '../repositories/organizations-repository';
+import { findOrganization, setSaleCancellationEnabled, updateOrganization } from '../repositories/organizations-repository';
 import { createDatabaseStoredFilesStore } from '../repositories/stored-files-repository';
 import { createS3StorageBucketRepository, type StorageBucketPort } from '../repositories/storage-bucket-repository';
 import { createFileStorageService } from './FileStorageService';
@@ -64,6 +64,14 @@ export function createOrganizationSettingsService(deps: {
         return runWithActor(actor, (tx) => updateOrganization(tx, parsed.data));
     }
 
+    async function setSaleCancellation(actor: Actor, rawInput: unknown) {
+        authorize(actor);
+        if (actor.role !== 'admin') throw new CrmApiError('CRM_FORBIDDEN', 'Só o Admin liga ou desliga o cancelamento de venda.');
+        const parsed = saleCancellationSettingSchema.safeParse(rawInput);
+        if (!parsed.success) throw new CrmApiError('CRM_VALIDATION', parsed.error.issues[0]?.message);
+        return runWithActor(actor, (tx) => setSaleCancellationEnabled(tx, parsed.data.enabled));
+    }
+
     async function requestLogoUpload(actor: Actor, rawInput: unknown) {
         authorize(actor);
         const parsed = organizationLogoUploadInputSchema.safeParse(rawInput);
@@ -86,5 +94,5 @@ export function createOrganizationSettingsService(deps: {
         return fileService().authorizeDownload(actor, { file_id: organization.logo_file_id });
     }
 
-    return { getOrganization, saveOrganization, requestLogoUpload, confirmLogoUpload, getOrganizationLogo };
+    return { getOrganization, saveOrganization, setSaleCancellation, requestLogoUpload, confirmLogoUpload, getOrganizationLogo };
 }

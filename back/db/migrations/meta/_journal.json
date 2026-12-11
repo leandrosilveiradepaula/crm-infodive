@@ -260,6 +260,13 @@
       "when": 1797011840099,
       "tag": "0036_retire_public_link",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797012876415,
+      "tag": "0037_cancel_sale",
+      "breakpoints": true
     }
   ]
 }

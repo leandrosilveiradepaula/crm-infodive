@@ -32,7 +32,7 @@ const now = new Date(salesAlertsFixture.referenceNow);
 function stored(change: Partial<StoredOrder> = {}): StoredOrder {
     return {
         id: orderId, organization_id: organizationId, deal_id: null, distributor_id: null, status: 'pedido_gerado',
-        billing_entity: 'infodive', total: '100.00', is_manual: true, revision: 1, billed_at: null, delivered_at: null,
+        billing_entity: 'infodive', total: '100.00', is_manual: true, revision: 1, billed_at: null, delivered_at: null, cancelled_at: null,
         created_by: actor('admin').userId, created_at: now, updated_at: now,
         invoice_file_id: null, invoice_number: null, owner_id: null, is_new_client: null,
         deal_title: null, customer_name: null, seller_name: null, items: [], installments: [], ...change,

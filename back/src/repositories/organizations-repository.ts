@@ -20,6 +20,21 @@ export async function findOrganization(tx: ActorTransaction): Promise<Organizati
     return serializeOrganization(row);
 }
 
+/** FR-43 (D2): only the Admin reaches this, through SettingsService, which checks the role first. */
+export async function setSaleCancellationEnabled(tx: ActorTransaction, enabled: boolean): Promise<Organization> {
+    const [previous] = await tx.select().from(organizations).where(eq(organizations.id, currentOrganizationId)).for('update');
+    if (!previous) throw new CrmApiError('CRM_NOT_FOUND', 'Organização não encontrada.');
+    const [updated] = await tx.update(organizations).set({ allow_sale_cancellation: enabled, updated_at: new Date() })
+        .where(eq(organizations.id, currentOrganizationId)).returning();
+    if (!updated) throw new CrmApiError('CRM_FORBIDDEN');
+    const result = serializeOrganization(updated);
+    await appendAuditEvent(tx, {
+        action: 'organization.sale_cancellation_changed', entity: 'organizations', entity_id: updated.id,
+        before: { allow_sale_cancellation: previous.allow_sale_cancellation }, after: { allow_sale_cancellation: enabled },
+    });
+    return result;
+}
+
 export async function updateOrganization(tx: ActorTransaction, input: OrganizationSettingsInput): Promise<Organization> {
     const [previous] = await tx.select().from(organizations).where(eq(organizations.id, currentOrganizationId)).for('update');
     if (!previous) throw new CrmApiError('CRM_NOT_FOUND', 'Organização não encontrada.');

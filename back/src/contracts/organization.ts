@@ -26,6 +26,8 @@ export const organizationSettingsInputSchema = z.strictObject({
 export const organizationSchema = organizationSettingsInputSchema.extend({
     id: z.uuid(),
     updated_at: z.iso.datetime({ offset: true }),
+    /** Read-only here: changed only by setSaleCancellation (FR-43). */
+    allow_sale_cancellation: z.boolean(),
 });
 
 export const ORGANIZATION_LOGO_CONTENT_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
@@ -39,8 +41,11 @@ export const organizationLogoUploadInputSchema = z.strictObject({
 export const organizationReadArgsSchema = z.tuple([]);
 export const organizationSaveArgsSchema = z.tuple([organizationSettingsInputSchema]);
 export const organizationLogoUploadArgsSchema = z.tuple([organizationLogoUploadInputSchema]);
+export const saleCancellationSettingSchema = z.strictObject({ enabled: z.boolean() });
+export const saleCancellationSettingArgsSchema = z.tuple([saleCancellationSettingSchema]);
 export const organizationLogoConfirmArgsSchema = z.tuple([z.strictObject({ file_id: z.uuid() })]);
 
 export type Organization = z.infer<typeof organizationSchema>;
 export type OrganizationSettingsInput = z.infer<typeof organizationSettingsInputSchema>;
+export type SaleCancellationSetting = z.infer<typeof saleCancellationSettingSchema>;
 export type OrganizationLogoUploadInput = z.infer<typeof organizationLogoUploadInputSchema>;

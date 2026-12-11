@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import type { Actor, ActorTransaction } from '../db/actor';
 import { opportunities, opportunityItems, salesOrderInstallments, salesOrders } from '../db/schema';
 import { listActivities } from './activity-repository';
@@ -8,13 +8,13 @@ import { listOpportunities } from './opportunities-repository';
 export async function readDashboardCommercial(tx: ActorTransaction, actor: Actor, ownerId?: string) {
     const org = actor.organizationId;
     const [deals, products, tasks] = await Promise.all([
-        listOpportunities(tx, { ownerId }),
+        listOpportunities(tx, { ownerId, activeOnly: true }),
         tx.select({
             id: opportunityItems.id, dealId: opportunityItems.deal_id, productId: opportunityItems.product_id,
             name: opportunityItems.name, quantity: opportunityItems.quantity, price: opportunityItems.unit_price,
             currency: opportunities.currency, exchangeRate: opportunityItems.exchange_rate,
         }).from(opportunityItems).innerJoin(opportunities, and(eq(opportunityItems.deal_id, opportunities.id),
-            eq(opportunities.organization_id, org), eq(opportunities.stage, 'won')))
+            eq(opportunities.organization_id, org), eq(opportunities.stage, 'won'), isNull(opportunities.cancelled_at)))
             .where(and(eq(opportunityItems.organization_id, org), eq(opportunityItems.is_optional, false),
                 ownerId ? eq(opportunities.owner_id, ownerId) : undefined))
             .orderBy(opportunityItems.position),
@@ -41,7 +41,7 @@ export async function readDashboardOperations(tx: ActorTransaction, actor: Actor
     const [orders, installments] = await Promise.all([
         tx.select({ id: salesOrders.id, status: salesOrders.status, date: salesOrders.created_at, amount: salesOrders.total })
             .from(salesOrders).leftJoin(opportunities, visibleDeal)
-            .where(and(eq(salesOrders.organization_id, org), ownerFilter)).orderBy(salesOrders.id),
+            .where(and(eq(salesOrders.organization_id, org), isNull(salesOrders.cancelled_at), ownerFilter)).orderBy(salesOrders.id),
         tx.select({ id: salesOrderInstallments.id, orderId: salesOrderInstallments.sales_order_id,
             status: salesOrderInstallments.status, date: salesOrderInstallments.due_date, amount: salesOrderInstallments.amount })
             .from(salesOrderInstallments).innerJoin(salesOrders, and(eq(salesOrders.id, salesOrderInstallments.sales_order_id),
