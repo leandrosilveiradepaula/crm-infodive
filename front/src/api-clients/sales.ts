@@ -1,9 +1,8 @@
-import { callDomainApi, callDomainFormApi, RpcClientError } from './rpc-client';
+import { callDomainApi, RpcClientError } from './rpc-client';
 import { downloadFile } from './file-download';
 import type { AttachInvoiceInput, InvoicePreview } from '@crm/back/contracts/invoice';
 import type { PresignedDownloadGrant, PresignedUploadGrant } from '@crm/back/contracts/stored-file';
 import type { CommissionPayment, IngramBilling, InstallmentPayment, OrderRecord, OrderStatusChange } from '@crm/back/contracts/order';
-import type { EntityDocument } from '@crm/back/contracts/document';
 import type { SalesAlert } from '@crm/back/contracts/sales-alerts';
 import type { CommissionStatement } from '@crm/back/contracts/commission-statement';
 
@@ -110,35 +109,5 @@ export async function downloadDistributorOrderAction(
         ENDPOINT,
         'downloadDistributorOrderAction',
         extraData !== undefined ? [dealId, extraData] : [dealId],
-    );
-}
-
-export async function getSalesOrderDocuments(dealId: string): Promise<EntityDocument[]> {
-    return callDomainApi<EntityDocument[]>(ENDPOINT, 'getSalesOrderDocuments', [dealId]);
-}
-
-export async function uploadSalesOrderDocument(
-    dealId: string,
-    formData: FormData,
-): Promise<EntityDocument> {
-    return callDomainFormApi<EntityDocument>(
-        ENDPOINT,
-        'uploadSalesOrderDocument',
-        [dealId],
-        formData,
-    );
-}
-
-export async function getSalesDocumentSignedUrl(documentId: string): Promise<string> {
-    return callDomainApi<string>(ENDPOINT, 'getSalesDocumentSignedUrl', [documentId]);
-}
-
-export async function deleteSalesDocument(
-    documentId: string,
-): Promise<{ success: true; cleanupPending: boolean }> {
-    return callDomainApi<{ success: true; cleanupPending: boolean }>(
-        ENDPOINT,
-        'deleteSalesDocument',
-        [documentId],
     );
 }
