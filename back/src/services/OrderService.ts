@@ -1,5 +1,5 @@
 import { CrmApiError } from '../contracts/api-rpc';
-import { ORDER_STATUS_LABELS, type InstallmentPayment, type ManualOrderInput, type OrderRecord, type OrderStatusChange } from '../contracts/order';
+import { ORDER_STATUS_LABELS, type CommissionPayment, type InstallmentPayment, type ManualOrderInput, type OrderRecord, type OrderStatusChange } from '../contracts/order';
 import type { SalesAlert } from '../contracts/sales-alerts';
 import { ActorUnavailableError, withActor, type Actor, type ActorTransaction } from '../db/actor';
 import type { SalesOrderRow } from '../db/schema';
@@ -9,6 +9,7 @@ import { permissionScope } from '../domain/permission-matrix';
 import { calculateSalesAlerts } from '../domain/sales-alerts';
 import { hasDatabaseErrorCode } from '../lib/database-error';
 import { requireActorPermission } from '../lib/server-authorization';
+import { insertCommissionPayment, listCommissionPayments } from '../repositories/commission-payments-repository';
 import { lockOpportunity } from '../repositories/opportunities-repository';
 import { isDistributor } from '../repositories/opportunity-items-repository';
 import { numericToCents } from '../repositories/money';
@@ -30,9 +31,18 @@ export function createOrdersService(deps: { runWithActor?: typeof withActor; now
     }
 
     /** An Order without an Opportunity has no owner, so no commission. */
-    async function projectAll(tx: ActorTransaction, rows: orderRepository.StoredOrder[]): Promise<OrderRecord[]> {
-        const commissions = await calculateOrderCommissions(tx, rows.flatMap(row => row.owner_id
+    function calculateCommissions(tx: ActorTransaction, rows: orderRepository.StoredOrder[]) {
+        return calculateOrderCommissions(tx, rows.flatMap(row => row.owner_id
             ? [{ id: row.id, ownerId: row.owner_id, isNewAccount: row.is_new_client === true }] : []));
+    }
+
+    /** A paid commission shows the frozen amount and is never recalculated. */
+    async function projectAll(tx: ActorTransaction, rows: orderRepository.StoredOrder[]): Promise<OrderRecord[]> {
+        const isPaid = (row: orderRepository.StoredOrder) => row.status === 'comissao_paga';
+        const commissions = new Map([
+            ...await calculateCommissions(tx, rows.filter(row => !isPaid(row))),
+            ...await listCommissionPayments(tx, rows.filter(isPaid).map(row => row.id)),
+        ]);
         return rows.map(row => project(row, commissions.get(row.id) ?? null));
     }
 
@@ -145,6 +155,26 @@ export function createOrdersService(deps: { runWithActor?: typeof withActor; now
                 throw new CrmApiError('CRM_VALIDATION', `O pagamento passa do saldo da Parcela (R$ ${left}).`);
             }
             return saveReceived(tx, locked, locked.installment.received_cents + amount_cents, 'installment.payment_registered');
+        },
+        /** Runs inside the idempotent transaction: the Order is locked, recalculated, frozen and audited together. */
+        async payCommission(actor: Actor, tx: ActorTransaction, id: string, { revision }: CommissionPayment): Promise<OrderRecord> {
+            if (!permissionScope(actor.role, 'commissions:pay')) throw new CrmApiError('CRM_FORBIDDEN');
+            const order = await orderRepository.lockOrder(tx, id);
+            if (!order) throw new CrmApiError('CRM_NOT_FOUND', 'Pedido não encontrado.');
+            if (order.status !== 'cliente_pagou') {
+                throw new CrmApiError('CRM_INVALID_STATE',
+                    `A comissão só é paga com o Pedido em "${ORDER_STATUS_LABELS.cliente_pagou}". Situação atual: "${ORDER_STATUS_LABELS[order.status]}".`);
+            }
+            requireActorPermission(actor, 'commissions:pay', { organizationId: actor.organizationId, orderStatus: order.status });
+            if (order.revision !== revision) throw new CrmApiError('CRM_CONFLICT');
+            const [row] = await orderRepository.listOrders(tx, { id });
+            const amountCents = row && (await calculateCommissions(tx, [row])).get(id);
+            if (!row?.owner_id || amountCents === undefined) {
+                throw new CrmApiError('CRM_INVALID_STATE', 'Este Pedido não tem comissão: falta a Oportunidade ou os Itens.');
+            }
+            await insertCommissionPayment(tx, { orderId: id, sellerId: row.owner_id, amountCents });
+            if (!await orderRepository.updateOrderStatus(tx, order, 'comissao_paga', now())) throw new CrmApiError('CRM_CONFLICT');
+            return read(tx, id);
         },
         /** Takes back everything received on the installment. */
         async reversePayment(actor: Actor, id: string): Promise<OrderRecord> {

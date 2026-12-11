@@ -1,0 +1,141 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import fixture from '../../test/fixtures/characterization/commission/commission-calculation.cases.json';
+import type { Actor, ActorTransaction } from '../src/db/actor';
+import type { StoredOrder } from '../src/repositories/sales-orders-repository';
+
+const orders = vi.hoisted(() => ({ listOrders: vi.fn(), lockOrder: vi.fn(), updateOrderStatus: vi.fn() }));
+vi.mock('../src/repositories/sales-orders-repository', () => orders);
+const payments = vi.hoisted(() => ({ insertCommissionPayment: vi.fn(), listCommissionPayments: vi.fn() }));
+vi.mock('../src/repositories/commission-payments-repository', () => payments);
+const calculation = vi.hoisted(() => ({ listOrderCommissionItems: vi.fn(), listCommissionRules: vi.fn() }));
+vi.mock('../src/repositories/commission-items-repository', () => ({ listOrderCommissionItems: calculation.listOrderCommissionItems }));
+vi.mock('../src/repositories/commission-rules-repository', () => ({ listCommissionRules: calculation.listCommissionRules }));
+
+import { createSalesApi } from '../src/api/sales';
+import { createOrdersService } from '../src/services/OrderService';
+
+const organizationId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const orderId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const ownerId = '22222222-2222-4222-8222-222222222222';
+const actor = (role: Actor['role']) => ({ userId: '11111111-1111-4111-8111-111111111111', organizationId, role }) as Actor;
+const tx = {} as ActorTransaction;
+const runWithActor = <T,>(_actor: Actor, work: (tx: ActorTransaction) => Promise<T>) => work(tx);
+const now = new Date('2026-12-11T12:00:00Z');
+const service = createOrdersService({ runWithActor, now: () => now });
+
+function stored(change: Partial<StoredOrder> = {}): StoredOrder {
+    return {
+        id: orderId, organization_id: organizationId, deal_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', distributor_id: null,
+        status: 'cliente_pagou', billing_entity: 'infodive', total: '20000.00', is_manual: false, revision: 3,
+        billed_at: null, delivered_at: null, created_by: ownerId, created_at: now, updated_at: now, invoice_file_id: null,
+        invoice_number: null, owner_id: ownerId, is_new_client: false, deal_title: 'Pedido sintético',
+        customer_name: 'Conta sintética', seller_name: 'Vendedor sintético', items: [], installments: [], ...change,
+    };
+}
+const pay = (role: Actor['role'] = 'operacoes', revision = 3) => service.payCommission(actor(role), tx, orderId, { revision });
+
+beforeEach(() => {
+    vi.resetAllMocks();
+    orders.lockOrder.mockResolvedValue(stored());
+    orders.listOrders.mockResolvedValue([stored()]);
+    orders.updateOrderStatus.mockResolvedValue(true);
+    payments.listCommissionPayments.mockResolvedValue(new Map());
+    calculation.listOrderCommissionItems.mockResolvedValue([{ recordId: orderId, unitPriceCents: 1_000_000,
+        costCents: 700_000, quantity: 2, pricingModel: 'one_time', productCategory: null }]);
+    calculation.listCommissionRules.mockResolvedValue([
+        { seller_id: ownerId, category: 'hardware', account_classification: 'base', rate_bps: 800 },
+    ]);
+});
+
+describe('mark a commission as paid (Story 9.3)', () => {
+    it('freezes the amount recalculated with the owner rules and closes the Order', async () => {
+        await pay();
+        expect(payments.insertCommissionPayment).toHaveBeenCalledExactlyOnceWith(tx,
+            { orderId, sellerId: ownerId, amountCents: 37_920 });
+        expect(orders.updateOrderStatus).toHaveBeenCalledWith(tx, stored(), 'comissao_paga', now);
+    });
+
+    it.each(['admin', 'vendedor'] as const)('refuses %s with CRM_FORBIDDEN before reading the Order', async (role) => {
+        await expect(pay(role)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        expect(orders.lockOrder).not.toHaveBeenCalled();
+        expect(payments.insertCommissionPayment).not.toHaveBeenCalled();
+    });
+
+    it.each(['pedido_gerado', 'nf_emitida', 'entregue', 'distribuidor_pagou', 'comissao_paga'] as const)(
+        'answers CRM_INVALID_STATE for an Order in %s', async (status) => {
+            orders.lockOrder.mockResolvedValue(stored({ status }));
+            await expect(pay()).rejects.toMatchObject({ code: 'CRM_INVALID_STATE', status: 409 });
+            expect(payments.insertCommissionPayment).not.toHaveBeenCalled();
+            expect(orders.updateOrderStatus).not.toHaveBeenCalled();
+        });
+
+    it('answers CRM_CONFLICT to a stale revision', async () => {
+        await expect(pay('operacoes', 2)).rejects.toMatchObject({ code: 'CRM_CONFLICT' });
+        expect(payments.insertCommissionPayment).not.toHaveBeenCalled();
+    });
+
+    it('has nothing to pay on an Order without an Opportunity', async () => {
+        orders.listOrders.mockResolvedValue([stored({ owner_id: null, deal_id: null })]);
+        await expect(pay()).rejects.toMatchObject({ code: 'CRM_INVALID_STATE' });
+        expect(payments.insertCommissionPayment).not.toHaveBeenCalled();
+    });
+
+    it('requires an Idempotency-Key', async () => {
+        vi.stubEnv('SITE_URL', 'http://localhost');
+        try {
+            const api = createSalesApi({ requestActor: async () => actor('operacoes'), service, runWithActor });
+            const response = await api(new Request('http://localhost/api/crm/sales', { method: 'POST',
+                headers: { 'Content-Type': 'application/json', Origin: 'http://localhost' },
+                body: JSON.stringify({ op: 'payCommission', args: [orderId, { revision: 3 }] }) }));
+            expect(await response.json()).toMatchObject({ error: { message: 'Informe uma Idempotency-Key válida.' } });
+            expect(orders.lockOrder).not.toHaveBeenCalled();
+        } finally { vi.unstubAllEnvs(); }
+    });
+});
+
+describe('a paid commission is frozen', () => {
+    it('shows the recorded amount, whatever the rules say now', async () => {
+        orders.listOrders.mockResolvedValue([stored({ status: 'comissao_paga' })]);
+        payments.listCommissionPayments.mockResolvedValue(new Map([[orderId, 12_345]]));
+        const [order] = await service.list(actor('operacoes'));
+        expect(order.commission_cents).toBe(12_345);
+        expect(calculation.listOrderCommissionItems).not.toHaveBeenCalled();
+    });
+
+    it('leaves a paid Order without a record unvalued instead of recalculating it', async () => {
+        orders.listOrders.mockResolvedValue([stored({ status: 'comissao_paga' })]);
+        const [order] = await service.list(actor('operacoes'));
+        expect(order.commission_cents).toBeNull();
+    });
+});
+
+/** The Story 1.3 snapshots of the legacy payment, replayed on the new path. Reversal has no equivalent here. */
+const snapshots = fixture.serviceSnapshotCommitCases;
+const rulesFrom = (rules: Record<string, { base: number; new: number }> | null) =>
+    Object.entries(rules ?? {}).flatMap(([category, rate]) => (['base', 'new'] as const).map((classification) => ({
+        seller_id: ownerId, category, account_classification: classification, rate_bps: rate[classification] * 100,
+    })));
+
+describe('characterized commission values', () => {
+    it.each(snapshots.filter((item) => item.snapshot.status === 'pending'))('$name', async ({ snapshot, expectedCommit }) => {
+        const deal = snapshot.deal as { is_new_client: boolean; deal_products: {
+            category: string; quantity: number; unit_price: number; cost: number; pricing_model: string }[] };
+        orders.listOrders.mockResolvedValue([stored({ is_new_client: deal.is_new_client })]);
+        calculation.listOrderCommissionItems.mockResolvedValue(deal.deal_products.map((item) => ({ recordId: orderId,
+            unitPriceCents: item.unit_price * 100, costCents: item.cost * 100, quantity: item.quantity,
+            pricingModel: item.pricing_model, productCategory: item.category })));
+        calculation.listCommissionRules.mockResolvedValue(rulesFrom(snapshot.rules));
+        await pay();
+        expect(payments.insertCommissionPayment).toHaveBeenCalledExactlyOnceWith(tx,
+            { orderId, sellerId: ownerId, amountCents: Number(expectedCommit.p_value) * 100 });
+    });
+
+    it.each(snapshots.filter((item) => item.snapshot.status === 'paid' && item.updates.commission_status === 'paid'))(
+        '$name', async ({ snapshot, expectedCommit }) => {
+            orders.listOrders.mockResolvedValue([stored({ status: 'comissao_paga' })]);
+            payments.listCommissionPayments.mockResolvedValue(new Map([[orderId, Math.round(Number(snapshot.value) * 100)]]));
+            calculation.listCommissionRules.mockResolvedValue(rulesFrom(snapshot.rules));
+            const [order] = await service.list(actor('operacoes'));
+            expect(order.commission_cents).toBe(Math.round(Number(expectedCommit.p_value) * 100));
+        });
+});

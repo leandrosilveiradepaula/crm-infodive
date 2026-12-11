@@ -40,6 +40,10 @@ export const listOrdersArgsSchema = z.tuple([z.uuid().optional()]);
 export const createManualOrderArgsSchema = z.tuple([manualOrderSchema]);
 export const updateOrderStatusArgsSchema = z.tuple([z.uuid(), orderStatusChangeSchema]);
 export const deleteDraftOrderArgsSchema = z.tuple([z.uuid(), revision]);
+/** The amount is never sent: the server recalculates it. */
+export const commissionPaymentSchema = z.strictObject({ revision });
+export const payCommissionArgsSchema = z.tuple([z.uuid(), commissionPaymentSchema]);
+export type CommissionPayment = z.infer<typeof commissionPaymentSchema>;
 
 export interface OrderItemRecord {
     id: string;

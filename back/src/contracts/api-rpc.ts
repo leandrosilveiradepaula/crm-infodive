@@ -9,6 +9,7 @@ export const CRM_ERRORS = {
     CRM_NOT_FOUND: { status: 404, message: 'Operação ou registro não encontrado.' },
     CRM_METHOD_NOT_ALLOWED: { status: 405, message: 'Método não permitido.' },
     CRM_CONFLICT: { status: 409, message: 'Os dados foram alterados. Atualize e tente novamente.' },
+    CRM_INVALID_STATE: { status: 409, message: 'A situação atual do registro não permite esta operação.' },
     CRM_RATE_LIMITED: { status: 429, message: 'Limite de solicitações atingido. Tente novamente mais tarde.' },
     CRM_INTERNAL: { status: 500, message: 'Erro interno ao processar a solicitação.' },
     CRM_MAIL_NOT_CONNECTED: { status: 409, message: 'Reconecte sua conta Office 365.' },
