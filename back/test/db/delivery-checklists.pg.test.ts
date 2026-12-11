@@ -88,9 +88,9 @@ describe.skipIf(!pgDsn)('delivery checklist: responsible, acceptance term, audit
         const order = await seedOrder();
         expect(await call(operations, 'createDeliveryChecklist', [order.id, {}]))
             .toMatchObject({ status: 400, body: { error: { code: 'CRM_VALIDATION' } } });
-        const inactive = await seedActor(operations.organizationId, 'operacoes');
-        await ops.query(`UPDATE profiles SET status='inactive' WHERE id=$1`, [inactive.userId]);
-        for (const responsibleId of [outsider.userId, inactive.userId, randomUUID()]) {
+        const archived = await seedActor(operations.organizationId, 'operacoes');
+        await ops.query(`UPDATE profiles SET status='archived' WHERE id=$1`, [archived.userId]);
+        for (const responsibleId of [outsider.userId, archived.userId, randomUUID()]) {
             expect(await create(operations, order.id, responsibleId))
                 .toMatchObject({ status: 400, body: { error: { code: 'CRM_VALIDATION' } } });
         }
@@ -129,7 +129,8 @@ describe.skipIf(!pgDsn)('delivery checklist: responsible, acceptance term, audit
         expect(grant.file_id).toBe(first.acceptance_term_file_id);
         const key = grant.download_url.replace('http://localhost/bucket/', '');
         expect(key.startsWith(`${operations.organizationId}/sales_order/${order.id}/`)).toBe(true);
-        const { text } = await pdfParse(objects.get(key)!);
+        // pdf-parse misreads Buffers that are slices of Node's shared pool, so it gets its own memory.
+        const { text } = await pdfParse(Buffer.from(new Uint8Array(objects.get(key)!).buffer));
         for (const expected of ['QACLIENTE', 'QAPROJETO', 'QASERVIDOR', '[OK] Licenças Geradas', '[PENDENTE] Hardware']) {
             expect(text).toContain(expected);
         }
