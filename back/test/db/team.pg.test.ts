@@ -165,6 +165,13 @@ describe.skipIf(!pgDsn)('team lifecycle and portfolio transactions (Story 4.4)',
             { id: open.id, owner_id: seller.userId },
             { id: closed.id, owner_id: target.userId },
         ]));
+        const events = await fixtures.query('SELECT actor_id, "before", "after" FROM audit_events WHERE entity_id=$1 AND action=$2',
+            [account.id, 'account.seller_transferred']);
+        expect(events.rows).toEqual([{
+            actor_id: admin.userId,
+            before: { responsible_seller_id: target.userId },
+            after: { responsible_seller_id: seller.userId, open_opportunities_transferred: 1 },
+        }]);
     });
 
     it('keeps an archived seller from receiving an account during a concurrent assignment', async () => {

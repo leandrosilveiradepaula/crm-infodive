@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { CrmApiError } from '../contracts/api-rpc';
 import {
     accountBranchRecordSchema,
@@ -15,6 +15,7 @@ import {
     accountDocuments,
     accounts,
     contacts,
+    opportunities,
     profiles,
     storedFiles,
     type AccountBranchRow,
@@ -23,12 +24,13 @@ import {
     type ContactRow,
     type StoredFileRow,
 } from '../db/schema';
+import { OPEN_OPPORTUNITY_STAGES } from '../domain/opportunity';
 import type {
     NormalizedAccountData,
     NormalizedBillingData,
     NormalizedBranchData,
 } from '../domain/account-validation';
-import { appendAuditEvent } from './audit-events-repository';
+import { appendAuditEvent, appendAuditEvents } from './audit-events-repository';
 import { checkAccountContactLinks, serializeContactRow } from './contacts-repository';
 
 export interface AccountLinkCheckResult {
@@ -838,10 +840,23 @@ export async function setAccountSeller(tx: ActorTransaction, accountId: string, 
 
 export async function transferOwnedAccounts(tx: ActorTransaction, owners: { fromProfileId: string; toProfileId: string }) {
     try {
-        const result = await tx.update(accounts)
+        // Counted before the update; the open Opportunities themselves move in the portfolio's next step.
+        const open = await tx.select({ account_id: opportunities.account_id, total: sql<number>`count(*)::int` })
+            .from(opportunities)
+            .innerJoin(accounts, eq(accounts.id, opportunities.account_id))
+            .where(and(eq(accounts.responsible_seller_id, owners.fromProfileId), eq(opportunities.owner_id, owners.fromProfileId),
+                inArray(opportunities.stage, [...OPEN_OPPORTUNITY_STAGES])))
+            .groupBy(opportunities.account_id);
+        const openByAccount = new Map(open.map(row => [row.account_id, row.total]));
+        const moved = await tx.update(accounts)
             .set({ responsible_seller_id: owners.toProfileId })
-            .where(eq(accounts.responsible_seller_id, owners.fromProfileId));
-        return result.rowCount ?? 0;
+            .where(eq(accounts.responsible_seller_id, owners.fromProfileId)).returning({ id: accounts.id });
+        await appendAuditEvents(tx, moved.map(({ id }) => ({
+            action: 'account.seller_transferred', entity: 'accounts', entity_id: id,
+            before: { responsible_seller_id: owners.fromProfileId },
+            after: { responsible_seller_id: owners.toProfileId, open_opportunities_transferred: openByAccount.get(id) ?? 0 },
+        })));
+        return moved.length;
     } catch (error) {
         if (extractPgErrorCode(error) === '22023') {
             throw new CrmApiError('CRM_VALIDATION', 'Escolha um vendedor ativo como herdeiro das Contas.');
