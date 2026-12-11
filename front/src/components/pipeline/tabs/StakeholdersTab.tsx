@@ -18,7 +18,7 @@ interface StakeholdersTabProps {
     deal: Deal;
     setDeal: (deal: Deal | ((prev: Deal) => Deal)) => void;
     isEditing: boolean;
-    /** All contacts fetched server-side from getAccountContacts() */
+    /** All contacts fetched server-side from getContactDirectory() */
     allContacts: Contact[];
 }
 

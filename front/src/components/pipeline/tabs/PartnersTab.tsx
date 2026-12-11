@@ -14,7 +14,7 @@ interface PartnersTabProps {
     distributors?: Account[];
     /** ALL accounts from server (for manufacturer matching) — each has contacts[] */
     allAccounts?: Account[];
-    /** ALL contacts from server (getAccountContacts) */
+    /** ALL contacts from server (getContactDirectory) */
     allContacts?: Contact[];
 }
 

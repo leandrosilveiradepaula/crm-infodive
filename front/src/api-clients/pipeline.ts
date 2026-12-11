@@ -2,8 +2,6 @@ import { callDomainApi, callDomainFormApi } from './rpc-client';
 import type { Deal, DealProduct } from '@crm/back/contracts/deal';
 import type { Profile } from '@crm/back/contracts/profile';
 import type { Account } from '@crm/back/contracts/account';
-import type { Contact } from '@crm/back/contracts/contact';
-import type { Product } from '@crm/back/contracts/product';
 import type { EntityDocument } from '@crm/back/contracts/document';
 
 const ENDPOINT = '/api/crm/pipeline';
@@ -17,10 +15,6 @@ export interface PipelineData {
 
 export async function getPipelineData(): Promise<PipelineData> {
     return callDomainApi<PipelineData>(ENDPOINT, 'getPipelineData');
-}
-
-export async function getAccountContacts(accountId?: string | null): Promise<Contact[]> {
-    return callDomainApi<Contact[]>(ENDPOINT, 'getAccountContacts', [accountId]);
 }
 
 export async function updateDealStage(
@@ -50,14 +44,6 @@ export async function deleteDealEntry(dealId: string): Promise<boolean> {
 
 export async function duplicateDealEntry(dealId: string): Promise<Deal> {
     return callDomainApi<Deal>(ENDPOINT, 'duplicateDealEntry', [dealId]);
-}
-
-export async function fetchProducts(): Promise<Product[]> {
-    return callDomainApi<Product[]>(ENDPOINT, 'fetchProducts');
-}
-
-export async function getAccounts(): Promise<Array<{ id: string; name: string }>> {
-    return callDomainApi<Array<{ id: string; name: string }>>(ENDPOINT, 'getAccounts');
 }
 
 export async function addDealProduct(

@@ -5,12 +5,9 @@ import { toast } from 'sonner';
 import type { Deal } from '@/types/deal';
 import type { Contact } from '@/types/contact';
 import type { Proposal } from '@/types/proposal';
-import {
-    updateDeal,
-    updateDealStage,
-    getAccounts,
-    getAccountContacts,
-} from '@/api-clients/pipeline';
+import { updateDeal, updateDealStage } from '@/api-clients/pipeline';
+import { getAccounts } from '@/api-clients/customers';
+import { getContactDirectory } from '@/api-clients/contacts';
 import { changeProposalStatus, deleteProposal } from '@/api-clients/proposals';
 import type { ChangeProposalStatusInput } from '@crm/back/contracts/proposal-document';
 import { toProposalView } from '@crm/back/contracts/proposal-view';
@@ -147,7 +144,7 @@ export function useDealModalController({
 
     useEffect(() => {
         if (isOpen && !contactsLoaded) {
-            getAccountContacts().then((data) => {
+            getContactDirectory().then((data) => {
                 setAllContacts(data);
                 setContactsLoaded(true);
             });
