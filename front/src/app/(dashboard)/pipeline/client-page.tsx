@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DragDropContext, Droppable, type DropResult } from '@hello-pangea/dnd';
-import { CalendarDays, ChevronDown, Coins, List, Loader2, Pencil, Plus, Sparkles, Trash2, TrendingUp, Trophy, XCircle } from 'lucide-react';
+import { CalendarDays, ChevronDown, Coins, Copy, List, Loader2, Pencil, Plus, Sparkles, Trash2, TrendingUp, Trophy, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import type { OpenOpportunityStage, OpportunityLossReason, OpportunityRecord, OpportunitySnapshot, OpportunityStage, OpportunityTotals } from '@crm/back/contracts/opportunity';
-import { deleteOpportunity, getOpportunities, loseOpportunity, updateOpportunity } from '@/api-clients/opportunities';
+import { cloneOpportunity, deleteOpportunity, getOpportunities, loseOpportunity, updateOpportunity } from '@/api-clients/opportunities';
 import { usePermissions } from '@/hooks/usePermissions';
 import { DealCard } from '@/components/pipeline/DealCard';
 import { DealFormModal } from '@/components/pipeline/DealFormModal';
@@ -97,6 +97,19 @@ function PipelineWorkspace() {
         await load();
         setMutating(null);
     };
+    /** FR-44: the copy opens in the first stage; the list reloads so it shows up there. */
+    const clone = async (deal: OpportunityRecord) => {
+        setMutating(deal.id); setError('');
+        try {
+            await cloneOpportunity(deal.id);
+            toast.success('Oportunidade clonada: a cópia está na primeira etapa.');
+            await load();
+        } catch (reason) {
+            setError(reason instanceof Error ? reason.message : 'Não foi possível clonar a oportunidade.');
+        } finally {
+            setMutating(null);
+        }
+    };
     const remove = async (deal: OpportunityRecord) => {
         if (!window.confirm(`Excluir a oportunidade "${deal.title}"?`)) return;
         setMutating(deal.id); setError('');
@@ -139,6 +152,7 @@ function PipelineWorkspace() {
             canEdit && isOpen(deal.stage) && { label: 'Editar', icon: Pencil, onAction: () => edit(deal) },
             can('deals:close') && isOpen(deal.stage) && { label: 'Marcar como ganha', icon: Trophy, onAction: () => setWinning(deal) },
             can('deals:close') && isOpen(deal.stage) && { label: 'Marcar como perdida', icon: XCircle, onAction: () => { setLossError(''); setLosing(deal); } },
+            can('deals:create') && !isOpen(deal.stage) && { label: 'Clonar oportunidade', icon: Copy, onAction: () => void clone(deal) },
             can('deals:delete') && isOpen(deal.stage) && { label: 'Excluir', destructive: true, icon: Trash2, onAction: () => void remove(deal) },
         ].filter((entry) => !!entry);
         return entries.length > 0

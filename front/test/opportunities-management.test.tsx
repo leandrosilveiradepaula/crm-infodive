@@ -193,7 +193,10 @@ describe('opportunities on the new database (Story 6.1)', () => {
         expect(mocks.lose).toHaveBeenCalledExactlyOnceWith(deal.id,
             { reason: 'competitor', notes: 'Nota sintética', revision: 1 }, expect.any(String));
         expect(await screen.findByRole('region', { name: 'Perdido: 1 oportunidades' })).toHaveTextContent(deal.title);
-        expect(screen.queryByRole('button', { name: 'Ações da oportunidade Projeto Sintético' })).toBeNull();
+        // Closed Opportunities keep their row menu for Clonar; the open-stage actions are gone.
+        await user.click(screen.getByRole('button', { name: 'Ações da oportunidade Projeto Sintético' }));
+        expect(await screen.findByRole('menuitem', { name: 'Clonar oportunidade' })).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', { name: 'Marcar como perdida' })).toBeNull();
     });
     it('keeps the loss dialog open with the server message and reuses the key when the same request is retried', async () => {
         const user = userEvent.setup(); mocks.permissions.add('deals:close');
