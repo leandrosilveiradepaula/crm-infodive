@@ -3,6 +3,7 @@ import { opportunityPeriodSchema, type OpportunityRecord } from './opportunity';
 
 export const dashboardPeriodSchema = opportunityPeriodSchema.pick({ quarters: true });
 export const dashboardArgsSchema = z.tuple([dashboardPeriodSchema]);
+export const DASHBOARD_CSV_FILENAME = 'painel.csv';
 export type DashboardPeriod = z.infer<typeof dashboardPeriodSchema>;
 export type DashboardCurrency = OpportunityRecord['currency'];
 
