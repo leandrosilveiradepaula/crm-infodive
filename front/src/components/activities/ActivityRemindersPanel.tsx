@@ -159,7 +159,7 @@ export function ActivityRemindersPanel({ onAccepted, compact = false, dealId, ma
                         </Typography>
                         {!compact && (
                             <p className="ds-type-metadata text-muted-foreground">
-                                Regras de data prevista vencida ou etapa parada há mais de 14 dias
+                                Regras de data prevista vencida ou etapa parada além do prazo configurado
                             </p>
                         )}
                     </div>

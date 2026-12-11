@@ -257,8 +257,22 @@
     {
       "idx": 36,
       "version": "7",
-      "when": 1797011840099,
-      "tag": "0036_retire_public_link",
+      "when": 1797011774100,
+      "tag": "0039_alert_thresholds",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797012633616,
+      "tag": "0040_delivery_checklist_templates",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797013029593,
+      "tag": "0041_retire_public_link",
       "breakpoints": true
     }
   ]

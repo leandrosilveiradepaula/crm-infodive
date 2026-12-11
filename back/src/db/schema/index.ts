@@ -36,6 +36,6 @@ export { proposals, proposalVersions, proposalNumberCounters, type ProposalRow, 
 export { planningScenarios, type PlanningScenarioRow } from './planning-scenarios';
 export { contactSuggestions, contactSuggestionBlocks } from './contact-suggestions';
 export { salesOrders, salesOrderItems, salesOrderInstallments, type SalesOrderRow } from './sales-orders';
-export { deliveryChecklists, type DeliveryChecklistRow } from './delivery-checklists';
+export { deliveryChecklists, deliveryChecklistTemplates, type DeliveryChecklistRow } from './delivery-checklists';
 export { proposalLinks } from './proposal-links';
 export { proposalSignatures } from './proposal-signatures';

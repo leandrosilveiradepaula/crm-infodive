@@ -26,6 +26,7 @@ import type { OpportunityRow } from '../db/schema';
 import { requireActorPermission } from '../lib/server-authorization';
 import { hasDatabaseErrorCode } from '../lib/database-error';
 import * as opportunityRepository from '../repositories/opportunities-repository';
+import { findAlertThresholds } from '../repositories/organizations-repository';
 import { createOpportunityFollowUp, releaseOpportunityActivities } from './opportunity-follow-up';
 import { totalPredictedCommission } from '../domain/commission';
 import { calculateOpportunityCommissions } from './commission-calculation';
@@ -57,14 +58,14 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
         return { items, revision: saved.revision, value_cents: value, currency: saved.currency };
     }
 
-    function project(row: opportunityRepository.OpportunityWithOwner): OpportunityRecord {
+    function project(row: opportunityRepository.OpportunityWithOwner, stagnationDays?: number): OpportunityRecord {
         const iso = (value: Date | null) => value ? new Date(value).toISOString() : null;
         return { id: row.id, organization_id: row.organization_id, owner_id: row.owner_id, owner_name: row.owner_name ?? '',
             account_id: row.account_id, title: row.title, company: row.company, description: row.description,
             stage: row.stage, probability: opportunityProbability(row.stage), value_cents: opportunityRepository.numericToCents(row.value),
             currency: row.currency, is_new_client: row.is_new_client, expected_close_date: row.expected_close_date, won_at: iso(row.won_at), lost_at: iso(row.lost_at),
             loss_reason: row.loss_reason, loss_notes: row.loss_notes,
-            stage_changed_at: new Date(row.stage_changed_at).toISOString(), ...opportunityStagnation(row.stage, new Date(row.stage_changed_at), now()),
+            stage_changed_at: new Date(row.stage_changed_at).toISOString(), ...opportunityStagnation(row.stage, new Date(row.stage_changed_at), now(), stagnationDays),
             has_items: row.has_items, revision: row.revision, created_at: new Date(row.created_at).toISOString(), updated_at: new Date(row.updated_at).toISOString() };
     }
     return {
@@ -79,7 +80,8 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
             if (!parsed.success) throw new CrmApiError('CRM_VALIDATION');
             const search = parsed.data.search.toLocaleLowerCase('pt-BR');
             return run(actor, async (tx) => {
-                const visible = (await opportunityRepository.listOpportunities(tx, { ownerId: scope === 'own' ? actor.userId : undefined, wonOnly: scope === 'won' })).map(project);
+                const thresholds = await findAlertThresholds(tx);
+                const visible = (await opportunityRepository.listOpportunities(tx, { ownerId: scope === 'own' ? actor.userId : undefined, wonOnly: scope === 'won' })).map((row) => project(row, thresholds.opportunity_stagnation_days));
                 const deals = visible.filter((row) => matchesOpportunityPeriod(row, parsed.data.quarters)
                     && `${row.title} ${row.company}`.toLocaleLowerCase('pt-BR').includes(search));
                 const inStage = (stage: OpportunityStage) => totalOpportunities(deals.filter((row) => row.stage === stage));
@@ -108,7 +110,8 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
                     account_id: account?.id ?? null, expected_close_date: parsed.data.expected_close_date ?? null,
                     value_cents: decimalInputToCents(parsed.data.estimated_value) });
                 await createOpportunityFollowUp(tx, row, 'created', now());
-                return project({ ...row, has_items: false, owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) });
+                const { opportunity_stagnation_days: stagnationDays } = await findAlertThresholds(tx);
+                return project({ ...row, has_items: false, owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) }, stagnationDays);
             });
         },
         async update(actor: Actor, id: unknown, input: unknown): Promise<OpportunityRecord> {
@@ -140,7 +143,8 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
                 }, now());
                 if (!row) throw new CrmApiError('CRM_CONFLICT');
                 if (row.stage !== previous.stage) await createOpportunityFollowUp(tx, row, 'stage_changed', now());
-                return project({ ...row, has_items: hasItems, owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) });
+                const { opportunity_stagnation_days: stagnationDays } = await findAlertThresholds(tx);
+                return project({ ...row, has_items: hasItems, owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) }, stagnationDays);
             });
         },
         async listItems(actor: Actor, id: string): Promise<OpportunityItemsSnapshot> {
