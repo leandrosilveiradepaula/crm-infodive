@@ -1,4 +1,5 @@
-import type { AccountClassification, CommissionCategory } from '../contracts/commission-rules';
+import type { AccountClassification, CommissionCategory, CommissionRule } from '../contracts/commission-rules';
+import type { OpportunityStage } from '../contracts/opportunity';
 
 export const DEFAULT_COMMISSION_DEDUCTION_BPS = 2100;
 export const RESERVE_COMMISSION_RATE_BPS = 200;
@@ -27,31 +28,12 @@ export interface CommissionInput {
     readonly legacyRateBps?: number;
 }
 
-interface Ratio {
+export interface Ratio {
     readonly numerator: bigint;
     readonly denominator: bigint;
 }
 
-/** Temporary input for pre-9.2 consumers with fractional quantities and subcent units. */
-export interface LegacyCommissionInput {
-    readonly items: readonly {
-        unitPrice: number;
-        cost: number;
-        quantity: number;
-        category: CommissionCategory;
-        pricingModel?: string;
-    }[];
-    readonly rules: readonly {
-        category: CommissionCategory;
-        accountClassification: AccountClassification;
-        rate: number;
-    }[];
-    readonly accountClassification: AccountClassification;
-    readonly deduction: number;
-    readonly legacyRate: number;
-}
-
-interface ExactCommissionInput {
+export interface ExactCommissionInput {
     readonly items: readonly {
         price: Ratio;
         cost: Ratio;
@@ -69,7 +51,7 @@ interface ExactCommissionInput {
     readonly legacyRate: Ratio;
 }
 
-function ratio(numerator: bigint, denominator = BigInt(1)): Ratio {
+export function ratio(numerator: bigint, denominator = BigInt(1)): Ratio {
     let a = numerator < ZERO ? -numerator : numerator;
     let b = denominator;
     while (b !== ZERO) [a, b] = [b, a % b];
@@ -81,19 +63,8 @@ function add(left: Ratio, right: Ratio): Ratio {
         left.denominator * right.denominator);
 }
 
-function multiply(left: Ratio, right: Ratio): Ratio {
+export function multiply(left: Ratio, right: Ratio): Ratio {
     return ratio(left.numerator * right.numerator, left.denominator * right.denominator);
-}
-
-/** Parse the decimal representation, including scientific notation, without quantizing units. */
-function decimalRatio(value: number): Ratio {
-    if (!Number.isFinite(value)) throw new RangeError('Invalid legacy commission input');
-    const [mantissa, exponent = '0'] = value.toString().split('e');
-    const [whole, fraction = ''] = mantissa.split('.');
-    const scale = fraction.length - Number(exponent);
-    const numerator = BigInt(whole + fraction);
-    return scale >= 0 ? ratio(numerator, BigInt(10) ** BigInt(scale))
-        : ratio(numerator * BigInt(10) ** BigInt(-scale));
 }
 
 function integer(value: number, name: string, minimum: number, maximum = Number.MAX_SAFE_INTEGER): bigint {
@@ -127,7 +98,7 @@ function rateFor(input: ExactCommissionInput, category: CommissionCategory): Rat
 }
 
 /** Shared exact core. No intermediate rounding, including between deduction and rate. */
-function calculateExactCommission(input: ExactCommissionInput) {
+export function calculateExactCommission(input: ExactCommissionInput) {
     let netMargin = ratio(ZERO);
     let commission = ratio(ZERO);
     let appliedRate = ratio(ZERO);
@@ -142,22 +113,6 @@ function calculateExactCommission(input: ExactCommissionInput) {
         commission = add(commission, multiply(net, appliedRate));
     }
     return { netMargin, commission, appliedRate };
-}
-
-/** Legacy parity only: remove with its contracts adapter in Story 9.2. */
-export function calculateLegacyCommission(input: LegacyCommissionInput) {
-    const percent = ratio(BigInt(1), BigInt(100));
-    const exact = calculateExactCommission({
-        ...input,
-        items: input.items.map((item) => ({ ...item,
-            price: decimalRatio(item.unitPrice), cost: decimalRatio(item.cost), quantity: decimalRatio(item.quantity) })),
-        rules: input.rules.map((rule) => ({ ...rule, rate: multiply(decimalRatio(rule.rate), percent) })),
-        deduction: multiply(decimalRatio(input.deduction), percent),
-        legacyRate: multiply(decimalRatio(input.legacyRate), percent),
-    });
-    const asNumber = (value: Ratio) => Number(value.numerator) / Number(value.denominator);
-    return { netMargin: asNumber(exact.netMargin), commission: asNumber(exact.commission),
-        appliedRate: asNumber(multiply(exact.appliedRate, ratio(BigInt(100)))) };
 }
 
 /** New monetary results are safe integer cents; round only the final totals. */
@@ -177,4 +132,47 @@ export function calculateCommission(input: CommissionInput) {
         commissionCents: roundCommissionRatio(exact.commission.numerator, exact.commission.denominator),
         appliedRateBps: safeNumber(exact.appliedRate.numerator * RATE_SCALE / exact.appliedRate.denominator),
     };
+}
+
+const PRODUCT_CATEGORIES: Readonly<Record<string, CommissionCategory>> = {
+    hardware: 'hardware', produto: 'hardware', software: 'software',
+    licenciamento: 'software', 'serviço': 'services', 'serviços': 'services',
+};
+
+/** The Item takes the category of its catalog Product; without one, or with a free text, it is hardware. */
+export function commissionCategoryFor(productCategory: string | null | undefined): CommissionCategory {
+    return PRODUCT_CATEGORIES[(productCategory ?? '').toLowerCase()] ?? 'hardware';
+}
+
+export type OwnedCommissionItem = Omit<CommissionItem, 'category'> & { readonly productCategory: string | null };
+
+/** FR-29 and FR-41: the same calculation for a forecast and an Order, always with the rules of the owner. */
+export function calculateOwnerCommission(input: {
+    readonly ownerId: string;
+    readonly isNewAccount: boolean;
+    readonly items: readonly OwnedCommissionItem[];
+    readonly rules: readonly CommissionRule[];
+}): number {
+    return calculateCommission({
+        items: input.items.map(({ productCategory, ...item }) => ({ ...item, category: commissionCategoryFor(productCategory) })),
+        rules: input.rules.filter((rule) => rule.seller_id === input.ownerId).map((rule) => ({
+            category: rule.category, accountClassification: rule.account_classification, rateBps: rule.rate_bps,
+        })),
+        accountClassification: input.isNewAccount ? 'new' : 'base',
+    }).commissionCents;
+}
+
+/** Funnel header: open Opportunities weighted by their stage probability, won ones in full, lost ones out. */
+export function totalPredictedCommission(entries: readonly {
+    readonly stage: OpportunityStage;
+    readonly probability: number;
+    readonly commissionCents: number;
+}[]) {
+    let weighted = ZERO;
+    let won = ZERO;
+    for (const entry of entries) {
+        if (entry.stage === 'won') won += BigInt(entry.commissionCents);
+        else if (entry.stage !== 'lost') weighted += BigInt(entry.commissionCents) * BigInt(entry.probability);
+    }
+    return { projected_cents: roundCommissionRatio(weighted, BigInt(100)), won_cents: safeNumber(won) };
 }

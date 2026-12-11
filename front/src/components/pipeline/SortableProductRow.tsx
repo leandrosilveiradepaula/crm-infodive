@@ -1,10 +1,9 @@
 import React, { useMemo } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import type { Deal, ProductTechDetail } from '@/types/deal';
+import type { ProductTechDetail } from '@/types/deal';
 import {
     parseProductDetailsList,
-    type DealOwnerLike,
     type DistributorAccountLike,
 } from '@/utils/productFinancialCalculations';
 import { ProductRowHeader } from './product-row/ProductRowHeader';
@@ -61,9 +60,6 @@ interface SortableProductRowProps {
     handleInputKeyDown: (e: React.KeyboardEvent) => void;
     handleRemoveProduct: (prodId: string) => void;
     moveProduct: (id: string, direction: 'up' | 'down') => void;
-    dealOwner: DealOwnerLike;
-    editedDeal: Deal;
-    setEditedDeal: React.Dispatch<React.SetStateAction<Deal>>;
     setShowImportModal: (show: boolean) => void;
     setTargetImportProductId: (id: string | null) => void;
     onEnableEdit: () => void;
@@ -86,9 +82,6 @@ export const SortableProductRow = ({
     handleInputKeyDown,
     handleRemoveProduct,
     moveProduct,
-    dealOwner,
-    editedDeal,
-    setEditedDeal,
     setShowImportModal,
     setTargetImportProductId,
     onEnableEdit,
@@ -146,9 +139,6 @@ export const SortableProductRow = ({
                     isEditing={isEditing}
                     handleUpdateProduct={handleUpdateProduct}
                     handleInputKeyDown={handleInputKeyDown}
-                    editedDeal={editedDeal}
-                    setEditedDeal={setEditedDeal}
-                    dealOwner={dealOwner}
                     setShowImportModal={setShowImportModal}
                     setTargetImportProductId={setTargetImportProductId}
                     distributors={distributors}

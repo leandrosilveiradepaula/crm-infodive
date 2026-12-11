@@ -13,9 +13,11 @@ interface DealCardProps {
     draggable?: boolean;
     onClick?: () => void;
     actions?: ReactNode;
+    /** Forecast calculated by the back; absent without Items or for a lost Opportunity. */
+    commissionCents?: number;
 }
 
-export function DealCard({ deal, index, draggable = false, onClick, actions }: DealCardProps) {
+export function DealCard({ deal, index, draggable = false, onClick, actions, commissionCents }: DealCardProps) {
     return (
         <Draggable draggableId={deal.id} index={index} isDragDisabled={!draggable}>
             {(provided, snapshot) => (
@@ -81,6 +83,13 @@ export function DealCard({ deal, index, draggable = false, onClick, actions }: D
                                         {deal.owner_name.substring(0, 2).toUpperCase()}
                                     </div>
                                 </div>
+
+                                {commissionCents !== undefined && (
+                                    <div className="flex justify-between items-center px-0.5">
+                                        <span className="ds-type-metadata-emphasis text-muted-foreground">Comissão prevista</span>{' '}
+                                        <span className="ds-type-label text-success-readable tabular-nums">{formatCurrency(commissionCents / 100)}</span>
+                                    </div>
+                                )}
 
                                 <div className="space-y-1">
                                     <div className="flex justify-between items-center px-0.5">

@@ -24,8 +24,8 @@ export function CommissionsTab({ orders }: CommissionsTabProps) {
     return (
         <div className="space-y-6">
             <p role="status" className="rounded-[var(--radius-panel)] border border-border bg-warning-subtle p-4 text-body-ui text-warning-readable">
-                O cálculo e o pagamento de comissão estão sendo refeitos e voltam nas histórias 9.2 e 9.3.
-                Por enquanto, a lista mostra a situação e o total de cada Pedido.
+                O pagamento de comissão está sendo refeito e volta em uma próxima atualização.
+                A lista mostra a situação, o total e a comissão de cada Pedido.
             </p>
 
             <FilterBar>
@@ -49,12 +49,13 @@ export function CommissionsTab({ orders }: CommissionsTabProps) {
                             <TableHead className="py-5">Vendedor</TableHead>
                             <TableHead className="py-5">Cliente / Negócio</TableHead>
                             <TableHead className="py-5 text-right">Total do Pedido</TableHead>
+                            <TableHead className="py-5 text-right">Valor da comissão</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {filtered.length === 0 ? (
                             <TableRow>
-                                <TableCell colSpan={4} className="py-20">
+                                <TableCell colSpan={5} className="py-20">
                                     <PremiumEmptyState
                                         icon={DollarSign}
                                         title="Nenhum pedido encontrado"
@@ -89,6 +90,9 @@ export function CommissionsTab({ orders }: CommissionsTabProps) {
                                     </TableCell>
                                     <TableCell className="py-5 text-right text-body-ui font-semibold text-foreground">
                                         {formatCurrency(order.total_cents / 100)}
+                                    </TableCell>
+                                    <TableCell className="py-5 text-right text-body-ui font-semibold text-foreground">
+                                        {order.commission_cents === null ? '-' : formatCurrency(order.commission_cents / 100)}
                                     </TableCell>
                                 </TableRow>
                             ))

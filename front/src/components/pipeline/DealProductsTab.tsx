@@ -349,9 +349,6 @@ export function DealProductsTab({
                                         handleInputKeyDown={() => {}}
                                         handleRemoveProduct={handleRemoveProduct}
                                         moveProduct={() => {}}
-                                        dealOwner={deal.owner_profile || deal.owner}
-                                        editedDeal={deal}
-                                        setEditedDeal={setDeal}
                                         setShowImportModal={setShowImportModal}
                                         setTargetImportProductId={setTargetImportProductId}
                                         onEnableEdit={() => setIsEditing(true)}

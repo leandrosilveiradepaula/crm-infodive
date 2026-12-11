@@ -86,6 +86,8 @@ export interface OrderRecord {
     /** Null when the Order has no Opportunity or the actor cannot read it. */
     deal: { title: string; customer: { name: string } } | null;
     seller_name: string | null;
+    /** Calculated by the back with the rules of the Opportunity owner. Null without an Opportunity. */
+    commission_cents: number | null;
     items: OrderItemRecord[];
     installments: OrderInstallmentRecord[];
     alerts: SalesAlert[];

@@ -150,9 +150,9 @@ describe.skipIf(!pgDsn)('commission rules, RLS and transactional audit (Story 9.
     it('keeps RLS and service operations aligned with commission_rules:* for every role', async () => {
         const created = await service.create(adminA, fields());
         for (const actor of [adminA, sellerA, operationsA]) {
-            const canRead = canAccessPermission(actor, 'commission_rules:read', { organizationId: orgA });
+            // Story 9.2: the database also lets the beneficiary and Operations read a rate to calculate with it.
             const rows = await withSettings(actor, (client) => client.query('SELECT id FROM public.commission_rules'));
-            expect(rows.rows.some((row) => row.id === created.id)).toBe(canRead);
+            expect(rows.rows.some((row) => row.id === created.id)).toBe(true);
             const canEdit = canAccessPermission(actor, 'commission_rules:edit', { organizationId: orgA });
             const edit = await withSettings(actor, (client) => client.query('UPDATE public.commission_rules SET rate_bps = 900 WHERE id = $1 RETURNING id', [created.id]));
             expect(edit.rowCount === 1).toBe(canEdit);
