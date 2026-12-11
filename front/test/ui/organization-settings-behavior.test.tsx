@@ -1,3 +1,4 @@
+import { DEFAULT_ALERT_THRESHOLDS } from '@crm/back/contracts/alert-thresholds';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,6 +15,7 @@ vi.mock('sonner', () => ({ toast: { success: mocks.success } }));
 import { OrganizationSettings } from '@/components/settings/OrganizationSettings';
 
 const initial = organizationSchema.parse({
+    ...DEFAULT_ALERT_THRESHOLDS,
     id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Organização Sintética',
     revision: 0, updated_at: '2026-12-01T12:00:00.000Z',
 });
@@ -43,12 +45,18 @@ describe('single organization editor', () => {
         await user.upload(screen.getByLabelText('Logo da Organização'), new File(['logo'], 'logo.png', { type: 'image/png' }));
         expect(await screen.findByText(/Salve a Organização para aplicar/)).toBeInTheDocument();
         expect(mocks.save).not.toHaveBeenCalled();
+        expect(screen.getByLabelText("Pedido aguardando nota fiscal")).toHaveValue(3);
+        const stagnation = screen.getByLabelText("Oportunidade parada na mesma etapa");
+        expect(stagnation).toHaveValue(14);
+        await user.clear(stagnation);
+        await user.type(stagnation, "21");
         const form = container.querySelector('form');
         if (!form) throw new Error('Organization form missing');
         fireEvent.submit(form);
         fireEvent.submit(form);
         expect(mocks.save).toHaveBeenCalledTimes(1);
         expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({
+            opportunity_stagnation_days: 21,
             name: 'Nova Marca Sintética', primary_color: '#123456',
             logo_file_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', revision: 0,
         }));

@@ -1,16 +1,18 @@
+import type { AlertThresholds } from '../contracts/alert-thresholds';
 import { CrmApiError } from '../contracts/api-rpc';
 import { ORDER_STATUS_LABELS, type CommissionPayment, type InstallmentPayment, type ManualOrderInput, type OrderRecord, type OrderStatusChange } from '../contracts/order';
 import type { SalesAlert } from '../contracts/sales-alerts';
 import { ActorUnavailableError, withActor, type Actor, type ActorTransaction } from '../db/actor';
 import type { SalesOrderRow } from '../db/schema';
 import { installmentStatus } from '../domain/installment';
-import { canCreateManualOrder, canTransitionOrder, isDraftOrder, nextOrderStatuses, provesCustomerPaid, totalOrderItems } from '../domain/order';
+import { canCreateManualOrder, canTransitionOrder, isDraftOrder, nextOrderStatuses, orderStepRefusal, provesCustomerPaid, totalOrderItems } from '../domain/order';
 import { permissionScope } from '../domain/permission-matrix';
 import { calculateSalesAlerts } from '../domain/sales-alerts';
 import { hasDatabaseErrorCode } from '../lib/database-error';
 import { requireActorPermission } from '../lib/server-authorization';
 import { findDeliveryChecklist } from '../repositories/delivery-checklists-repository';
 import { insertCommissionPayment, listCommissionPayments } from '../repositories/commission-payments-repository';
+import { findAlertThresholds } from '../repositories/organizations-repository';
 import { lockOpportunity } from '../repositories/opportunities-repository';
 import { isDistributor } from '../repositories/opportunity-items-repository';
 import { numericToCents } from '../repositories/money';
@@ -44,10 +46,13 @@ export function createOrdersService(deps: { runWithActor?: typeof withActor; now
             ...await calculateCommissions(tx, rows.filter(row => !isPaid(row))),
             ...await listCommissionPayments(tx, rows.filter(isPaid).map(row => row.id)),
         ]);
-        return rows.map(row => project(row, commissions.get(row.id) ?? null));
+        if (rows.length === 0) return [];
+        const thresholds = await findAlertThresholds(tx);
+        const instant = now();
+        return rows.map(row => project(row, commissions.get(row.id) ?? null, thresholds, instant));
     }
 
-    function project(row: orderRepository.StoredOrder, commissionCents: number | null): OrderRecord {
+    function project(row: orderRepository.StoredOrder, commissionCents: number | null, thresholds: AlertThresholds, instant: Date): OrderRecord {
         const deal = row.deal_title === null ? null : { title: row.deal_title, customer: { name: row.customer_name ?? '' } };
         const createdAt = new Date(row.created_at).toISOString();
         const updatedAt = new Date(row.updated_at).toISOString();
@@ -63,7 +68,7 @@ export function createOrdersService(deps: { runWithActor?: typeof withActor; now
             alerts: row.status === 'comissao_paga' ? [] : calculateSalesAlerts([{
                 id: row.id, status: row.status, created_at: createdAt, updated_at: updatedAt,
                 billing_entity: row.billing_entity, installments: row.installments, deal,
-            }], now()),
+            }], instant, thresholds),
         };
     }
 
@@ -137,10 +142,7 @@ export function createOrdersService(deps: { runWithActor?: typeof withActor; now
                 if (order.status === status) {
                     throw new CrmApiError('CRM_CONFLICT', `O Pedido já está em "${ORDER_STATUS_LABELS[status]}".`);
                 }
-                if (!canTransitionOrder(order.status, status)) {
-                    throw new CrmApiError('CRM_CONFLICT',
-                        `O Pedido só avança: não é possível mudar de "${ORDER_STATUS_LABELS[order.status]}" para "${ORDER_STATUS_LABELS[status]}".`);
-                }
+                if (!canTransitionOrder(order.status, status)) throw new CrmApiError('CRM_CONFLICT', orderStepRefusal(order.status));
                 if (!await orderRepository.updateOrderStatus(tx, order, status, now())) throw new CrmApiError('CRM_CONFLICT');
                 return read(tx, id);
             });
