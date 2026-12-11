@@ -4,7 +4,6 @@ const mocked = vi.hoisted(() => ({
     createAdminClient: vi.fn(),
     requireSessionContext: vi.fn(),
     requirePermission: vi.fn(),
-    requireAuditedAdminAction: vi.fn(),
 }));
 
 vi.mock('../../src/lib/supabase/admin', () => ({
@@ -15,9 +14,6 @@ vi.mock('../../src/lib/auth-server', () => ({
 }));
 vi.mock('../../src/lib/server-authorization', () => ({
     requirePermission: mocked.requirePermission,
-}));
-vi.mock('../../src/lib/admin-audit', () => ({
-    requireAuditedAdminAction: mocked.requireAuditedAdminAction,
 }));
 
 import * as GoalsCommissionsService from '../../src/services/GoalsCommissionsService';
@@ -150,7 +146,6 @@ describe('Extracted backend services coverage', () => {
         errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         mocked.requireSessionContext.mockResolvedValue({ userId: USER, organizationId: ORG });
         mocked.requirePermission.mockResolvedValue({ userId: USER, organizationId: ORG });
-        mocked.requireAuditedAdminAction.mockResolvedValue({ userId: USER, organizationId: ORG });
     });
 
     afterEach(() => {
