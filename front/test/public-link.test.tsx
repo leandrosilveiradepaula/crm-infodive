@@ -7,6 +7,8 @@ vi.mock('next/navigation', () => ({ useParams: () => ({ token: 'a'.repeat(43) })
 vi.mock('@/api-clients/public-proposal', () => ({
     createProposalLink: mocks.createProposalLink, readPublicProposal: mocks.readPublicProposal,
 }));
+// jsdom has no canvas.
+vi.mock('react-signature-canvas', () => ({ default: () => null }));
 vi.mock('sonner', () => ({ toast: { success: mocks.success, error: vi.fn(), info: vi.fn() } }));
 
 import PublicProposalPage from '@/app/proposals/public/[token]/page';
@@ -42,6 +44,18 @@ describe('public link screens (Story 7.3)', () => {
         expect(screen.getByText('A definir')).toBeTruthy();
         expect(screen.getByText('R$ 2.500,00')).toBeTruthy();
         expect(screen.getByText('Synthetic body')).toBeTruthy();
+    });
+
+    it('offers the signature only when the Seller allowed it', async () => {
+        mocks.readPublicProposal.mockResolvedValue(proposal);
+        render(<PublicProposalPage />);
+        await screen.findByRole('heading', { name: 'Synthetic proposal' });
+        expect(screen.queryByRole('button', { name: 'Assinar proposta' })).toBeNull();
+        cleanup();
+        mocks.readPublicProposal.mockResolvedValue({ ...proposal, allow_signature: true });
+        render(<PublicProposalPage />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Assinar proposta' }));
+        expect(screen.getByRole('dialog', { name: 'Assinar Proposta' })).toBeTruthy();
     });
 
     it('formats the delivery forecast as a calendar date', async () => {

@@ -47,5 +47,5 @@ export default function PublicProposalPage() {
     }
     const { result } = loaded;
     if (result.status === 'failed') return <LinkUnavailable title={result.title} message={result.message} />;
-    return <PublicProposalView proposal={result.proposal} />;
+    return <PublicProposalView proposal={result.proposal} token={token} />;
 }

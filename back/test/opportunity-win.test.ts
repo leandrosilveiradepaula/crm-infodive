@@ -50,6 +50,19 @@ describe('closing orders (Story 6.5)', () => {
         expect(missingClosingRequirements(ID, evidence, 1)).toEqual([expect.stringContaining('Evidência de fechamento')]);
     });
 
+    it('accepts a Proposal of the Opportunity signed by the public link', () => {
+        const proposal = { deal_id: ID, status: 'signed', signed_source: 'public_link' };
+        expect(missingClosingRequirements(ID, null, 1, proposal)).toEqual([]);
+    });
+
+    it.each([
+        { deal_id: ORG, status: 'signed', signed_source: 'public_link' },
+        { deal_id: ID, status: 'signed', signed_source: 'manual' },
+        { deal_id: ID, status: 'viewed', signed_source: null },
+    ])('says the evidence is missing for the Proposal %o', proposal => {
+        expect(missingClosingRequirements(ID, null, 1, proposal)).toEqual([expect.stringContaining('Evidência de fechamento')]);
+    });
+
     it('lists everything that is missing', () => {
         expect(missingClosingRequirements(ID, null, 0)).toHaveLength(2);
     });

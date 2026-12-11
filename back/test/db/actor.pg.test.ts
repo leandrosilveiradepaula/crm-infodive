@@ -280,6 +280,9 @@ describe.skipIf(!pgDsn)('profiles and actor isolation (PostgreSQL 18.7, Story 3.
         }, {
             nspname: 'public', proname: 'resolve_actor', owner: 'crm_migrator', proconfig: ['search_path=""'],
             args: 'p_auth_user_id text, p_oid uuid, p_email text, p_record_login boolean', app_execute: true, public_execute: false, everyone_execute: false,
+        }, {
+            nspname: 'public', proname: 'sign_proposal_link', owner: 'crm_migrator', proconfig: ['search_path=""'],
+            args: 'p_token text, p_signature jsonb, p_image bytea', app_execute: false, public_execute: true, everyone_execute: false,
         }]);
         expect((await admin.query(`SELECT pg_get_userbyid(relowner) AS owner FROM pg_class
             WHERE relowner IN ('crm_app'::regrole, 'crm_public'::regrole) AND relkind IN ('r', 'p')`)).rows).toEqual([]);
