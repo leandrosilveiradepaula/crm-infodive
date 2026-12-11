@@ -115,4 +115,3 @@ describe('useProducts tenant isolation and fresh catalog reads', () => {
         expect(screen.queryByText('LEAKED-001')).not.toBeInTheDocument();
     });
 });
-
