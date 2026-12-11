@@ -108,6 +108,7 @@ describe.skipIf(!pgDsn)('order lifecycle: transitions, manual orders, drafts and
 
     it('exports the stored order for Operations and hides it across organizations', async () => {
         const deal = await seedDeal(seller);
+        await ops.query("UPDATE deals SET stage = 'won', won_at = $2 WHERE id = $1", [deal, clock]);
         const order = await createOrder({ deal_id: deal });
         const ingram = createDistributorOrderService({ runWithActor: app.withActor });
         const { buffer } = await ingram.generate(operations, order.id);
