@@ -1,5 +1,5 @@
 {
-  "id": "fa631d83-b64e-4c3e-8a78-bbdab10dccbd",
+  "id": "7171e101-b029-4cff-99b6-63fd69fa0022",
   "prevId": "24ea298e-005f-442e-b1e8-4b379add13ed",
   "version": "7",
   "dialect": "postgresql",
@@ -2328,7 +2328,7 @@
           "to": [
             "crm_app"
           ],
-          "withCheck": "\"commission_payments\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"commission_payments\".\"paid_by\" = NULLIF(current_setting('app.user_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('operacoes'))\n                AND EXISTS (SELECT 1 FROM public.sales_orders paid_order\n                    JOIN public.deals deal ON deal.id = paid_order.deal_id\n                    WHERE paid_order.id = \"commission_payments\".\"sales_order_id\" AND paid_order.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n                        AND paid_order.status = 'cliente_pagou' AND deal.owner_id = \"commission_payments\".\"seller_id\")"
+          "withCheck": "\"commission_payments\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"commission_payments\".\"paid_by\" = NULLIF(current_setting('app.user_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('operacoes'))\n                AND EXISTS (SELECT 1 FROM public.sales_orders paid_order\n                    JOIN public.deals deal ON deal.id = paid_order.deal_id\n                    WHERE paid_order.id = \"commission_payments\".\"sales_order_id\" AND paid_order.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n                        AND paid_order.status IN ('cliente_pagou', 'distribuidor_pagou') AND deal.owner_id = \"commission_payments\".\"seller_id\")"
         }
       },
       "checkConstraints": {

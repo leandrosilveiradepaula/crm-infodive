@@ -104,7 +104,13 @@ describe.skipIf(!pgDsn)('commission payment: frozen, once, by Operations only (S
         expect(await records(order.id)).toHaveLength(1);
     });
 
-    it.each(['pedido_gerado', 'entregue', 'distribuidor_pagou'] as const)('refuses an Order in %s', async (status) => {
+    it('pays an Order the distributor already paid, through the same database policy', async () => {
+        const order = await seedOrder('distribuidor_pagou');
+        expect(await pay(operations, order)).toMatchObject({ status: 200, body: { data: { status: 'comissao_paga' } } });
+        expect(await records(order.id)).toHaveLength(1);
+    });
+
+    it.each(['pedido_gerado', 'entregue'] as const)('refuses an Order in %s', async (status) => {
         const order = await seedOrder(status);
         expect(await pay(operations, order)).toMatchObject({ status: 409, body: { error: { code: 'CRM_INVALID_STATE' } } });
         expect(await records(order.id)).toEqual([]);

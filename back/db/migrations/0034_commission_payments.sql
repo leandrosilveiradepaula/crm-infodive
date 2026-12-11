@@ -26,7 +26,8 @@ CREATE POLICY "commission_payments_operations_insert" ON "commission_payments" A
                 AND EXISTS (SELECT 1 FROM public.sales_orders paid_order
                     JOIN public.deals deal ON deal.id = paid_order.deal_id
                     WHERE paid_order.id = "commission_payments"."sales_order_id" AND paid_order.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid
-                        AND paid_order.status = 'cliente_pagou' AND deal.owner_id = "commission_payments"."seller_id"));
+                        AND paid_order.status IN ('cliente_pagou', 'distribuidor_pagou') AND deal.owner_id = "commission_payments"."seller_id"));
+
 --> statement-breakpoint
 ALTER TABLE public.commission_payments FORCE ROW LEVEL SECURITY;
 --> statement-breakpoint

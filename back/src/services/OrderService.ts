@@ -4,7 +4,7 @@ import type { SalesAlert } from '../contracts/sales-alerts';
 import { ActorUnavailableError, withActor, type Actor, type ActorTransaction } from '../db/actor';
 import type { SalesOrderRow } from '../db/schema';
 import { installmentStatus } from '../domain/installment';
-import { canCreateManualOrder, canTransitionOrder, isDraftOrder, nextOrderStatuses, totalOrderItems } from '../domain/order';
+import { canCreateManualOrder, canTransitionOrder, isDraftOrder, nextOrderStatuses, provesCustomerPaid, totalOrderItems } from '../domain/order';
 import { permissionScope } from '../domain/permission-matrix';
 import { calculateSalesAlerts } from '../domain/sales-alerts';
 import { hasDatabaseErrorCode } from '../lib/database-error';
@@ -161,9 +161,9 @@ export function createOrdersService(deps: { runWithActor?: typeof withActor; now
             if (!permissionScope(actor.role, 'commissions:pay')) throw new CrmApiError('CRM_FORBIDDEN');
             const order = await orderRepository.lockOrder(tx, id);
             if (!order) throw new CrmApiError('CRM_NOT_FOUND', 'Pedido não encontrado.');
-            if (order.status !== 'cliente_pagou') {
+            if (!provesCustomerPaid(order.status)) {
                 throw new CrmApiError('CRM_INVALID_STATE',
-                    `A comissão só é paga com o Pedido em "${ORDER_STATUS_LABELS.cliente_pagou}". Situação atual: "${ORDER_STATUS_LABELS[order.status]}".`);
+                    `A comissão só é paga depois que o cliente paga o Pedido. Situação atual: "${ORDER_STATUS_LABELS[order.status]}".`);
             }
             requireActorPermission(actor, 'commissions:pay', { organizationId: actor.organizationId, orderStatus: order.status });
             if (order.revision !== revision) throw new CrmApiError('CRM_CONFLICT');

@@ -49,6 +49,11 @@ describe('marking a commission as paid (Story 9.3)', () => {
         expect(screen.queryByRole('dialog')).toBeNull();
     });
 
+    it('offers the payment after the distributor paid too', async () => {
+        await openActions([order({ status: 'distribuidor_pagou' })]);
+        expect(payAction()).not.toBeNull();
+    });
+
     it('shows why the server refused, keeps the dialog and reuses the key on retry', async () => {
         api.payCommission.mockRejectedValueOnce(new Error('Os dados foram alterados.'));
         const user = await openActions([order()]);
