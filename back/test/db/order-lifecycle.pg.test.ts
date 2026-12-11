@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
+import ExcelJS from 'exceljs';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createSalesApi } from '../../src/api/sales';
 import type { ManualOrderInput, OrderRecord } from '../../src/contracts/order';
 import { createActorDatabase, type Actor } from '../../src/db/actor';
 import { createOrdersService } from '../../src/services/OrderService';
+import { createDistributorOrderService } from '../../src/services/DistributorOrderService';
 import { pgDsn, useFoundationDatabase } from './pg-harness';
 
 describe.skipIf(!pgDsn)('order lifecycle: transitions, manual orders, drafts and RLS (Story 8.1)', () => {
@@ -102,6 +104,22 @@ describe.skipIf(!pgDsn)('order lifecycle: transitions, manual orders, drafts and
         }
         await expect(app.withActor(operations, tx => tx.execute(sql`INSERT INTO sales_orders (billing_entity, total, is_manual)
             VALUES ('infodive', 1, true)`))).rejects.toMatchObject({ cause: { code: '42501' } });
+    });
+
+    it('exports the stored order for Operations and hides it across organizations', async () => {
+        const deal = await seedDeal(seller);
+        const order = await createOrder({ deal_id: deal });
+        const ingram = createDistributorOrderService({ runWithActor: app.withActor });
+        const { buffer } = await ingram.generate(operations, order.id);
+        const workbook = new ExcelJS.Workbook();
+        await workbook.xlsx.load(Uint8Array.from(buffer).buffer);
+        const sheet = workbook.getWorksheet('Pedido HW')!;
+        expect(sheet.getCell('C9').value).toBe('Synthetic orders');
+        expect(sheet.getCell('C14').value).toBe('Synthetic company');
+        expect(sheet.getCell('B39').value).toBe('SYN-1');
+        expect(sheet.getCell('D39').value).toBe(33.33);
+        await expect(ingram.generate(outsider, order.id)).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });
+        await expect(ingram.generate(seller, order.id)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
     });
 
     it('moves forward, stamping the dates and auditing each change', async () => {

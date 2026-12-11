@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { toast } from 'sonner';
-import { getInvoiceDownloadUrl } from '@/api-clients/sales';
+import { downloadIngramOrder, getInvoiceDownloadUrl } from '@/api-clients/sales';
 import { type OrderRecord, type OrderStatus } from '@/hooks/useSalesOrders';
 import { formatCurrency } from '@/utils/format';
 import {
@@ -109,6 +109,14 @@ export function OrdersTab({
             window.open(await getInvoiceDownloadUrl(orderId), '_blank', 'noopener');
         } catch (error) {
             toast.error(error instanceof Error ? error.message : 'Não foi possível abrir a nota fiscal.');
+        }
+    };
+
+    const downloadIngram = async (orderId: string) => {
+        try {
+            await downloadIngramOrder(orderId);
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Não foi possível baixar o formulário Ingram.');
         }
     };
 
@@ -251,6 +259,11 @@ export function OrdersTab({
                                                             label: 'Ver Parcelas/Detalhes',
                                                             icon: Eye,
                                                             onAction: () => setExpandedOrderId((prev) => (prev === order.id ? null : order.id)),
+                                                        },
+                                                        canEdit && {
+                                                            label: 'Baixar formulário Ingram',
+                                                            icon: FileDown,
+                                                            onAction: () => void downloadIngram(order.id),
                                                         },
                                                         order.invoice_number !== null && {
                                                             label: 'Ver nota fiscal',

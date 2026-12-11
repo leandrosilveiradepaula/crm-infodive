@@ -37,6 +37,7 @@ export const orderStatusChangeSchema = z.strictObject({ revision, status: orderS
 export type OrderStatusChange = z.infer<typeof orderStatusChangeSchema>;
 
 export const listOrdersArgsSchema = z.tuple([z.uuid().optional()]);
+export const ingramOrderRequestSchema = z.strictObject({ order_id: z.uuid() });
 export const createManualOrderArgsSchema = z.tuple([manualOrderSchema]);
 export const updateOrderStatusArgsSchema = z.tuple([z.uuid(), orderStatusChangeSchema]);
 export const deleteDraftOrderArgsSchema = z.tuple([z.uuid(), revision]);

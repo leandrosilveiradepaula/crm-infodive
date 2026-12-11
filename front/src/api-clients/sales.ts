@@ -1,4 +1,5 @@
 import { callDomainApi, callDomainFormApi, RpcClientError } from './rpc-client';
+import { downloadFile } from './file-download';
 import type { AttachInvoiceInput, InvoicePreview } from '@crm/back/contracts/invoice';
 import type { PresignedDownloadGrant, PresignedUploadGrant } from '@crm/back/contracts/stored-file';
 import type { InstallmentPayment, OrderRecord, OrderStatusChange } from '@crm/back/contracts/order';
@@ -6,6 +7,11 @@ import type { EntityDocument } from '@crm/back/contracts/document';
 import type { SalesAlert } from '@crm/back/contracts/sales-alerts';
 
 const ENDPOINT = '/api/crm/sales';
+
+export function downloadIngramOrder(orderId: string): Promise<void> {
+    return downloadFile('/api/crm/sales/ingram-order', { order_id: orderId },
+        `Pedido_Ingram_${orderId.slice(0, 8)}.xlsx`, 'Não foi possível baixar o formulário Ingram.');
+}
 
 export async function getSalesAlerts(): Promise<SalesAlert[]> {
     return callDomainApi<SalesAlert[]>(ENDPOINT, 'getSalesAlerts');
