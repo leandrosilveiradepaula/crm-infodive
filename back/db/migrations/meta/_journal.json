@@ -218,6 +218,13 @@
       "when": 1796991682220,
       "tag": "0030_proposal_public_link",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796991887070,
+      "tag": "0031_proposal_signature",
+      "breakpoints": true
     }
   ]
 }

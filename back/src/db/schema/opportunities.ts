@@ -1,10 +1,11 @@
 import { sql } from 'drizzle-orm';
-import { check, date, index, integer, numeric, pgPolicy, pgRole, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { check, date, foreignKey, index, integer, numeric, pgPolicy, pgRole, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import type { BillingType, OpportunityLossReason, OpportunityStage } from '../../contracts/opportunity';
 import { organizations } from './organizations';
 import { profiles } from './profiles';
 import { accounts } from './accounts';
 import { storedFiles } from './stored-files';
+import { proposals } from './proposals';
 
 const app = pgRole('crm_app').existing();
 const org = sql`NULLIF(current_setting('app.organization_id', true), '')::uuid`;
@@ -33,6 +34,8 @@ export const opportunities = pgTable('deals', {
     loss_notes: text('loss_notes').notNull().default(''),
     billing_type: text('billing_type').$type<BillingType>(),
     closing_evidence_file_id: uuid('closing_evidence_file_id').references(() => storedFiles.id, { onDelete: 'restrict' }),
+    /** The Proposal the client signed by the public link, when it is the closing evidence. */
+    closing_evidence_proposal_id: uuid('closing_evidence_proposal_id'),
     stage_changed_at: timestamp('stage_changed_at', { withTimezone: true }).notNull().defaultNow(),
     revision: integer('revision').notNull().default(1),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -59,13 +62,17 @@ export const opportunities = pgTable('deals', {
         check('deals_loss_check', sql`(${table.stage} = 'lost') = (${table.loss_reason} IS NOT NULL)`),
         check('deals_loss_notes_check', sql`length(${table.loss_notes}) <= 2000`),
         check('deals_billing_type_check', sql`${table.billing_type} IN ('direct', 'indirect')`),
-        // Both come from the winning operation. Records imported at cutover may have neither.
-        check('deals_closing_check', sql`(${table.billing_type} IS NULL) = (${table.closing_evidence_file_id} IS NULL)
-            AND (${table.closing_evidence_file_id} IS NULL OR ${table.stage} = 'won')`),
+        foreignKey({ name: 'deals_closing_evidence_proposal_fk', columns: [table.organization_id, table.closing_evidence_proposal_id],
+            foreignColumns: [proposals.organization_id, proposals.id] }).onDelete('restrict'),
+        // Billing type and evidence (a file or a signed Proposal, never both) come from the winning
+        // operation. Records imported at cutover may have neither.
+        check('deals_closing_check', sql`(${table.billing_type} IS NULL) = (num_nonnulls(${table.closing_evidence_file_id}, ${table.closing_evidence_proposal_id}) = 0)
+            AND num_nonnulls(${table.closing_evidence_file_id}, ${table.closing_evidence_proposal_id}) <= 1
+            AND (${table.billing_type} IS NULL OR ${table.stage} = 'won')`),
         pgPolicy('deals_role_read', { for: 'select', to: app, using: sql`${commercial} OR (${table.organization_id} = ${org} AND ${operations} AND ${table.stage} = 'won')` }),
         pgPolicy('deals_commercial_insert', { for: 'insert', to: app, withCheck: sql`${commercial} AND ${relations} AND ${table.stage} IN ('qualification','proposal','negotiation')` }),
         pgPolicy('deals_commercial_update', { for: 'update', to: app, using: commercial,
-            withCheck: sql`${commercial} AND ${relations} AND (${table.stage} <> 'won' OR ${table.closing_evidence_file_id} IS NOT NULL)` }),
+            withCheck: sql`${commercial} AND ${relations} AND (${table.stage} <> 'won' OR num_nonnulls(${table.closing_evidence_file_id}, ${table.closing_evidence_proposal_id}) = 1)` }),
         pgPolicy('deals_admin_delete', { for: 'delete', to: app, using: sql`${table.organization_id} = ${org} AND ${admin} AND ${table.stage} IN ('qualification','proposal','negotiation')` }),
     ];
 });

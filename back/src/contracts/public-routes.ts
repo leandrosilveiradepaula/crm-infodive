@@ -4,7 +4,6 @@ export const PUBLIC_PATHS = new Set([
     '/api/auth/callback/microsoft',
     '/api/auth/error',
     '/api/auth/logout',
-    '/api/proposals/sign',
 ]);
 
 export const PUBLIC_PATTERNS = [
@@ -12,6 +11,7 @@ export const PUBLIC_PATTERNS = [
     /^\/proposals\/public\/(?:[a-fA-F0-9]{16,32}|[A-Za-z0-9_-]{43})$/,
     /^\/portal\/[a-f0-9]{32}$/i,
     /^\/api\/proposals\/public\/(?:[a-fA-F0-9]{16,32}|[A-Za-z0-9_-]{43})$/,
+    /^\/api\/proposals\/public\/[A-Za-z0-9_-]{43}\/signature$/,
 ];
 
 export function isPublicRoute(pathname: string) {
