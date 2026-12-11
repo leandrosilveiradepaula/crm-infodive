@@ -43,3 +43,9 @@ export const contactRecordSchema = contactUpdateInputSchema.extend({
 export type ContactCreateInput = z.infer<typeof contactCreateInputSchema>;
 export type ContactUpdateInput = z.infer<typeof contactUpdateInputSchema>;
 export type ContactRecord = z.infer<typeof contactRecordSchema>;
+
+/** Every Contato of the Organization, with the name of its Conta (seletores de Parceiros e Stakeholders). */
+export const contactDirectoryRecordSchema = contactRecordSchema.extend({
+    account: z.strictObject({ id: z.uuid(), name: z.string() }),
+});
+export type ContactDirectoryRecord = z.infer<typeof contactDirectoryRecordSchema>;

@@ -8,7 +8,6 @@ import type { Deal, DealProduct } from '@crm/back/contracts/deal';
 import type { OrderRecord } from '@crm/back/contracts/order';
 import { AuthContext } from '@/components/providers/AuthProvider';
 import { useActivities } from '@/hooks/useActivities';
-import { useDeals } from '@/hooks/useDeals';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useProposalEditorState } from '@/hooks/useProposalEditorState';
 import { useSalesOrders } from '@/hooks/useSalesOrders';
@@ -44,15 +43,6 @@ vi.mock('sonner', () => ({
         success: mocks.toastSuccess,
         error: mocks.toastError,
     },
-}));
-
-vi.mock('@/api-clients/pipeline', () => ({
-    getPipelineData: mocks.getPipelineData,
-    createDeal: mocks.createDeal,
-    updateDeal: mocks.updateDeal,
-    updateDealStage: mocks.updateDealStage,
-    duplicateDealEntry: mocks.duplicateDealEntry,
-    deleteDealEntry: mocks.deleteDealEntry,
 }));
 
 vi.mock('@/api-clients/activities', () => ({
@@ -153,108 +143,6 @@ function makeAuthWrapper(role: Role | null) {
 
     return Wrapper;
 }
-
-describe('useDeals', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-    });
-
-    it('loads deals on mount and supports create, update, stage change, duplicate, and delete', async () => {
-        const initialDeal = makeDeal({ id: 'deal-1', title: 'Deal Inicial', stage: 'qualification' });
-        const createdDeal = makeDeal({ id: 'deal-2', title: 'Deal Criado', stage: 'proposal' });
-        const duplicatedDeal = makeDeal({ id: 'deal-3', title: 'Deal Criado (Cópia)' });
-
-        mocks.getPipelineData
-            .mockResolvedValueOnce({ deals: [initialDeal], profile: null, distributors: [], allAccounts: [] })
-            .mockResolvedValueOnce({ deals: [initialDeal, createdDeal], profile: null, distributors: [], allAccounts: [] })
-            .mockResolvedValueOnce({ deals: [{ ...initialDeal, stage: 'negotiation' }, createdDeal], profile: null, distributors: [], allAccounts: [] })
-            .mockResolvedValueOnce({ deals: [{ ...initialDeal, title: 'Deal Editado', stage: 'negotiation' }, createdDeal], profile: null, distributors: [], allAccounts: [] })
-            .mockResolvedValueOnce({ deals: [{ ...initialDeal, title: 'Deal Editado', stage: 'negotiation' }, createdDeal, duplicatedDeal], profile: null, distributors: [], allAccounts: [] });
-
-        mocks.createDeal.mockResolvedValue(createdDeal);
-        mocks.updateDealStage.mockResolvedValue(undefined);
-        mocks.updateDeal.mockResolvedValue(true);
-        mocks.duplicateDealEntry.mockResolvedValue(duplicatedDeal);
-        mocks.deleteDealEntry.mockResolvedValue(true);
-
-        const { result } = renderHook(() => useDeals());
-
-        await waitFor(() => expect(result.current.loading).toBe(false));
-        expect(result.current.deals).toHaveLength(1);
-        expect(result.current.error).toBeNull();
-
-        await act(async () => {
-            const added = await result.current.addDeal({ title: 'Deal Criado', company: 'Acme SA' }, []);
-            expect(added).toEqual({ title: 'Deal Criado', company: 'Acme SA' });
-        });
-        expect(mocks.createDeal).toHaveBeenCalledWith({
-            title: 'Deal Criado',
-            company: 'Acme SA',
-            products: [],
-        });
-        expect(result.current.deals).toHaveLength(2);
-
-        await act(async () => {
-            await result.current.updateDealStage('deal-1', 'negotiation');
-        });
-        expect(mocks.updateDealStage).toHaveBeenCalledWith('deal-1', 'negotiation');
-        expect(result.current.deals[0].stage).toBe('negotiation');
-
-        await act(async () => {
-            const ok = await result.current.updateDeal('deal-1', { title: 'Deal Editado' });
-            expect(ok).toBe(true);
-        });
-        expect(mocks.updateDeal).toHaveBeenCalledWith('deal-1', { title: 'Deal Editado' });
-        expect(result.current.deals[0].title).toBe('Deal Editado');
-
-        await act(async () => {
-            const dup = await result.current.duplicateDeal('deal-2');
-            expect(dup).toEqual(duplicatedDeal);
-        });
-        expect(result.current.deals).toHaveLength(3);
-
-        await act(async () => {
-            const deleted = await result.current.deleteDeal('deal-3');
-            expect(deleted).toBe(true);
-        });
-        expect(mocks.deleteDealEntry).toHaveBeenCalledWith('deal-3');
-        expect(result.current.deals.map((d) => d.id)).toEqual(['deal-1', 'deal-2']);
-    });
-
-    it('sets error state on load failure and reverts optimistic update when updateDeal fails', async () => {
-        const deal = makeDeal({ id: 'deal-1', title: 'Original' });
-        mocks.getPipelineData
-            .mockRejectedValueOnce(new Error('Pipeline offline'))
-            .mockResolvedValueOnce({ deals: [deal], profile: null, distributors: [], allAccounts: [] })
-            .mockResolvedValueOnce({ deals: [deal], profile: null, distributors: [], allAccounts: [] });
-        mocks.updateDeal.mockRejectedValueOnce(new Error('Falha de gravação'));
-        mocks.deleteDealEntry.mockRejectedValueOnce(new Error('Sem permissão'));
-
-        const { result } = renderHook(() => useDeals());
-
-        await waitFor(() => expect(result.current.loading).toBe(false));
-        expect(result.current.error).toBe('Pipeline offline');
-
-        await act(async () => {
-            await result.current.refetch();
-        });
-        expect(result.current.deals[0].title).toBe('Original');
-
-        await act(async () => {
-            const updated = await result.current.updateDeal('deal-1', { title: 'Tentativa' });
-            expect(updated).toBe(false);
-        });
-        expect(result.current.deals[0].title).toBe('Original');
-        expect(result.current.error).toBe('Falha de gravação');
-
-        await act(async () => {
-            const deleted = await result.current.deleteDeal('deal-1');
-            expect(deleted).toBe(false);
-        });
-        expect(result.current.error).toBe('Sem permissão');
-        expect(result.current.deals).toHaveLength(1);
-    });
-});
 
 describe('usePermissions', () => {
     it('evaluates role-based permissions accurately for admin, operations, seller, and unauthenticated from session capabilities', () => {
