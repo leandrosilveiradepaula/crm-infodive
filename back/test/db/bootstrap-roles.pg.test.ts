@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { BOOTSTRAP_ROLES_SQL, pgDsn, useFoundationDatabase } from './pg-harness';
 
-const roles = ['crm_migrator', 'crm_app', 'crm_public', 'crm_ops', 'crm_backup'] as const;
+const roles = ['crm_migrator', 'crm_app', 'crm_ops', 'crm_backup'] as const;
 
 function createPasswords(): Record<string, string> {
     return Object.fromEntries(roles.map((role) => [role, randomBytes(24).toString('hex')]));
