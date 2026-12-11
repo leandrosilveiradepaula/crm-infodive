@@ -274,6 +274,13 @@
       "when": 1797013029593,
       "tag": "0041_retire_public_link",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797014210757,
+      "tag": "0042_opportunity_item_purchased",
+      "breakpoints": true
     }
   ]
 }

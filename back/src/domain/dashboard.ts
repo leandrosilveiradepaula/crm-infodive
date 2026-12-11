@@ -3,7 +3,7 @@ import type { DashboardAmount, DashboardCurrency, DashboardStatusTotal, Dashboar
 import type { OpportunityRecord } from '../contracts/opportunity';
 import { roundCommissionRatio } from './commission';
 import { OPPORTUNITY_STAGES, isOpenOpportunity, totalOpportunities } from './opportunity';
-import { opportunityItemUnitPrice } from './opportunity-item';
+import { itemSubtotalCents, opportunityItemUnitPrice } from './opportunity-item';
 
 export type DashboardDeal = Pick<OpportunityRecord, 'id' | 'title' | 'company' | 'value_cents' | 'currency' |
     'stage' | 'won_at' | 'lost_at' | 'expected_close_date' | 'loss_reason'> & { ownerId: string; owner: string };
@@ -14,6 +14,7 @@ export interface DashboardProduct {
     name: string;
     quantity: number;
     unitPriceCents: number;
+    pricingModel: string;
     currency: DashboardCurrency;
     exchangeRate: string | null;
 }
@@ -70,7 +71,7 @@ function rankProducts(products: readonly DashboardProduct[], currency: Dashboard
         quantity: items.reduce((total, item) => total + item.quantity, 0),
         revenue_cents: roundCommissionRatio(items.reduce((total, item) => {
             const price = opportunityItemUnitPrice(item.unitPriceCents, currency, item.exchangeRate);
-            return total + BigInt(item.quantity) * BigInt(price);
+            return total + itemSubtotalCents({ quantity: item.quantity, unit_price_cents: price, pricing_model: item.pricingModel });
         }, BigInt(0)), BigInt(1)),
     }));
     return totals.sort((first, second) => second.revenue_cents - first.revenue_cents || first.id.localeCompare(second.id)).slice(0, 5);
