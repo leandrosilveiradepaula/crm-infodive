@@ -95,9 +95,9 @@ export const saveProposalSchema = z.discriminatedUnion('mode', [
     z.strictObject({ mode: z.literal('new_version'), proposal_id: z.uuid(), revision, content: proposalContentSchema }),
 ]);
 export const changeProposalStatusSchema = z.discriminatedUnion('status', [
-    z.strictObject({ status: z.literal('sent'), revision, allow_signature: z.boolean() }),
+    z.strictObject({ status: z.literal('sent'), revision }),
     z.strictObject({ status: z.literal('rejected'), revision }),
-    /** Manual acceptance by the owner or an Admin. The client signature belongs to the public link. */
+    /** Manual acceptance by the owner or an Admin. The Evidência de fechamento is always a file (13.1). */
     z.strictObject({ status: z.literal('signed'), revision }),
 ]);
 

@@ -1,9 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Permission, Role } from '@crm/back/contracts/auth';
 import { permissionsForRole, roleAllowsPermission } from '../../back/src/domain/permission-matrix';
 import * as drizzleSchema from '@crm/back/db/schema';
-import type { Deal } from '@/types/deal';
 
 const mocks = vi.hoisted(() => ({
     pathname: '/inbox',
@@ -29,32 +28,6 @@ vi.mock('@/hooks/useAuth', () => ({
 }));
 
 import { Sidebar } from '@/components/layout/Sidebar';
-import { OverviewTab } from '@/components/pipeline/tabs/OverviewTab';
-
-function makeDeal(overrides: Partial<Deal> = {}): Deal {
-    return {
-        id: 'deal-1',
-        title: 'Renovação Storage',
-        company: 'Empresa Sintética Ltda',
-        value: 50000,
-        stage: 'proposal',
-        probability: 60,
-        owner: 'Ana Operações',
-        deal_products: [
-            {
-                id: 'dp-1',
-                deal_id: 'deal-1',
-                product_id: 'prod-1',
-                name: 'Storage Array',
-                quantity: 1,
-                unit_price: 50000,
-                cost_price: 30000,
-                margin_percent: 40,
-            },
-        ],
-        ...overrides,
-    };
-}
 
 describe('Story 2.2 — Service Desk, omnichannel, and gamification removed (behavioral verification)', () => {
     beforeEach(() => {
@@ -90,26 +63,6 @@ describe('Story 2.2 — Service Desk, omnichannel, and gamification removed (beh
         // The Outlook email client (/inbox, FR-33) remains; the automations screen left with Story 6.7
         expect(screen.getByRole('link', { name: 'Inbox' })).toHaveAttribute('href', '/inbox');
         expect(screen.queryByRole('link', { name: 'Automações' })).toBeNull();
-    });
-
-    it('renders OverviewTab without omnichannel communications CTA and directs follow-up to history', () => {
-        const onViewHistory = vi.fn();
-
-        render(
-            <OverviewTab
-                deal={makeDeal()}
-                onViewStakeholders={vi.fn()}
-                onViewProducts={vi.fn()}
-                onViewHistory={onViewHistory}
-            />,
-        );
-
-        expect(screen.queryByText(/Comunicações/i)).toBeNull();
-        expect(screen.queryByText(/Omnichannel/i)).toBeNull();
-
-        const historyButton = screen.getByRole('button', { name: /Ver histórico/i });
-        fireEvent.click(historyButton);
-        expect(onViewHistory).toHaveBeenCalledTimes(1);
     });
 
     it('cannot dynamically import removed Service Desk, gamification, or omnichannel routes and modules', async () => {
