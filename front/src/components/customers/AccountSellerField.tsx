@@ -52,7 +52,7 @@ export function AccountSellerField({ account, onTransferred }: {
             {onTransferred && (sellers ? (
                 <div className="space-y-2">
                     {sellers.length > 0 ? (
-                        <NativeSelect aria-label="Novo vendedor responsável" value={sellerId} disabled={busy}
+                        <NativeSelect className="ds-type-control" aria-label="Novo vendedor responsável" value={sellerId} disabled={busy}
                             onChange={(event) => setSellerId(event.target.value)}>
                             <option value="">Selecione um vendedor</option>
                             {sellers.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
