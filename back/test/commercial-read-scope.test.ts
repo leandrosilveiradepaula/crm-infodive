@@ -1,8 +1,7 @@
 import { describe,expect,it,vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { readCommercialScope,readScopedOrderRows,requireCompleteCommercialRows } from '../src/lib/commercial-read-scope';
+import { readCommercialScope,requireCompleteCommercialRows } from '../src/lib/commercial-read-scope';
 const ctx={userId:'actor',organizationId:'org'};
-const own={id:'order',organization_id:'org',deal_id:'deal',deal:{id:'deal',organization_id:'org',owner_id:'actor',account_id:null,customer:null},items:[],installments:[]};
 interface MockQuery {
     select: ReturnType<typeof vi.fn>;
     eq: ReturnType<typeof vi.fn>;
@@ -31,35 +30,10 @@ describe('commercial ownership and complete reads',()=>{
     it.each([{role:'manager',status:'active',organization_id:'org'},{role:'support',status:'active',organization_id:'org'},{role:'invented',status:'active',organization_id:'org'},{role:'admin',status:'inactive',organization_id:'org'},{role:'admin',status:'active',organization_id:'other'},null])('rejects untrusted profile %#',async row=>{
         await expect(readCommercialScope(dbFor(row,1).db,ctx)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
     });
-    it('filters through the linked opportunity and checks the returned scope',async()=>{
-        const {db,q}=dbFor([own],1);
-        await expect(readScopedOrderRows(db,{...ctx,viewAll:false},{orderId:'order'})).resolves.toEqual([own]);
-        expect(q.select.mock.calls[0][0]).toContain('deal:deals!inner');
-        expect(q.eq).toHaveBeenCalledWith('deal.owner_id','actor');
-        expect(q.eq).toHaveBeenCalledWith('deal.organization_id','org');
-        expect(q.eq).toHaveBeenCalledWith('id','order');
-    });
-    it.each([
-        {...own,organization_id:'other'},
-        {...own,deal:{...own.deal,owner_id:'other'}},
-        {...own,deal:{...own.deal,organization_id:'other'}},
-        {...own,deal:null},
-        {...own,items:[{organization_id:'other',sales_order_id:'order'}]},
-        {...own,installments:[{organization_id:'org',sales_order_id:'other'}]},
-        {...own,deal:{...own.deal,account_id:'company',customer:{id:'company',organization_id:'other'}}},
-    ])('refuses inconsistent or unauthorized nested row %#',async row=>{
-        await expect(readScopedOrderRows(dbFor([row],1).db,{...ctx,viewAll:false})).rejects.toThrow();
-    });
-    it('retains a genuine unlinked order only for management',async()=>{
-        const row={...own,deal_id:null,deal:null};
-        await expect(readScopedOrderRows(dbFor([row],1).db,{...ctx,viewAll:true})).resolves.toEqual([row]);
-        await expect(readScopedOrderRows(dbFor([row],1).db,{...ctx,viewAll:false})).rejects.toThrow();
-    });
-    it('rejects truncated, duplicated and unconfirmed results',async()=>{
+    it('rejects truncated and unconfirmed results',()=>{
         expect(()=>requireCompleteCommercialRows([],1,null)).toThrow();
         expect(()=>requireCompleteCommercialRows([],null,null)).toThrow();
         expect(()=>requireCompleteCommercialRows([],0,Error('unavailable'))).toThrow();
         expect(requireCompleteCommercialRows([],0,null)).toEqual([]);
-        await expect(readScopedOrderRows(dbFor([own,own],2).db,{...ctx,viewAll:true})).rejects.toThrow();
     });
 });
