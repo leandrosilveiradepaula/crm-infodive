@@ -199,12 +199,12 @@ describe.skipIf(!pgDsn)('seller goals, RLS and transactional audit (Story 9.5)',
 
         const filters = { year: 2026, currency: 'BRL' as const };
         const all = await service.list(admin, filters);
-        expect(all.map(({ id, achieved_cents, progress_percent }) => ({ id, achieved_cents, progress_percent }))).toEqual(expect.arrayContaining([
-            { id: own.id, achieved_cents: 400_000, progress_percent: 200 },
-            { id: firstQuarter.id, achieved_cents: 200_000, progress_percent: 100 },
-            { id: march.id, achieved_cents: 200_000, progress_percent: 100 },
-            { id: april.id, achieved_cents: 200_000, progress_percent: null },
-            { id: other.id, achieved_cents: 200_000, progress_percent: 1000 },
+        expect(all.map(({ id, achieved_cents, progress_bps }) => ({ id, achieved_cents, progress_bps }))).toEqual(expect.arrayContaining([
+            { id: own.id, achieved_cents: 400_000, progress_bps: 20000 },
+            { id: firstQuarter.id, achieved_cents: 200_000, progress_bps: 10000 },
+            { id: march.id, achieved_cents: 200_000, progress_bps: 10000 },
+            { id: april.id, achieved_cents: 200_000, progress_bps: null },
+            { id: other.id, achieved_cents: 200_000, progress_bps: 100000 },
         ]));
         expect(all).toHaveLength(5);
         expect(await service.list(sellerA, filters)).toEqual(all.filter(goal => goal.seller_id === sellerA.userId));

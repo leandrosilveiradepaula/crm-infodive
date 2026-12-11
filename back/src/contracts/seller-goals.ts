@@ -47,7 +47,8 @@ export const deleteSellerGoalArgsSchema = z.tuple([z.uuid(), revisionSchema]);
 export type SellerGoal = z.infer<typeof sellerGoalSchema>;
 export type SellerGoalWithProgress = SellerGoal & {
     achieved_cents: number;
-    progress_percent: number | null;
+    /** Percentual atingido em pontos-base (100% = 10000); null quando a Meta é zero. */
+    progress_bps: number | null;
 };
 export type SellerGoalCreate = z.infer<typeof sellerGoalCreateSchema>;
 export type SellerGoalUpdate = z.infer<typeof sellerGoalUpdateSchema>;

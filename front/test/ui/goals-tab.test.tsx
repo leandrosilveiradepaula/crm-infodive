@@ -41,7 +41,7 @@ function goal(overrides: Partial<SellerGoalWithProgress> = {}): SellerGoalWithPr
     return {
         id: '33333333-3333-4333-8333-333333333333', seller_id: ANA.id, seller_name: ANA.name,
         year: YEAR, period: 'year', period_number: 1, currency: 'BRL', target_cents: 12_000_000, revision: 2,
-        achieved_cents: 6_000_000, progress_percent: 50,
+        achieved_cents: 6_000_000, progress_bps: 5000,
         ...overrides,
     };
 }
@@ -79,7 +79,7 @@ describe('GoalsTab on the new API (Story 9.5)', () => {
 
     it('shows achieved sales with an unavailable percentage for a zero target', async () => {
         mocks.permissions = ['goals:read'];
-        mocks.listSellerGoals.mockResolvedValue([goal({ target_cents: 0, achieved_cents: 12_500, progress_percent: null })]);
+        mocks.listSellerGoals.mockResolvedValue([goal({ target_cents: 0, achieved_cents: 12_500, progress_bps: null })]);
         render(<GoalsTab />);
 
         const row = await screen.findByRole('row', { name: /Ana Sintética/ });

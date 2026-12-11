@@ -231,7 +231,7 @@ function GoalsWorkspace() {
                                             {goal ? formatCents(goal.achieved_cents, goal.currency) : '—'}
                                         </td>
                                         <td className="px-3 py-2.5 text-center ds-type-record tabular-nums">
-                                            {goal && (goal.progress_percent === null ? 'Indisponível' : percent.format(goal.progress_percent / 100))}
+                                            {goal && (goal.progress_bps === null ? 'Indisponível' : percent.format(goal.progress_bps / 10000))}
                                             {!goal && '—'}
                                         </td>
                                         {canDelete && (

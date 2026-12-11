@@ -32,8 +32,8 @@ export function findAnnualQuarterMismatches(goals: readonly GoalAmount[]) {
         .map(([seller_id, difference_cents]) => ({ seller_id, difference_cents }));
 }
 
-
-type GoalSale = {
+/** Venda que conta para a Meta: já ganha, com data de fechamento. Cancelamento (13.9) entra aqui e só aqui. */
+export type GoalSale = {
     owner_id: string;
     currency: SellerGoal['currency'];
     won_at: Date;
@@ -44,6 +44,10 @@ const periodKey = (seller: string, currency: SellerGoal['currency'], year: numbe
     period: SellerGoal['period'], number: number) => `${seller}:${currency}:${year}:${period}:${number}`;
 const goalKey = (goal: SellerGoal) => periodKey(goal.seller_id, goal.currency, goal.year, goal.period, goal.period_number);
 
+/**
+ * Soma cada venda no mês, trimestre e ano de fechamento (fuso de São Paulo) do próprio vendedor.
+ * Percentual em pontos-base inteiros, arredondado meio para cima; Meta zero não tem percentual.
+ */
 export function calculateSellerGoalProgress(goals: readonly SellerGoal[], sales: readonly GoalSale[]): SellerGoalWithProgress[] {
     const totals = new Map(goals.map(goal => [goalKey(goal), BigInt(0)]));
     for (const sale of sales) {
@@ -58,11 +62,12 @@ export function calculateSellerGoalProgress(goals: readonly SellerGoal[], sales:
         for (const key of keys) totals.set(key, totals.get(key)! + value);
     }
     return goals.map(goal => {
-        const achieved = Number(totals.get(goalKey(goal)));
+        const achieved = totals.get(goalKey(goal))!;
+        const target = BigInt(goal.target_cents);
         return {
             ...goal,
-            achieved_cents: achieved,
-            progress_percent: goal.target_cents === 0 ? null : achieved / goal.target_cents * 100,
+            achieved_cents: Number(achieved),
+            progress_bps: target === BigInt(0) ? null : Number((achieved * BigInt(20000) + target) / (target * BigInt(2))),
         };
     });
 }

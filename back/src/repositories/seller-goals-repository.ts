@@ -31,25 +31,25 @@ export async function listSellerGoals(tx: ActorTransaction, actor: Actor, filter
     return rows.map(({ goal, name }) => project(goal, name));
 }
 
+/** Único filtro de venda que conta para Meta. Cancelamento (13.9) acrescenta a condição aqui. */
+const countedGoalSale = () => and(eq(opportunities.stage, 'won'), isNotNull(opportunities.won_at));
+
 export async function listGoalSales(tx: ActorTransaction, goals: readonly SellerGoal[]) {
     if (!goals.length) return [];
     const years = goals.map(goal => goal.year);
-    const start = Math.min(...years);
-    const end = Math.max(...years) + 1;
     const localYearStart = (year: number) => sql`make_date(${year}, 1, 1)::timestamp AT TIME ZONE 'America/Sao_Paulo'`;
 
     const rows = await tx.select({
         id: opportunities.id, owner_id: opportunities.owner_id, currency: opportunities.currency,
         won_at: opportunities.won_at,
     }).from(opportunities).where(and(
-        eq(opportunities.organization_id, organizationId),
-        // Only won sales qualify. Cancellation belongs in this predicate when the state is added.
-        eq(opportunities.stage, 'won'), isNotNull(opportunities.won_at),
+        eq(opportunities.organization_id, organizationId), countedGoalSale(),
         inArray(opportunities.owner_id, [...new Set(goals.map(goal => goal.seller_id))]),
         inArray(opportunities.currency, [...new Set(goals.map(goal => goal.currency))]),
-        gte(opportunities.won_at, localYearStart(start)), lt(opportunities.won_at, localYearStart(end)),
+        gte(opportunities.won_at, localYearStart(Math.min(...years))),
+        lt(opportunities.won_at, localYearStart(Math.max(...years) + 1)),
     ));
-    return rows.flatMap(row => row.won_at ? [{ ...row, won_at: row.won_at }] : []);
+    return rows.flatMap(row => (row.won_at ? [{ ...row, won_at: row.won_at }] : []));
 }
 
 async function sellerName(tx: ActorTransaction, id: string, requireActive = false) {
