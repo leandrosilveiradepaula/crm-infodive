@@ -32,7 +32,7 @@ BEGIN
       AND actor.role = 'admin'
   ) INTO actor_is_admin;
   IF NOT actor_is_admin THEN
-    RAISE EXCEPTION 'Papel, situação, e-mail e Organização só mudam por um Admin ativo' USING ERRCODE = '42501';
+    RAISE EXCEPTION 'Alteração sem permissão' USING ERRCODE = '42501';
   END IF;
   RETURN NEW;
 END;

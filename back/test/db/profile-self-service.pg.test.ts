@@ -40,9 +40,11 @@ describe.skipIf(!pgDsn)('profile self-service: own name, phone and theme only (m
             .resolves.toEqual({ success: true });
         await expect(service.setThemePreference(seller, 'dark')).resolves.toEqual({ success: true });
         expect(await service.getThemePreference(seller)).toBe('dark');
-        const events = await actorDb.withActor(seller, listAuditEvents);
-        expect(events.filter((event) => event.action === 'profile.self_updated')).toHaveLength(1);
-        expect(events.filter((event) => event.action === 'profile.theme_changed')).toHaveLength(1);
+        // audit_events_admin_read: só Admin lê a trilha. A escrita é do vendedor, na mesma transação.
+        const events = await actorDb.withActor(admin, listAuditEvents);
+        const ownEvents = events.filter((event) => event.entity_id === seller.userId);
+        expect(ownEvents.filter((event) => event.action === 'profile.self_updated')).toHaveLength(1);
+        expect(ownEvents.filter((event) => event.action === 'profile.theme_changed')).toHaveLength(1);
     });
 
     it.each([
