@@ -4,7 +4,7 @@ import React, { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import {
     X, Save, Package, DollarSign, FileText, Building2,
-    Edit2, CheckSquare, Copy, LayoutDashboard,
+    Edit2, Copy, LayoutDashboard,
 } from 'lucide-react';
 import { Dialog, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { DetailDialogContent, DetailDialogHeader, DetailDialogActions } from '@/components/layout/DetailDialogComposition';
@@ -74,7 +74,6 @@ export function ViewDealModal({
         deal, setDeal, activeTab, setActiveTab, isEditing, setIsEditing,
         isLoading, isProductsLoading, setIsProductsLoading, accounts, allContacts,
         formData, setFormData, proposalsRefreshKey,
-        setShowHandoverModal,
         setFocusedProposal, setShowViewProposalModal,
         handleAccountChange, handleSave, handleDuplicate, handleStageChange,
     } = controller;
@@ -381,12 +380,6 @@ export function ViewDealModal({
                                     Proposta
                                 </button>
                             </div>
-                            {deal.stage === 'won' && (
-                                <button onClick={() => setShowHandoverModal(true)} className="w-full py-3 bg-success-subtle hover:bg-success-subtle text-success-readable rounded-[var(--radius-panel)] font-bold text-metadata-ui transition-colors flex items-center justify-center gap-2 border border-success/30">
-                                    <CheckSquare className="h-4 w-4" />
-                                    Iniciar Handover Técnico
-                                </button>
-                            )}
                         </div>
                     </aside>
                 </div>

@@ -5,7 +5,6 @@ import type { Account } from '@crm/back/contracts/account';
 import type { Contact } from '@crm/back/contracts/contact';
 import type { Product } from '@crm/back/contracts/product';
 import type { EntityDocument } from '@crm/back/contracts/document';
-import type { Handover } from '@crm/back/contracts/handover';
 
 const ENDPOINT = '/api/crm/pipeline';
 
@@ -131,23 +130,6 @@ export async function deleteDealDocument(
         'deleteDealDocument',
         [documentId],
     );
-}
-
-// Handover
-
-export async function getHandover(dealId: string): Promise<Handover | null> {
-    return callDomainApi<Handover | null>(ENDPOINT, 'getHandover', [dealId]);
-}
-
-export async function createHandover(handover: Partial<Handover>): Promise<Handover> {
-    return callDomainApi<Handover>(ENDPOINT, 'createHandover', [handover]);
-}
-
-export async function updateHandover(
-    id: string,
-    updates: Partial<Handover>,
-): Promise<Handover> {
-    return callDomainApi<Handover>(ENDPOINT, 'updateHandover', [id, updates]);
 }
 
 // Proposal Editor

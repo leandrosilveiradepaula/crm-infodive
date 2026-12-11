@@ -83,7 +83,6 @@ export function useDealModalController({
 
     const [showLostModal, setShowLostModal] = useState(false);
     const [showWonWizard, setShowWonWizard] = useState(false);
-    const [showHandoverModal, setShowHandoverModal] = useState(false);
     const [focusedProposal, setFocusedProposal] = useState<Proposal | null>(null);
     const [showViewProposalModal, setShowViewProposalModal] = useState(false);
     const [proposalsRefreshKey, setProposalsRefreshKey] = useState(0);
@@ -306,7 +305,6 @@ export function useDealModalController({
         formData, setFormData, proposalsRefreshKey,
         showLostModal, setShowLostModal,
         showWonWizard, setShowWonWizard,
-        showHandoverModal, setShowHandoverModal,
         focusedProposal, setFocusedProposal,
         showViewProposalModal, setShowViewProposalModal,
         handleAccountChange, handleSave, handleDuplicate,

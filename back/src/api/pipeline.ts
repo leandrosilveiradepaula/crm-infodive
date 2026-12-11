@@ -15,11 +15,9 @@ import { AccountService } from '../services/AccountService';
 import { ContactService } from '../services/ContactService';
 import { createProductService } from '../services/ProductService';
 import { DocumentService } from '../services/DocumentService';
-import { HandoverService } from '../services/HandoverService';
 import type { DocumentCategory } from '../contracts/document';
 import type { DealProduct } from '../contracts/deal';
 import type { Contact } from '../contracts/contact';
-import type { Handover } from '../contracts/handover';
 
 export async function getAccountContacts(accountId?: string | null): Promise<Contact[]> {
     const { userId, organizationId } = await requireSessionContext();
@@ -117,23 +115,6 @@ export async function deleteDealDocument(documentId: string) {
     return await DocumentService.deleteDocument(userId, organizationId, documentId);
 }
 
-// Handover
-
-export async function getHandover(dealId: string) {
-    const { userId, organizationId } = await requireSessionContext();
-    return await HandoverService.getHandover(userId, dealId, organizationId);
-}
-
-export async function createHandover(handover: Partial<Handover>) {
-    const { userId, organizationId } = await requireSessionContext();
-    return await HandoverService.createHandover(userId, organizationId, handover);
-}
-
-export async function updateHandover(id: string, updates: Partial<Handover>) {
-    const { userId, organizationId } = await requireSessionContext();
-    return await HandoverService.updateHandover(userId, id, organizationId, updates);
-}
-
 export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; service?: ReturnType<typeof createOpportunitiesService>; evidence?: ReturnType<typeof createClosingEvidenceService>; runWithActor?: typeof withActor } = {}) {
     const requestActor = deps.requestActor ?? requireRequestActor;
     const service = deps.service ?? createOpportunitiesService();
@@ -187,9 +168,6 @@ export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; s
     uploadDealDocument,
     getDealDocumentSignedUrl,
     deleteDealDocument,
-    getHandover,
-    createHandover,
-    updateHandover,
     }, { withActor: deps.runWithActor });
 }
 export const handlePipelineApi = createPipelineApi();

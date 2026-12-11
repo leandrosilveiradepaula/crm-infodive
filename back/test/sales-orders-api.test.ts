@@ -8,6 +8,8 @@ const repository = vi.hoisted(() => ({
     listOrders: vi.fn(), lockOrder: vi.fn(), updateOrderStatus: vi.fn(), insertManualOrder: vi.fn(), deleteOrder: vi.fn(),
 }));
 vi.mock('../src/repositories/sales-orders-repository', () => repository);
+const findDeliveryChecklist = vi.hoisted(() => vi.fn());
+vi.mock('../src/repositories/delivery-checklists-repository', () => ({ findDeliveryChecklist }));
 
 const commissionData = vi.hoisted(() => ({ listOrderCommissionItems: vi.fn(), listCommissionRules: vi.fn() }));
 vi.mock('../src/repositories/commission-items-repository', () => ({
@@ -177,6 +179,13 @@ describe('Draft Order deletion', () => {
         repository.lockOrder.mockResolvedValue(stored());
         repository.deleteOrder.mockResolvedValue(true);
         expect((await remove()).body).toEqual({ ok: true, data: { id: orderId } });
+    });
+
+    it('keeps a draft with a delivery checklist', async () => {
+        repository.lockOrder.mockResolvedValue(stored());
+        findDeliveryChecklist.mockResolvedValueOnce({ id: 'linked-checklist' });
+        expect(await remove()).toMatchObject({ status: 409, body: { error: { code: 'CRM_CONFLICT' } } });
+        expect(repository.deleteOrder).not.toHaveBeenCalled();
     });
 
     it.each([

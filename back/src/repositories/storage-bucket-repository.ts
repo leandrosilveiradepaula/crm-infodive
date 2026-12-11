@@ -53,6 +53,10 @@ export interface StorageObjectReader {
     getObject(params: { organizationId: string; objectKey: string }): Promise<Buffer | null>;
 }
 
+export interface StorageObjectWriter {
+    putObject(params: Omit<PresignedUploadRequest, 'sizeBytes'> & { bytes: Buffer }): Promise<void>;
+}
+
 export interface StorageBucketPort {
     createPresignedUploadUrl(params: PresignedUploadRequest): Promise<PresignedUploadResult>;
     createPresignedDownloadUrl(params: PresignedDownloadRequest): Promise<PresignedDownloadResult>;
@@ -92,7 +96,7 @@ function formatAttachmentDisposition(fileName: string): string {
  */
 export function createS3StorageBucketRepository(options?: {
     env?: StorageEnv | Record<string, string | undefined>;
-}): StorageBucketPort & StorageObjectReader & { readonly bucket: string; close(): void } {
+}): StorageBucketPort & StorageObjectReader & StorageObjectWriter & { readonly bucket: string; close(): void } {
     const config: StorageEnv =
         options?.env && 'S3_FORCE_PATH_STYLE' in options.env && typeof options.env.S3_FORCE_PATH_STYLE === 'boolean'
             ? (options.env as StorageEnv)
@@ -200,9 +204,18 @@ export function createS3StorageBucketRepository(options?: {
         }
     }
 
+    async function putObject(params: Parameters<StorageObjectWriter['putObject']>[0]): Promise<void> {
+        assertSafeScopedKey(params.objectKey, params.organizationId);
+        await client.send(new PutObjectCommand({
+            Bucket: config.S3_BUCKET, Key: params.objectKey, Body: params.bytes,
+            ContentType: params.contentType, ContentLength: params.bytes.length,
+        }));
+    }
+
     return {
         bucket: config.S3_BUCKET,
         getObject,
+        putObject,
         createPresignedUploadUrl,
         createPresignedDownloadUrl,
         headObject,

@@ -29,6 +29,7 @@ import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
 import { InvoiceUploadModal } from '@/components/sales/InvoiceUploadModal';
 import { IngramOrderDialog } from '@/components/sales/IngramOrderDialog';
 import { OrderExpandedDetails } from '@/components/sales/OrderExpandedDetails';
+import type { DeliveryPermissions } from '@/components/sales/DeliveryChecklistSection';
 
 interface StatusVisualConfig {
     label: string;
@@ -71,6 +72,7 @@ interface OrdersTabProps {
     canEdit: boolean;
     onStatusUpdate: (order: OrderRecord, status: OrderStatus) => Promise<void>;
     canEditInstallments: boolean;
+    deliveryPermissions?: DeliveryPermissions;
     onReload: () => Promise<void>;
     initialFilter?: string | null;
 }
@@ -80,6 +82,7 @@ export function OrdersTab({
     canEdit,
     onStatusUpdate,
     canEditInstallments,
+    deliveryPermissions,
     onReload,
     initialFilter,
 }: OrdersTabProps) {
@@ -288,6 +291,7 @@ export function OrdersTab({
                                             <OrderExpandedDetails
                                                 order={order}
                                                 canEdit={canEditInstallments}
+                                                deliveryPermissions={deliveryPermissions}
                                                 onReload={onReload}
                                             />
                                         )}

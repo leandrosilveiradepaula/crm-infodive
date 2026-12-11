@@ -4,7 +4,7 @@ export const operationalNames = [
     'health.readiness', 'mail.sync.read', 'mail.sync.contacts', 'mail.send',
     'mail.disconnect', 'mail.message', 'mail.page',
     'sales.alerts.read',
-    'proposal.draft.save', 'proposal.export', 'delivery.acceptance_term', 'contract.pdf.read',
+    'proposal.draft.save', 'proposal.export', 'contract.pdf.read',
 ] as const;
 export type OperationalName = typeof operationalNames[number];
 

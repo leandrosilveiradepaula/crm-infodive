@@ -90,7 +90,6 @@ export const fullyMigratedModules = Object.freeze([
   'front/src/components/email/EmailList.tsx',
   'front/src/components/email/EmailSidebar.tsx',
   'front/src/components/layout/CommandBar.tsx',
-  'front/src/components/handover/TechnicalHandoverModal.tsx',
   'front/src/components/charts/ConversionFunnel.tsx',
   'front/src/components/charts/LossReasonChart.tsx',
   'front/src/components/activities/ActivityRemindersPanel.tsx',
