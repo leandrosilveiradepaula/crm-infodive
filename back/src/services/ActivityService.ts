@@ -139,6 +139,10 @@ export function createActivityService(deps: { runWithActor?: typeof withActor; n
                 const nextAccount = accountId === undefined ? previous.account_id : accountId;
                 if (previous.source === "personal_reminder") {
                     requireActorPermission(actor, "activities:personal_reminder", { organizationId: actor.organizationId, ownerId: previous.owner_id });
+                    if (previous.status === "completed") throw new CrmApiError("CRM_VALIDATION", "Lembrete concluído não pode ser editado.");
+                    if (activity.status !== undefined && activity.status !== "completed") {
+                        throw new CrmApiError("CRM_VALIDATION", "Lembrete só pode ser concluído.");
+                    }
                     validatePersonalReminder(activity.type ?? previous.type, dueDate === undefined ? previous.due_date : dueDate, nextDeal, nextAccount);
                 } else if (nextAccount) throw new CrmApiError("CRM_VALIDATION");
                 if (nextLead !== previous.lead_id || nextDeal !== previous.deal_id || nextAccount !== previous.account_id) {
