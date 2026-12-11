@@ -141,7 +141,8 @@ describe.skipIf(!pgDsn)('proposals: versions, numbering, ownership and the froze
             catch (error) { result = String(error).slice(0, 80); }
             return { seen, deal, org, prof, result };
         });
-        throw new Error('DIAG ' + JSON.stringify(info));
+        const pol = await fixtures.query("select polcmd, pg_get_expr(polwithcheck, polrelid) as wc from pg_policy where polrelid='public.deals'::regclass and polname='deals_commercial_update'");
+        throw new Error('DIAG2 ' + pol.rows[0].wc.replace(/\s+/g, ' ') + JSON.stringify(info).length);
         await expect(accounts.transfer(seller, change)).resolves.toMatchObject({
             responsible_seller_id: otherSeller.userId, revision: account.revision + 1,
         });
