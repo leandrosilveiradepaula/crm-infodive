@@ -80,8 +80,6 @@ export const winOpportunitySchema = z.strictObject({
     billing_type: billingTypeSchema,
     /** Optional so the server can answer everything that is missing at once. */
     evidence_file_id: z.uuid().optional(),
-    /** A Proposal the client signed by the public link, instead of a file. */
-    evidence_proposal_id: z.uuid().optional(),
 });
 export type WinOpportunityInput = z.infer<typeof winOpportunitySchema>;
 export const winOpportunityArgsSchema = z.tuple([z.uuid(), winOpportunitySchema]);

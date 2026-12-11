@@ -43,12 +43,6 @@ describe('front middleware Better Auth session cookie protection (Story 4.2)', (
         '/api/auth/callback/microsoft',
         '/api/auth/error',
         '/api/auth/logout',
-        '/api/proposals/public/abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLM-_12/signature',
-        '/proposals/public/abcdef1234567890',
-        '/proposals/public/abcdef1234567890abcdef1234567890',
-        '/portal/abcdef1234567890abcdef1234567890',
-        '/api/proposals/public/abcdef1234567890',
-        '/api/proposals/public/ABCDEF1234567890ABCDEF1234567890',
     ])('allows public route %s through without a session cookie', async (pathname) => {
         const response = await middleware(buildRequest(pathname));
 
@@ -59,11 +53,9 @@ describe('front middleware Better Auth session cookie protection (Story 4.2)', (
     });
 
     it.each([
-        '/proposals/public/short123',
-        '/proposals/public/zzzzzzzzzzzzzzzz',
-        '/portal/abcdef1234567890',
-        '/portal/zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz',
-    ])('does not treat malformed public-like page path %s as public', async (pathname) => {
+        '/proposals/public/abcdef1234567890abcdef1234567890',
+        '/portal/abcdef1234567890abcdef1234567890',
+    ])('no longer opens the retired Proposal link path %s (13.1)', async (pathname) => {
         const response = await middleware(buildRequest(pathname));
 
         expect(response.status).toBe(307);
@@ -76,7 +68,7 @@ describe('front middleware Better Auth session cookie protection (Story 4.2)', (
         '/api/crm/audit',
         '/api/customers/import',
         '/api/proposals/public/short',
-        '/api/proposals/public/not-a-hex-token-00',
+        '/api/proposals/public/abcdef1234567890',
     ])('returns 401 CRM_UNAUTHENTICATED for unauthenticated API request %s', async (pathname) => {
         const response = await middleware(buildRequest(pathname));
 

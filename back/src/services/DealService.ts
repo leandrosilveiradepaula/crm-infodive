@@ -16,7 +16,6 @@ import { prepareQuoteItem } from '../domain/quote-item-import';
 import { findCatalogProductsBySku } from '../repositories/catalog-repository';
 import * as itemRepository from '../repositories/opportunity-items-repository';
 import { buildClosingOrders, missingClosingRequirements } from '../domain/opportunity-closing';
-import { findProposal } from '../repositories/proposals-repository';
 import { insertClosingOrder } from '../repositories/sales-orders-repository';
 import { findStoredFileById } from '../repositories/stored-files-repository';
 import { createOpportunitySchema, loseOpportunitySchema, opportunityPeriodSchema, updateOpportunitySchema, winOpportunitySchema, type WonOpportunity, type OpportunityRecord, type OpportunitySnapshot, type OpportunityStage } from '../contracts/opportunity';
@@ -282,8 +281,7 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
             if (!permissionScope(actor.role, 'deals:close')) throw new CrmApiError('CRM_FORBIDDEN');
             const parsed = winOpportunitySchema.safeParse(input);
             if (!parsed.success) throw new CrmApiError('CRM_VALIDATION', 'Informe o Tipo de faturamento.');
-            const { revision, billing_type: billingType, evidence_file_id: evidenceFileId, evidence_proposal_id: evidenceProposalId } = parsed.data;
-            if (evidenceFileId && evidenceProposalId) throw new CrmApiError('CRM_VALIDATION', 'Informe só uma Evidência de fechamento.');
+            const { revision, billing_type: billingType, evidence_file_id: evidenceFileId } = parsed.data;
             const previous = await opportunityRepository.lockOpportunity(tx, id);
             if (!previous) throw new CrmApiError('CRM_NOT_FOUND');
             requireActorPermission(actor, 'deals:close', { organizationId: previous.organization_id, ownerId: previous.owner_id });
@@ -292,15 +290,12 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
 
             const items = await itemRepository.listItems(tx, id);
             const evidence = evidenceFileId ? await findStoredFileById(tx, evidenceFileId) : null;
-            // Read under the actor's RLS, so it is of the same Organization.
-            const signedProposal = evidenceProposalId ? await findProposal(tx, evidenceProposalId) ?? null : null;
-            const missing = missingClosingRequirements(id, evidence, items.length, signedProposal);
+            const missing = missingClosingRequirements(id, evidence, items.length);
             if (missing.length) throw new CrmApiError('CRM_VALIDATION', 'Para ganhar a Oportunidade falta: ' + missing.join('; ') + '.');
             const closingOrders = buildClosingOrders(items, billingType);
 
             // The Opportunity turns won first: the database only accepts closing Orders of a won one.
-            const closingEvidence = evidence ? { fileId: evidence.id } : { proposalId: signedProposal!.id };
-            const row = await opportunityRepository.markOpportunityWon(tx, previous, { billingType, evidence: closingEvidence }, now());
+            const row = await opportunityRepository.markOpportunityWon(tx, previous, { billingType, evidenceFileId: evidence!.id }, now());
             if (!row) throw new CrmApiError('CRM_CONFLICT');
             const orders: WonOpportunity['orders'] = [];
             for (const order of closingOrders) orders.push(await insertClosingOrder(tx, id, order));

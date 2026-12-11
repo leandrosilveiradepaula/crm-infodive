@@ -245,7 +245,7 @@ describe.skipIf(!pgDsn)('transactional audit (PostgreSQL 18.7, Story 3.4)', () =
         expect(catalog.rows).toEqual([{ owner: 'crm_migrator', relrowsecurity: true, relforcerowsecurity: true }]);
         const functions = await admin.query(`SELECT proname, pg_get_userbyid(proowner) AS owner, proconfig FROM pg_proc
             WHERE prosecdef AND pronamespace = 'public'::regnamespace ORDER BY proname`);
-        expect(functions.rows).toEqual(['read_proposal_link', 'resolve_actor', 'sign_proposal_link']
+        expect(functions.rows).toEqual(['resolve_actor']
             .map(proname => ({ proname, owner: 'crm_migrator', proconfig: ['search_path=""'] })));
         const migrator = database.rolePool('crm_migrator');
         await expect(migrator.query(`INSERT INTO public.audit_events
