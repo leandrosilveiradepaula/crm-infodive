@@ -17,17 +17,15 @@ export function numericToCents(value: string): number {
 }
 /**
  * FR-9 and FR-27: a customer is new until its first purchase, so the system decides. It is new when the Account has no other
- * won Opportunity (a Lead converted into an Account has none). A cancelled sale will not count either, once cancelling exists.
+ * won Opportunity (a Lead converted into an Account has none). The lookup is a database function because the Seller's RLS hides other Sellers' sales. A cancelled sale will not count either, once cancelling exists.
  * `deal` is the Opportunity being classified; its own win never counts against it.
  */
 function isFirstPurchase(accountId: string | null, dealId: string | null) {
-    return sql`NOT EXISTS (SELECT 1 FROM ${opportunities} prior WHERE prior.organization_id = ${org}
-        AND prior.account_id = ${accountId} AND prior.stage = 'won'${dealId ? sql` AND prior.id <> ${dealId}` : sql``})`;
+    return sql`NOT public.account_has_won_sale(${accountId}::uuid, ${dealId}::uuid)`;
 }
 /** A won Opportunity keeps the classification it had when it was won; an open one follows the Account's history. */
 const liveNewClient = sql<boolean>`CASE WHEN ${opportunities.stage} = 'won' THEN ${opportunities.is_new_client}
-    ELSE NOT EXISTS (SELECT 1 FROM ${opportunities} prior WHERE prior.organization_id = ${org}
-        AND prior.account_id = ${opportunities.account_id} AND prior.stage = 'won' AND prior.id <> ${opportunities.id}) END`;
+    ELSE NOT public.account_has_won_sale(${opportunities.account_id}, ${opportunities.id}) END`;
 export async function listOpportunities(tx: ActorTransaction, scope: { ownerId?: string; wonOnly?: boolean }) {
     return tx.select({ ...getTableColumns(opportunities), is_new_client: liveNewClient, owner_name: profiles.name,
         has_items: sql<boolean>`EXISTS (SELECT 1 FROM ${opportunityItems}

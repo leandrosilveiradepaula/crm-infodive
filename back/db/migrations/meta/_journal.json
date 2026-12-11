@@ -281,6 +281,13 @@
       "when": 1797014210757,
       "tag": "0042_opportunity_item_purchased",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797015003489,
+      "tag": "0050_account_has_won_sale",
+      "breakpoints": true
     }
   ]
 }
