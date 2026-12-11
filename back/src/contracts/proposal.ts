@@ -1,3 +1,4 @@
+import type { ProposalSigner } from './proposal-document';
 import type { DealProduct } from './deal';
 import type { ProposalBrand } from './proposal-document';
 import type { EditableTexts, EditorConfig, ObjectiveItem } from './proposal-editor';
@@ -82,6 +83,7 @@ export interface Proposal {
     /** Optimistic lock of the saved Proposal. */
     revision?: number;
     signed_source?: 'manual' | 'public_link' | null;
+    signer?: ProposalSigner | null;
     brand?: ProposalBrand;
 
     // Config

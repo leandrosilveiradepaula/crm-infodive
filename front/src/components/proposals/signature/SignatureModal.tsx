@@ -9,6 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { Loader2, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { signPublicProposal } from '@/api-clients/public-proposal';
 
 interface SignatureModalProps {
     isOpen: boolean;
@@ -48,26 +49,15 @@ export function SignatureModal({ isOpen, onClose, proposalToken, proposalTitle, 
         setLoading(true);
 
         try {
-            const response = await fetch('/api/proposals/sign', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    token: proposalToken,
-                    signatureData,
-                    signatureType: signatureMode,
-                    signerName,
-                    signerEmail,
-                    signerCompany,
-                    signerTitle,
-                    agreedToTerms,
-                }),
+            await signPublicProposal(proposalToken, {
+                signature_image: signatureData,
+                signature_type: signatureMode,
+                signer_name: signerName,
+                signer_email: signerEmail,
+                signer_company: signerCompany,
+                signer_title: signerTitle,
+                agreed_to_terms: true,
             });
-
-            const result = await response.json();
-
-            if (!response.ok || result.success !== true || !result.signatureId || !result.certificateHash) {
-                throw new Error(result.error || 'Erro ao assinar proposta');
-            }
 
             setStep('success');
             toast.success('Proposta assinada com sucesso!');
@@ -226,7 +216,7 @@ export function SignatureModal({ isOpen, onClose, proposalToken, proposalTitle, 
                             Sua assinatura foi registrada com sucesso.
                         </p>
                         <p className="text-body-ui text-muted-foreground">
-                            Um certificado digital foi gerado e pode ser validado a qualquer momento.
+                            O aceite ficou registrado com a data e a identificação deste documento.
                         </p>
                     </div>
                 )}

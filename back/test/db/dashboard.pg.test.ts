@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { createDashboardExportApi } from '../../src/api/dashboard-export';
+import { parsePriceListCsv } from '../../src/contracts/price-list-import';
 import { createActorDatabase, type Actor } from '../../src/db/actor';
 import { createDashboardService } from '../../src/services/DashboardService';
 import { pgDsn, useFoundationDatabase } from './pg-harness';
@@ -79,5 +81,32 @@ describe.skipIf(!pgDsn)('unified dashboard with tenant and owner RLS', () => {
         expect(installments.operations).toEqual({
             orders: [], installments: [{ status: 'pending', currency: 'BRL', total_cents: 3033, count: 2 }],
         });
+    });
+
+    it('exports each role’s records with the same tenant, owner, and period filters as the dashboard', async () => {
+        async function csv(actor: Actor, quarters: string[]) {
+            const api = createDashboardExportApi({ requestActor: async () => actor, service });
+            const response = await api(new Request('http://localhost/api/crm/dashboard/export', {
+                method: 'POST', body: JSON.stringify({ quarters }),
+            }));
+            expect(response.status).toBe(200);
+            return parsePriceListCsv(await response.text(), ';').slice(1);
+        }
+
+        const team = await csv(admin, period.quarters);
+        const own = await csv(seller, period.quarters);
+        const operational = await csv(operations, period.quarters);
+        const operationalNext = await csv(operations, ['2027-Q2']);
+        expect(team.filter(([kind]) => kind === 'Oportunidade').map((row) => row[5]).sort())
+            .toEqual(['Vendedor A', 'Vendedor B']);
+        expect(own.filter(([kind]) => kind === 'Oportunidade').map((row) => row[5])).toEqual(['Vendedor A']);
+        expect(own.filter(([kind]) => kind === 'Tarefa').map((row) => row[3])).toEqual(['Tarefa 10.11']);
+        expect(own.filter(([kind]) => kind === 'Pedido').map((row) => row[9])).toEqual(['10,11']);
+        expect(operational.map((row) => [row[0], row[7], row[9]]).sort()).toEqual([
+            ['Pedido', '2027-03-31', '10,11'], ['Pedido', '2027-03-31', '20,22'],
+        ]);
+        expect(operationalNext.map((row) => [row[0], row[7], row[9]]).sort()).toEqual([
+            ['Parcela', '2027-04-01', '10,11'], ['Parcela', '2027-04-01', '20,22'],
+        ]);
     });
 });

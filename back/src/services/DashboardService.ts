@@ -2,6 +2,7 @@ import { CrmApiError } from "../contracts/api-rpc";
 import type { DashboardPeriod, DashboardWorkspace } from "../contracts/dashboard";
 import { ActorUnavailableError, withActor, type Actor } from "../db/actor";
 import { summarizeDashboardCommercial, summarizeDashboardOperations } from "../domain/dashboard";
+import { renderDashboardCsv } from "../domain/dashboard-csv";
 import { businessQuarter, matchesOpportunityPeriod, opportunityQuarter } from "../domain/opportunity";
 import { permissionScope } from "../domain/permission-matrix";
 import { createAdminClient } from "../lib/supabase/admin";
@@ -51,6 +52,9 @@ export function createDashboardService(deps: {
     }
 
     return {
+        async exportCsv(actor: Actor, period: DashboardPeriod) {
+            return renderDashboardCsv(await readRows(actor, period, "reports:export"));
+        },
         async workspace(actor: Actor, period: DashboardPeriod): Promise<DashboardWorkspace> {
             const { quarters, commercial, orders, installments } = await readRows(actor, period, "dashboard:read");
             return {

@@ -41,3 +41,6 @@ export {
     publicLinkReadsOpportunity, publicLinkReadsLogo, publicLinkAuditsView, publicLinkReadsCounter,
     publicLinkCreatesCounter, publicLinkIncrementsCounter,
 } from './proposal-links';
+export {
+    proposalSignatures, publicLinkReadsSignature, publicLinkCreatesSignature, publicLinkSignsProposal, publicLinkAuditsSignature,
+} from './proposal-signatures';

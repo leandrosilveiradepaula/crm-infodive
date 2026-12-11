@@ -16,7 +16,7 @@ export function proposalDetail(): ProposalDetail {
     const content = proposalContent();
     return {
         id: '22222222-2222-4222-8222-222222222222', deal_id: '33333333-3333-4333-8333-333333333333', number: 'PROP-2026-0001',
-        status: 'draft', allow_signature: false, signed_source: null, current_version: 1, revision: 1,
+        status: 'draft', allow_signature: false, signed_source: null, signer: null, current_version: 1, revision: 1,
         title: content.editableTexts.proposalTitle, customer_name: 'Synthetic company', total_cents: 250_000, currency: 'BRL',
         sent_at: null, signed_at: null, created_at: created, updated_at: created,
         versions: [{ version: 1, title: content.editableTexts.proposalTitle, total_cents: 250_000, currency: 'BRL', created_at: created }],

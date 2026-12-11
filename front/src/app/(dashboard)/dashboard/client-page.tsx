@@ -2,11 +2,13 @@
 
 import { useState, type ReactNode } from 'react';
 import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-pangea/dnd';
-import { Activity, CircleDollarSign, GripHorizontal, RotateCcw, Settings, TrendingUp, X } from 'lucide-react';
+import { Activity, CircleDollarSign, Download, GripHorizontal, RotateCcw, Settings, TrendingUp, X } from 'lucide-react';
+import { toast } from 'sonner';
 import { monthLabel } from '@crm/back/contracts/analytics';
 import type { DashboardAmount, DashboardStatusTotal, DashboardWorkspace } from '@crm/back/contracts/dashboard';
 import { OPPORTUNITY_LOSS_REASONS } from '@crm/back/contracts/opportunity';
 import { ORDER_STATUS_LABELS } from '@crm/back/contracts/order';
+import { exportDashboardCsv } from '@/api-clients/dashboard';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatsGrid } from '@/components/layout/StatsGrid';
 import { WorkspaceFrame, WorkspaceGrid, WorkspacePanel, WorkspacePanelHeader, type WorkspaceSpan } from '@/components/layout/WorkspaceComposition';
@@ -130,6 +132,18 @@ export function DashboardWorkspaceView({ workspace, selectedQuarter }: { workspa
     const layout = dashboardWidgets(workspace);
     const [widgets, setWidgets] = useState(() => layout.map(({ id, isVisible }) => ({ id, isVisible })));
     const [showConfig, setShowConfig] = useState(false);
+    const [exporting, setExporting] = useState(false);
+
+    async function onExport() {
+        setExporting(true);
+        try {
+            await exportDashboardCsv({ quarters: selectedQuarter ? [selectedQuarter] : [] });
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Não foi possível exportar o CSV.');
+        } finally {
+            setExporting(false);
+        }
+    }
 
     function onDragEnd({ source, destination, draggableId }: DropResult) {
         if (destination) setWidgets((current) => reorderVisibleDashboardWidgets(current, source.index, destination.index, draggableId));
@@ -150,6 +164,9 @@ export function DashboardWorkspaceView({ workspace, selectedQuarter }: { workspa
                 </NativeSelect>
                 <Button type="submit" variant="outline" size="sm">Aplicar</Button>
             </form>
+            <Button type="button" variant="outline" size="sm" disabled={exporting} onClick={onExport}>
+                <Download aria-hidden="true" />{exporting ? 'Exportando…' : 'Exportar CSV'}
+            </Button>
             <Button type="button" variant="outline" size="sm" data-slot="dashboard-layout-toggle"
                 aria-label={showConfig ? 'Concluir personalização do dashboard' : 'Personalizar dashboard'}
                 aria-expanded={showConfig} aria-controls={showConfig ? 'dashboard-layout-options' : undefined}

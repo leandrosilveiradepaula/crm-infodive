@@ -43,7 +43,7 @@ describe('front middleware Better Auth session cookie protection (Story 4.2)', (
         '/api/auth/callback/microsoft',
         '/api/auth/error',
         '/api/auth/logout',
-        '/api/proposals/sign',
+        '/api/proposals/public/abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLM-_12/signature',
         '/proposals/public/abcdef1234567890',
         '/proposals/public/abcdef1234567890abcdef1234567890',
         '/portal/abcdef1234567890abcdef1234567890',

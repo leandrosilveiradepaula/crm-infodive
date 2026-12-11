@@ -42,6 +42,7 @@ export function toProposalView(proposal: ProposalSummary | ProposalDetail): Prop
         subtotal: total, discount: 0, total,
         company_name: proposal.customer_name, customerName: proposal.customer_name,
         allow_signature: proposal.allow_signature, signed_source: proposal.signed_source,
+        signer: 'signer' in proposal ? proposal.signer : undefined,
         revision: proposal.revision, brand: document?.brand,
         createdAt: proposal.created_at, updatedAt: proposal.updated_at,
         sentAt: proposal.sent_at ?? undefined, signedAt: proposal.signed_at ?? undefined,

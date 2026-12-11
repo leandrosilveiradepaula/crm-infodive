@@ -177,8 +177,9 @@ describe.skipIf(!pgDsn)('public proposal link as crm_public (Story 7.3)', () => 
             await expect(publicPool.query(`SELECT * FROM public.${table}`)).rejects.toMatchObject({ code: '42501' });
         }
         const grants = (await fixtures.query(`SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-            WHERE n.nspname = 'public' AND has_function_privilege('crm_public', p.oid, 'EXECUTE')`)).rows;
-        expect(grants).toEqual([{ proname: 'read_proposal_link' }]);
+            WHERE n.nspname = 'public' AND has_function_privilege('crm_public', p.oid, 'EXECUTE')
+            ORDER BY p.proname`)).rows;
+        expect(grants).toEqual([{ proname: 'read_proposal_link' }, { proname: 'sign_proposal_link' }]);
         for (const role of ['crm_app', 'crm_ops', 'crm_backup'] as const) {
             await expect(database.rolePool(role).query(`SELECT public.read_proposal_link($1)`, ['A'.repeat(43)]))
                 .rejects.toMatchObject({ code: '42501' });

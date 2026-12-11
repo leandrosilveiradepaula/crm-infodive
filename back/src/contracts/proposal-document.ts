@@ -147,7 +147,18 @@ export interface ProposalVersionSummary {
     created_at: string;
 }
 
+/** Who signed by the public link. Shown only to Users who can read the Proposal. */
+export interface ProposalSigner {
+    name: string;
+    email: string;
+    company: string | null;
+    title: string | null;
+    signed_at: string;
+}
+
 export interface ProposalDetail extends ProposalSummary {
+    /** Set when the client signed by the public link. */
+    signer: ProposalSigner | null;
     document: ProposalDocument;
     versions: ProposalVersionSummary[];
 }

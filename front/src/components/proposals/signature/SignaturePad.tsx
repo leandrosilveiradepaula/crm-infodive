@@ -3,6 +3,8 @@
 import { useRef, useState } from 'react';
 import SignatureCanvas from 'react-signature-canvas';
 import { Pencil, Type, Upload, RotateCcw } from 'lucide-react';
+import { toast } from 'sonner';
+import { SIGNATURE_IMAGE_MAX_BYTES, SIGNATURE_IMAGE_TYPES } from '@crm/back/contracts/proposal-signature';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -65,7 +67,10 @@ export function SignaturePad({ onSave, onCancel }: SignaturePadProps) {
 
     const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
-        if (file) {
+        if (file && (!(SIGNATURE_IMAGE_TYPES as readonly string[]).includes(file.type) || file.size > SIGNATURE_IMAGE_MAX_BYTES)) {
+            toast.error('Use uma imagem PNG, JPEG ou WEBP de até 500 KB.');
+            e.target.value = '';
+        } else if (file) {
             const reader = new FileReader();
             reader.onload = (event) => {
                 setUploadedImage(event.target?.result as string);
@@ -139,7 +144,7 @@ export function SignaturePad({ onSave, onCancel }: SignaturePadProps) {
                             <label className="cursor-pointer block rounded-[var(--radius-control)] focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background">
                                 <input
                                     type="file"
-                                    accept="image/*"
+                                    accept={SIGNATURE_IMAGE_TYPES.join(',')}
                                     aria-label="Selecionar imagem da assinatura"
                                     onChange={handleFileUpload}
                                     className="sr-only"
@@ -147,7 +152,7 @@ export function SignaturePad({ onSave, onCancel }: SignaturePadProps) {
                                 <div className="text-muted-foreground">
                                     <Upload className="h-12 w-12 mx-auto mb-2" />
                                     <p>Clique para fazer upload da assinatura</p>
-                                    <p className="text-body-ui mt-1">PNG, JPG ou SVG</p>
+                                    <p className="text-body-ui mt-1">PNG, JPG ou WEBP, até 500 KB</p>
                                 </div>
                             </label>
                         )}
