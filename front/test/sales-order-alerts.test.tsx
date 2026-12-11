@@ -22,7 +22,7 @@ const order: OrderRecord = {
 };
 
 function renderOrders(orders: OrderRecord[], canEdit = true, onStatusUpdate = vi.fn()) {
-    render(<OrdersTab orders={orders} canEdit={canEdit} onStatusUpdate={onStatusUpdate} canEditInstallments={canEdit} onReload={vi.fn()} />);
+    render(<OrdersTab orders={orders} canEdit={canEdit} onStatusUpdate={onStatusUpdate} canEditInstallments={canEdit} canPayCommission={false} onReload={vi.fn()} />);
     return onStatusUpdate;
 }
 
@@ -81,10 +81,9 @@ describe('invoice actions of an order', () => {
     });
 });
 
-describe('commissions tab while commission payment is not rebuilt', () => {
-    it('shows status, total and the commission from the back, and offers no payment action', () => {
+describe('commissions tab', () => {
+    it('shows status, total and the commission from the back, and offers no payment action of its own', () => {
         render(<CommissionsTab orders={[order]} />);
-        expect(screen.getByRole('status')).toHaveTextContent('pagamento de comissão está sendo refeito');
         expect(screen.getByText(/379,20/)).toBeInTheDocument();
         expect(screen.getByText('Pendente')).toBeInTheDocument();
         expect(screen.getByText(/123,45/)).toBeInTheDocument();

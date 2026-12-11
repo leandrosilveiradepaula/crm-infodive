@@ -1,9 +1,9 @@
 import { createDomainRpcHandler, declareRpcOperation } from './rpc-handler';
 import { getSalesAlertsArgsSchema } from '../contracts/sales-alerts';
 import {
-    createManualOrderArgsSchema, deleteDraftOrderArgsSchema, listOrdersArgsSchema, registerInstallmentPaymentArgsSchema,
+    createManualOrderArgsSchema, deleteDraftOrderArgsSchema, listOrdersArgsSchema, payCommissionArgsSchema, registerInstallmentPaymentArgsSchema,
     reverseInstallmentPaymentArgsSchema, updateOrderStatusArgsSchema,
-    type InstallmentPayment, type ManualOrderInput, type OrderStatusChange,
+    type CommissionPayment, type InstallmentPayment, type ManualOrderInput, type OrderStatusChange,
 } from '../contracts/order';
 import { CrmApiError } from '../contracts/api-rpc';
 import {
@@ -196,6 +196,14 @@ export function createSalesApi(deps: {
                 service.registerPayment(await requestActor(), tx, id, payment) }),
         reverseInstallmentPayment: declareRpcOperation({ kind: 'write', schema: reverseInstallmentPaymentArgsSchema,
             handler: async (id: string) => service.reversePayment(await requestActor(), id) }),
+        payCommission: declareRpcOperation({ kind: 'write', schema: payCommissionArgsSchema,
+            idempotency: { authorize: async () => {
+                const actor = await requestActor();
+                if (!permissionScope(actor.role, 'commissions:pay')) throw new CrmApiError('CRM_FORBIDDEN');
+                return actor;
+            } },
+            handler: async (tx: ActorTransaction, id: string, payment: CommissionPayment) =>
+                service.payCommission(await requestActor(), tx, id, payment) }),
         convertDealToSalesOrdersAction,
         downloadDistributorOrderAction,
         getSalesOrderDocuments,

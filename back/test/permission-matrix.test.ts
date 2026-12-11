@@ -40,7 +40,12 @@ describe('FR-3 permissions and record scope', () => {
 
     it('only operations pays commissions, only after the customer paid', () => {
         for (const role of ['admin', 'vendedor', 'operacoes'] as const) {
-            expect(canAccessPermission({ ...actor, role }, 'commissions:pay', { ...own, orderStatus: 'cliente_pagou' })).toBe(role === 'operacoes');
+            for (const orderStatus of ['cliente_pagou', 'distribuidor_pagou']) {
+                expect(canAccessPermission({ ...actor, role }, 'commissions:pay', { ...own, orderStatus })).toBe(role === 'operacoes');
+            }
+            for (const orderStatus of ['entregue', 'comissao_paga']) {
+                expect(canAccessPermission({ ...actor, role }, 'commissions:pay', { ...own, orderStatus })).toBe(false);
+            }
             expect(canAccessPermission({ ...actor, role }, 'commissions:pay', { ...own, orderStatus: 'faturado' })).toBe(false);
         }
     });

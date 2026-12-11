@@ -10,6 +10,7 @@ import {
     ChevronRight,
     CreditCard,
     DollarSign,
+    Coins,
     Eye,
     FileCheck,
     FileDown,
@@ -26,6 +27,7 @@ import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { FilterBar } from '@/components/layout/FilterBar';
 import { ThemeInput } from '@/components/ui/theme/ThemeComponents';
 import { PremiumEmptyState } from '@/components/ui/PremiumEmptyState';
+import { CommissionPaymentDialog } from '@/components/sales/CommissionPaymentDialog';
 import { InvoiceUploadModal } from '@/components/sales/InvoiceUploadModal';
 import { IngramOrderDialog } from '@/components/sales/IngramOrderDialog';
 import { OrderExpandedDetails } from '@/components/sales/OrderExpandedDetails';
@@ -71,6 +73,7 @@ interface OrdersTabProps {
     canEdit: boolean;
     onStatusUpdate: (order: OrderRecord, status: OrderStatus) => Promise<void>;
     canEditInstallments: boolean;
+    canPayCommission: boolean;
     onReload: () => Promise<void>;
     initialFilter?: string | null;
 }
@@ -80,6 +83,7 @@ export function OrdersTab({
     canEdit,
     onStatusUpdate,
     canEditInstallments,
+    canPayCommission,
     onReload,
     initialFilter,
 }: OrdersTabProps) {
@@ -89,6 +93,7 @@ export function OrdersTab({
     const [searchTerm, setSearchTerm] = useState('');
     const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
     const [uploadOrderId, setUploadOrderId] = useState<string | null>(null);
+    const [payingOrderId, setPayingOrderId] = useState<string | null>(null);
     const [ingramOrderId, setIngramOrderId] = useState<string | null>(null);
 
     const filteredOrders = orders.filter((order) => {
@@ -269,6 +274,11 @@ export function OrdersTab({
                                                             icon: FileCheck,
                                                             onAction: () => setUploadOrderId(order.id),
                                                         },
+                                                        canPayCommission && (order.status === 'cliente_pagou' || order.status === 'distribuidor_pagou') && order.commission_cents !== null && {
+                                                            label: 'Marcar comissão como paga',
+                                                            icon: Coins,
+                                                            onAction: () => setPayingOrderId(order.id),
+                                                        },
                                                         ...(canEdit
                                                             ? [
                                                                   ...order.next_statuses.map((statusOption, index) => ({
@@ -322,6 +332,12 @@ export function OrdersTab({
                     </tbody>
                 </table>
             </div>
+
+            <CommissionPaymentDialog
+                order={orders.find((order) => order.id === payingOrderId) ?? null}
+                onClose={() => setPayingOrderId(null)}
+                onSuccess={onReload}
+            />
 
             <InvoiceUploadModal
                 order={orders.find((order) => order.id === uploadOrderId) ?? null}

@@ -23,11 +23,6 @@ export function CommissionsTab({ orders }: CommissionsTabProps) {
 
     return (
         <div className="space-y-6">
-            <p role="status" className="rounded-[var(--radius-panel)] border border-border bg-warning-subtle p-4 text-body-ui text-warning-readable">
-                O pagamento de comissão está sendo refeito e volta em uma próxima atualização.
-                A lista mostra a situação, o total e a comissão de cada Pedido.
-            </p>
-
             <FilterBar>
                 <div className="relative flex-1 max-w-md group">
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
