@@ -33,12 +33,13 @@ export function ProfileSettings() {
             return;
         }
         setSaving(true);
-        const result = await updateMyProfile({ full_name: fullName.trim(), phone: phone.trim() });
-        setSaving(false);
-        if (result.success) {
+        try {
+            await updateMyProfile({ full_name: fullName.trim(), phone: phone.trim() });
             toast.success('Perfil atualizado com sucesso!');
-        } else {
-            toast.error('Erro ao salvar: ' + result.error);
+        } catch (error) {
+            toast.error('Erro ao salvar: ' + (error instanceof Error ? error.message : 'tente novamente.'));
+        } finally {
+            setSaving(false);
         }
     };
 
