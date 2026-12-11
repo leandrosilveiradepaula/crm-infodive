@@ -4,7 +4,7 @@ import type { SalesAlert } from '../contracts/sales-alerts';
 import { ActorUnavailableError, withActor, type Actor, type ActorTransaction } from '../db/actor';
 import type { SalesOrderRow } from '../db/schema';
 import { installmentStatus } from '../domain/installment';
-import { canCreateManualOrder, canTransitionOrder, isDraftOrder, nextOrderStatuses, provesCustomerPaid, totalOrderItems } from '../domain/order';
+import { canCreateManualOrder, canTransitionOrder, isDraftOrder, nextOrderStatuses, orderStepRefusal, provesCustomerPaid, totalOrderItems } from '../domain/order';
 import { permissionScope } from '../domain/permission-matrix';
 import { calculateSalesAlerts } from '../domain/sales-alerts';
 import { hasDatabaseErrorCode } from '../lib/database-error';
@@ -137,10 +137,7 @@ export function createOrdersService(deps: { runWithActor?: typeof withActor; now
                 if (order.status === status) {
                     throw new CrmApiError('CRM_CONFLICT', `O Pedido já está em "${ORDER_STATUS_LABELS[status]}".`);
                 }
-                if (!canTransitionOrder(order.status, status)) {
-                    throw new CrmApiError('CRM_CONFLICT',
-                        `O Pedido só avança: não é possível mudar de "${ORDER_STATUS_LABELS[order.status]}" para "${ORDER_STATUS_LABELS[status]}".`);
-                }
+                if (!canTransitionOrder(order.status, status)) throw new CrmApiError('CRM_CONFLICT', orderStepRefusal(order.status));
                 if (!await orderRepository.updateOrderStatus(tx, order, status, now())) throw new CrmApiError('CRM_CONFLICT');
                 return read(tx, id);
             });

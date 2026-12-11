@@ -60,7 +60,7 @@ describe('Order list', () => {
         const result = await call('operacoes', 'getSalesOrders');
         expect(result.status).toBe(200);
         expect(result.body.data).toMatchObject([{ id: orderId, total_cents: 10_000, currency: 'BRL', revision: 1,
-            next_statuses: ['nf_emitida', 'entregue', 'cliente_pagou', 'distribuidor_pagou'],
+            next_statuses: ['nf_emitida'],
             alerts: [{ type: 'faturamento_atrasado', days: 3 }] }]);
     });
 
@@ -136,8 +136,8 @@ describe('Order permissions (FR-3, FR-20)', () => {
 describe('Order status change (AD-18)', () => {
     const advance = (status: string, revision = 1) => call('operacoes', 'updateSalesOrderStatus', [orderId, { revision, status }]);
 
-    it('moves forward with the locked row as the origin', async () => {
-        const locked = stored();
+    it('moves to the next step with the locked row as the origin', async () => {
+        const locked = stored({ status: 'nf_emitida' });
         repository.lockOrder.mockResolvedValue(locked);
         repository.updateOrderStatus.mockResolvedValue(true);
         repository.listOrders.mockResolvedValue([stored({ status: 'entregue', revision: 2 })]);
@@ -146,7 +146,8 @@ describe('Order status change (AD-18)', () => {
     });
 
     it.each([
-        ['entregue', 'nf_emitida', 'O Pedido só avança: não é possível mudar de "Entregue" para "NF emitida".'],
+        ['entregue', 'nf_emitida', 'Avance uma etapa por vez: a próxima etapa é "Cliente pagou".'],
+        ['pedido_gerado', 'entregue', 'Avance uma etapa por vez: a próxima etapa é "NF emitida".'],
         ['entregue', 'entregue', 'O Pedido já está em "Entregue".'],
         ['cliente_pagou', 'comissao_paga', 'A Comissão paga é registrada pelo pagamento de comissão, não pela mudança de status.'],
     ])('refuses %s -> %s saying why', async (from, to, message) => {
