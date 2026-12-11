@@ -104,6 +104,7 @@ describe('opportunities on the new database (Story 6.1)', () => {
         const itemsDialog = within(await screen.findByRole('dialog', { name: 'Itens da oportunidade' }));
         await user.click(await itemsDialog.findByRole('button', { name: 'Adicionar Item' }));
         await user.type(itemsDialog.getByLabelText('Nome do Item'), 'Servidor Sintético');
+        await user.selectOptions(itemsDialog.getByLabelText('Categoria'), 'software');
         await user.type(itemsDialog.getByLabelText('Custo unitário (BRL)'), '600');
         await user.type(itemsDialog.getByLabelText('Margem (%)'), '20');
         mocks.get.mockResolvedValue(snapshot([{ ...deal, has_items: true, revision: 2, value_cents: 87564 }]));
@@ -112,7 +113,7 @@ describe('opportunities on the new database (Story 6.1)', () => {
         expect(await itemsDialog.findByRole('row', { name: /Servidor Sintético/ })).toHaveTextContent('875,64');
         expect(mocks.mutateItems).toHaveBeenCalledExactlyOnceWith(deal.id, { action: 'add', revision: 1, item: {
             name: 'Servidor Sintético', quantity: 1, pricing_model: 'one_time', parent_id: null, distributor_id: null,
-            is_optional: false, is_bid: false, is_usd: false, present_in_usd: false,
+            is_optional: false, category: 'software', is_bid: false, is_usd: false, present_in_usd: false,
             cost_cents: 60000, usd_cost_cents: null, exchange_rate: null, margin_bps: 2000, explicit_price_cents: null,
         } });
         await user.click(itemsDialog.getByRole('button', { name: 'Fechar' }));

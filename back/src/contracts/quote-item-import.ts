@@ -12,6 +12,8 @@ const row = z.strictObject({
     margin: cell,
     price: cell,
     exchange_rate: cell,
+    /** hardware, software or serviços; read only when the SKU is not in the catalog. */
+    category: cell.default(''),
 });
 export const quoteItemImportSchema = z.strictObject({
     revision: z.number().int().positive(),

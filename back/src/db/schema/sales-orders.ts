@@ -112,6 +112,7 @@ export const salesOrderItems = pgTable('sales_order_items', {
         check('sales_order_items_quantity_check', sql`${table.quantity} BETWEEN 1 AND 100000`),
         check('sales_order_items_recurrence_check', sql`${table.pricing_model} IN ('one_time', 'monthly', 'annual')`),
         check('sales_order_items_amount_check', sql`${table.unit_price} >= 0 AND ${table.unit_cost} >= 0`),
+        check('sales_order_items_category_check', sql`${table.category} IN ('hardware', 'software', 'services')`),
         pgPolicy('sales_order_items_read', { for: 'select', to: app, using: sql`${tenant} AND ${visibleOrder}` }),
         pgPolicy('sales_order_items_closing_insert', { for: 'insert', to: app, withCheck: sql`${tenant} AND ${closingOrder}` }),
         pgPolicy('sales_order_items_manual_insert', { for: 'insert', to: app, withCheck: sql`${tenant} AND ${draftOrder}` }),

@@ -108,7 +108,7 @@ describe.skipIf(!pgDsn)('opportunities: strict API, RLS parity, revision, audit 
         const item: OpportunityItemInput = {
             name: 'Synthetic item', quantity: 2, cost_cents: 40_000, margin_bps: 2_000,
             explicit_price_cents: null, parent_id: null, distributor_id: null,
-            is_optional: false, pricing_model: 'monthly', is_bid: false, is_usd: false, present_in_usd: false,
+            is_optional: false, category: 'hardware', pricing_model: 'monthly', is_bid: false, is_usd: false, present_in_usd: false,
             usd_cost_cents: null, exchange_rate: null,
         };
 

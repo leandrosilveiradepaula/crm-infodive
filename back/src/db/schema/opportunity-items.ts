@@ -23,6 +23,7 @@ export const opportunityItems = pgTable('opportunity_items', {
     quantity: integer('quantity').notNull(),
     pricing_model: text('pricing_model').$type<OpportunityItemInput['pricing_model']>().notNull(),
     is_optional: boolean('is_optional').notNull(),
+    category: text('category').$type<'hardware' | 'software' | 'services'>(),
     is_bid: boolean('is_bid').notNull(),
     cost_currency: text('cost_currency').$type<'BRL' | 'USD'>().notNull(),
     present_in_usd: boolean('present_in_usd').notNull(),

@@ -36,7 +36,7 @@ describe('commission of the Opportunity owner (Story 9.2)', () => {
 
     it.each([
         ['Hardware', 'hardware'], ['produto', 'hardware'], ['Software', 'software'], ['Licenciamento', 'software'],
-        ['Serviço', 'services'], ['SERVIÇOS', 'services'], ['Categoria livre', 'hardware'], [null, 'hardware'],
+        ['Serviço', 'services'], ['SERVIÇOS', 'services'], ['services', 'services'], ['Categoria livre', 'hardware'], [null, 'hardware'],
     ])('reads the Product category %s as %s', (category, expected) => {
         expect(commissionCategoryFor(category)).toBe(expected);
     });

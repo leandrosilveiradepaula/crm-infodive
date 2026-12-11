@@ -135,11 +135,11 @@ export function calculateCommission(input: CommissionInput) {
 }
 
 const PRODUCT_CATEGORIES: Readonly<Record<string, CommissionCategory>> = {
-    hardware: 'hardware', produto: 'hardware', software: 'software',
+    hardware: 'hardware', produto: 'hardware', software: 'software', services: 'services',
     licenciamento: 'software', 'serviço': 'services', 'serviços': 'services',
 };
 
-/** The Item takes the category of its catalog Product; without one, or with a free text, it is hardware. */
+/** The Item takes the category of its catalog Product or the one chosen for it; an unknown text is hardware. */
 export function commissionCategoryFor(productCategory: string | null | undefined): CommissionCategory {
     return PRODUCT_CATEGORIES[(productCategory ?? '').toLowerCase()] ?? 'hardware';
 }

@@ -68,6 +68,13 @@ export function priceOpportunityItem(
     };
 }
 
+/** FR-11: an Item outside the catalog must say what it is; a catalog Item takes the category of its Product. */
+export function requireItemCategory(item: { category: string | null }, hasCatalogProduct: boolean): void {
+    if (!hasCatalogProduct && !item.category) {
+        throw new CrmApiError('CRM_VALIDATION', 'Escolha a categoria do Item: hardware, software ou serviços.');
+    }
+}
+
 export function opportunityItemUnitPrice(cents: number, currency: 'BRL' | 'USD', exchangeRate: string | null): number {
     if (currency === 'BRL' || cents === 0) return cents;
     if (!exchangeRate) throw new CrmApiError('CRM_VALIDATION', 'Informe o câmbio por Item para totalizar a oportunidade em USD.');

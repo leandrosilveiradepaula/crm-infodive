@@ -200,13 +200,13 @@ export async function insertClosingOrder(
         VALUES (${dealId}, ${order.distributor_id}, ${order.billing_entity}, ${centsToNumeric(order.total_cents)}::numeric)
         RETURNING *`);
     const items = order.items.map((item, position) => sql`(${row.id}, ${item.id}, ${item.product_id ?? null}, ${item.sku ?? null},
-        ${item.name}, ${item.quantity}, ${item.pricing_model}, ${item.is_optional},
+        ${item.name}, ${item.quantity}, ${item.pricing_model}, ${item.is_optional}, ${item.category},
         ${centsToNumeric(item.unit_price_cents)}::numeric, ${centsToNumeric(item.effective_cost_cents)}::numeric,
         ${item.margin_bps}, ${position})`);
     const batchSize = 500;
     for (let offset = 0; offset < items.length; offset += batchSize) {
         await tx.execute(sql`INSERT INTO ${salesOrderItems}
-            (sales_order_id, opportunity_item_id, product_id, sku, name, quantity, pricing_model, is_optional,
+            (sales_order_id, opportunity_item_id, product_id, sku, name, quantity, pricing_model, is_optional, category,
              unit_price, unit_cost, margin_bps, position)
             VALUES ${sql.join(items.slice(offset, offset + batchSize), sql`, `)}`);
     }

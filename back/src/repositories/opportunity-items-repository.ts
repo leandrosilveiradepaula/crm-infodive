@@ -15,7 +15,7 @@ function project(row: OpportunityItemRow): OpportunityItemRecord {
         ...(row.sku ? { sku: row.sku } : {}),
         ...(row.product_id ? { product_id: row.product_id } : {}),
         name: row.name, quantity: row.quantity, parent_id: row.parent_id, distributor_id: row.distributor_id,
-        is_optional: row.is_optional, pricing_model: row.pricing_model, is_bid: row.is_bid, is_usd: row.cost_currency === 'USD',
+        is_optional: row.is_optional, category: row.category, pricing_model: row.pricing_model, is_bid: row.is_bid, is_usd: row.cost_currency === 'USD',
         present_in_usd: row.present_in_usd, exchange_rate: row.exchange_rate, margin_bps: row.margin_bps,
         cost_cents: nullableCents(row.cost), usd_cost_cents: nullableCents(row.usd_cost),
         explicit_price_cents: nullableCents(row.explicit_price), effective_cost_cents: numericToCents(row.effective_cost),
