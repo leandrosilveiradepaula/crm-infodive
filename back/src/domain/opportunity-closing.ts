@@ -41,11 +41,23 @@ interface EvidenceCandidate {
     category: string;
 }
 
-export function missingClosingRequirements(dealId: string, evidence: EvidenceCandidate | null, itemCount: number): string[] {
+interface SignedProposalCandidate {
+    deal_id: string;
+    status: string;
+    signed_source: string | null;
+}
+
+/** Only the client's own signature counts: a manual acceptance still needs a file. */
+export function isSignedProposalEvidence(dealId: string, proposal: SignedProposalCandidate | null): boolean {
+    return proposal?.deal_id === dealId && proposal.status === 'signed' && proposal.signed_source === 'public_link';
+}
+
+export function missingClosingRequirements(dealId: string, evidence: EvidenceCandidate | null, itemCount: number,
+    signedProposal: SignedProposalCandidate | null = null): string[] {
     const missing: string[] = [];
-    const valid = evidence?.entity_type === 'deal' && evidence.entity_id === dealId && evidence.status === 'active'
+    const validFile = evidence?.entity_type === 'deal' && evidence.entity_id === dealId && evidence.status === 'active'
         && CLOSING_EVIDENCE_CATEGORIES.some(category => category.id === evidence.category);
-    if (!valid) {
+    if (!validFile && !isSignedProposalEvidence(dealId, signedProposal)) {
         missing.push('anexar a Evidência de fechamento (' + CLOSING_EVIDENCE_CATEGORIES.map(category => category.label).join(', ') + ')');
     }
     if (itemCount === 0) missing.push('cadastrar ao menos um Item');

@@ -1,9 +1,11 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CLOSING_EVIDENCE_CATEGORIES, type BillingType, type ClosingEvidenceCategory, type OpportunityRecord } from '@crm/back/contracts/opportunity';
+import type { ProposalSummary } from '@crm/back/contracts/proposal-document';
 import { uploadClosingEvidence, winOpportunity } from '@/api-clients/opportunities';
+import { listProposals } from '@/api-clients/proposals';
 import { FormDialogContent, FormDialogFields, FormDialogFooter, FormDialogForm, FormDialogHeader } from '@/components/layout/FormDialogComposition';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -21,10 +23,23 @@ export function WinOpportunityDialog({ deal, onClose, onSettled }: WinOpportunit
     const [billingType, setBillingType] = useState<BillingType | ''>('');
     const [category, setCategory] = useState<ClosingEvidenceCategory>('ordem_compra');
     const [file, setFile] = useState<File | null>(null);
+    const [signed, setSigned] = useState<ProposalSummary[]>([]);
+    /** The signed Proposal used as evidence; empty means a file. */
+    const [proposalId, setProposalId] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const uploaded = useRef<{ file: File; category: ClosingEvidenceCategory; id: string } | null>(null);
     const attempt = useRef<{ payload: string; key: string } | null>(null);
+
+    useEffect(() => {
+        let active = true;
+        listProposals(deal.id)
+            .then(proposals => {
+                if (active) setSigned(proposals.filter(proposal => proposal.status === 'signed' && proposal.signed_source === 'public_link'));
+            })
+            .catch(() => { if (active) setError('Não foi possível buscar as Propostas assinadas. Anexe um arquivo ou tente novamente.'); });
+        return () => { active = false; };
+    }, [deal.id]);
 
     const evidenceId = async () => {
         if (!file) return undefined;
@@ -37,8 +52,8 @@ export function WinOpportunityDialog({ deal, onClose, onSettled }: WinOpportunit
         if (!billingType) return;
         setBusy(true); setError('');
         try {
-            const evidence = await evidenceId();
-            const input = { revision: deal.revision, billing_type: billingType, ...(evidence && { evidence_file_id: evidence }) };
+            const evidence = proposalId ? { evidence_proposal_id: proposalId } : { evidence_file_id: await evidenceId() };
+            const input = { revision: deal.revision, billing_type: billingType, ...evidence };
             const payload = JSON.stringify(input);
             // A retry of the same request keeps its key, so the server never applies it twice.
             if (attempt.current?.payload !== payload) attempt.current = { payload, key: crypto.randomUUID() };
@@ -71,17 +86,25 @@ export function WinOpportunityDialog({ deal, onClose, onSettled }: WinOpportunit
                         </div>
                         <div>
                             <ThemeLabel htmlFor={id + '-category'}>Tipo de evidência</ThemeLabel>
-                            <ThemeSelect id={id + '-category'} disabled={busy} value={category}
-                                onChange={event => setCategory(event.target.value as ClosingEvidenceCategory)}>
+                            <ThemeSelect id={id + '-category'} disabled={busy} value={proposalId || category}
+                                onChange={event => {
+                                    const value = event.target.value;
+                                    const chosen = signed.find(proposal => proposal.id === value);
+                                    setProposalId(chosen?.id ?? '');
+                                    if (!chosen) setCategory(value as ClosingEvidenceCategory);
+                                }}>
+                                {signed.map(proposal => <option key={proposal.id} value={proposal.id}>Proposta assinada pelo link ({proposal.number})</option>)}
                                 {CLOSING_EVIDENCE_CATEGORIES.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
                             </ThemeSelect>
                         </div>
-                        <div>
-                            <ThemeLabel htmlFor={id + '-file'}>Arquivo da evidência</ThemeLabel>
-                            <ThemeInput id={id + '-file'} type="file" disabled={busy}
-                                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.csv,.txt"
-                                onChange={event => setFile(event.target.files?.[0] ?? null)} />
-                        </div>
+                        {!proposalId && (
+                            <div>
+                                <ThemeLabel htmlFor={id + '-file'}>Arquivo da evidência</ThemeLabel>
+                                <ThemeInput id={id + '-file'} type="file" disabled={busy}
+                                    accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.csv,.txt"
+                                    onChange={event => setFile(event.target.files?.[0] ?? null)} />
+                            </div>
+                        )}
                         {error && <p role="alert" className="ds-type-body text-destructive-readable">{error}</p>}
                     </FormDialogFields>
                     <FormDialogFooter>

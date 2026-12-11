@@ -38,6 +38,7 @@ export const ViewProposalActionsTab: React.FC<ViewProposalActionsTabProps> = ({
     const isSigned = proposal.status === PROPOSAL_STATUS.SIGNED;
     const wasSent = proposal.status === PROPOSAL_STATUS.SENT || proposal.status === PROPOSAL_STATUS.VIEWED;
     const acceptance = proposal.signed_source === 'manual' ? 'Aceite manual' : 'Assinada';
+    const { signer } = proposal;
 
     const changeStatus = async (status: 'rejected' | 'signed') => {
         try {
@@ -121,6 +122,12 @@ export const ViewProposalActionsTab: React.FC<ViewProposalActionsTabProps> = ({
             {/* Status Control */}
             <div className="bg-card p-6 rounded-[var(--radius-panel)] border border-border shadow-control-ui space-y-3">
                 <h3 className="text-body-ui font-bold text-foreground">Situação: {isSigned ? acceptance : getStatusInfo(proposal.status).label}</h3>
+                {isSigned && signer && (
+                    <p className="text-body-ui text-foreground break-words">
+                        Assinada pelo link por {[signer.name, signer.title, signer.company].filter(Boolean).join(', ')} ({signer.email}) em{' '}
+                        {new Date(signer.signed_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}.
+                    </p>
+                )}
                 {isSigned ? (
                     <p className="text-body-ui text-muted-foreground">Proposta assinada não pode ser alterada. Para renegociar, crie uma nova proposta.</p>
                 ) : proposal.status !== PROPOSAL_STATUS.REJECTED && (

@@ -51,6 +51,13 @@ describe('Proposal screens (Story 7.1)', () => {
         expect((screen.getByRole('button', { name: 'Liberar para o Cliente' }) as HTMLButtonElement).disabled).toBe(true);
     });
 
+    it('shows who signed by the public link', () => {
+        renderActions(proposal({ status: 'signed', signed_source: 'public_link', signer: {
+            name: 'Maria Assinante', email: 'maria@example.invalid', company: 'Cliente QA', title: null, signed_at: '2027-01-02T10:00:00.000Z',
+        } }));
+        expect(screen.getByText(/Assinada pelo link por Maria Assinante, Cliente QA \(maria@example\.invalid\) em 02\/01\/2027/)).toBeTruthy();
+    });
+
     it('lists the versions of the Proposal and restores an older one into the editor', async () => {
         const version = (number: number) => ({ version: number, title: `Título ${number}`, total_cents: 100, currency: 'BRL', created_at: '2026-06-15T12:00:00.000Z' });
         mocks.getProposal.mockResolvedValue({ versions: [version(1), version(2)] });

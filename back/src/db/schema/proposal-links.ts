@@ -93,7 +93,8 @@ export const publicLinkAuditsView = pgPolicy('audit_events_public_link_insert', 
           AND link.organization_id = audit_events.organization_id AND link.created_by = audit_events.actor_id)`,
 }).link(auditEvents);
 
-const ownCounter = sql`scope = 'proposal_link' AND key_hash = ${linkHash}`;
+// Accesses and signature attempts are counted apart (NFR-3).
+const ownCounter = sql`scope IN ('proposal_link','signature') AND key_hash = ${linkHash}`;
 
 export const publicLinkReadsCounter = pgPolicy('rate_limit_counters_public_link_read', {
     for: 'select', to: owner, using: ownCounter,

@@ -1,6 +1,6 @@
 {
-  "id": "0384ab81-7bd4-4d41-a5ab-21a261b2b005",
-  "prevId": "30ff5406-95e4-455f-b617-6408ff357cea",
+  "id": "fa631d83-b64e-4c3e-8a78-bbdab10dccbd",
+  "prevId": "24ea298e-005f-442e-b1e8-4b379add13ed",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1474,6 +1474,15 @@
             "crm_migrator"
           ],
           "withCheck": "\"audit_events\".\"action\" = 'profile.identity_linked' AND \"audit_events\".\"entity\" = 'profiles'\n            AND \"audit_events\".\"entity_id\" = \"audit_events\".\"actor_id\"\n            AND \"audit_events\".\"before\" = '{\"auth_linked\":false,\"microsoft_linked\":false}'::jsonb\n            AND \"audit_events\".\"after\" = '{\"auth_linked\":true,\"microsoft_linked\":true}'::jsonb\n            AND EXISTS (SELECT 1 FROM public.profiles AS linked WHERE linked.id = \"audit_events\".\"actor_id\"\n                AND linked.organization_id = \"audit_events\".\"organization_id\" AND linked.status = 'active'\n                AND linked.auth_user_id IS NOT NULL AND linked.ms_oid IS NOT NULL)"
+        },
+        "audit_events_public_link_signature_insert": {
+          "name": "audit_events_public_link_signature_insert",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "crm_migrator"
+          ],
+          "withCheck": "action = 'proposal.signed' AND entity = 'proposals' AND EXISTS (\n        SELECT 1 FROM public.proposal_links link WHERE link.token_hash = NULLIF(current_setting('app.public_link_hash', true), '') AND link.proposal_id = audit_events.entity_id\n          AND link.organization_id = audit_events.organization_id AND link.created_by = audit_events.actor_id)"
         },
         "audit_events_public_link_insert": {
           "name": "audit_events_public_link_insert",
@@ -4056,6 +4065,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "closing_evidence_proposal_id": {
+          "name": "closing_evidence_proposal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "stage_changed_at": {
           "name": "stage_changed_at",
           "type": "timestamp with time zone",
@@ -4235,6 +4250,21 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
+        },
+        "deals_closing_evidence_proposal_fk": {
+          "name": "deals_closing_evidence_proposal_fk",
+          "tableFrom": "deals",
+          "tableTo": "proposals",
+          "columnsFrom": [
+            "organization_id",
+            "closing_evidence_proposal_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4266,7 +4296,7 @@
             "crm_app"
           ],
           "using": "\"deals\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin') OR (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'vendedor') AND \"deals\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid))",
-          "withCheck": "\"deals\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin') OR (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'vendedor') AND \"deals\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid)) AND EXISTS (SELECT 1 FROM public.profiles owner WHERE owner.id = \"deals\".\"owner_id\" AND owner.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)\n        AND (\"deals\".\"account_id\" IS NULL OR EXISTS (SELECT 1 FROM public.accounts account WHERE account.id = \"deals\".\"account_id\" AND account.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)) AND (\"deals\".\"stage\" <> 'won' OR \"deals\".\"closing_evidence_file_id\" IS NOT NULL)"
+          "withCheck": "\"deals\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'admin') OR (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'vendedor') AND \"deals\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid)) AND EXISTS (SELECT 1 FROM public.profiles owner WHERE owner.id = \"deals\".\"owner_id\" AND owner.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)\n        AND (\"deals\".\"account_id\" IS NULL OR EXISTS (SELECT 1 FROM public.accounts account WHERE account.id = \"deals\".\"account_id\" AND account.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)) AND (\"deals\".\"stage\" <> 'won' OR num_nonnulls(\"deals\".\"closing_evidence_file_id\", \"deals\".\"closing_evidence_proposal_id\") = 1)"
         },
         "deals_admin_delete": {
           "name": "deals_admin_delete",
@@ -4334,7 +4364,7 @@
         },
         "deals_closing_check": {
           "name": "deals_closing_check",
-          "value": "(\"deals\".\"billing_type\" IS NULL) = (\"deals\".\"closing_evidence_file_id\" IS NULL)\n            AND (\"deals\".\"closing_evidence_file_id\" IS NULL OR \"deals\".\"stage\" = 'won')"
+          "value": "(\"deals\".\"billing_type\" IS NULL) = (num_nonnulls(\"deals\".\"closing_evidence_file_id\", \"deals\".\"closing_evidence_proposal_id\") = 0)\n            AND num_nonnulls(\"deals\".\"closing_evidence_file_id\", \"deals\".\"closing_evidence_proposal_id\") <= 1\n            AND (\"deals\".\"billing_type\" IS NULL OR \"deals\".\"stage\" = 'won')"
         }
       },
       "isRLSEnabled": false
@@ -5742,6 +5772,206 @@
       },
       "isRLSEnabled": false
     },
+    "public.proposal_signatures": {
+      "name": "proposal_signatures",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "proposal_id": {
+          "name": "proposal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "signer_name": {
+          "name": "signer_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "signer_email": {
+          "name": "signer_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "signer_company": {
+          "name": "signer_company",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "signer_title": {
+          "name": "signer_title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "signer_ip": {
+          "name": "signer_ip",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_agent": {
+          "name": "user_agent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "signature_type": {
+          "name": "signature_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "signature_image": {
+          "name": "signature_image",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "signature_content_type": {
+          "name": "signature_content_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "document_hash": {
+          "name": "document_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "signed_at": {
+          "name": "signed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "proposal_signatures_organization_id_organizations_id_fk": {
+          "name": "proposal_signatures_organization_id_organizations_id_fk",
+          "tableFrom": "proposal_signatures",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "proposal_signatures_proposal_fk": {
+          "name": "proposal_signatures_proposal_fk",
+          "tableFrom": "proposal_signatures",
+          "tableTo": "proposals",
+          "columnsFrom": [
+            "organization_id",
+            "proposal_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "proposal_signatures_proposal_unique": {
+          "name": "proposal_signatures_proposal_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "proposal_id"
+          ]
+        }
+      },
+      "policies": {
+        "proposal_signatures_read": {
+          "name": "proposal_signatures_read",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"proposal_signatures\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (\n        SELECT 1 FROM public.proposals proposal WHERE proposal.id = \"proposal_signatures\".\"proposal_id\" AND proposal.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)"
+        },
+        "proposal_signatures_public_insert": {
+          "name": "proposal_signatures_public_insert",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "crm_migrator"
+          ],
+          "withCheck": "EXISTS (SELECT 1 FROM public.proposal_links link WHERE link.token_hash = NULLIF(current_setting('app.public_link_hash', true), '')\n    AND link.proposal_id = proposal_signatures.proposal_id AND link.version = proposal_signatures.version\n    AND link.organization_id = proposal_signatures.organization_id)"
+        },
+        "proposal_signatures_public_read": {
+          "name": "proposal_signatures_public_read",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "crm_migrator"
+          ],
+          "using": "EXISTS (SELECT 1 FROM public.proposal_links link WHERE link.token_hash = NULLIF(current_setting('app.public_link_hash', true), '')\n    AND link.proposal_id = proposal_signatures.proposal_id AND link.version = proposal_signatures.version\n    AND link.organization_id = proposal_signatures.organization_id)"
+        }
+      },
+      "checkConstraints": {
+        "proposal_signatures_signer_check": {
+          "name": "proposal_signatures_signer_check",
+          "value": "length(btrim(\"proposal_signatures\".\"signer_name\")) BETWEEN 1 AND 250\n        AND length(\"proposal_signatures\".\"signer_email\") BETWEEN 3 AND 320\n        AND coalesce(length(\"proposal_signatures\".\"signer_company\"), 0) <= 500 AND coalesce(length(\"proposal_signatures\".\"signer_title\"), 0) <= 250\n        AND coalesce(length(\"proposal_signatures\".\"signer_ip\"), 0) <= 45 AND length(\"proposal_signatures\".\"user_agent\") <= 1000"
+        },
+        "proposal_signatures_type_check": {
+          "name": "proposal_signatures_type_check",
+          "value": "\"proposal_signatures\".\"signature_type\" IN ('draw','type','upload')"
+        },
+        "proposal_signatures_image_check": {
+          "name": "proposal_signatures_image_check",
+          "value": "octet_length(\"proposal_signatures\".\"signature_image\") BETWEEN 1 AND 512000 AND CASE \"proposal_signatures\".\"signature_content_type\"\n        WHEN 'image/png' THEN substring(\"proposal_signatures\".\"signature_image\" from 1 for 8) = '\\x89504e470d0a1a0a'::bytea\n        WHEN 'image/jpeg' THEN substring(\"proposal_signatures\".\"signature_image\" from 1 for 3) = '\\xffd8ff'::bytea\n        WHEN 'image/webp' THEN substring(\"proposal_signatures\".\"signature_image\" from 1 for 4) = '\\x52494646'::bytea\n            AND substring(\"proposal_signatures\".\"signature_image\" from 9 for 4) = '\\x57454250'::bytea\n        ELSE false END"
+        },
+        "proposal_signatures_hash_check": {
+          "name": "proposal_signatures_hash_check",
+          "value": "\"proposal_signatures\".\"document_hash\" ~ '^[a-f0-9]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.proposal_versions": {
       "name": "proposal_versions",
       "schema": "",
@@ -6197,6 +6427,16 @@
             "crm_migrator"
           ],
           "using": "EXISTS (SELECT 1 FROM public.proposal_links link WHERE link.token_hash = NULLIF(current_setting('app.public_link_hash', true), '')\n    AND link.proposal_id = proposals.id AND link.organization_id = proposals.organization_id)"
+        },
+        "proposals_public_signed": {
+          "name": "proposals_public_signed",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "crm_migrator"
+          ],
+          "using": "status IN ('sent','viewed') AND allow_signature AND EXISTS (SELECT 1 FROM public.proposal_links link WHERE link.token_hash = NULLIF(current_setting('app.public_link_hash', true), '')\n    AND link.proposal_id = proposals.id AND link.organization_id = proposals.organization_id)",
+          "withCheck": "status = 'signed' AND signed_source = 'public_link' AND accepted_by IS NULL AND EXISTS (SELECT 1 FROM public.proposal_links link WHERE link.token_hash = NULLIF(current_setting('app.public_link_hash', true), '')\n    AND link.proposal_id = proposals.id AND link.organization_id = proposals.organization_id)"
         }
       },
       "checkConstraints": {
@@ -6371,7 +6611,7 @@
           "to": [
             "crm_migrator"
           ],
-          "withCheck": "scope = 'proposal_link' AND key_hash = NULLIF(current_setting('app.public_link_hash', true), '')"
+          "withCheck": "scope IN ('proposal_link','signature') AND key_hash = NULLIF(current_setting('app.public_link_hash', true), '')"
         },
         "rate_limit_counters_public_link_update": {
           "name": "rate_limit_counters_public_link_update",
@@ -6380,8 +6620,8 @@
           "to": [
             "crm_migrator"
           ],
-          "using": "scope = 'proposal_link' AND key_hash = NULLIF(current_setting('app.public_link_hash', true), '')",
-          "withCheck": "scope = 'proposal_link' AND key_hash = NULLIF(current_setting('app.public_link_hash', true), '')"
+          "using": "scope IN ('proposal_link','signature') AND key_hash = NULLIF(current_setting('app.public_link_hash', true), '')",
+          "withCheck": "scope IN ('proposal_link','signature') AND key_hash = NULLIF(current_setting('app.public_link_hash', true), '')"
         },
         "rate_limit_counters_public_link_read": {
           "name": "rate_limit_counters_public_link_read",
@@ -6390,7 +6630,7 @@
           "to": [
             "crm_migrator"
           ],
-          "using": "scope = 'proposal_link' AND key_hash = NULLIF(current_setting('app.public_link_hash', true), '')"
+          "using": "scope IN ('proposal_link','signature') AND key_hash = NULLIF(current_setting('app.public_link_hash', true), '')"
         }
       },
       "checkConstraints": {

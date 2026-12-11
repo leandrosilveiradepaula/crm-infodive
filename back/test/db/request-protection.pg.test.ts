@@ -428,6 +428,6 @@ describe.skipIf(!pgDsn)('request protection (PostgreSQL 18.7, Story 3.5)', () =>
         expect((await backup.query(`SELECT id FROM public.${table}`)).rowCount).toBeGreaterThan(0);
         await expect(backup.query(`DELETE FROM public.${table}`)).rejects.toMatchObject({ code: '42501' });
         const functions = await root.query(`SELECT proname FROM pg_proc WHERE prosecdef AND pronamespace = 'public'::regnamespace ORDER BY proname`);
-        expect(functions.rows).toEqual([{ proname: 'read_proposal_link' }, { proname: 'resolve_actor' }]);
+        expect(functions.rows).toEqual([{ proname: 'read_proposal_link' }, { proname: 'resolve_actor' }, { proname: 'sign_proposal_link' }]);
     });
 });

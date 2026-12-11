@@ -86,17 +86,11 @@ describe('SignatureModal behavior', () => {
         vi.unstubAllGlobals();
     });
 
-    it('keeps submit disabled until terms are agreed and submits to /api/proposals/sign', async () => {
-        const fetchMock = vi.fn().mockResolvedValueOnce(
-            new Response(
-                JSON.stringify({
-                    success: true,
-                    signatureId: 'sig-1',
-                    certificateHash: 'hash-synthetic-123',
-                }),
-                { status: 200, headers: { 'Content-Type': 'application/json' } },
-            ),
-        );
+    it('keeps submit disabled until terms are agreed and signs through the public link', async () => {
+        const token = 'a'.repeat(43);
+        const fetchMock = vi.fn().mockResolvedValueOnce(Response.json({
+            ok: true, data: { signed_at: '2027-01-02T10:00:00.000Z', document_hash: 'b'.repeat(64), replayed: false },
+        }));
         vi.stubGlobal('fetch', fetchMock);
         const user = userEvent.setup();
 
@@ -104,7 +98,7 @@ describe('SignatureModal behavior', () => {
             <SignatureModal
                 isOpen={true}
                 onClose={vi.fn()}
-                proposalToken="abcdef1234567890"
+                proposalToken={token}
                 proposalTitle="Proposta Sintética #1"
                 companyName="Cliente QA Ltda"
             />,
@@ -126,19 +120,33 @@ describe('SignatureModal behavior', () => {
             expect(screen.getByText('Assinatura Confirmada!')).toBeInTheDocument(),
         );
         expect(fetchMock).toHaveBeenCalledWith(
-            '/api/proposals/sign',
-            expect.objectContaining({
-                method: 'POST',
-            }),
+            `/api/proposals/public/${token}/signature`,
+            expect.objectContaining({ method: 'POST', credentials: 'omit' }),
         );
-        const payload = JSON.parse(String(fetchMock.mock.calls[0][1].body));
-        expect(payload).toMatchObject({
-            token: 'abcdef1234567890',
-            signatureType: 'draw',
-            signerName: 'Maria Assinante',
-            signerEmail: 'maria@example.invalid',
-            signerCompany: 'Cliente QA Ltda',
-            agreedToTerms: true,
+        expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({
+            signature_image: 'data:image/png;base64,syntheticSignature',
+            signature_type: 'draw',
+            signer_name: 'Maria Assinante',
+            signer_email: 'maria@example.invalid',
+            signer_company: 'Cliente QA Ltda',
+            signer_title: '',
+            agreed_to_terms: true,
         });
+    });
+
+    it('shows why the server refused the signature', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json(
+            { ok: false, error: { code: 'CRM_CONFLICT', message: 'Esta proposta não está mais disponível para assinatura.' } },
+            { status: 409 },
+        )));
+        const user = userEvent.setup();
+        render(<SignatureModal isOpen={true} onClose={vi.fn()} proposalToken={'a'.repeat(43)} proposalTitle="Proposta Sintética" />);
+        await user.click(screen.getByRole('button', { name: /Confirmar Assinatura/i }));
+        await user.type(screen.getByLabelText('Nome Completo *'), 'Maria Assinante');
+        await user.type(screen.getByLabelText('Email *'), 'maria@example.invalid');
+        await user.click(screen.getByRole('checkbox'));
+        await user.click(screen.getByRole('button', { name: 'Assinar Proposta' }));
+        await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Esta proposta não está mais disponível para assinatura.'));
+        expect(screen.queryByText('Assinatura Confirmada!')).toBeNull();
     });
 });

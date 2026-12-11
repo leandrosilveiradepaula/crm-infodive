@@ -1,7 +1,7 @@
 'use client';
 
-import React, { type ReactNode } from 'react';
-import { CheckCircle2, Mail, Printer } from 'lucide-react';
+import React, { useState, type ReactNode } from 'react';
+import { CheckCircle2, Mail, PenLine, Printer } from 'lucide-react';
 import type { PublicProposal } from '@crm/back/contracts/public-proposal';
 import { toProposalProduct } from '@crm/back/contracts/proposal-view';
 import { formatProposalDisplayCurrency } from '@crm/back/contracts/proposalDisplayValues';
@@ -16,6 +16,7 @@ import { ProposalHardwarePage } from './ProposalHardwarePage';
 import { ProposalInvestmentPage } from './ProposalInvestmentPage';
 import { ProposalOverviewPage } from './ProposalOverviewPage';
 import { ProposalSoftwarePage } from './ProposalSoftwarePage';
+import { SignatureModal } from './signature/SignatureModal';
 
 const date = (value: string) => new Date(value).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 /** A calendar date has no time zone: format the parts as they are. */
@@ -30,8 +31,9 @@ function Fact({ label, value }: { label: string; value: string }) {
     );
 }
 
-export function PublicProposalView({ proposal }: { proposal: PublicProposal }) {
+export function PublicProposalView({ proposal, token }: { proposal: PublicProposal; token: string }) {
     const { content, owner } = proposal;
+    const [signing, setSigning] = useState(false);
     const deal: Deal = {
         id: '', organization_id: '', title: proposal.deal_title, company: proposal.customer_name,
         value: proposal.total_cents / 100, probability: 0, stage: 'proposal', owner: owner.name, tags: [], days_in_stage: 0,
@@ -71,6 +73,12 @@ export function PublicProposalView({ proposal }: { proposal: PublicProposal }) {
                         <span>Total</span>
                         <span className="text-primary">{formatProposalDisplayCurrency(proposal.total_cents / 100, proposal.currency)}</span>
                     </div>
+                    {proposal.allow_signature && (
+                        <Button className="w-full sm:w-auto" onClick={() => setSigning(true)}>
+                            <PenLine aria-hidden="true" className="h-4 w-4 mr-2" />
+                            Assinar proposta
+                        </Button>
+                    )}
                     {proposal.status === 'signed' && (
                         <p role="status" className="bg-success-subtle border border-success rounded-[var(--radius-control)] p-4 flex items-center gap-3 font-semibold text-success-readable">
                             <CheckCircle2 aria-hidden="true" className="h-6 w-6 shrink-0" />
@@ -108,6 +116,8 @@ export function PublicProposalView({ proposal }: { proposal: PublicProposal }) {
                 </section>
 
                 <p className="text-center text-body-ui text-muted-foreground">O link desta proposta é confidencial.</p>
+                {signing && <SignatureModal isOpen onClose={() => setSigning(false)} proposalToken={token}
+                    proposalTitle={proposal.title} companyName={proposal.customer_name} />}
             </div>
         </main>
     );

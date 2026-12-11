@@ -6,7 +6,7 @@ import { PipelineClientPage } from '@/app/(dashboard)/pipeline/client-page';
 import { CommandBar } from '@/components/layout/CommandBar';
 import { PipelineSettings } from '@/components/settings/PipelineSettings';
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), stages: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), lose: vi.fn(), win: vi.fn(), evidence: vi.fn(), accounts: vi.fn(), items: vi.fn(), mutateItems: vi.fn(),
+const mocks = vi.hoisted(() => ({ get: vi.fn(), stages: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), lose: vi.fn(), win: vi.fn(), evidence: vi.fn(), accounts: vi.fn(), items: vi.fn(), mutateItems: vi.fn(), proposals: vi.fn(),
     permissions: new Set<string>(['deals:read', 'deals:create', 'deals:edit']),
     drop: null as null | ((result: unknown) => void) }));
 vi.mock('@hello-pangea/dnd', async (importOriginal) => {
@@ -19,6 +19,7 @@ vi.mock('@hello-pangea/dnd', async (importOriginal) => {
 vi.mock('@/api-clients/opportunities', () => ({ getOpportunities: mocks.get, getOpportunityStages: mocks.stages,
     createOpportunity: mocks.create, updateOpportunity: mocks.update, deleteOpportunity: mocks.remove, loseOpportunity: mocks.lose, winOpportunity: mocks.win, uploadClosingEvidence: mocks.evidence,
     listOpportunityItems: mocks.items, mutateOpportunityItems: mocks.mutateItems }));
+vi.mock('@/api-clients/proposals', () => ({ listProposals: mocks.proposals }));
 vi.mock('@/api-clients/customers', () => ({ getAccounts: mocks.accounts }));
 vi.mock('@/api-clients/dashboard', () => ({ searchGlobal: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -51,6 +52,7 @@ describe('opportunities on the new database (Story 6.1)', () => {
     beforeEach(() => {
         vi.clearAllMocks(); mocks.permissions = new Set(['deals:read', 'deals:create', 'deals:edit']);
         mocks.get.mockResolvedValue(snapshot([deal])); mocks.stages.mockResolvedValue(stages); mocks.accounts.mockResolvedValue([]);
+        mocks.proposals.mockResolvedValue([]);
     });
     it('shows fixed stages, server totals and stagnation in board and list, and sends period filtering to the server', async () => {
         const user = userEvent.setup(); render(<PipelineClientPage />);
@@ -237,6 +239,26 @@ describe('opportunities on the new database (Story 6.1)', () => {
         expect(mocks.win).toHaveBeenCalledWith(deal.id,
             { revision: 1, billing_type: 'indirect', evidence_file_id: '66666666-6666-4666-8666-666666666666' }, expect.any(String));
         await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(2));
+    });
+
+    it('wins with the Proposal signed by the public link, without uploading a file (Story 7.4)', async () => {
+        const user = userEvent.setup(); mocks.permissions.add('deals:close');
+        mocks.proposals.mockResolvedValue([
+            { id: '77777777-7777-4777-8777-777777777777', number: 'PROP-2026-0007', status: 'signed', signed_source: 'public_link' },
+            { id: '88888888-8888-4888-8888-888888888888', number: 'PROP-2026-0008', status: 'signed', signed_source: 'manual' },
+        ]);
+        mocks.win.mockResolvedValue({ opportunity: { ...deal, stage: 'won' }, orders: [] });
+        render(<PipelineClientPage />);
+        const dialog = await openWinDialog(user);
+        await within(dialog).findByRole('option', { name: 'Proposta assinada pelo link (PROP-2026-0007)' });
+        expect(within(dialog).queryByRole('option', { name: /PROP-2026-0008/ })).toBeNull();
+        await user.selectOptions(within(dialog).getByLabelText('Tipo de faturamento'), 'direct');
+        await user.selectOptions(within(dialog).getByLabelText('Tipo de evidência'), '77777777-7777-4777-8777-777777777777');
+        expect(within(dialog).queryByLabelText('Arquivo da evidência')).toBeNull();
+        await user.click(within(dialog).getByRole('button', { name: 'Confirmar ganho' }));
+        await waitFor(() => expect(mocks.win).toHaveBeenCalledWith(deal.id,
+            { revision: 1, billing_type: 'direct', evidence_proposal_id: '77777777-7777-4777-8777-777777777777' }, expect.any(String)));
+        expect(mocks.evidence).not.toHaveBeenCalled();
     });
 
     it('shows what the server says is missing, and a retry reuses the uploaded file and the key (Story 6.5)', async () => {
