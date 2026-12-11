@@ -84,7 +84,19 @@ describe.skipIf(!pgDsn)('winning an opportunity: evidence, orders per distributo
     });
     afterAll(() => vi.unstubAllEnvs());
 
-    // The expectations are the ones Story 1.2 froze for crm_close_deal_atomic.
+    // The expectations are the ones Story 1.2 froze for crm_close_deal_atomic, except in the four P2 divergence cases:
+    // Story 6.8 counts a monthly Item for 12 months and an optional Item only when bought. Before -> after:
+    //   optional-items-included: alpha 7000 -> 2000 (optional not bought)
+    //   monthly-recurrence: alpha 2000 -> 13000
+    //   combined: alpha 2300 -> 5600, beta 800 -> 9600 (optional package marked as bought)
+    //   all-optional-roots: 3000 + 2000 -> same, with both optional Items marked as bought (none bought is refused)
+    const valueRule: Record<string, { purchased: string[]; totals: Record<string, { totalValue: number; itemCount: number }> }> = {
+        'p2-divergence-optional-items-included-in-order-total': { purchased: [], totals: { 'dist-alpha': { totalValue: 2000, itemCount: 1 } } },
+        'p2-divergence-monthly-recurrence-not-multiplied-by-12-in-order': { purchased: [], totals: { 'dist-alpha': { totalValue: 13000, itemCount: 2 } } },
+        'p2-divergence-combined-distributors-optional-monthly-hierarchy': { purchased: ['beta-optional-monthly'],
+            totals: { 'dist-alpha': { totalValue: 5600, itemCount: 2 }, 'dist-beta': { totalValue: 9600, itemCount: 1 } } },
+        'p2-divergence-all-optional-roots-max-scenario-vs-all-orders': { purchased: ['opt-alpha', 'opt-beta'], totals: {} },
+    };
     it.each(fixture.cases)('creates the characterized orders for $id', async testCase => {
         const deal = await create(seller);
         let revision = deal.revision;
@@ -100,12 +112,14 @@ describe.skipIf(!pgDsn)('winning an opportunity: evidence, orders per distributo
             revision = snapshot.revision;
             created.set(product.key, snapshot.items.find(row => row.name === product.name)!.id);
         }
-        const result = await win(seller, deal.id, { revision, billing_type: testCase.billingType, evidence_file_id: await addEvidence(deal.id) });
+        const rule = valueRule[testCase.id];
+        const result = await win(seller, deal.id, { revision, billing_type: testCase.billingType, evidence_file_id: await addEvidence(deal.id),
+            ...(rule ? { purchased_optional_item_ids: rule.purchased.map(key => created.get(key)!) } : {}) });
         expect(result).toMatchObject({ status: 200, body: { data: { opportunity: { stage: 'won', probability: 100 } } } });
 
         const rows = (await ops.query(`SELECT o.distributor_id, o.billing_entity, o.status, o.total::float8 AS total,
             (SELECT count(*)::int FROM sales_order_items i WHERE i.sales_order_id = o.id) AS items,
-            (SELECT sum(i.quantity * i.unit_price)::float8 FROM sales_order_items i WHERE i.sales_order_id = o.id) AS items_total
+            (SELECT sum(i.quantity * i.unit_price * CASE WHEN i.pricing_model = 'monthly' THEN 12 ELSE 1 END)::float8 FROM sales_order_items i WHERE i.sales_order_id = o.id) AS items_total
             FROM sales_orders o WHERE o.deal_id = $1`, [deal.id])).rows;
         const actual = rows.map(row => ({
             distributorKey: [...distributors].find(([, id]) => id === row.distributor_id)?.[0] ?? null,
@@ -113,10 +127,20 @@ describe.skipIf(!pgDsn)('winning an opportunity: evidence, orders per distributo
         }));
         const byDistributor = (a: { distributorKey: string | null }, b: { distributorKey: string | null }) =>
             (a.distributorKey ?? '').localeCompare(b.distributorKey ?? '');
-        expect(actual.sort(byDistributor)).toEqual([...testCase.expectedOrders].sort(byDistributor));
+        const expectedOrders = testCase.expectedOrders.map(order => ({ ...order, ...(rule?.totals[order.distributorKey ?? ''] ?? {}) }));
+        expect(actual.sort(byDistributor)).toEqual(expectedOrders.sort(byDistributor));
         for (const row of rows) expect(row.items_total).toBe(row.total);
-        // Winning does not change the funnel value (P2 still open).
-        expect(Number((await stored(deal.id)).value)).toBe(testCase.expectedFunnelValue);
+        // Winning stores the single sale value: the same sum as the Orders (equal to the funnel value in the unchanged cases).
+        expect(Number((await stored(deal.id)).value)).toBe(rule
+            ? expectedOrders.reduce((sum, order) => sum + order.totalValue, 0) : testCase.expectedFunnelValue);
+    });
+
+    it('refuses to win an Opportunity whose only Items are optional and none was marked as bought (Story 6.8)', async () => {
+        const deal = await create(seller);
+        const added = await service.mutateItems(seller, deal.id, { action: 'add', revision: deal.revision, item: { ...item, is_optional: true } });
+        const result = await win(seller, deal.id, { revision: added.revision, billing_type: 'direct', evidence_file_id: await addEvidence(deal.id) });
+        expect(result).toMatchObject({ status: 400, body: { error: { code: 'CRM_VALIDATION' } } });
+        expect(await orderCount(deal.id)).toBe(0);
     });
 
     it('says everything that is missing and writes nothing', async () => {
