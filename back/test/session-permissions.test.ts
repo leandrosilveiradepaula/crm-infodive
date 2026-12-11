@@ -21,6 +21,8 @@ function makeDbProfile(overrides: Partial<DbProfile> = {}): DbProfile {
         status: 'active',
         auth_user_id: 'auth-user-1',
         ms_oid: '22222222-2222-4222-8222-222222222222',
+        phone: null,
+        theme_preference: null,
         last_login_at: now,
         created_at: now,
         updated_at: now,
