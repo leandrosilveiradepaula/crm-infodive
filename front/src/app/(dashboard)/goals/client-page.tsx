@@ -1,44 +1,18 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Target, Calculator, Megaphone, TrendingUp, FileText } from 'lucide-react';
 import { GoalsTab } from '@/components/goals/tabs/GoalsTab';
-import { CommissionsTab } from '@/components/goals/tabs/CommissionsTab';
+import { CommissionRulesTab } from '@/components/goals/tabs/CommissionRulesTab';
 import { CampaignsTab } from '@/components/goals/tabs/CampaignsTab';
 import { PlanningTab } from '@/components/goals/tabs/PlanningTab';
 import { StatementTab } from '@/components/goals/tabs/StatementTab';
-import { UserGoalData } from '@/types/goal';
-import { Deal } from '@/types/deal';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-/** Dados das abas que ainda leem o banco antigo; as abas de Metas, Campanhas e Planejamento buscam os próprios na API nova. */
-export interface LegacyGoalsData {
-    userData: UserGoalData[]; // All users relevant data
-    statementDeals: Deal[];
-}
-
-interface GoalsClientPageProps {
-    legacy: LegacyGoalsData | null;
-}
-
 type GoalsTabValue = 'goals' | 'commissions' | 'campaigns' | 'planning' | 'statement';
 
-function LegacyTab({ legacy, children }: {
-    legacy: LegacyGoalsData | null;
-    children: (data: LegacyGoalsData) => ReactNode;
-}) {
-    if (!legacy) {
-        return (
-            <p role="alert" className="ds-type-body text-destructive-readable">
-                Esta seção ainda depende do banco antigo e não pôde ser carregada.
-            </p>
-        );
-    }
-    return children(legacy);
-}
-
-export function GoalsClientPage({ legacy }: GoalsClientPageProps) {
+export function GoalsClientPage() {
     const [activeTab, setActiveTab] = useState<GoalsTabValue>('goals');
 
     return (
@@ -74,7 +48,7 @@ export function GoalsClientPage({ legacy }: GoalsClientPageProps) {
                         <GoalsTab />
                     </TabsContent>
                     <TabsContent value="commissions" className="mt-0 outline-none">
-                        <LegacyTab legacy={legacy}>{({ userData }) => <CommissionsTab users={userData} />}</LegacyTab>
+                        <CommissionRulesTab />
                     </TabsContent>
                     <TabsContent value="campaigns" className="mt-0 outline-none">
                         <CampaignsTab />
@@ -83,9 +57,7 @@ export function GoalsClientPage({ legacy }: GoalsClientPageProps) {
                         <PlanningTab />
                     </TabsContent>
                     <TabsContent value="statement" className="mt-0 outline-none">
-                        <LegacyTab legacy={legacy}>
-                            {({ statementDeals, userData }) => <StatementTab deals={statementDeals} users={userData} />}
-                        </LegacyTab>
+                        <StatementTab />
                     </TabsContent>
                 </div>
             </Tabs>

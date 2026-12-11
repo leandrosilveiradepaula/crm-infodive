@@ -125,6 +125,8 @@ export const salesOrderInstallments = pgTable('sales_order_installments', {
     /** Always BRL, as read from the invoice. */
     amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
     due_date: date('due_date').notNull(),
+    /** What was received so far; the balance is amount minus this. */
+    received_amount: numeric('received_amount', { precision: 14, scale: 2 }).notNull().default('0'),
     status: text('status').$type<OrderInstallmentRecord['status']>().notNull().default('pending'),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -137,9 +139,15 @@ export const salesOrderInstallments = pgTable('sales_order_installments', {
         index('sales_order_installments_order_idx').on(table.sales_order_id),
         check('sales_order_installments_amount_check', sql`${table.amount} > 0`),
         check('sales_order_installments_status_check', sql`${table.status} IN ('pending', 'partial', 'paid')`),
+        check('sales_order_installments_received_check', sql`(${table.status} = 'pending' AND ${table.received_amount} = 0)
+            OR (${table.status} = 'partial' AND ${table.received_amount} > 0 AND ${table.received_amount} < ${table.amount})
+            OR (${table.status} = 'paid' AND ${table.received_amount} = ${table.amount})`),
         pgPolicy('sales_order_installments_read', { for: 'select', to: app, using: sql`${tenant} AND ${visibleOrder}` }),
         pgPolicy('sales_order_installments_invoice_insert', { for: 'insert', to: app,
             withCheck: sql`${tenant} AND ${visibleOrder} AND ${actorHasRole("'admin', 'operacoes'")} AND ${table.status} = 'pending'` }),
+        pgPolicy('sales_order_installments_payment_update', { for: 'update', to: app,
+            using: sql`${tenant} AND ${visibleOrder} AND ${actorHasRole("'admin', 'operacoes'")}`,
+            withCheck: sql`${tenant} AND ${visibleOrder} AND ${actorHasRole("'admin', 'operacoes'")}` }),
     ];
 });
 

@@ -239,13 +239,14 @@ describe.skipIf(!pgDsn)('transactional audit (PostgreSQL 18.7, Story 3.4)', () =
         }
     });
 
-    it('forces RLS on audit and restricts the owner exception to self-link flags, preserving the sole definer', async () => {
+    it('forces RLS on audit and restricts the owner exception to self-link flags, with only inventoried definers', async () => {
         const catalog = await admin.query(`SELECT pg_get_userbyid(relowner) AS owner, relrowsecurity, relforcerowsecurity
             FROM pg_class WHERE oid = 'public.audit_events'::regclass`);
         expect(catalog.rows).toEqual([{ owner: 'crm_migrator', relrowsecurity: true, relforcerowsecurity: true }]);
         const functions = await admin.query(`SELECT proname, pg_get_userbyid(proowner) AS owner, proconfig FROM pg_proc
-            WHERE prosecdef AND pronamespace = 'public'::regnamespace`);
-        expect(functions.rows).toEqual([{ proname: 'resolve_actor', owner: 'crm_migrator', proconfig: ['search_path=""'] }]);
+            WHERE prosecdef AND pronamespace = 'public'::regnamespace ORDER BY proname`);
+        expect(functions.rows).toEqual(['read_proposal_link', 'resolve_actor']
+            .map(proname => ({ proname, owner: 'crm_migrator', proconfig: ['search_path=""'] })));
         const migrator = database.rolePool('crm_migrator');
         await expect(migrator.query(`INSERT INTO public.audit_events
             (organization_id, actor_id, action, entity, entity_id) VALUES ($1, $2, 'profile.forged', 'profiles', $2)`, [orgA, actorA.userId]))

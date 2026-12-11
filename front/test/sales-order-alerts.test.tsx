@@ -17,12 +17,12 @@ const order: OrderRecord = {
     next_statuses: ['entregue', 'cliente_pagou', 'distribuidor_pagou'], billing_entity: 'infodive',
     total_cents: 12_345, currency: 'BRL', is_manual: false, revision: 2, billed_at: null, delivered_at: null,
     created_at: '2020-01-01T12:00:00Z', updated_at: '2020-01-01T12:00:00Z', invoice_number: null,
-    deal: { title: 'Pedido sintético', customer: { name: 'Conta sintética' } }, seller_name: 'Vendedor sintético',
+    deal: { title: 'Pedido sintético', customer: { name: 'Conta sintética' } }, seller_name: 'Vendedor sintético', commission_cents: 37_920,
     items: [], installments: [], alerts: [],
 };
 
 function renderOrders(orders: OrderRecord[], canEdit = true, onStatusUpdate = vi.fn()) {
-    render(<OrdersTab orders={orders} canEdit={canEdit} onStatusUpdate={onStatusUpdate} onInstallmentUpdate={vi.fn()} onReload={vi.fn()} />);
+    render(<OrdersTab orders={orders} canEdit={canEdit} onStatusUpdate={onStatusUpdate} canEditInstallments={canEdit} onReload={vi.fn()} />);
     return onStatusUpdate;
 }
 
@@ -82,9 +82,10 @@ describe('invoice actions of an order', () => {
 });
 
 describe('commissions tab while commission payment is not rebuilt', () => {
-    it('shows status and total, says when calculation returns and offers no payment action', () => {
+    it('shows status, total and the commission from the back, and offers no payment action', () => {
         render(<CommissionsTab orders={[order]} />);
-        expect(screen.getByRole('status')).toHaveTextContent('9.2 e 9.3');
+        expect(screen.getByRole('status')).toHaveTextContent('pagamento de comissão está sendo refeito');
+        expect(screen.getByText(/379,20/)).toBeInTheDocument();
         expect(screen.getByText('Pendente')).toBeInTheDocument();
         expect(screen.getByText(/123,45/)).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /Ações da comissão/ })).not.toBeInTheDocument();

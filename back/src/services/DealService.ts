@@ -2,7 +2,6 @@ import { createAdminClient } from '../lib/supabase/admin';
 import { sortProductsHierarchically } from '../contracts/productSorting';
 import { normalizeCasing } from '../contracts/string-utils';
 import { Deal, DealProduct } from '../contracts/deal';
-import type { Database } from '../contracts/database';
 import { Profile } from '../contracts/profile';
 import { Account } from '../contracts/account';
 import { normalizeDealProductCurrencyFields } from '../contracts/dealProductCurrencyPayload';
@@ -28,6 +27,8 @@ import { requireActorPermission } from '../lib/server-authorization';
 import { hasDatabaseErrorCode } from '../lib/database-error';
 import * as opportunityRepository from '../repositories/opportunities-repository';
 import { createOpportunityFollowUp, releaseOpportunityActivities } from './opportunity-follow-up';
+import { totalPredictedCommission } from '../domain/commission';
+import { calculateOpportunityCommissions } from './commission-calculation';
 
 export function createOpportunitiesService(deps: { runWithActor?: typeof withActor; now?: () => Date } = {}) {
     const now = deps.now ?? (() => new Date());
@@ -61,7 +62,7 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
         return { id: row.id, organization_id: row.organization_id, owner_id: row.owner_id, owner_name: row.owner_name ?? '',
             account_id: row.account_id, title: row.title, company: row.company, description: row.description,
             stage: row.stage, probability: opportunityProbability(row.stage), value_cents: opportunityRepository.numericToCents(row.value),
-            currency: row.currency, expected_close_date: row.expected_close_date, won_at: iso(row.won_at), lost_at: iso(row.lost_at),
+            currency: row.currency, is_new_client: row.is_new_client, expected_close_date: row.expected_close_date, won_at: iso(row.won_at), lost_at: iso(row.lost_at),
             loss_reason: row.loss_reason, loss_notes: row.loss_notes,
             stage_changed_at: new Date(row.stage_changed_at).toISOString(), ...opportunityStagnation(row.stage, new Date(row.stage_changed_at), now()),
             has_items: row.has_items, revision: row.revision, created_at: new Date(row.created_at).toISOString(), updated_at: new Date(row.updated_at).toISOString() };
@@ -82,7 +83,12 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
                 const deals = visible.filter((row) => matchesOpportunityPeriod(row, parsed.data.quarters)
                     && `${row.title} ${row.company}`.toLocaleLowerCase('pt-BR').includes(search));
                 const inStage = (stage: OpportunityStage) => totalOpportunities(deals.filter((row) => row.stage === stage));
-                return { deals, stages: OPPORTUNITY_STAGES, total_count: visible.length,
+                const commissions = await calculateOpportunityCommissions(tx, deals.filter((row) => row.stage !== 'lost')
+                    .map((row) => ({ id: row.id, ownerId: row.owner_id, isNewAccount: row.is_new_client })));
+                const commission = { by_opportunity: Object.fromEntries(commissions), ...totalPredictedCommission(deals.map((row) => ({
+                    stage: row.stage, probability: row.probability, commissionCents: commissions.get(row.id) ?? 0,
+                }))) };
+                return { commission, deals, stages: OPPORTUNITY_STAGES, total_count: visible.length,
                     open_totals: totalOpportunities(deals.filter((row) => isOpenOpportunity(row.stage))),
                     stage_totals: { qualification: inStage('qualification'), proposal: inStage('proposal'),
                         negotiation: inStage('negotiation'), won: inStage('won'), lost: inStage('lost') } };
@@ -641,48 +647,4 @@ export class DealService {
         return await this.mutateProducts(userId, organizationId, dealId, 'add', payload);
     }
 
-    static async getOrCreateRoom(userId: string, dealId: string, organizationId: string): Promise<{ room?: Database['public']['Tables']['deal_rooms']['Row']; error?: string }> {
-        const supabase = createAdminClient();
-
-        // 1. Double check the deal belongs to the organization first (security)
-        const { data: deal, error: dealError } = await supabase
-            .from('deals')
-            .select('id')
-            .eq('id', dealId)
-            .eq('organization_id', organizationId)
-            .single();
-
-        if (dealError || !deal) {
-            logOperationalError('service.deal.room_deal_fetch', dealError);
-            return { error: 'Acesso negado ou oportunidade não encontrada' };
-        }
-
-        const { data: existing, error: fetchError } = await supabase
-            .from('deal_rooms')
-            .select('*')
-            .eq('deal_id', dealId)
-            .eq('organization_id', organizationId)
-            .maybeSingle();
-
-        if (fetchError) {
-            logOperationalError('service.deal.room_fetch', fetchError);
-            return { error: 'Não foi possível acessar a sala da oportunidade.' };
-        }
-
-        if (existing) return { room: existing };
-
-        // 3. Try to insert with organization_id
-        const { data: newRoom, error: insertError } = await supabase
-            .from('deal_rooms')
-            .insert([{ deal_id: dealId, organization_id: organizationId }])
-            .select()
-            .single();
-
-        if (insertError) {
-            logOperationalError('service.deal.room_create', insertError);
-            return { error: 'Não foi possível criar a sala da oportunidade.' };
-        }
-
-        return { room: newRoom };
-    }
 }

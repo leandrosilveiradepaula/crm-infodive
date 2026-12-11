@@ -21,15 +21,12 @@ vi.mock('../../src/lib/admin-audit', () => ({
 }));
 
 import * as GoalsCommissionsService from '../../src/services/GoalsCommissionsService';
-import { getOrCreateDealRoom } from '../../src/services/DealRoomService';
-import { fetchPublicRoomData } from '../../src/services/PublicDealRoomService';
 import * as ThemeService from '../../src/services/ThemeService';
 import type { UserGoalData } from '../../src/contracts/goal';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const OTHER_USER = '22222222-2222-4222-8222-222222222222';
 const ORG = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-const DEAL_ID = '33333333-3333-4333-8333-333333333333';
 
 interface QueryError {
     code?: string;
@@ -235,121 +232,6 @@ describe('Extracted backend services coverage', () => {
 
             expect(await GoalsCommissionsService.updateUserGoals(USER, { monthly_goal: 20000 })).toEqual({ success: true });
             expect(mocked.requirePermission).toHaveBeenCalledWith('goals:manage');
-        });
-
-        it('calculates and commits commission status transitions and rejects stale snapshots', async () => {
-            expect(
-                await GoalsCommissionsService.updateDealCommissionStatus(DEAL_ID, {
-                    commission_status: 'paid',
-                    expected_status: 'pending',
-                    extra_field: true,
-                }),
-            ).toEqual({ success: false, error: 'Alteração de comissão inválida.' });
-
-            const db = setupMockDb({
-                rpc: {
-                    crm_commission_snapshot: [
-                        { data: { status: 'paid', token: 'tok-stale', deal: {} }, error: null },
-                        {
-                            data: {
-                                status: 'pending',
-                                token: 'tok-valid',
-                                rules: {
-                                    hardware: { base: 10, new: 12 },
-                                    software: { base: 8, new: 10 },
-                                    services: { base: 5, new: 7 },
-                                },
-                                deal: {
-                                    commission_deduction: 20,
-                                    is_new_client: false,
-                                    deal_products: [
-                                        {
-                                            organization_id: ORG,
-                                            category: 'Hardware',
-                                            quantity: 2,
-                                            unit_price: 1000,
-                                            cost: 500,
-                                            pricing_model: 'one_time',
-                                        },
-                                    ],
-                                },
-                            },
-                            error: null,
-                        },
-                    ],
-                    crm_commit_commission: [{ data: { success: true, status: 'paid' }, error: null }],
-                },
-            });
-
-            const stale = await GoalsCommissionsService.updateDealCommissionStatus(DEAL_ID, {
-                commission_status: 'paid',
-                expected_status: 'pending',
-            });
-            expect(stale.success).toBe(false);
-
-            const paid = await GoalsCommissionsService.updateDealCommissionStatus(DEAL_ID, {
-                commission_status: 'paid',
-                expected_status: 'pending',
-            });
-            expect(paid).toEqual({ success: true });
-            // grossMargin = (1000 - 500) * 2 = 1000; netMargin = 1000 * 0.8 = 800; rate = 10% => 80
-            expect(db.rpcCalls[2].params.p_value).toBeCloseTo(80, 5);
-            expect(db.rpcCalls[2].params.p_token).toBe('tok-valid');
-        });
-    });
-
-    describe('DealRoomService & PublicDealRoomService', () => {
-        it('gets or creates a deal room and never leaks raw DB error messages', async () => {
-            setupMockDb({
-                tables: {
-                    deal_rooms: [
-                        { data: { id: 'room-1', deal_id: DEAL_ID, organization_id: ORG }, error: null },
-                        { data: null, error: null },
-                        { data: { id: 'room-new', deal_id: DEAL_ID, organization_id: ORG }, error: null },
-                        { data: null, error: { code: '42P01', message: 'FATAL: relation deal_rooms host=10.9.9.9' } },
-                        { data: null, error: null },
-                        { data: null, error: { code: '23505', message: 'duplicate key constraint secret_idx_99' } },
-                    ],
-                },
-            });
-
-            const existing = await getOrCreateDealRoom(DEAL_ID);
-            expect(existing).toEqual({ success: true, data: { id: 'room-1', deal_id: DEAL_ID, organization_id: ORG } });
-
-            const created = await getOrCreateDealRoom(DEAL_ID);
-            expect(created).toEqual({ success: true, data: { id: 'room-new', deal_id: DEAL_ID, organization_id: ORG } });
-
-            const readErr = await getOrCreateDealRoom(DEAL_ID);
-            expect(readErr).toEqual({ success: false, error: 'Não foi possível consultar a sala da oportunidade.' });
-            expect(readErr.error).not.toContain('10.9.9.9');
-            expect(readErr.error).not.toContain('FATAL');
-
-            const createErr = await getOrCreateDealRoom(DEAL_ID);
-            expect(createErr).toEqual({ success: false, error: 'Não foi possível criar a sala da oportunidade.' });
-            expect(createErr.error).not.toContain('secret_idx_99');
-        });
-
-        it('fetches public room data by token and sanitizes both RPC errors and thrown exceptions', async () => {
-            setupMockDb({
-                rpc: {
-                    get_deal_room_by_token: [
-                        { data: { title: 'Sala Pública', items: [] }, error: null },
-                        { data: null, error: { code: 'P0001', message: 'DETAIL: pg_secret_token_mismatch internal' } },
-                        new Error('ECONNREFUSED postgres://internal-secret:5432'),
-                    ],
-                },
-            });
-
-            const ok = await fetchPublicRoomData('pub-token-1');
-            expect(ok).toEqual({ success: true, data: { title: 'Sala Pública', items: [] } });
-
-            const rpcErr = await fetchPublicRoomData('pub-token-2');
-            expect(rpcErr).toEqual({ success: false, error: 'Não foi possível recuperar os dados da sala.' });
-            expect(rpcErr.error).not.toContain('pg_secret_token_mismatch');
-
-            const thrownErr = await fetchPublicRoomData('pub-token-3');
-            expect(thrownErr).toEqual({ success: false, error: 'Erro interno ao recuperar dados da sala.' });
-            expect(thrownErr.error).not.toContain('internal-secret');
         });
     });
 

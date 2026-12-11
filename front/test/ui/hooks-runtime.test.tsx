@@ -34,7 +34,6 @@ const mocks = vi.hoisted(() => ({
     // sales
     getSalesOrders: vi.fn(),
     updateSalesOrderStatus: vi.fn(),
-    updateInstallmentStatusAction: vi.fn(),
 
     // settings / users
 
@@ -66,7 +65,6 @@ vi.mock('@/api-clients/activities', () => ({
 vi.mock('@/api-clients/sales', () => ({
     getSalesOrders: mocks.getSalesOrders,
     updateSalesOrderStatus: mocks.updateSalesOrderStatus,
-    updateInstallmentStatusAction: mocks.updateInstallmentStatusAction,
 }));
 
 function makeDealProduct(overrides: Partial<DealProduct> = {}): DealProduct {
@@ -124,7 +122,7 @@ function makeSalesOrder(overrides: Partial<OrderRecord> = {}): OrderRecord {
         next_statuses: ['nf_emitida'], billing_entity: 'infodive', total_cents: 4_000_000, currency: 'BRL',
         is_manual: false, revision: 1, billed_at: null, delivered_at: null, invoice_number: null,
         created_at: '2026-05-01T10:00:00Z', updated_at: '2026-05-01T10:00:00Z',
-        deal: null, seller_name: null, items: [], installments: [], alerts: [],
+        deal: null, seller_name: null, commission_cents: null, items: [], installments: [], alerts: [],
         ...overrides,
     };
 }
@@ -506,7 +504,7 @@ describe('useSalesOrders', () => {
         vi.clearAllMocks();
     });
 
-    it('fetches and advances orders, updates installments, and shows the reason of each failure', async () => {
+    it('fetches and advances orders, and shows the reason of each failure', async () => {
         const order = makeSalesOrder();
         const updatedOrder = makeSalesOrder({ status: 'nf_emitida', revision: 2 });
 
@@ -516,9 +514,6 @@ describe('useSalesOrders', () => {
         mocks.updateSalesOrderStatus
             .mockResolvedValueOnce(updatedOrder)
             .mockRejectedValueOnce(new Error('O Pedido já está em "NF emitida".'));
-        mocks.updateInstallmentStatusAction
-            .mockResolvedValueOnce({ success: true })
-            .mockResolvedValueOnce({ success: false, error: 'Parcela liquidada' });
 
         const { result } = renderHook(() => useSalesOrders());
 
@@ -542,15 +537,5 @@ describe('useSalesOrders', () => {
             expect(await result.current.updateOrderStatus(order, 'nf_emitida')).toBeNull();
         });
         expect(mocks.toastError).toHaveBeenCalledWith('O Pedido já está em "NF emitida".');
-
-        await act(async () => {
-            expect(await result.current.updateInstallment('inst-1', 'paid')).toBe(true);
-        });
-        expect(mocks.updateInstallmentStatusAction).toHaveBeenCalledWith('inst-1', 'paid');
-
-        await act(async () => {
-            expect(await result.current.updateInstallment('inst-1', 'cancelled')).toBe(false);
-        });
-        expect(mocks.toastError).toHaveBeenCalledWith('Parcela liquidada');
     });
 });

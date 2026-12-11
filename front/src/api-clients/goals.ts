@@ -3,7 +3,6 @@ import type {
     QuarterlyGoals,
     UserGoalData,
 } from '@crm/back/contracts/goal';
-import type { Deal } from '@crm/back/contracts/deal';
 import { callDomainApi } from './rpc-client';
 
 const ENDPOINT = '/api/crm/goals';
@@ -21,10 +20,6 @@ export interface UserWithGoalSummary {
     status: string | null;
 }
 
-export type CommissionDealRow = Deal & {
-    customer?: { id: string; organization_id: string; name: string } | null;
-};
-
 export async function getUsersWithGoals(): Promise<UserWithGoalSummary[]> {
     return callDomainApi<UserWithGoalSummary[]>(ENDPOINT, 'getUsersWithGoals', []);
 }
@@ -34,15 +29,4 @@ export async function updateUserGoals(
     data: Partial<UserGoalData>,
 ): Promise<{ success: boolean; error?: string }> {
     return callDomainApi(ENDPOINT, 'updateUserGoals', [userId, data]);
-}
-
-export async function getCommissionDeals(): Promise<CommissionDealRow[]> {
-    return callDomainApi<CommissionDealRow[]>(ENDPOINT, 'getCommissionDeals', []);
-}
-
-export async function updateDealCommissionStatus(
-    dealId: string,
-    updates: unknown,
-): Promise<{ success: boolean; error?: string }> {
-    return callDomainApi(ENDPOINT, 'updateDealCommissionStatus', [dealId, updates]);
 }
