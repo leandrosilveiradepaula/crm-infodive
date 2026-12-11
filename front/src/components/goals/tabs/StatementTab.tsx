@@ -1,193 +1,106 @@
 'use client';
 
-import { RowActionsMenu } from '@/components/ui/row-actions-menu';
-import { useState, useMemo } from 'react';
-import { UserGoalData } from '@/types/goal';
-import { Deal } from '@/types/deal';
-import { calculateDealCommission, frozenCommissionValue } from '@/utils/commissionCalculator';
-import { updateDealCommissionStatus } from '@/api-clients/goals';
-import { Clock, CheckCircle2, User, Filter, Calendar } from 'lucide-react';
-import { useRouter } from 'next/navigation';
-import { ThemeSelect, ThemeInput } from '@/components/ui/theme/ThemeComponents';
-import { FilterBar } from '@/components/layout/FilterBar';
+import { useCallback, useEffect, useState } from 'react';
+import type { OrderRecord } from '@crm/back/contracts/order';
+import { getSalesOrders } from '@/api-clients/sales';
+import { FilterBar, FilterControls, FilterSelect } from '@/components/layout/FilterBar';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { LoadingSpinner } from '@/components/ui/loading-spinner';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { ThemeInput } from '@/components/ui/theme/ThemeComponents';
+import { formatCurrency, formatDate } from '@/utils/format';
 
-type CommissionPaymentStatus = 'pending' | 'paid';
+type PaymentFilter = 'all' | 'pending' | 'paid';
 
-type StatementDeal = Deal & {
-    commission_status?: CommissionPaymentStatus;
-    commission_value_final?: number | null;
-    customer?: { id?: string; name?: string } | null;
-};
+/** Orders with a commission; the back decides which ones this actor sees and what each is worth. */
+export function StatementTab() {
+    const [orders, setOrders] = useState<OrderRecord[] | null>(null);
+    const [error, setError] = useState('');
+    const [seller, setSeller] = useState('all');
+    const [status, setStatus] = useState<PaymentFilter>('all');
+    const [month, setMonth] = useState('');
 
-interface StatementTabProps {
-    deals: StatementDeal[];
-    users: UserGoalData[];
-}
+    const load = useCallback(() => getSalesOrders().then(
+        (rows) => { setError(''); setOrders(rows); },
+        (failure: unknown) => setError(failure instanceof Error ? failure.message : 'Não foi possível carregar o extrato.'),
+    ), []);
+    useEffect(() => { void load(); }, [load]);
 
-export function StatementTab({ deals, users }: StatementTabProps) {
-    const router = useRouter();
-    const [filterStatus, setFilterStatus] = useState<'all' | CommissionPaymentStatus>('all');
-    const [filterMonth, setFilterMonth] = useState<string>('');
-    const [selectedUserId, setSelectedUserId] = useState<string>('all');
+    if (error) {
+        return (
+            <div className="flex flex-wrap items-center gap-2">
+                <p role="alert" className="ds-type-body text-destructive-readable">{error}</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => void load()}>Tentar novamente</Button>
+            </div>
+        );
+    }
+    if (!orders) return <LoadingSpinner />;
 
-    const handleTogglePayment = async (deal: StatementDeal) => {
-        const currentStatus: CommissionPaymentStatus = deal.commission_status || 'pending';
-        const newStatus: CommissionPaymentStatus = currentStatus === 'paid' ? 'pending' : 'paid';
-        try {
-            const result = await updateDealCommissionStatus(deal.id, { commission_status: newStatus, expected_status: currentStatus });
-            if (!result.success) throw new Error(result.error);
-            router.refresh();
-        } catch {
-            alert('Pagamento não confirmado. Recarregue a página antes de repetir.');
-        }
-    };
-
-    const filteredDeals = useMemo(() => {
-        return deals.filter(deal => {
-            // const isWon = deal.stage === 'won'; // Assuming deals passed are already won as per server action
-            const matchesUser = selectedUserId === 'all' ? true : (deal.owner === selectedUserId || deal.owner_id === selectedUserId);
-            const status: CommissionPaymentStatus = deal.commission_status || 'pending';
-            const matchesStatus = filterStatus === 'all' ? true : status === filterStatus;
-
-            // Month Filter
-            const date = deal.won_at || deal.created_at;
-            const matchesMonth = filterMonth ? date.startsWith(filterMonth) : true;
-
-            return matchesUser && matchesStatus && matchesMonth;
-        });
-    }, [deals, selectedUserId, filterStatus, filterMonth]);
+    const withCommission = orders.flatMap((order) => order.commission_cents === null
+        ? [] : [{ ...order, commission_cents: order.commission_cents, paid: order.status === 'comissao_paga' }]);
+    const sellers = [...new Set(withCommission.map((order) => order.seller_name ?? 'Sem vendedor'))].sort();
+    const rows = withCommission.filter((order) => (seller === 'all' || (order.seller_name ?? 'Sem vendedor') === seller)
+        && (status === 'all' || order.paid === (status === 'paid'))
+        && order.created_at.startsWith(month));
 
     return (
-        <div className="space-y-6">
-            {/* Standardized Filters */}
+        <div className="space-y-4">
             <FilterBar>
-                <div className="flex flex-wrap gap-3 flex-1">
-                    <div className="relative group">
-                        <User className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground group-focus-within:text-primary transition-colors" />
-                        <ThemeSelect
-                            aria-label="Filtrar comissões por vendedor"
-                            className="bg-muted/30 border-border rounded-[var(--radius-panel)] pl-9 h-11 ds-type-metadata text-foreground focus:ring-1 focus:ring-primary outline-none min-w-[200px]"
-                            value={selectedUserId}
-                            onChange={e => setSelectedUserId(e.target.value)}
-                        >
-                            <option value="all">Todos os Vendedores</option>
-                            {users.map(u => (
-                                <option key={u.user_id} value={u.user_id}>{u.name}</option>
-                            ))}
-                        </ThemeSelect>
-                    </div>
-
-                    <div className="relative group">
-                        <Filter className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground group-focus-within:text-primary transition-colors" />
-                        <ThemeSelect
-                            aria-label="Filtrar comissões por status"
-                            className="bg-muted/30 border-border rounded-[var(--radius-panel)] pl-9 h-11 ds-type-metadata text-foreground focus:ring-1 focus:ring-primary outline-none min-w-[160px]"
-                            value={filterStatus}
-                            onChange={e => setFilterStatus(e.target.value as 'all' | CommissionPaymentStatus)}
-                        >
-                            <option value="all">Todos os Status</option>
-                            <option value="pending">Pendente</option>
-                            <option value="paid">Pago</option>
-                        </ThemeSelect>
-                    </div>
-
-                    <div className="relative group">
-                        <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground group-focus-within:text-primary transition-colors" />
-                        <ThemeInput
-                            type="month"
-                            aria-label="Filtrar comissões por mês"
-                            className="bg-muted/30 border-border rounded-[var(--radius-panel)] pl-9 h-11 ds-type-metadata text-foreground focus:ring-1 focus:ring-primary outline-none min-w-[160px]"
-                            value={filterMonth}
-                            onChange={e => setFilterMonth(e.target.value)}
-                        />
-                    </div>
-                </div>
+                <FilterControls>
+                    <FilterSelect aria-label="Filtrar comissões por vendedor" value={seller} onChange={(event) => setSeller(event.target.value)}>
+                        <option value="all">Todos os Vendedores</option>
+                        {sellers.map((name) => <option key={name} value={name}>{name}</option>)}
+                    </FilterSelect>
+                    <FilterSelect aria-label="Filtrar comissões por status" value={status} onChange={(event) => setStatus(event.target.value as PaymentFilter)}>
+                        <option value="all">Todos os Status</option>
+                        <option value="pending">Pendente</option>
+                        <option value="paid">Paga</option>
+                    </FilterSelect>
+                    <ThemeInput type="month" aria-label="Filtrar comissões por mês" value={month} onChange={(event) => setMonth(event.target.value)} />
+                </FilterControls>
             </FilterBar>
 
-            <div className="overflow-hidden rounded-[var(--radius-panel)] border border-border bg-card shadow-control-ui">
-                <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Tabela de comissões, rolável horizontalmente">
-                    <table className="w-full text-left border-collapse">
-                        <thead>
-                            <tr className="ds-type-metadata-emphasis text-muted-foreground ds-case-default tracking-normal border-b border-border bg-muted/10">
-                                <th className="px-5 py-3">Oportunidade</th>
-                                <th className="px-5 py-3">Vendedor</th>
-                                <th className="px-5 py-3">Data Fechamento</th>
-                                <th className="px-5 py-3 text-right">Base Líquida</th>
-                                <th className="px-5 py-3 text-right">Comissão</th>
-                                <th className="px-5 py-3 text-center">Status Pagto</th>
-                                <th className="px-5 py-3 text-center">Ações</th>
-                            </tr>
-                        </thead>
-                    <tbody className="divide-y divide-border">
-                        {filteredDeals.length === 0 ? (
-                            <tr>
-                                <td colSpan={7} className="p-8 text-center text-muted-foreground">Nenhuma comissão encontrada para os filtros selecionados.</td>
-                            </tr>
-                        ) : (
-                            filteredDeals.map(deal => {
-                                const dealOwner = users.find(u => u.user_id === deal.owner || u.user_id === deal.owner_id);
-                                const commissionStatus: CommissionPaymentStatus = deal.commission_status || 'pending';
-                                const commissionValueFinal = deal.commission_value_final;
-
-                                // If paid, use frozen value, otherwise calculate dynamic
-                                const dynamicCalc = calculateDealCommission(
-                                    deal,
-                                    dealOwner?.commission_rules,
-                                    0
-                                );
-
-                                const displayCommission = commissionStatus === 'paid'
-                                    ? frozenCommissionValue(commissionValueFinal)
-                                    : dynamicCalc.commission;
-
-                                const displayNetMargin = dynamicCalc.netMargin;
-
-                                return (
-                                    <tr key={deal.id} className="hover:bg-muted/30 transition-colors group">
-                                        <td className="px-5 py-3">
-                                            <p className="text-foreground ds-type-emphasis tracking-normal">{deal.title}</p>
-                                            <p className="ds-type-metadata-emphasis text-muted-foreground ds-case-default opacity-70 mt-0.5">{deal.customer?.name || deal.company || 'Empresa não informada'}</p>
-                                        </td>
-                                        <td className="px-5 py-3">
-                                            <div className="flex items-center gap-2">
-                                                <div className="w-8 h-8 rounded-[var(--radius-panel)] bg-primary text-primary-foreground flex items-center justify-center ds-type-metadata-emphasis shadow-card-ui">
-                                                    {dealOwner?.avatar || dealOwner?.name?.charAt(0) || '?'}
-                                                </div>
-                                                <span className="ds-type-record text-foreground">{dealOwner?.name || 'Unknown'}</span>
-                                            </div>
-                                        </td>
-                                        <td className="px-5 py-3 ds-type-metadata-emphasis text-muted-foreground">
-                                            {deal.won_at ? new Date(deal.won_at).toLocaleDateString() : '-'}
-                                        </td>
-                                        <td className="px-5 py-3 text-right text-muted-foreground ds-type-record tabular-nums tracking-normal">
-                                            {displayNetMargin.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                                        </td>
-                                        <td className="px-5 py-3 text-right">
-                                            <span className="text-success-readable ds-type-emphasis tabular-nums tracking-normal">
-                                                {displayCommission === null ? 'A revisar' : displayCommission.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                                            </span>
-                                        </td>
-                                        <td className="px-5 py-3 text-center">
-                                            <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full ds-type-metadata-emphasis ds-case-default tracking-normal border shadow-control-ui ${commissionStatus === 'paid'
-                                                ? 'bg-info-subtle text-primary border-info/20'
-                                                : 'bg-warning-subtle text-warning-readable border-warning/20'
-                                                }`}>
-                                                {commissionStatus === 'paid' ? 'Pago' : 'Pendente'}
-                                            </span>
-                                        </td>
-                                        <td className="px-5 py-3 text-center">
-                                            <RowActionsMenu label={`Ações da comissão ${deal.title}`} actions={[
-                                                {label:commissionStatus === 'paid' ? 'Marcar como Pendente' : 'Marcar como Pago', icon:commissionStatus === 'paid' ? Clock : CheckCircle2, onAction:()=>void handleTogglePayment(deal)}
-                                            ]} />
-                                        </td>
-                                    </tr>
-                                );
-                            })
+            <div className="overflow-x-auto rounded-[var(--radius-panel)] border border-border bg-card" tabIndex={0} role="region" aria-label="Tabela de comissões, rolável horizontalmente">
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Pedido</TableHead>
+                            <TableHead>Vendedor</TableHead>
+                            <TableHead>Data do Pedido</TableHead>
+                            <TableHead className="text-right">Total do Pedido</TableHead>
+                            <TableHead className="text-right">Comissão</TableHead>
+                            <TableHead>Status</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {rows.length === 0 && (
+                            <TableRow>
+                                <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">Nenhuma comissão encontrada para os filtros selecionados.</TableCell>
+                            </TableRow>
                         )}
-                    </tbody>
-                </table>
+                        {rows.map((order) => (
+                            <TableRow key={order.id}>
+                                <TableCell>
+                                    <p className="ds-type-emphasis text-foreground">{order.deal?.title ?? 'Pedido avulso'}</p>
+                                    <p className="ds-type-metadata text-muted-foreground">{order.deal?.customer.name ?? 'Cliente não informado'}</p>
+                                </TableCell>
+                                <TableCell>{order.seller_name ?? 'Sem vendedor'}</TableCell>
+                                <TableCell>{formatDate(order.created_at)}</TableCell>
+                                <TableCell className="text-right tabular-nums">{formatCurrency(order.total_cents / 100)}</TableCell>
+                                <TableCell className="text-right tabular-nums ds-type-emphasis">{formatCurrency(order.commission_cents / 100)}</TableCell>
+                                <TableCell>
+                                    <Badge variant="outline" className={order.paid
+                                        ? 'bg-success-subtle text-success-readable border-success/20'
+                                        : 'bg-warning-subtle text-warning-readable border-warning/20'}>
+                                        {order.paid ? 'Paga' : 'Pendente'}
+                                    </Badge>
+                                </TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
             </div>
         </div>
-    </div>
     );
 }

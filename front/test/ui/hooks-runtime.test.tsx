@@ -130,7 +130,7 @@ function makeSalesOrder(overrides: Partial<OrderRecord> = {}): OrderRecord {
         next_statuses: ['nf_emitida'], billing_entity: 'infodive', total_cents: 4_000_000, currency: 'BRL',
         is_manual: false, revision: 1, billed_at: null, delivered_at: null, invoice_number: null,
         created_at: '2026-05-01T10:00:00Z', updated_at: '2026-05-01T10:00:00Z',
-        deal: null, seller_name: null, items: [], installments: [], alerts: [],
+        deal: null, seller_name: null, commission_cents: null, items: [], installments: [], alerts: [],
         ...overrides,
     };
 }
