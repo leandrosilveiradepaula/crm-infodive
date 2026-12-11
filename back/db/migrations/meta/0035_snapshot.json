@@ -1,6 +1,6 @@
 {
-  "id": "1bc53d7b-d613-43a8-959e-a5cb55272b75",
-  "prevId": "24ea298e-005f-442e-b1e8-4b379add13ed",
+  "id": "0840f498-5171-4874-968c-1b769bafa779",
+  "prevId": "7171e101-b029-4cff-99b6-63fd69fa0022",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2155,6 +2155,186 @@
         "campaigns_revision_check": {
           "name": "campaigns_revision_check",
           "value": "\"campaigns\".\"revision\" >= 0"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.commission_payments": {
+      "name": "commission_payments",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "NULLIF(current_setting('app.organization_id', true), '')::uuid"
+        },
+        "sales_order_id": {
+          "name": "sales_order_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "seller_id": {
+          "name": "seller_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'BRL'"
+        },
+        "paid_by": {
+          "name": "paid_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "NULLIF(current_setting('app.user_id', true), '')::uuid"
+        },
+        "paid_at": {
+          "name": "paid_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "commission_payments_sales_order_unique": {
+          "name": "commission_payments_sales_order_unique",
+          "columns": [
+            {
+              "expression": "sales_order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "commission_payments_org_seller_idx": {
+          "name": "commission_payments_org_seller_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "seller_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "commission_payments_organization_id_organizations_id_fk": {
+          "name": "commission_payments_organization_id_organizations_id_fk",
+          "tableFrom": "commission_payments",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "commission_payments_sales_order_id_sales_orders_id_fk": {
+          "name": "commission_payments_sales_order_id_sales_orders_id_fk",
+          "tableFrom": "commission_payments",
+          "tableTo": "sales_orders",
+          "columnsFrom": [
+            "sales_order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "commission_payments_seller_id_profiles_id_fk": {
+          "name": "commission_payments_seller_id_profiles_id_fk",
+          "tableFrom": "commission_payments",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "seller_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "commission_payments_paid_by_profiles_id_fk": {
+          "name": "commission_payments_paid_by_profiles_id_fk",
+          "tableFrom": "commission_payments",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "paid_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "commission_payments_read": {
+          "name": "commission_payments_read",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"commission_payments\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('admin', 'operacoes'))\n                OR (EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('vendedor')) AND \"commission_payments\".\"seller_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid))"
+        },
+        "commission_payments_operations_insert": {
+          "name": "commission_payments_operations_insert",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "crm_app"
+          ],
+          "withCheck": "\"commission_payments\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"commission_payments\".\"paid_by\" = NULLIF(current_setting('app.user_id', true), '')::uuid AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n    AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role IN ('operacoes'))\n                AND EXISTS (SELECT 1 FROM public.sales_orders paid_order\n                    JOIN public.deals deal ON deal.id = paid_order.deal_id\n                    WHERE paid_order.id = \"commission_payments\".\"sales_order_id\" AND paid_order.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n                        AND paid_order.status IN ('cliente_pagou', 'distribuidor_pagou') AND deal.owner_id = \"commission_payments\".\"seller_id\")"
+        }
+      },
+      "checkConstraints": {
+        "commission_payments_currency_check": {
+          "name": "commission_payments_currency_check",
+          "value": "\"commission_payments\".\"currency\" = 'BRL'"
         }
       },
       "isRLSEnabled": true

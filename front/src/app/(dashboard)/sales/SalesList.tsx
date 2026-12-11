@@ -8,8 +8,7 @@ import { Button } from '@/components/ui/button';
 import { DashboardTab } from './tabs/DashboardTab';
 import { OrdersTab } from './tabs/OrdersTab';
 import { InstallmentsTab } from './tabs/InstallmentsTab';
-import { CommissionsTab } from './tabs/CommissionsTab';
-import { Activity, LayoutDashboard, Package, CreditCard, Coins } from 'lucide-react';
+import { Activity, LayoutDashboard, Package, CreditCard } from 'lucide-react';
 
 export default function SalesList({ initialTab = 'dashboard' }: { initialTab?: 'dashboard' | 'orders' }) {
     const { fetchSalesOrders, updateOrderStatus, loading, readError } = useSalesOrders();
@@ -80,10 +79,6 @@ export default function SalesList({ initialTab = 'dashboard' }: { initialTab?: '
                     <CreditCard className="w-4 h-4" />
                     Financeiro
                 </TabsTrigger>
-                <TabsTrigger value="commissions" className="gap-2">
-                    <Coins className="w-4 h-4" />
-                    Comissões
-                </TabsTrigger>
             </TabsList>
 
             <TabsContent value="dashboard">
@@ -100,6 +95,7 @@ export default function SalesList({ initialTab = 'dashboard' }: { initialTab?: '
                     onStatusUpdate={handleStatusUpdate}
                     canEditInstallments={can('installments:edit')}
                     deliveryPermissions={{ read: can('delivery:read'), create: can('delivery:create'), edit: can('delivery:edit') }}
+                    canPayCommission={can('commissions:pay')}
                     onReload={loadOrders}
                     initialFilter={ordersFilter}
                 />
@@ -111,10 +107,6 @@ export default function SalesList({ initialTab = 'dashboard' }: { initialTab?: '
                     canEdit={can('installments:edit')}
                     onReload={loadOrders}
                 />
-            </TabsContent>
-
-            <TabsContent value="commissions">
-                <CommissionsTab orders={orders} />
             </TabsContent>
         </Tabs>
     );

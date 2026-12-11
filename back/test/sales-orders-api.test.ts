@@ -18,6 +18,7 @@ vi.mock('../src/repositories/commission-items-repository', () => ({
 vi.mock('../src/repositories/commission-rules-repository', () => ({
     listCommissionRules: commissionData.listCommissionRules,
 }));
+vi.mock('../src/repositories/commission-payments-repository', () => ({ listCommissionPayments: async () => new Map() }));
 
 import { createSalesApi } from '../src/api/sales';
 import { createOrdersService } from '../src/services/OrderService';

@@ -2,9 +2,10 @@ import { callDomainApi, callDomainFormApi, RpcClientError } from './rpc-client';
 import { downloadFile } from './file-download';
 import type { AttachInvoiceInput, InvoicePreview } from '@crm/back/contracts/invoice';
 import type { PresignedDownloadGrant, PresignedUploadGrant } from '@crm/back/contracts/stored-file';
-import type { IngramBilling, InstallmentPayment, OrderRecord, OrderStatusChange } from '@crm/back/contracts/order';
+import type { CommissionPayment, IngramBilling, InstallmentPayment, OrderRecord, OrderStatusChange } from '@crm/back/contracts/order';
 import type { EntityDocument } from '@crm/back/contracts/document';
 import type { SalesAlert } from '@crm/back/contracts/sales-alerts';
+import type { CommissionStatement } from '@crm/back/contracts/commission-statement';
 
 const ENDPOINT = '/api/crm/sales';
 
@@ -15,6 +16,10 @@ export function downloadIngramOrder(orderId: string, billing: IngramBilling): Pr
 
 export async function getSalesAlerts(): Promise<SalesAlert[]> {
     return callDomainApi<SalesAlert[]>(ENDPOINT, 'getSalesAlerts');
+}
+
+export async function getCommissionStatement(): Promise<CommissionStatement> {
+    return callDomainApi<CommissionStatement>(ENDPOINT, 'getCommissionStatement');
 }
 
 export async function getSalesOrders(dealId?: string): Promise<OrderRecord[]> {
@@ -35,6 +40,10 @@ export async function registerInstallmentPayment(
 
 export async function reverseInstallmentPayment(installmentId: string): Promise<OrderRecord> {
     return callDomainApi<OrderRecord>(ENDPOINT, 'reverseInstallmentPayment', [installmentId]);
+}
+
+export async function payCommission(orderId: string, payment: CommissionPayment, idempotencyKey: string): Promise<OrderRecord> {
+    return callDomainApi<OrderRecord>(ENDPOINT, 'payCommission', [orderId, payment], { idempotencyKey });
 }
 
 /** Sends the file straight to the private bucket and returns what the back read from it. */

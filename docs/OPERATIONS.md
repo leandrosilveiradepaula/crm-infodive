@@ -108,6 +108,8 @@ Para verificar: `supabase migration list --linked` ou `select version from supab
 
 > **História 9.2 — Comissão prevista e por Pedido:** `0031_commission_calculation` adiciona `deals.is_new_client` (alíquota de Conta nova, padrão base) e uma política de leitura em `commission_rules` para o cálculo: Operações lê as alíquotas da Organização e o Vendedor só as próprias (a API de regras continua só do Admin). A Comissão é calculada no back, com as regras do dono da Oportunidade, categoria do Produto do Item (sem Produto, hardware) e dedução fixa de 21%. O pagamento antigo pelo Supabase saiu e volta na 9.3. No corte, importar `deals.is_new_client` e `profiles.commission_rules` para `commission_rules`.
 
+> **História 9.3 — Pagamento de comissão:** `0034_commission_payments` cria `commission_payments`, o valor congelado de cada comissão paga (um por Pedido). RLS: só Operações insere, e só com o Pedido em "cliente pagou" ou "distribuidor pagou"; Admin e Operações leem todos, o Vendedor só os próprios. `crm_app` não tem UPDATE nem DELETE. Sem backfill: um Pedido que já estivesse em "comissão paga" aparece sem valor. Aplicar a migration antes de publicar a aplicação.
+
 Só um humano faz isso, numa janela combinada:
 
 1. Backup: `supabase db dump`. Ele não inclui `auth` nem `storage`, e não há PITR no plano atual.

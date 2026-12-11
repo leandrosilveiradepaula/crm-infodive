@@ -1,7 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CommissionsTab } from '@/app/(dashboard)/sales/tabs/CommissionsTab';
 import { OrdersTab } from '@/app/(dashboard)/sales/tabs/OrdersTab';
 import type { OrderRecord } from '@crm/back/contracts/order';
 
@@ -22,7 +21,7 @@ const order: OrderRecord = {
 };
 
 function renderOrders(orders: OrderRecord[], canEdit = true, onStatusUpdate = vi.fn()) {
-    render(<OrdersTab orders={orders} canEdit={canEdit} onStatusUpdate={onStatusUpdate} canEditInstallments={canEdit} onReload={vi.fn()} />);
+    render(<OrdersTab orders={orders} canEdit={canEdit} onStatusUpdate={onStatusUpdate} canEditInstallments={canEdit} canPayCommission={false} onReload={vi.fn()} />);
     return onStatusUpdate;
 }
 
@@ -78,16 +77,5 @@ describe('invoice actions of an order', () => {
         await waitFor(() => expect(open).toHaveBeenCalledWith('https://bucket.test/nfe', '_blank', 'noopener'));
         expect(getInvoiceDownloadUrl).toHaveBeenCalledWith('synthetic-order');
         open.mockRestore();
-    });
-});
-
-describe('commissions tab while commission payment is not rebuilt', () => {
-    it('shows status, total and the commission from the back, and offers no payment action', () => {
-        render(<CommissionsTab orders={[order]} />);
-        expect(screen.getByRole('status')).toHaveTextContent('pagamento de comissão está sendo refeito');
-        expect(screen.getByText(/379,20/)).toBeInTheDocument();
-        expect(screen.getByText('Pendente')).toBeInTheDocument();
-        expect(screen.getByText(/123,45/)).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: /Ações da comissão/ })).not.toBeInTheDocument();
     });
 });
