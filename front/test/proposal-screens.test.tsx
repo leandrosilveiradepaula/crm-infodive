@@ -33,11 +33,6 @@ describe('Proposal screens (Story 7.1)', () => {
         expect(screen.queryByRole('button', { name: 'Marcar como recusada' })).toBeNull();
     });
 
-    it.each(['sent', 'viewed', 'signed'] as const)('offers the public link on a %s Proposal', (status) => {
-        renderActions(proposal({ status, signed_source: status === 'signed' ? 'manual' : null }));
-        expect(screen.getByRole('button', { name: 'Copiar link' })).toBeTruthy();
-    });
-
     it('lets a sent Proposal be refused', async () => {
         const { onUpdateStatus } = renderActions(proposal({ status: 'sent' }));
         fireEvent.click(screen.getByRole('button', { name: 'Marcar como recusada' }));

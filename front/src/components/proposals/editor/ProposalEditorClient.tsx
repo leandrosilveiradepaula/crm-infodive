@@ -45,7 +45,6 @@ interface ProposalEditorClientProps {
 const CONFIG_TOGGLES = [
     { key: 'showBillingInfo', label: 'Faturamento' },
     { key: 'isPriceStudy', label: 'Estudo de Preços' },
-    { key: 'allowSignature', label: 'Assinatura Digital' },
 ] as const;
 
 const emptySubscribe = () => () => {};

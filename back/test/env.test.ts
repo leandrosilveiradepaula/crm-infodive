@@ -14,7 +14,6 @@ const VALID_MINIMAL_BACK_ENV = {
 
 const VALID_FULL_SPINE_ENV = {
     DATABASE_URL: 'postgresql://crm_app:synthetic-app-pass@127.0.0.1:5432/crm_infodive',
-    DATABASE_URL_PUBLIC: 'postgresql://crm_public:synthetic-pub-pass@127.0.0.1:5432/crm_infodive',
     DATABASE_URL_MIGRATOR: 'postgresql://crm_migrator:synthetic-mig-pass@127.0.0.1:5432/crm_infodive',
     DATABASE_URL_OPS: 'postgresql://crm_ops:synthetic-ops-pass@127.0.0.1:5432/crm_infodive',
     DATABASE_URL_BACKUP: 'postgresql://crm_backup:synthetic-bak-pass@127.0.0.1:5432/crm_infodive',
@@ -46,8 +45,8 @@ describe('env schema validation (Story 3.1)', () => {
         expect(parsed.SEED_FILE).toBeUndefined();
     });
 
-    it('accepts all 21 Structural Seed variables when valid', () => {
-        expect(STRUCTURAL_SEED_ENV_KEYS).toHaveLength(21);
+    it('accepts all 20 Structural Seed variables when valid', () => {
+        expect(STRUCTURAL_SEED_ENV_KEYS).toHaveLength(20);
         const parsed = parseBackEnv(VALID_FULL_SPINE_ENV);
         expect(parsed).toEqual(VALID_FULL_SPINE_ENV);
     });
@@ -148,7 +147,6 @@ describe('env schema validation (Story 3.1)', () => {
             const missing = (error as EnvValidationError).issues.map((i) => i.variable);
             expect(missing).toEqual([
                 'CRM_APP_PASSWORD',
-                'CRM_PUBLIC_PASSWORD',
                 'CRM_OPS_PASSWORD',
                 'CRM_BACKUP_PASSWORD',
             ]);
@@ -157,7 +155,6 @@ describe('env schema validation (Story 3.1)', () => {
         const parsed = parseBootstrapRolesEnv({
             CRM_MIGRATOR_PASSWORD: 'synthetic-mig-password',
             CRM_APP_PASSWORD: 'synthetic-app-password',
-            CRM_PUBLIC_PASSWORD: 'synthetic-pub-password',
             CRM_OPS_PASSWORD: 'synthetic-ops-password',
             CRM_BACKUP_PASSWORD: 'synthetic-bak-password',
         });

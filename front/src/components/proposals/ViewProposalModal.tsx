@@ -55,7 +55,7 @@ export const ViewProposalModal: React.FC<ViewProposalModalProps> = ({
 
     const handleSend = async () => {
         try {
-            await onUpdateStatus(proposal.id, { status: 'sent', revision: proposal.revision ?? 0, allow_signature: true });
+            await onUpdateStatus(proposal.id, { status: 'sent', revision: proposal.revision ?? 0 });
             toast.success(`Proposta ${proposal.number} liberada com sucesso!`);
         } catch (error) {
             toast.error(error instanceof Error ? error.message : 'Erro ao enviar proposta');

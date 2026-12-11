@@ -5,11 +5,12 @@ import type { Permission } from '@crm/back/contracts/auth';
 import { ContactSuggestionsWidget } from '@/components/email/ContactSuggestionsWidget';
 
 const mocks = vi.hoisted(() => ({
-    permissions: [] as Permission[], getSimpleAccounts: vi.fn(), getContactSuggestions: vi.fn(),
+    permissions: [] as Permission[], getAccounts: vi.fn(), getContactSuggestions: vi.fn(),
     approveContactSuggestion: vi.fn(), rejectContactSuggestion: vi.fn(), ignoreContactSender: vi.fn(),
 }));
 vi.mock('@/hooks/usePermissions', () => ({ usePermissions: () => ({ can: (permission: Permission) => mocks.permissions.includes(permission) }) }));
 vi.mock('@/api-clients/mail', () => mocks);
+vi.mock('@/api-clients/customers', () => ({ getAccounts: mocks.getAccounts }));
 vi.mock('@/api-clients/customers', () => mocks);
 
 const suggestion = { id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', name: 'Remetente Sintético',
@@ -21,7 +22,7 @@ describe('sugestões de contato', () => {
         vi.resetAllMocks();
         mocks.permissions = ['contacts:create'];
         mocks.getContactSuggestions.mockResolvedValue([suggestion]);
-        mocks.getSimpleAccounts.mockResolvedValue([account]);
+        mocks.getAccounts.mockResolvedValue([account]);
     });
     afterEach(cleanup);
 
