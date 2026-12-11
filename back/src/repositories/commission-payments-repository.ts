@@ -19,9 +19,9 @@ export async function insertCommissionPayment(
     tx: ActorTransaction,
     payment: { orderId: string; sellerId: string; amountCents: number },
 ): Promise<void> {
-    const [row] = await tx.insert(commissionPayments).values({
-        sales_order_id: payment.orderId, seller_id: payment.sellerId, amount: centsToNumeric(payment.amountCents),
-    }).returning({ id: commissionPayments.id });
+    // Explicit columns preserve the application's column grants.
+    const { rows: [row] } = await tx.execute<{ id: string }>(sql`INSERT INTO ${commissionPayments} (sales_order_id, seller_id, amount)
+        VALUES (${payment.orderId}, ${payment.sellerId}, ${centsToNumeric(payment.amountCents)}) RETURNING id`);
     await appendAuditEvent(tx, { action: 'commission.paid', entity: 'commission_payments', entity_id: row.id,
         before: null,
         after: { sales_order_id: payment.orderId, seller_id: payment.sellerId, amount_cents: payment.amountCents, currency: 'BRL' } });
