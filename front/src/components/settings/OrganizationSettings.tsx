@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { WorkspacePanelHeader } from '@/components/layout/WorkspaceComposition';
+import { SaleCancellationSetting } from '@/components/settings/SaleCancellationSetting';
 import { toast } from 'sonner';
 
 const identityFields = [
@@ -48,6 +49,7 @@ export function OrganizationSettings() {
     const [uploading, setUploading] = useState(false);
     const [logoChanged, setLogoChanged] = useState(false);
     const [reload, setReload] = useState(0);
+    const [saleCancellationOn, setSaleCancellationOn] = useState(false);
     const busy = useRef(false);
 
     useEffect(() => {
@@ -57,6 +59,7 @@ export function OrganizationSettings() {
         getOrganization().then(async (organization) => {
             if (!active) return;
             setForm(editableFields(organization));
+            setSaleCancellationOn(organization.allow_sale_cancellation);
             if (organization.logo_file_id) {
                 try {
                     const grant = await getOrganizationLogo();
@@ -174,6 +177,7 @@ export function OrganizationSettings() {
                 </div>
             </fieldset>
         </fieldset>
+        <SaleCancellationSetting initialEnabled={saleCancellationOn} />
         <div className="flex justify-end">
             <Button type="submit" disabled={saving || uploading}>
                 {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}

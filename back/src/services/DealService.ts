@@ -73,7 +73,7 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
             account_id: row.account_id, title: row.title, company: row.company, description: row.description,
             stage: row.stage, probability: opportunityProbability(row.stage), value_cents: opportunityRepository.numericToCents(row.value),
             currency: row.currency, is_new_client: row.is_new_client, expected_close_date: row.expected_close_date, won_at: iso(row.won_at), lost_at: iso(row.lost_at),
-            loss_reason: row.loss_reason, loss_notes: row.loss_notes,
+            loss_reason: row.loss_reason, loss_notes: row.loss_notes, cancelled_at: iso(row.cancelled_at), cancel_reason: row.cancel_reason,
             stage_changed_at: new Date(row.stage_changed_at).toISOString(), ...opportunityStagnation(row.stage, new Date(row.stage_changed_at), now(), stagnationDays),
             has_items: row.has_items, revision: row.revision, created_at: new Date(row.created_at).toISOString(), updated_at: new Date(row.updated_at).toISOString() };
     }

@@ -17,6 +17,11 @@ export async function saveOrgSettings(
     return callDomainApi(ENDPOINT, 'saveOrgSettings', [settings]);
 }
 
+/** FR-43 (D2): only the Admin changes it; the server checks the role again. */
+export function setSaleCancellation(enabled: boolean): Promise<Organization> {
+    return callDomainApi(ENDPOINT, 'setSaleCancellation', [{ enabled }]);
+}
+
 export function getOrganization(): Promise<Organization> {
     return callDomainApi(ENDPOINT, 'getOrganization', []);
 }
