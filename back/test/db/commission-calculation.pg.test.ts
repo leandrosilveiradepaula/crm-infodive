@@ -92,7 +92,7 @@ describe.skipIf(!pgDsn)('commission per Opportunity and per Order, with the rule
         const account = await accounts.create(admin, { name: 'Synthetic repeat customer', cnpj: '11444777000161', relationship_type: 'Parceiro' });
         const repeat = await opportunities.create(seller, { title: 'Synthetic repeat', company: account.name, account_id: account.id });
         await opportunities.mutateItems(seller, repeat.id, { action: 'add', revision: repeat.revision, item: {
-            name: 'Synthetic hardware', quantity: 2, pricing_model: 'one_time', is_optional: false, parent_id: null,
+            name: 'Synthetic hardware', quantity: 2, pricing_model: 'one_time', is_optional: false, category: 'hardware', parent_id: null,
             distributor_id: null, is_bid: false, is_usd: false, present_in_usd: false, cost_cents: 700_000,
             usd_cost_cents: null, exchange_rate: null, margin_bps: null, explicit_price_cents: 1_000_000,
         } });
