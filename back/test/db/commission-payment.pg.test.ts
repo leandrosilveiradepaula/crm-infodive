@@ -141,6 +141,20 @@ describe.skipIf(!pgDsn)('commission payment: frozen, once, by Admin or Operation
         expect(await records(order.id)).toEqual([]);
     });
 
+    it('takes the first Installment by due date, whatever order they were created in', async () => {
+        const order = await seedOrder('cliente_pagou', { firstPaid: false });
+        // The later-due Installment is paid and was created first; the earlier-due one is still open.
+        await ops.query('DELETE FROM sales_order_installments WHERE sales_order_id = $1', [order.id]);
+        await ops.query(`INSERT INTO sales_order_installments (organization_id, sales_order_id, amount, due_date, received_amount, status)
+            VALUES ($1,$2,100,'2027-02-01',100,'paid'), ($1,$2,100,'2026-12-01',0,'pending')`, [seller.organizationId, order.id]);
+        const unsorted = await service.get(admin, order.id);
+        expect(unsorted.installments.map(item => item.due_date)).toEqual(['2026-12-01', '2027-02-01']);
+        expect(unsorted).toMatchObject({ commission_eligible: false, commission_payable: false });
+        expect(await pay(operations, unsorted)).toMatchObject({ status: 409, body: { error: { code: 'CRM_INVALID_STATE' } } });
+        await ops.query("UPDATE sales_order_installments SET received_amount = 100, status = 'paid' WHERE sales_order_id = $1 AND due_date = '2026-12-01'", [order.id]);
+        expect(await pay(operations, await service.get(admin, order.id))).toMatchObject({ status: 200 });
+    });
+
     it('pays in full while other Installments stay open', async () => {
         const order = await seedOrder();
         expect((await service.get(admin, order.id)).installments.map(item => item.status)).toEqual(['paid', 'pending']);
