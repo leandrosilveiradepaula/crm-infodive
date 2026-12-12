@@ -2,7 +2,7 @@ import { normalizeCasing } from '../contracts/string-utils';
 import { z } from 'zod';
 import { CrmApiError } from '../contracts/api-rpc';
 import { opportunityItemMutationSchema, type OpportunityItemRecord, type OpportunityItemsSnapshot } from '../contracts/opportunity-item';
-import { countedOpportunityItems, priceOpportunityItem, resolvePurchasedItemIds, totalOpportunityItems } from '../domain/opportunity-item';
+import { countedOpportunityItems, priceOpportunityItem, requireItemCategory, resolvePurchasedItemIds, totalOpportunityItems } from '../domain/opportunity-item';
 import { quoteItemImportSchema, type QuoteItemImportReport } from '../contracts/quote-item-import';
 import { prepareQuoteItem } from '../domain/quote-item-import';
 import { findCatalogProductsBySku } from '../repositories/catalog-repository';
@@ -209,6 +209,7 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
                     if (change.item.distributor_id && !await itemRepository.isDistributor(tx, change.item.distributor_id)) {
                         throw new CrmApiError('CRM_VALIDATION', 'Selecione um Distribuidor da organização.');
                     }
+                    requireItemCategory(change.item, Boolean(previous?.product_id));
                     const item = priceOpportunityItem(change.item, previous);
                     if (previous) {
                         if (!await itemRepository.editItem(tx, id, previous, item)) throw new CrmApiError('CRM_CONFLICT');
@@ -235,7 +236,7 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
                 for (const row of rows) {
                     try {
                         const product = products.get(row.sku.trim().toLowerCase());
-                        const { item, sku } = prepareQuoteItem(row, product?.name);
+                        const { item, sku } = prepareQuoteItem(row, product?.name, Boolean(product));
                         const priced = priceOpportunityItem(item);
                         totalOpportunityItems([{ ...priced, id: String(row.line), purchased: false }], deal.currency);
                         accepted.push({ item: priced, sku, productId: product?.id ?? null });

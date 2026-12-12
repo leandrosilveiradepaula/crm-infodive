@@ -9,6 +9,7 @@ export const QUOTE_FIELDS = [
     { key: 'margin', label: 'Margem (%)' },
     { key: 'price', label: 'Preço unitário' },
     { key: 'exchange_rate', label: 'Câmbio' },
+    { key: 'category', label: 'Categoria (hardware, software ou serviços)' },
 ] as const;
 
 type QuoteField = (typeof QUOTE_FIELDS)[number]['key'];
@@ -38,12 +39,13 @@ function detectMapping(headers: string[]): QuoteMapping {
     const price = find(/venda|sale/i);
     const margin = find(/margem|margin/i);
     const exchange = find(/c[âa]mbio|exchange/i);
+    const category = find(/categoria|category/i);
     // The shared detector would otherwise read the sale price as the cost.
-    const detected = detectColumns(headers.map((header, index) => [price, margin, exchange].includes(index) ? '' : header));
+    const detected = detectColumns(headers.map((header, index) => [price, margin, exchange, category].includes(index) ? '' : header));
     const column = (header?: string) => header ? headers.indexOf(header) : undefined;
     const mapping: QuoteMapping = {
         sku: column(detected.sku), name: column(detected.name), quantity: column(detected.quantity),
-        cost: column(detected.cost), margin, price, exchange_rate: exchange,
+        cost: column(detected.cost), margin, price, exchange_rate: exchange, category,
     };
     return Object.fromEntries(Object.entries(mapping).filter(([, index]) => index !== undefined));
 }
@@ -79,6 +81,7 @@ export function buildQuoteRows(sheet: QuoteSheet, mapping: QuoteMapping): QuoteI
         const row = {
             line, sku: read('sku'), name: read('name'), quantity: read('quantity'), cost: read('cost'),
             margin: read('margin'), price: read('price'), exchange_rate: read('exchange_rate'),
+            category: read('category'),
         };
         return QUOTE_FIELDS.some(field => row[field.key]) ? [row] : [];
     });

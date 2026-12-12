@@ -2,6 +2,9 @@ import { z } from 'zod';
 
 export const MAX_OPPORTUNITY_CENTS = 99_999_999_999_999;
 const cents = z.number().int().min(0).max(MAX_OPPORTUNITY_CENTS);
+/** FR-11: the commission category of an Item that is not in the catalog. */
+export const itemCategorySchema = z.enum(['hardware', 'software', 'services']);
+export type ItemCategory = z.infer<typeof itemCategorySchema>;
 export const itemRecurrenceSchema = z.enum(['one_time', 'monthly', 'annual']);
 
 export const opportunityItemInputSchema = z.strictObject({
@@ -9,6 +12,8 @@ export const opportunityItemInputSchema = z.strictObject({
     quantity: z.number().int().min(1).max(100_000),
     pricing_model: itemRecurrenceSchema,
     is_optional: z.boolean(),
+    /** Required when the Item has no catalog Product; a catalog Item takes the category of its Product. */
+    category: itemCategorySchema.nullable(),
     parent_id: z.uuid().nullable(),
     distributor_id: z.uuid().nullable(),
     is_bid: z.boolean(),

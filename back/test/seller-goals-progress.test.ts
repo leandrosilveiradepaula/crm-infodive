@@ -8,7 +8,7 @@ const SELLER = '11111111-1111-4111-8111-111111111111';
 const OTHER_SELLER = '22222222-2222-4222-8222-222222222222';
 
 const baseItem: OpportunityItemInput = {
-    name: 'Item sintético', quantity: 1, pricing_model: 'one_time', is_optional: false,
+    name: 'Item sintético', quantity: 1, pricing_model: 'one_time', is_optional: false, category: 'hardware',
     parent_id: null, distributor_id: null, is_bid: false, is_usd: false, present_in_usd: false,
     cost_cents: 0, usd_cost_cents: null, exchange_rate: null, margin_bps: null, explicit_price_cents: 0,
 };

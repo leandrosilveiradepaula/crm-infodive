@@ -179,13 +179,13 @@ describe.skipIf(!pgDsn)('seller goals, RLS and transactional audit (Story 9.5)',
             await ops.query(`INSERT INTO deals (id, organization_id, owner_id, title, company, value, currency)
                 VALUES ($1,$2,$3,'Venda sintética','Conta sintética',1,$4)`, [id, owner.organizationId, owner.userId, currency]);
             await ops.query(`INSERT INTO opportunity_items
-                (organization_id, deal_id, name, quantity, pricing_model, is_optional, purchased, is_bid,
+                (organization_id, deal_id, name, quantity, pricing_model, is_optional, purchased, category, is_bid,
                  cost_currency, present_in_usd, explicit_price, effective_cost, unit_price, exchange_rate)
                 VALUES
-                ($1,$2,'Equipamento',1,'one_time',false,false,false,'BRL',false,500,0,500,5),
-                ($1,$2,'Suporte anualizado',1,'monthly',false,false,false,'BRL',false,100,0,100,5),
-                ($1,$2,'Opcional comprado',1,'one_time',true,true,false,'BRL',false,300,0,300,5),
-                ($1,$2,'Opcional recusado',1,'one_time',true,false,false,'BRL',false,900,0,900,5)`, [owner.organizationId, id]);
+                ($1,$2,'Equipamento',1,'one_time',false,false,'hardware',false,'BRL',false,500,0,500,5),
+                ($1,$2,'Suporte anualizado',1,'monthly',false,false,'hardware',false,'BRL',false,100,0,100,5),
+                ($1,$2,'Opcional comprado',1,'one_time',true,true,'hardware',false,'BRL',false,300,0,300,5),
+                ($1,$2,'Opcional recusado',1,'one_time',true,false,'hardware',false,'BRL',false,900,0,900,5)`, [owner.organizationId, id]);
             if (at) await ops.query(`UPDATE deals SET stage='won', won_at=$2 WHERE id=$1`, [id, at]);
         }
 

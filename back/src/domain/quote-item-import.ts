@@ -1,5 +1,6 @@
 import { CrmApiError } from '../contracts/api-rpc';
 import { opportunityItemInputSchema } from '../contracts/opportunity-item';
+import type { ItemCategory } from '../contracts/opportunity-item';
 import type { QuoteImportRow } from '../contracts/quote-item-import';
 
 function normalizeDecimal(raw: string, label: string): string | null {
@@ -23,7 +24,19 @@ function parseTwoDecimals(raw: string, label: string): number | null {
     return value.startsWith('-') ? -magnitude : magnitude;
 }
 
-export function prepareQuoteItem(row: QuoteImportRow, productName?: string) {
+const CATEGORY_WORDS: Readonly<Record<string, ItemCategory>> = {
+    hardware: 'hardware', software: 'software', 'serviço': 'services', 'serviços': 'services', servico: 'services', servicos: 'services', services: 'services',
+};
+
+/** A catalog Item takes the category of its Product; any other needs a valid one in the sheet. */
+function itemCategory(raw: string, hasCatalogProduct: boolean): ItemCategory | null {
+    if (hasCatalogProduct) return null;
+    const category = CATEGORY_WORDS[raw.trim().toLowerCase()];
+    if (!category) throw new CrmApiError('CRM_VALIDATION', 'Informe a categoria do Item: hardware, software ou serviços.');
+    return category;
+}
+
+export function prepareQuoteItem(row: QuoteImportRow, productName?: string, hasCatalogProduct = false) {
     const sku = row.sku.trim();
     if (sku.length > 300) throw new CrmApiError('CRM_VALIDATION', 'O SKU deve ter até 300 caracteres.');
     const name = row.name.trim() || productName || sku;
@@ -44,6 +57,7 @@ export function prepareQuoteItem(row: QuoteImportRow, productName?: string) {
         exchange_rate: normalizeDecimal(row.exchange_rate, 'Câmbio'),
         pricing_model: 'one_time',
         is_optional: false,
+        category: itemCategory(row.category, hasCatalogProduct),
         parent_id: null,
         distributor_id: null,
         is_bid: false,
