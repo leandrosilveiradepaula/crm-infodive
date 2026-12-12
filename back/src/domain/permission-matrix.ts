@@ -8,6 +8,7 @@ type Grants = Readonly<Partial<Record<Permission, PermissionScope>>>;
  * Operations sees items/proposals only from won opportunities. Admin cannot pay commissions. */
 export const PERMISSION_MATRIX: Readonly<Record<Role, Grants>> = {
     admin: {
+        'activities:monitor': 'all',
         'leads:read': 'all', 'leads:view_all': 'all', 'leads:create': 'all', 'leads:edit': 'all', 'leads:delete': 'unlinked',
         'deals:read': 'all', 'deals:view_all': 'all', 'deals:create': 'all', 'deals:edit': 'all', 'deals:delete': 'unlinked', 'deals:close': 'all', 'deals:change_owner': 'all',
         'activities:read': 'all', 'activities:create': 'all', 'activities:edit': 'all', 'activities:delete': 'all',
@@ -30,6 +31,7 @@ export const PERMISSION_MATRIX: Readonly<Record<Role, Grants>> = {
         'settings:manage_users': 'all', 'settings:configure_pipeline': 'all', 'settings:manage_organization': 'all', 'audit:view': 'all', 'documents:write': 'all',
     },
     vendedor: {
+        'activities:personal_reminder': 'own',
         'leads:read': 'own', 'leads:create': 'own', 'leads:edit': 'own',
         'deals:read': 'own', 'deals:create': 'own', 'deals:edit': 'own', 'deals:close': 'own',
         'activities:read': 'own', 'activities:create': 'own', 'activities:edit': 'own', 'activities:delete': 'own',

@@ -17,6 +17,8 @@ export interface Activity {
     leadName?: string;
     ownerName?: string;
     dealId?: string;
+    accountId?: string;
+    accountName?: string;
     dealTitle?: string; // Populated by join
     assignedTo: string; // User ID
 
@@ -38,7 +40,7 @@ export interface Activity {
     nextSteps?: string;
 
     // Origem
-    source?: 'manual' | 'reminder' | 'automation';
+    source?: 'manual' | 'reminder' | 'automation' | 'personal_reminder';
 }
 
 export interface ActivityFilter {
@@ -70,12 +72,16 @@ const editableActivitySchema = z.strictObject({
     priority: z.enum(["low", "medium", "high", "urgent"]).optional(),
     leadId: z.uuid().nullable().optional(),
     dealId: z.uuid().nullable().optional(),
+    accountId: z.uuid().nullable().optional(),
     dueDate: z.iso.date().nullable().optional(),
     dueTime: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/).nullable().optional(),
     location: z.string().trim().max(1000).optional(),
 });
-const singleLink = (value: { leadId?: string | null; dealId?: string | null }) => !(value.leadId && value.dealId);
-export const createActivitySchema = editableActivitySchema.refine(singleLink, "Escolha apenas um vínculo.");
+const singleLink = (value: { leadId?: string | null; dealId?: string | null; accountId?: string | null }) =>
+    [value.leadId, value.dealId, value.accountId].filter(Boolean).length <= 1;
+export const createActivitySchema = editableActivitySchema.extend({
+    personalReminder: z.boolean().optional(),
+}).refine(singleLink, "Escolha apenas um vínculo.");
 export const updateActivitySchema = editableActivitySchema.partial().refine(singleLink, "Escolha apenas um vínculo.");
 export type CreateActivityInput = z.infer<typeof createActivitySchema>;
 export type UpdateActivityInput = z.infer<typeof updateActivitySchema>;
@@ -86,4 +92,4 @@ export const updateActivityArgsSchema = z.tuple([z.uuid(), updateActivitySchema]
 export const activityIdArgsSchema = z.tuple([z.uuid()]);
 
 export type ActivityLinkOption = { id: string; title: string };
-export interface ActivityLinks { leads: ActivityLinkOption[]; opportunities: ActivityLinkOption[]; }
+export interface ActivityLinks { leads: ActivityLinkOption[]; opportunities: ActivityLinkOption[]; accounts?: ActivityLinkOption[]; }
