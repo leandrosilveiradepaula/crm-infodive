@@ -1,6 +1,6 @@
-import { and, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, isNull, or } from 'drizzle-orm';
 import type { Actor, ActorTransaction } from '../db/actor';
-import { opportunities, opportunityItems, salesOrderInstallments, salesOrders } from '../db/schema';
+import { accounts, opportunities, opportunityItems, salesOrderInstallments, salesOrders } from '../db/schema';
 import { countedOpportunityItems } from '../domain/opportunity-item';
 import { listActivities } from './activity-repository';
 import { numericToCents } from './money';
@@ -9,14 +9,14 @@ import { listOpportunities } from './opportunities-repository';
 export async function readDashboardCommercial(tx: ActorTransaction, actor: Actor, ownerId?: string) {
     const org = actor.organizationId;
     const [deals, products, tasks] = await Promise.all([
-        listOpportunities(tx, { ownerId }),
+        listOpportunities(tx, { ownerId, activeOnly: true }),
         tx.select({
             id: opportunityItems.id, parentId: opportunityItems.parent_id, isOptional: opportunityItems.is_optional,
             purchased: opportunityItems.purchased, dealId: opportunityItems.deal_id, productId: opportunityItems.product_id,
             name: opportunityItems.name, quantity: opportunityItems.quantity, price: opportunityItems.unit_price, pricingModel: opportunityItems.pricing_model,
             currency: opportunities.currency, exchangeRate: opportunityItems.exchange_rate,
         }).from(opportunityItems).innerJoin(opportunities, and(eq(opportunityItems.deal_id, opportunities.id),
-            eq(opportunities.organization_id, org), eq(opportunities.stage, 'won')))
+            eq(opportunities.organization_id, org), eq(opportunities.stage, 'won'), isNull(opportunities.cancelled_at)))
             .where(and(eq(opportunityItems.organization_id, org),
                 ownerId ? eq(opportunities.owner_id, ownerId) : undefined))
             .orderBy(opportunityItems.position),
@@ -47,7 +47,7 @@ export async function readDashboardOperations(tx: ActorTransaction, actor: Actor
     const [orders, installments] = await Promise.all([
         tx.select({ id: salesOrders.id, status: salesOrders.status, date: salesOrders.created_at, amount: salesOrders.total })
             .from(salesOrders).leftJoin(opportunities, visibleDeal)
-            .where(and(eq(salesOrders.organization_id, org), ownerFilter)).orderBy(salesOrders.id),
+            .where(and(eq(salesOrders.organization_id, org), isNull(salesOrders.cancelled_at), ownerFilter)).orderBy(salesOrders.id),
         tx.select({ id: salesOrderInstallments.id, orderId: salesOrderInstallments.sales_order_id,
             status: salesOrderInstallments.status, date: salesOrderInstallments.due_date, amount: salesOrderInstallments.amount })
             .from(salesOrderInstallments).innerJoin(salesOrders, and(eq(salesOrders.id, salesOrderInstallments.sales_order_id),
@@ -62,4 +62,35 @@ export async function readDashboardOperations(tx: ActorTransaction, actor: Actor
         installments: installments.map(({ amount, ...row }) => ({ ...row,
             currency: 'BRL' as const, value_cents: numericToCents(amount) })),
     };
+}
+
+/** Escapa curingas do LIKE para o termo digitado virar texto literal. */
+function likePattern(term: string): string {
+    return `%${term.replace(/[\\%_]/g, '\\$&')}%`;
+}
+
+export async function searchOpportunitiesForGlobalSearch(
+    tx: ActorTransaction,
+    actor: Actor,
+    filter: { term: string; ownerId?: string },
+) {
+    const pattern = likePattern(filter.term);
+    const rows = await tx.select({
+        id: opportunities.id, title: opportunities.title, company: opportunities.company,
+        stage: opportunities.stage, value: opportunities.value,
+    }).from(opportunities)
+        .where(and(eq(opportunities.organization_id, actor.organizationId),
+            or(ilike(opportunities.title, pattern), ilike(opportunities.company, pattern)),
+            filter.ownerId ? eq(opportunities.owner_id, filter.ownerId) : undefined))
+        .orderBy(desc(opportunities.created_at), desc(opportunities.id))
+        .limit(5);
+    return rows.map(({ value, ...row }) => ({ ...row, value_cents: numericToCents(value) }));
+}
+
+export async function searchAccountsForGlobalSearch(tx: ActorTransaction, actor: Actor, term: string) {
+    return tx.select({ id: accounts.id, name: accounts.name, segment: accounts.segment, status: accounts.status })
+        .from(accounts)
+        .where(and(eq(accounts.organization_id, actor.organizationId), ilike(accounts.name, likePattern(term))))
+        .orderBy(asc(accounts.name), asc(accounts.id))
+        .limit(5);
 }

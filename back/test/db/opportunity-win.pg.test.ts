@@ -12,7 +12,7 @@ import fixture from '../../../test/fixtures/characterization/closing/deal-closin
 import { pgDsn, useFoundationDatabase } from './pg-harness';
 
 const item: OpportunityItemInput = {
-    name: 'Synthetic item', quantity: 1, pricing_model: 'one_time', is_optional: false, parent_id: null,
+    name: 'Synthetic item', quantity: 1, pricing_model: 'one_time', is_optional: false, category: 'hardware', parent_id: null,
     distributor_id: null, is_bid: false, is_usd: false, present_in_usd: false, cost_cents: 5_000,
     usd_cost_cents: null, exchange_rate: null, margin_bps: null, explicit_price_cents: 10_000,
 };

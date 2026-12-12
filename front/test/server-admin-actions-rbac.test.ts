@@ -7,12 +7,8 @@ const mocked = vi.hoisted(() => ({
   requireRequestActor: vi.fn(),
   withActor: vi.fn(),
   createAdminClient: vi.fn(),
-  userService: {
+  profileSelf: {
     updateMyProfile:vi.fn(),
-    getUserProfile:vi.fn(),
-  },
-  settingsService: {
-    getOrgSettings:vi.fn(),
   },
 }));
 
@@ -22,10 +18,7 @@ vi.mock('@crm/back/lib/request-actor',()=>({requireRequestActor:mocked.requireRe
 vi.mock('@crm/back/db/actor',()=>({withActor:mocked.withActor}));
 vi.mock('@crm/back/repositories/profiles-repository',()=>({findProfileById:vi.fn()}));
 vi.mock('@crm/back/lib/supabase/admin',()=>({createAdminClient:mocked.createAdminClient}));
-vi.mock('@crm/back/services/UserService',()=>({UserService:mocked.userService}));
-vi.mock('@crm/back/services/SettingsService', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@crm/back/services/SettingsService')>(), SettingsService: mocked.settingsService,
-}));
+vi.mock('@crm/back/services/ProfileSelfService',()=>({createProfileSelfService:()=>mocked.profileSelf}));
 vi.mock('next/cache',()=>({revalidatePath:vi.fn()}));
 
 import * as settings from '@crm/back/api/settings';
@@ -74,11 +67,12 @@ describe('direct Server Action RBAC, not UI hiding',()=>{
     expect(mocked.createAdminClient).not.toHaveBeenCalled();
   });
 
-  it('allows a genuine own-profile edit but not role updates through that path',async ()=>{
-    mocked.requireSessionContext.mockResolvedValue({userId:ID,organizationId:ORG});
-    mocked.userService.updateMyProfile.mockResolvedValue({success:true});
+  it('allows a genuine own-profile edit through the new-database actor',async ()=>{
+    const actor={userId:ID,organizationId:ORG,role:'vendedor'};
+    mocked.requireRequestActor.mockResolvedValue(actor);
+    mocked.profileSelf.updateMyProfile.mockResolvedValue({success:true});
     await expect(settings.updateMyProfile({full_name:'Example'})).resolves.toMatchObject({success:true});
-    expect(mocked.userService.updateMyProfile).toHaveBeenCalledWith(ID,ORG,{full_name:'Example'});
+    expect(mocked.profileSelf.updateMyProfile).toHaveBeenCalledWith(actor,{full_name:'Example'});
   });
 
   it('denies /api/auth/me on revoked session rather than returning 200',async ()=>{

@@ -23,6 +23,7 @@ export const opportunityItems = pgTable('opportunity_items', {
     quantity: integer('quantity').notNull(),
     pricing_model: text('pricing_model').$type<OpportunityItemInput['pricing_model']>().notNull(),
     is_optional: boolean('is_optional').notNull(),
+    category: text('category').$type<'hardware' | 'software' | 'services'>(),
     /** Set only when the Opportunity is won: an optional Item counts toward the value once it was bought. */
     purchased: boolean('purchased').notNull().default(false),
     is_bid: boolean('is_bid').notNull(),
@@ -68,6 +69,8 @@ export const opportunityItems = pgTable('opportunity_items', {
             OR (${table.margin_bps} BETWEEN -1000000 AND 9999 AND ${table.explicit_price} IS NULL AND ${table.margin_bps} IS NOT NULL)`),
         check('opportunity_items_numeric_check', sql`${table.cost} >= 0 AND ${table.usd_cost} >= 0 AND ${table.explicit_price} >= 0
             AND ${table.effective_cost} >= 0 AND ${table.unit_price} >= 0 AND ${table.exchange_rate} > 0`),
+        check('opportunity_items_category_check', sql`${table.category} IN ('hardware', 'software', 'services')
+            AND (${table.product_id} IS NOT NULL OR ${table.category} IS NOT NULL)`),
         check('opportunity_items_currency_check', sql`${table.cost_currency} IN ('BRL', 'USD')`),
         check('opportunity_items_usd_presentation_check', sql`NOT ${table.present_in_usd} OR (${table.cost_currency} = 'USD' AND ${table.exchange_rate} IS NOT NULL)`),
         pgPolicy('opportunity_items_read', { for: 'select', to: app, using: sql`${tenant} AND ${visibleDeal}` }),

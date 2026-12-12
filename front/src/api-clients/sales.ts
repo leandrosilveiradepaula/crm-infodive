@@ -1,9 +1,8 @@
-import { callDomainApi, callDomainFormApi, RpcClientError } from './rpc-client';
+import { callDomainApi, RpcClientError } from './rpc-client';
 import { downloadFile } from './file-download';
 import type { AttachInvoiceInput, InvoicePreview } from '@crm/back/contracts/invoice';
 import type { PresignedDownloadGrant, PresignedUploadGrant } from '@crm/back/contracts/stored-file';
 import type { CommissionPayment, IngramBilling, InstallmentPayment, OrderRecord, OrderStatusChange } from '@crm/back/contracts/order';
-import type { EntityDocument } from '@crm/back/contracts/document';
 import type { SalesAlert } from '@crm/back/contracts/sales-alerts';
 import type { CommissionStatement } from '@crm/back/contracts/commission-statement';
 
@@ -68,77 +67,4 @@ export async function attachInvoice(orderId: string, input: AttachInvoiceInput):
 export async function getInvoiceDownloadUrl(orderId: string): Promise<string> {
     const grant = await callDomainApi<PresignedDownloadGrant>(ENDPOINT, 'getInvoiceDownloadUrl', [orderId]);
     return grant.download_url;
-}
-
-export async function convertDealToSalesOrdersAction(
-    dealId: string,
-    extraData: unknown,
-    evidenceId: string,
-): Promise<
-    | {
-          success: true;
-          orders: { id: string }[];
-          won_at: string;
-          replayed: boolean;
-          warning?: string;
-      }
-    | { success: false; error: string }
-> {
-    return callDomainApi<
-        | {
-              success: true;
-              orders: { id: string }[];
-              won_at: string;
-              replayed: boolean;
-              warning?: string;
-          }
-        | { success: false; error: string }
-    >(ENDPOINT, 'convertDealToSalesOrdersAction', [dealId, extraData, evidenceId]);
-}
-
-export async function downloadDistributorOrderAction(
-    dealId: string,
-    extraData?: unknown,
-): Promise<
-    | { success: true; base64: string; fileName: string }
-    | { success: false; error: string }
-> {
-    return callDomainApi<
-        | { success: true; base64: string; fileName: string }
-        | { success: false; error: string }
-    >(
-        ENDPOINT,
-        'downloadDistributorOrderAction',
-        extraData !== undefined ? [dealId, extraData] : [dealId],
-    );
-}
-
-export async function getSalesOrderDocuments(dealId: string): Promise<EntityDocument[]> {
-    return callDomainApi<EntityDocument[]>(ENDPOINT, 'getSalesOrderDocuments', [dealId]);
-}
-
-export async function uploadSalesOrderDocument(
-    dealId: string,
-    formData: FormData,
-): Promise<EntityDocument> {
-    return callDomainFormApi<EntityDocument>(
-        ENDPOINT,
-        'uploadSalesOrderDocument',
-        [dealId],
-        formData,
-    );
-}
-
-export async function getSalesDocumentSignedUrl(documentId: string): Promise<string> {
-    return callDomainApi<string>(ENDPOINT, 'getSalesDocumentSignedUrl', [documentId]);
-}
-
-export async function deleteSalesDocument(
-    documentId: string,
-): Promise<{ success: true; cleanupPending: boolean }> {
-    return callDomainApi<{ success: true; cleanupPending: boolean }>(
-        ENDPOINT,
-        'deleteSalesDocument',
-        [documentId],
-    );
 }

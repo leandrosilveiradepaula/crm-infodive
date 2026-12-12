@@ -30,7 +30,7 @@ function stored(change: Partial<StoredOrder> = {}): StoredOrder {
     return {
         id: orderId, organization_id: organizationId, deal_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', distributor_id: null,
         status: 'cliente_pagou', billing_entity: 'infodive', total: '20000.00', is_manual: false, revision: 3,
-        billed_at: null, delivered_at: null, created_by: ownerId, created_at: now, updated_at: now, invoice_file_id: null,
+        billed_at: null, delivered_at: null, cancelled_at: null, created_by: ownerId, created_at: now, updated_at: now, invoice_file_id: null,
         invoice_number: null, commission_snapshot: null, owner_id: ownerId, is_new_client: false, deal_title: 'Pedido sintético',
         customer_name: 'Conta sintética', seller_name: 'Vendedor sintético', items: [], installments: [], ...change,
     };

@@ -285,8 +285,36 @@
     {
       "idx": 40,
       "version": "7",
-      "when": 1797014612997,
-      "tag": "0048_order_commission_snapshot",
+      "when": 1797014609711,
+      "tag": "0043_profile_self_service",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797041120759,
+      "tag": "0044_personal_monitoring_alerts",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797041121759,
+      "tag": "0045_cancel_sale",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797045134397,
+      "tag": "0046_item_category",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797048184082,
+      "tag": "0047_order_commission_snapshot",
       "breakpoints": true
     }
   ]

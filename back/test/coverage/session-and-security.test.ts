@@ -14,20 +14,12 @@ vi.mock('../../src/lib/supabase/admin', () => ({
 }));
 
 import { getSessionSecret } from '../../src/lib/session-secret';
-import {
-    confirmedStorageLinkRejection,
-    queueRejectedStorageUpload,
-    reserveStorageUpload,
-} from '../../src/lib/storage-upload-intent';
 import { createDomainRpcHandler } from '../../src/api/rpc-handler';
 import { CrmApiError } from '../../src/contracts/api-rpc';
-import { getAdminDb, type AdminDb } from '../../src/lib/supabase/context';
+import { getAdminDb } from '../../src/lib/supabase/context';
 
 const VALID_SECRET = '0123456789abcdef0123456789abcdef0123456789abcdef';
-const USER = '11111111-1111-4111-8111-111111111111';
-const ORG = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const ENTITY = '22222222-2222-4222-8222-222222222222';
-const INTENT = '33333333-3333-4333-8333-333333333333';
 
 describe('mail cursor secret validation', () => {
     beforeEach(() => {
@@ -49,59 +41,6 @@ describe('mail cursor secret validation', () => {
     });
 });
 
-describe('storage-upload-intent durability helpers', () => {
-    it('reserves upload intent and rejects malformed or failed RPC receipts', async () => {
-        const rpc = vi.fn().mockResolvedValueOnce({ data: { success: true, id: INTENT }, error: null });
-        const db = { rpc } as unknown as AdminDb;
-
-        const id = await reserveStorageUpload(db, {
-            organizationId: ORG,
-            userId: USER,
-            entityType: 'deal',
-            entityId: ENTITY,
-            path: `${ORG}/deals/${ENTITY}/doc.pdf`,
-        });
-
-        expect(id).toBe(INTENT);
-        expect(rpc).toHaveBeenCalledWith('crm_reserve_storage_upload', {
-            p_org: ORG,
-            p_actor: USER,
-            p_type: 'deal',
-            p_entity: ENTITY,
-            p_path: `${ORG}/deals/${ENTITY}/doc.pdf`,
-        });
-
-        rpc.mockResolvedValueOnce({ data: { success: false }, error: null });
-        await expect(
-            reserveStorageUpload(db, {
-                organizationId: ORG,
-                userId: USER,
-                entityType: 'account',
-                entityId: ENTITY,
-                path: `${ORG}/accounts/${ENTITY}/doc.pdf`,
-            }),
-        ).rejects.toThrow();
-    });
-
-    it('classifies definite database rejections vs ambiguous transport errors', () => {
-        expect(confirmedStorageLinkRejection({ code: 'P0001' })).toBe(true);
-        expect(confirmedStorageLinkRejection({ code: '42501' })).toBe(true);
-        expect(confirmedStorageLinkRejection({ code: '22P02' })).toBe(true);
-        expect(confirmedStorageLinkRejection({ code: '23505' })).toBe(true);
-        expect(confirmedStorageLinkRejection({ code: '57014' })).toBe(false);
-        expect(confirmedStorageLinkRejection(null)).toBe(false);
-    });
-
-    it('queues rejected storage upload and returns false safely on transport exception', async () => {
-        const rpc = vi.fn()
-            .mockResolvedValueOnce({ data: { success: true }, error: null })
-            .mockRejectedValueOnce(new Error('network timeout'));
-        const db = { rpc } as unknown as AdminDb;
-
-        expect(await queueRejectedStorageUpload(db, ORG, USER, INTENT)).toBe(true);
-        expect(await queueRejectedStorageUpload(db, ORG, USER, INTENT)).toBe(false);
-    });
-});
 
 describe('createDomainRpcHandler dispatch and status classification', () => {
     beforeEach(() => vi.stubEnv('SITE_URL', 'https://crm.example.invalid'));

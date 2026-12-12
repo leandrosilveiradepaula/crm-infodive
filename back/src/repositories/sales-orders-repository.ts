@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { WonOpportunity } from '../contracts/opportunity';
 import type { CommissionSnapshot } from '../contracts/commission-rules';
 import type { OpportunityItemRecord } from '../contracts/opportunity-item';
@@ -24,7 +24,7 @@ export type StoredOrder = SalesOrderRow & {
 };
 
 /** RLS limits the rows: a seller only gets the Orders of their own Opportunities. */
-export async function listOrders(tx: ActorTransaction, filter: { id?: string; dealId?: string } = {}): Promise<StoredOrder[]> {
+export async function listOrders(tx: ActorTransaction, filter: { id?: string; dealId?: string; activeOnly?: boolean } = {}): Promise<StoredOrder[]> {
     const rows = await tx.select({
         order: salesOrders,
         deal_title: opportunities.title,
@@ -39,7 +39,8 @@ export async function listOrders(tx: ActorTransaction, filter: { id?: string; de
         .leftJoin(profiles, and(eq(profiles.id, opportunities.owner_id), eq(profiles.organization_id, org)))
         .where(and(eq(salesOrders.organization_id, org),
             filter.id ? eq(salesOrders.id, filter.id) : undefined,
-            filter.dealId ? eq(salesOrders.deal_id, filter.dealId) : undefined))
+            filter.dealId ? eq(salesOrders.deal_id, filter.dealId) : undefined,
+            filter.activeOnly ? isNull(salesOrders.cancelled_at) : undefined))
         .orderBy(desc(salesOrders.created_at), asc(salesOrders.id));
     if (!rows.length) return [];
     const orderIds = rows.map(row => row.order.id);
@@ -203,13 +204,13 @@ export async function insertClosingOrder(
             ${JSON.stringify(commissionSnapshot)}::jsonb)
         RETURNING *`);
     const items = order.items.map((item, position) => sql`(${row.id}, ${item.id}, ${item.product_id ?? null}, ${item.sku ?? null},
-        ${item.name}, ${item.quantity}, ${item.pricing_model}, ${item.is_optional},
+        ${item.name}, ${item.quantity}, ${item.pricing_model}, ${item.is_optional}, ${item.category},
         ${centsToNumeric(item.unit_price_cents)}::numeric, ${centsToNumeric(item.effective_cost_cents)}::numeric,
         ${item.margin_bps}, ${position})`);
     const batchSize = 500;
     for (let offset = 0; offset < items.length; offset += batchSize) {
         await tx.execute(sql`INSERT INTO ${salesOrderItems}
-            (sales_order_id, opportunity_item_id, product_id, sku, name, quantity, pricing_model, is_optional,
+            (sales_order_id, opportunity_item_id, product_id, sku, name, quantity, pricing_model, is_optional, category,
              unit_price, unit_cost, margin_bps, position)
             VALUES ${sql.join(items.slice(offset, offset + batchSize), sql`, `)}`);
     }
@@ -220,4 +221,24 @@ export async function insertClosingOrder(
     await appendAuditEvent(tx, { action: 'order.created', entity: 'sales_orders', entity_id: row.id,
         before: null, after: { ...created, deal_id: dealId } });
     return created;
+}
+
+/** What the Admin cancellation rule reads: each Order status and what the customer has paid so far, in cents. */
+export async function listDealPaymentEvidence(tx: ActorTransaction, dealId: string) {
+    const orders = await tx.select({ id: salesOrders.id, status: salesOrders.status })
+        .from(salesOrders).where(and(eq(salesOrders.organization_id, org), eq(salesOrders.deal_id, dealId)));
+    if (!orders.length) return { statuses: [] as OrderStatus[], receivedCents: [] as number[] };
+    const installments = await tx.select({ received: salesOrderInstallments.received_amount })
+        .from(salesOrderInstallments).where(and(eq(salesOrderInstallments.organization_id, org),
+            inArray(salesOrderInstallments.sales_order_id, orders.map((order) => order.id))));
+    return {
+        statuses: orders.map((order) => order.status),
+        receivedCents: installments.map((installment) => numericToCents(installment.received)),
+    };
+}
+
+/** Marks the Orders of a cancelled sale; they stay in the database. */
+export async function cancelDealOrders(tx: ActorTransaction, dealId: string, now: Date) {
+    await tx.update(salesOrders).set({ cancelled_at: now, updated_at: now })
+        .where(and(eq(salesOrders.organization_id, org), eq(salesOrders.deal_id, dealId), isNull(salesOrders.cancelled_at)));
 }

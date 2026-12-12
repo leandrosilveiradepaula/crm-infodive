@@ -4,6 +4,7 @@ import type { ActorTransaction } from '../db/actor';
 import { profiles, type Profile } from '../db/schema';
 import { appendAuditEvent } from './audit-events-repository';
 import type { AuditEventInput } from '../contracts/audit-event';
+import { themePreferenceSchema, type ThemePreference } from '../contracts/profile-self-service';
 
 const profileFieldsSchema = z.object({
     name: z.string().trim().min(1),
@@ -57,4 +58,44 @@ export async function updateProfile(tx: ActorTransaction, profileId: string, fie
             ...(changedEmail ? { email: profile.email } : {}) },
     });
     return profile;
+}
+
+const ownProfileChangesSchema = z.object({
+    name: z.string().trim().min(1).max(160).optional(),
+    phone: z.string().trim().max(60).optional(),
+    theme_preference: themePreferenceSchema.optional(),
+}).strict();
+
+type OwnProfileChanges = z.infer<typeof ownProfileChangesSchema>;
+
+async function writeOwnProfile(tx: ActorTransaction, profileId: string, changes: OwnProfileChanges, action: string) {
+    const id = z.uuid().parse(profileId);
+    const [previous] = await tx.select().from(profiles).where(eq(profiles.id, id)).for('update');
+    if (!previous) throw new Error('Perfil não encontrado ou alteração sem permissão.');
+    const changedFields = (Object.keys(changes) as Array<keyof OwnProfileChanges>)
+        .filter((field) => changes[field] !== previous[field]);
+    const [profile] = await tx.update(profiles).set({ ...changes, updated_at: new Date() })
+        .where(eq(profiles.id, id)).returning();
+    if (!profile) throw new Error('Perfil não encontrado ou alteração sem permissão.');
+    await appendAuditEvent(tx, {
+        action, entity: 'profiles', entity_id: profile.id,
+        before: { changed_fields: changedFields },
+        after: { changed_fields: changedFields },
+    });
+    return profile;
+}
+
+/** Name and phone, changed by the Usuário on their own profile (migration 0041 grants these columns). */
+export function updateOwnProfile(tx: ActorTransaction, profileId: string, changes: { name?: string; phone?: string }) {
+    return writeOwnProfile(tx, profileId, ownProfileChangesSchema.pick({ name: true, phone: true }).parse(changes), 'profile.self_updated');
+}
+
+export async function findThemePreference(tx: ActorTransaction, profileId: string): Promise<ThemePreference | null> {
+    const [row] = await tx.select({ theme_preference: profiles.theme_preference }).from(profiles)
+        .where(eq(profiles.id, z.uuid().parse(profileId)));
+    return row ? themePreferenceSchema.nullable().parse(row.theme_preference) : null;
+}
+
+export function updateThemePreference(tx: ActorTransaction, profileId: string, theme: ThemePreference) {
+    return writeOwnProfile(tx, profileId, { theme_preference: themePreferenceSchema.parse(theme) }, 'profile.theme_changed');
 }

@@ -1,6 +1,6 @@
 {
-  "id": "b6e05d0a-71f7-4ed3-8398-ae3984f92f16",
-  "prevId": "dfd56906-322b-46c2-8ea0-04d9a7130dc5",
+  "id": "9414e617-cec1-4d60-ba4e-4fca372961aa",
+  "prevId": "ff0af96c-0f3e-4b42-b6fd-db16c97e8825",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -851,6 +851,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "deal_id": {
           "name": "deal_id",
           "type": "uuid",
@@ -944,6 +950,21 @@
         }
       },
       "indexes": {
+        "activities_account_idx": {
+          "name": "activities_account_idx",
+          "columns": [
+            {
+              "expression": "account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "activities_org_owner_due_idx": {
           "name": "activities_org_owner_due_idx",
           "columns": [
@@ -1042,6 +1063,19 @@
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
+        "activities_account_id_accounts_id_fk": {
+          "name": "activities_account_id_accounts_id_fk",
+          "tableFrom": "activities",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
         "activities_deal_id_deals_id_fk": {
           "name": "activities_deal_id_deals_id_fk",
           "tableFrom": "activities",
@@ -1084,7 +1118,7 @@
           "to": [
             "crm_app"
           ],
-          "withCheck": "\"activities\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (\n        SELECT 1 FROM public.profiles actor\n        WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n          AND actor.status = 'active'\n          AND (actor.role = 'admin' OR (actor.role = 'vendedor' AND \"activities\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid))\n    ) AND EXISTS (SELECT 1 FROM public.profiles owner\n        WHERE owner.id = \"activities\".\"owner_id\" AND owner.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)"
+          "withCheck": "\"activities\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (\n        SELECT 1 FROM public.profiles actor\n        WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n          AND actor.status = 'active'\n          AND (actor.role = 'admin' OR (actor.role = 'vendedor' AND \"activities\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid))\n    ) AND (\"activities\".\"source\" <> 'personal_reminder' OR (\"activities\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid AND EXISTS (\n        SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n          AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'vendedor'\n    ))) AND EXISTS (SELECT 1 FROM public.profiles owner\n        WHERE owner.id = \"activities\".\"owner_id\" AND owner.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)"
         },
         "activities_update": {
           "name": "activities_update",
@@ -1093,8 +1127,8 @@
           "to": [
             "crm_app"
           ],
-          "using": "\"activities\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (\n        SELECT 1 FROM public.profiles actor\n        WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n          AND actor.status = 'active'\n          AND (actor.role = 'admin' OR (actor.role = 'vendedor' AND \"activities\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid))\n    )",
-          "withCheck": "\"activities\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (\n        SELECT 1 FROM public.profiles actor\n        WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n          AND actor.status = 'active'\n          AND (actor.role = 'admin' OR (actor.role = 'vendedor' AND \"activities\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid))\n    )"
+          "using": "\"activities\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (\n        SELECT 1 FROM public.profiles actor\n        WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n          AND actor.status = 'active'\n          AND (actor.role = 'admin' OR (actor.role = 'vendedor' AND \"activities\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid))\n    ) AND (\"activities\".\"source\" <> 'personal_reminder' OR (\"activities\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid AND EXISTS (\n        SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n          AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'vendedor'\n    )))",
+          "withCheck": "\"activities\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (\n        SELECT 1 FROM public.profiles actor\n        WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n          AND actor.status = 'active'\n          AND (actor.role = 'admin' OR (actor.role = 'vendedor' AND \"activities\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid))\n    ) AND (\"activities\".\"source\" <> 'personal_reminder' OR (\"activities\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid AND EXISTS (\n        SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n          AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.status = 'active' AND actor.role = 'vendedor'\n    )))"
         },
         "activities_delete": {
           "name": "activities_delete",
@@ -1103,13 +1137,13 @@
           "to": [
             "crm_app"
           ],
-          "using": "\"activities\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (\n        SELECT 1 FROM public.profiles actor\n        WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n          AND actor.status = 'active'\n          AND (actor.role = 'admin' OR (actor.role = 'vendedor' AND \"activities\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid))\n    )"
+          "using": "\"activities\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (\n        SELECT 1 FROM public.profiles actor\n        WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n          AND actor.status = 'active'\n          AND (actor.role = 'admin' OR (actor.role = 'vendedor' AND \"activities\".\"owner_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid))\n    ) AND \"activities\".\"source\" <> 'personal_reminder'"
         }
       },
       "checkConstraints": {
         "activities_single_link": {
           "name": "activities_single_link",
-          "value": "num_nonnulls(\"activities\".\"lead_id\", \"activities\".\"deal_id\") <= 1"
+          "value": "num_nonnulls(\"activities\".\"lead_id\", \"activities\".\"deal_id\", \"activities\".\"account_id\") <= 1"
         },
         "activities_title": {
           "name": "activities_title",
@@ -1129,7 +1163,150 @@
         },
         "activities_source": {
           "name": "activities_source",
-          "value": "\"activities\".\"source\" IN ('manual', 'reminder', 'automation')"
+          "value": "\"activities\".\"source\" IN ('manual', 'reminder', 'automation', 'personal_reminder')"
+        },
+        "activities_personal_reminder_fields": {
+          "name": "activities_personal_reminder_fields",
+          "value": "\n            (\"activities\".\"source\" = 'personal_reminder' AND \"activities\".\"due_date\" IS NOT NULL AND \"activities\".\"type\" = 'task'\n                AND num_nonnulls(\"activities\".\"account_id\", \"activities\".\"deal_id\") = 1)\n            OR (\"activities\".\"source\" <> 'personal_reminder' AND \"activities\".\"account_id\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.activity_monitoring_rules": {
+      "name": "activity_monitoring_rules",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "NULLIF(current_setting('app.organization_id', true), '')::uuid"
+        },
+        "admin_id": {
+          "name": "admin_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "NULLIF(current_setting('app.user_id', true), '')::uuid"
+        },
+        "seller_id": {
+          "name": "seller_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "inactivity_days": {
+          "name": "inactivity_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "activity_monitoring_rules_organization_id_organizations_id_fk": {
+          "name": "activity_monitoring_rules_organization_id_organizations_id_fk",
+          "tableFrom": "activity_monitoring_rules",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "activity_monitoring_rules_admin_id_profiles_id_fk": {
+          "name": "activity_monitoring_rules_admin_id_profiles_id_fk",
+          "tableFrom": "activity_monitoring_rules",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "admin_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "activity_monitoring_rules_seller_id_profiles_id_fk": {
+          "name": "activity_monitoring_rules_seller_id_profiles_id_fk",
+          "tableFrom": "activity_monitoring_rules",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "seller_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "activity_monitoring_rules_admin_seller_unique": {
+          "name": "activity_monitoring_rules_admin_seller_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id",
+            "admin_id",
+            "seller_id"
+          ]
+        }
+      },
+      "policies": {
+        "activity_monitoring_rules_read": {
+          "name": "activity_monitoring_rules_read",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"activity_monitoring_rules\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"activity_monitoring_rules\".\"admin_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid\n        AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n            AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.role = 'admin' AND actor.status = 'active')"
+        },
+        "activity_monitoring_rules_insert": {
+          "name": "activity_monitoring_rules_insert",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "crm_app"
+          ],
+          "withCheck": "\"activity_monitoring_rules\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"activity_monitoring_rules\".\"admin_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid\n        AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n            AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.role = 'admin' AND actor.status = 'active') AND EXISTS (SELECT 1 FROM public.profiles seller WHERE seller.id = \"activity_monitoring_rules\".\"seller_id\"\n        AND seller.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND seller.role = 'vendedor' AND seller.status = 'active')"
+        },
+        "activity_monitoring_rules_update": {
+          "name": "activity_monitoring_rules_update",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"activity_monitoring_rules\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"activity_monitoring_rules\".\"admin_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid\n        AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n            AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.role = 'admin' AND actor.status = 'active')",
+          "withCheck": "\"activity_monitoring_rules\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"activity_monitoring_rules\".\"admin_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid\n        AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n            AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.role = 'admin' AND actor.status = 'active')"
+        },
+        "activity_monitoring_rules_delete": {
+          "name": "activity_monitoring_rules_delete",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"activity_monitoring_rules\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND \"activity_monitoring_rules\".\"admin_id\" = NULLIF(current_setting('app.user_id', true), '')::uuid\n        AND EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n            AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid AND actor.role = 'admin' AND actor.status = 'active')"
+        }
+      },
+      "checkConstraints": {
+        "activity_monitoring_rules_inactivity_days": {
+          "name": "activity_monitoring_rules_inactivity_days",
+          "value": "\"activity_monitoring_rules\".\"inactivity_days\" BETWEEN 1 AND 365"
         }
       },
       "isRLSEnabled": false
@@ -4384,6 +4561,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "cancelled_at": {
+          "name": "cancelled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancelled_by": {
+          "name": "cancelled_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancel_reason": {
+          "name": "cancel_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "stage_changed_at": {
           "name": "stage_changed_at",
           "type": "timestamp with time zone",
@@ -4564,6 +4759,19 @@
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
+        "deals_cancelled_by_profiles_id_fk": {
+          "name": "deals_cancelled_by_profiles_id_fk",
+          "tableFrom": "deals",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "cancelled_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
         "deals_closing_evidence_proposal_fk": {
           "name": "deals_closing_evidence_proposal_fk",
           "tableFrom": "deals",
@@ -4661,6 +4869,10 @@
         "deals_loss_notes_check": {
           "name": "deals_loss_notes_check",
           "value": "length(\"deals\".\"loss_notes\") <= 2000"
+        },
+        "deals_cancel_check": {
+          "name": "deals_cancel_check",
+          "value": "(\"deals\".\"cancelled_at\" IS NULL) = (\"deals\".\"cancel_reason\" IS NULL)\n            AND (\"deals\".\"cancelled_at\" IS NULL) = (\"deals\".\"cancelled_by\" IS NULL)\n            AND (\"deals\".\"cancelled_at\" IS NULL OR \"deals\".\"stage\" = 'won')\n            AND (\"deals\".\"cancel_reason\" IS NULL OR length(btrim(\"deals\".\"cancel_reason\")) BETWEEN 1 AND 500)"
         },
         "deals_billing_type_check": {
           "name": "deals_billing_type_check",
@@ -4761,6 +4973,12 @@
           "type": "boolean",
           "primaryKey": false,
           "notNull": true
+        },
+        "category": {
+          "name": "category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "purchased": {
           "name": "purchased",
@@ -5037,6 +5255,10 @@
           "name": "opportunity_items_numeric_check",
           "value": "\"opportunity_items\".\"cost\" >= 0 AND \"opportunity_items\".\"usd_cost\" >= 0 AND \"opportunity_items\".\"explicit_price\" >= 0\n            AND \"opportunity_items\".\"effective_cost\" >= 0 AND \"opportunity_items\".\"unit_price\" >= 0 AND \"opportunity_items\".\"exchange_rate\" > 0"
         },
+        "opportunity_items_category_check": {
+          "name": "opportunity_items_category_check",
+          "value": "\"opportunity_items\".\"category\" IN ('hardware', 'software', 'services')\n            AND (\"opportunity_items\".\"product_id\" IS NOT NULL OR \"opportunity_items\".\"category\" IS NOT NULL)"
+        },
         "opportunity_items_currency_check": {
           "name": "opportunity_items_currency_check",
           "value": "\"opportunity_items\".\"cost_currency\" IN ('BRL', 'USD')"
@@ -5158,6 +5380,13 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "allow_sale_cancellation": {
+          "name": "allow_sale_cancellation",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "order_invoice_alert_days": {
           "name": "order_invoice_alert_days",
@@ -5697,6 +5926,18 @@
           "notNull": true,
           "default": "'active'"
         },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "theme_preference": {
+          "name": "theme_preference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "auth_user_id": {
           "name": "auth_user_id",
           "type": "text",
@@ -5813,6 +6054,16 @@
           ],
           "withCheck": "\"profiles\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (\n    SELECT 1 FROM public.profiles AS actor\n    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n      AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n      AND actor.status = 'active' AND actor.role = 'admin'\n)"
         },
+        "profiles_self_update": {
+          "name": "profiles_self_update",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"profiles\".\"id\" = NULLIF(current_setting('app.user_id', true), '')::uuid AND \"profiles\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid",
+          "withCheck": "\"profiles\".\"id\" = NULLIF(current_setting('app.user_id', true), '')::uuid AND \"profiles\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid"
+        },
         "profiles_admin_update": {
           "name": "profiles_admin_update",
           "as": "PERMISSIVE",
@@ -5840,6 +6091,10 @@
         "profiles_status_check": {
           "name": "profiles_status_check",
           "value": "\"profiles\".\"status\" IN ('active', 'archived')"
+        },
+        "profiles_theme_preference_check": {
+          "name": "profiles_theme_preference_check",
+          "value": "\"profiles\".\"theme_preference\" IS NULL OR \"profiles\".\"theme_preference\" IN ('light', 'dark')"
         },
         "profiles_identity_pair_check": {
           "name": "profiles_identity_pair_check",
@@ -7150,6 +7405,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "category": {
+          "name": "category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "unit_price": {
           "name": "unit_price",
           "type": "numeric(14, 2)",
@@ -7339,6 +7600,10 @@
         "sales_order_items_amount_check": {
           "name": "sales_order_items_amount_check",
           "value": "\"sales_order_items\".\"unit_price\" >= 0 AND \"sales_order_items\".\"unit_cost\" >= 0"
+        },
+        "sales_order_items_category_check": {
+          "name": "sales_order_items_category_check",
+          "value": "\"sales_order_items\".\"category\" IN ('hardware', 'software', 'services')"
         }
       },
       "isRLSEnabled": false
@@ -7406,12 +7671,6 @@
           "notNull": true,
           "default": false
         },
-        "commission_snapshot": {
-          "name": "commission_snapshot",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "revision": {
           "name": "revision",
           "type": "integer",
@@ -7439,6 +7698,12 @@
         },
         "delivered_at": {
           "name": "delivered_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancelled_at": {
+          "name": "cancelled_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

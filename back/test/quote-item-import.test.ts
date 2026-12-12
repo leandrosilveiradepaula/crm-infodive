@@ -5,7 +5,7 @@ import { prepareQuoteItem } from '../src/domain/quote-item-import';
 import { catalogError } from '../src/services/ProductService';
 
 const row: QuoteImportRow = {
-    line: 2, sku: ' SYN-001 ', name: 'Synthetic router', quantity: '2', cost: '400,00', margin: '20', price: '', exchange_rate: '',
+    line: 2, sku: ' SYN-001 ', name: 'Synthetic router', quantity: '2', cost: '400,00', margin: '20', price: '', exchange_rate: '', category: 'hardware',
 };
 const priced = (change: Partial<QuoteImportRow>) => priceOpportunityItem(prepareQuoteItem({ ...row, ...change }).item);
 
@@ -72,5 +72,20 @@ describe('quote item import rows (Story 6.4)', () => {
     // ON DELETE RESTRICT surfaces as 23001 on PostgreSQL 18 and 23503 before it.
     it.each(['23001', '23503'])('reports a Product linked to an Item as a conflict (%s)', code => {
         expect(() => catalogError({ cause: { code } })).toThrow('possui vínculos');
+    });
+
+    describe('category of an Item outside the catalog (Story 13.4)', () => {
+        it.each([['Hardware', 'hardware'], [' software ', 'software'], ['Serviços', 'services'], ['servicos', 'services']])(
+            'reads %s as %s', (typed, expected) => {
+                expect(prepareQuoteItem({ ...row, category: typed }).item.category).toBe(expected);
+            });
+
+        it.each(['', 'licença', 'peça'])('rejects a row without a valid category: "%s"', typed => {
+            expect(() => prepareQuoteItem({ ...row, category: typed })).toThrow('categoria do Item');
+        });
+
+        it('ignores the sheet category when the SKU is in the catalog: the Product decides', () => {
+            expect(prepareQuoteItem({ ...row, category: '' }, 'Catalog name', true).item.category).toBeNull();
+        });
     });
 });

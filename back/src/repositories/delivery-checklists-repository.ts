@@ -72,7 +72,8 @@ export function linkAcceptanceTerm(tx: ActorTransaction, previous: DeliveryCheck
 }
 
 export async function listOrderItemCategories(tx: ActorTransaction, orderId: string) {
-    const rows = await tx.select({ category: products.category }).from(salesOrderItems)
+    // The category of the catalog Product, else the one chosen for the Item (Story 13.4).
+    const rows = await tx.select({ category: sql<string | null>`COALESCE(${products.category}, ${salesOrderItems.category})` }).from(salesOrderItems)
         .leftJoin(products, and(eq(products.id, salesOrderItems.product_id), eq(products.organization_id, organizationId)))
         .where(and(eq(salesOrderItems.organization_id, organizationId), eq(salesOrderItems.sales_order_id, orderId)));
     return rows.map(row => row.category);
