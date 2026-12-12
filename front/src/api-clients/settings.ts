@@ -1,4 +1,3 @@
-import type { OrgSettings } from '@crm/back/contracts/settings';
 import type { Organization, OrganizationSettingsInput } from '@crm/back/contracts/organization';
 import type { PresignedDownloadGrant, PresignedUploadGrant, StoredFileRecord } from '@crm/back/contracts/stored-file';
 import { callDomainApi, RpcClientError } from './rpc-client';
@@ -12,14 +11,15 @@ export async function updateMyProfile(data: {
     return callDomainApi(ENDPOINT, 'updateMyProfile', [data]);
 }
 
-export async function getOrgSettings(): Promise<OrgSettings> {
-    return callDomainApi<OrgSettings>(ENDPOINT, 'getOrgSettings', []);
-}
-
 export async function saveOrgSettings(
     settings: OrganizationSettingsInput,
 ): Promise<Organization> {
     return callDomainApi(ENDPOINT, 'saveOrgSettings', [settings]);
+}
+
+/** FR-43 (D2): only the Admin changes it; the server checks the role again. */
+export function setSaleCancellation(enabled: boolean): Promise<Organization> {
+    return callDomainApi(ENDPOINT, 'setSaleCancellation', [{ enabled }]);
 }
 
 export function getOrganization(): Promise<Organization> {

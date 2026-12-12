@@ -12,6 +12,8 @@ export const getOpportunityStages = () => callDomainApi<OpportunityStageDefiniti
 export const createOpportunity = (input: CreateOpportunityInput) => callDomainApi<OpportunityRecord>(endpoint, 'createOpportunity', [input]);
 export const cloneOpportunity = (id: string) => callDomainApi<OpportunityRecord>(endpoint, 'cloneOpportunity', [id]);
 export const updateOpportunity = (id: string, input: UpdateOpportunityInput) => callDomainApi<OpportunityRecord>(endpoint, 'updateOpportunity', [id, input]);
+export const cancelSale = (id: string, input: { revision: number; reason: string }) =>
+    callDomainApi<OpportunityRecord>(endpoint, 'cancelSale', [id, input]);
 export const deleteOpportunity = (id: string, revision: number) => callDomainApi<{ id: string }>(endpoint, 'deleteOpportunity', [id, revision]);
 export const loseOpportunity = (id: string, input: LoseOpportunityInput, idempotencyKey: string) =>
     callDomainApi<OpportunityRecord>(endpoint, 'loseOpportunity', [id, input], { idempotencyKey });

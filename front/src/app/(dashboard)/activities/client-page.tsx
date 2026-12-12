@@ -30,6 +30,7 @@ import {
     groupActivitiesByDate,
 } from './components/activity-helpers';
 import { ActivityRemindersPanel } from '@/components/activities/ActivityRemindersPanel';
+import { PersonalAlertsPanel } from '@/components/activities/PersonalAlertsPanel';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { FilterBar, FilterSearch, FilterControls, FilterSelect } from '@/components/layout/FilterBar';
 import { WorkspaceFrame } from '@/components/layout/WorkspaceComposition';
@@ -210,6 +211,7 @@ export function ActivitiesClientPage() {
             </PageHeader>
 
             <ActivityRemindersPanel onAccepted={fetchData} />
+            <PersonalAlertsPanel />
 
             <StatsGrid items={statItems} />
 

@@ -34,6 +34,8 @@ export const salesOrders = pgTable('sales_orders', {
     invoice_file_id: uuid('invoice_file_id').references(() => storedFiles.id, { onDelete: 'restrict' }),
     invoice_number: text('invoice_number'),
     delivered_at: timestamp('delivered_at', { withTimezone: true }),
+    /** Set when the Order is cancelled with its sale (FR-43). */
+    cancelled_at: timestamp('cancelled_at', { withTimezone: true }),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => {

@@ -23,9 +23,6 @@ const mocks = vi.hoisted(() => ({
     themeUpdateOrg: vi.fn<(theme: 'light' | 'dark') => Promise<{ success: boolean }>>(),
     themeGetUser: vi.fn<() => Promise<'light' | 'dark'>>(),
     themeGetOrg: vi.fn<() => Promise<Record<string, unknown>>>(),
-    goalsGetUsers: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
-    goalsUpdateUser: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
-    goalsUnused: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
     opportunityList: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
     opportunityUpdate: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
     requireRequestActor: vi.fn<() => Promise<unknown>>(),
@@ -71,11 +68,6 @@ vi.mock('@crm/back/services/ThemeService', () => ({
     getOrganizationTheme: mocks.themeGetOrg,
 }));
 
-vi.mock('@crm/back/services/GoalsCommissionsService', () => ({
-    getUsersWithGoals: mocks.goalsGetUsers,
-    updateUserGoals: mocks.goalsUpdateUser,
-}));
-
 vi.mock('@crm/back/services/DealService', () => ({
     createOpportunitiesService: () => ({ list: mocks.opportunityList, update: mocks.opportunityUpdate }),
 }));
@@ -88,7 +80,6 @@ import { GET as authCatchAllGet, POST as authCatchAllPost } from '@/app/api/auth
 import { POST as logoutPost } from '@/app/api/auth/logout/route';
 import { GET as meGet } from '@/app/api/auth/me/route';
 import { POST as themePost } from '@/app/api/crm/theme/route';
-import { POST as goalsPost } from '@/app/api/crm/goals/route';
 import { POST as pipelinePost } from '@/app/api/crm/pipeline/route';
 
 const TEST_USER_ID = '11111111-1111-4111-8111-111111111111';
@@ -268,39 +259,6 @@ describe('CRM domain RPC routes', () => {
                 ok: false,
                 error: { code: 'CRM_UNAUTHENTICATED', message: 'Unauthorized: No active session' },
             });
-        });
-    });
-
-    describe('/api/crm/goals', () => {
-        it('executes valid RPC op and returns result payload', async () => {
-            const usersWithGoals = [{ id: TEST_USER_ID, name: 'Carlos', monthly_goal: 50000 }];
-            mocks.goalsGetUsers.mockResolvedValue(usersWithGoals);
-
-            const response = await goalsPost(
-                jsonRequest('http://localhost/api/crm/goals', { op: 'getUsersWithGoals', args: [] }),
-            );
-
-            expect(response.status).toBe(200);
-            expect(await response.json()).toEqual({ ok: true, data: usersWithGoals });
-        });
-
-        it('returns 404 on unknown op, 405 on wrong method, and 401 when unauthenticated', async () => {
-            const unknownRes = await goalsPost(
-                jsonRequest('http://localhost/api/crm/goals', { op: 'invalidGoalOp' }),
-            );
-            expect(unknownRes.status).toBe(404);
-
-            const methodRes = await goalsPost(new Request('http://localhost/api/crm/goals', { method: 'PUT' }));
-            expect(methodRes.status).toBe(405);
-
-            mocks.goalsUpdateUser.mockRejectedValueOnce(new CrmApiError('CRM_UNAUTHENTICATED', 'Não autenticado'));
-            const unauthRes = await goalsPost(
-                jsonRequest('http://localhost/api/crm/goals', {
-                    op: 'updateUserGoals',
-                    args: [TEST_USER_ID, { monthly_goal: 10000 }],
-                }),
-            );
-            expect(unauthRes.status).toBe(401);
         });
     });
 

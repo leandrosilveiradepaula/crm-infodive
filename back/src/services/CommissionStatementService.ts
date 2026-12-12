@@ -11,7 +11,7 @@ import { calculateOpportunityCommissions, calculateOrderCommissions } from './co
 
 /** `ownerId` limits the lines to one Seller; RLS enforces the same limit underneath. */
 async function predictedEntries(tx: ActorTransaction, ownerId?: string): Promise<CommissionStatementEntry[]> {
-    const open = (await listOpportunities(tx, { ownerId })).flatMap((deal) => deal.owner_id
+    const open = (await listOpportunities(tx, { ownerId, activeOnly: true })).flatMap((deal) => deal.owner_id
         && (!ownerId || deal.owner_id === ownerId) && OPEN_OPPORTUNITY_STAGES.some((stage) => stage === deal.stage)
         ? [{ ...deal, ownerId: deal.owner_id }] : []);
     const commissions = await calculateOpportunityCommissions(tx,
@@ -26,7 +26,7 @@ async function predictedEntries(tx: ActorTransaction, ownerId?: string): Promise
 }
 
 async function pendingEntries(tx: ActorTransaction, ownerId?: string): Promise<CommissionStatementEntry[]> {
-    const unpaid = (await listOrders(tx)).flatMap((order) => order.owner_id
+    const unpaid = (await listOrders(tx, { activeOnly: true })).flatMap((order) => order.owner_id
         && (!ownerId || order.owner_id === ownerId) && order.status !== 'comissao_paga'
         ? [{ ...order, ownerId: order.owner_id }] : []);
     const commissions = await calculateOrderCommissions(tx,
