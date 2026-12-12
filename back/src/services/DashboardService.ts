@@ -1,18 +1,25 @@
 import { CrmApiError } from "../contracts/api-rpc";
-import type { DashboardPeriod, DashboardWorkspace } from "../contracts/dashboard";
+import type { DashboardPeriod, DashboardWorkspace, GlobalSearchResult } from "../contracts/dashboard";
 import { ActorUnavailableError, withActor, type Actor } from "../db/actor";
 import { summarizeDashboardCommercial, summarizeDashboardOperations } from "../domain/dashboard";
 import { renderDashboardCsv } from "../domain/dashboard-csv";
 import { businessQuarter, matchesOpportunityPeriod, opportunityQuarter } from "../domain/opportunity";
-import { permissionScope } from "../domain/permission-matrix";
-import { createAdminClient } from "../lib/supabase/admin";
-import { readDashboardCommercial, readDashboardOperations } from "../repositories/dashboard-repository";
+import { canAccessPermission, permissionScope } from "../domain/permission-matrix";
+import {
+    readDashboardCommercial,
+    readDashboardOperations,
+    searchAccountsForGlobalSearch,
+    searchOpportunitiesForGlobalSearch,
+} from "../repositories/dashboard-repository";
+
 
 export function createDashboardService(deps: {
     runWithActor?: typeof withActor;
     readCommercial?: typeof readDashboardCommercial;
     readOperations?: typeof readDashboardOperations;
     now?: () => Date;
+    searchDeals?: typeof searchOpportunitiesForGlobalSearch;
+    searchAccounts?: typeof searchAccountsForGlobalSearch;
 } = {}) {
     async function readRows(actor: Actor, period: DashboardPeriod, permission: "dashboard:read" | "reports:export") {
         const scope = permissionScope(actor.role, permission);
@@ -55,6 +62,28 @@ export function createDashboardService(deps: {
         async exportCsv(actor: Actor, period: DashboardPeriod) {
             return renderDashboardCsv(await readRows(actor, period, "reports:export"));
         },
+        /** Pesquisa rápida: Negócios (dono só vê os seus, salvo admin/gestor) e Contas, sempre na Organização do ator. */
+        async searchGlobal(actor: Actor, query: string): Promise<GlobalSearchResult> {
+            const term = query.trim();
+            if (term.length < 2 || term.length > 100) return { deals: [], customers: [] };
+            const dealScope = permissionScope(actor.role, "deals:read");
+            const canSeeDeals = dealScope === "all" || dealScope === "own";
+            const canSeeCustomers = canAccessPermission(actor, "clients:read", { organizationId: actor.organizationId });
+            if (!canSeeDeals && !canSeeCustomers) throw new CrmApiError("CRM_FORBIDDEN");
+            const ownerId = dealScope === "own" ? actor.userId : undefined;
+            try {
+                return await (deps.runWithActor ?? withActor)(actor, async (tx) => {
+                    const [deals, customers] = await Promise.all([
+                        canSeeDeals ? (deps.searchDeals ?? searchOpportunitiesForGlobalSearch)(tx, actor, { term, ownerId }) : [],
+                        canSeeCustomers ? (deps.searchAccounts ?? searchAccountsForGlobalSearch)(tx, actor, term) : [],
+                    ]);
+                    return { deals, customers };
+                });
+            } catch (error) {
+                if (error instanceof ActorUnavailableError) throw new CrmApiError("CRM_UNAUTHENTICATED");
+                throw error;
+            }
+        },
         async workspace(actor: Actor, period: DashboardPeriod): Promise<DashboardWorkspace> {
             const { quarters, commercial, orders, installments } = await readRows(actor, period, "dashboard:read");
             return {
@@ -65,31 +94,4 @@ export function createDashboardService(deps: {
             };
         },
     };
-}
-
-export class DashboardService {
-    static async searchGlobal(userId:string,organizationId:string,query:string){
-        const term=typeof query==='string'?query.trim():'';
-        if(term.length<2||term.length>100)return {deals:[],customers:[]};
-        const supabase=createAdminClient();
-        const {data:actor,error}=await supabase.from('profiles').select('role,status,organization_id').eq('id',userId).eq('organization_id',organizationId).maybeSingle();
-        if(error||!actor||actor.organization_id!==organizationId||actor.status!=='active'||!['admin','manager','vendedor','support'].includes(actor.role))throw Error('Consulta não autorizada.');
-        const pattern='%'+term.replace(/[\\%_]/g,'\\$&')+'%';
-        function dealQuery(column:'title'|'company'){
-            let q=supabase.from('deals').select('id,title,company,stage,value,owner_id,organization_id')
-                .eq('organization_id',organizationId).ilike(column,pattern);
-            if(!['admin','manager'].includes(actor!.role))q=q.eq('owner_id',userId);
-            return q.order('created_at',{ascending:false}).order('id',{ascending:false}).limit(5);
-        }
-        const [titles,companies,accounts]=await Promise.all([dealQuery('title'),dealQuery('company'),
-            supabase.from('accounts').select('id,name,segment,status,organization_id').eq('organization_id',organizationId)
-                .ilike('name',pattern).order('name').order('id').limit(5)]);
-        if(titles.error||companies.error||accounts.error||!Array.isArray(titles.data)||!Array.isArray(companies.data)||!Array.isArray(accounts.data))
-            throw Error('Pesquisa indisponível.');
-        const deals=[...new Map([...titles.data,...companies.data].map(d=>[d.id,d])).values()].slice(0,5);
-        if(deals.some(d=>d.organization_id!==organizationId||(!['admin','manager'].includes(actor.role)&&d.owner_id!==userId))||
-            accounts.data.some(a=>a.organization_id!==organizationId))throw Error('Pesquisa inconsistente.');
-        return {deals:deals.map(({id,title,company,stage,value})=>({id,title,company,stage,value})),
-            customers:accounts.data.map(({id,name,segment,status})=>({id,name,segment,status}))};
-    }
 }
