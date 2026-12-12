@@ -76,8 +76,7 @@ vi.mock('@crm/back/services/GoalsCommissionsService', () => ({
     updateUserGoals: mocks.goalsUpdateUser,
 }));
 
-vi.mock('@crm/back/services/DealService', () => ({
-    DealService: {},
+vi.mock('@crm/back/services/OpportunitiesService', () => ({
     createOpportunitiesService: () => ({ list: mocks.opportunityList, update: mocks.opportunityUpdate }),
 }));
 
