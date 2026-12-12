@@ -1,6 +1,5 @@
-import { requireSessionContext } from '../lib/auth-server';
 import { createProfileSelfService } from '../services/ProfileSelfService';
-import { SettingsService, createOrganizationSettingsService } from '../services/SettingsService';
+import { createOrganizationSettingsService } from '../services/SettingsService';
 import { createDomainRpcHandler, declareRpcOperation } from './rpc-handler';
 import { organizationReadArgsSchema, organizationSaveArgsSchema, organizationLogoUploadArgsSchema, organizationLogoConfirmArgsSchema, type OrganizationSettingsInput, type OrganizationLogoUploadInput } from '../contracts/organization';
 import type { ConfirmFileUploadInput } from '../contracts/stored-file';
@@ -13,11 +12,6 @@ export async function updateMyProfile(data: { full_name?: string; phone?: string
 }
 
 // ─── ORGANIZATION SETTINGS ──────────────────────────────────────────────────
-
-export async function getOrgSettings() {
-    const { organizationId } = await requireSessionContext();
-    return await SettingsService.getOrgSettings(organizationId);
-}
 
 export async function saveOrgSettings(settings: unknown) {
     const actor = await requireRequestActor();
@@ -32,7 +26,6 @@ export function createSettingsApi(deps: {
     const service = deps.organizationService ?? createOrganizationSettingsService();
     return createDomainRpcHandler('settings', {
     updateMyProfile,
-    getOrgSettings,
     getOrganization: declareRpcOperation({ schema: organizationReadArgsSchema, kind: 'read',
         handler: async () => service.getOrganization(await requireActor()) }),
     saveOrgSettings: declareRpcOperation({ schema: organizationSaveArgsSchema, kind: 'write',

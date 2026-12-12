@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createContactsApi } from '../../src/api/contacts';
-import { createActorDatabase, type Actor } from '../../src/db/actor';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { createActorDatabase, type Actor, type ActorTransaction } from '../../src/db/actor';
+import * as schema from '../../src/db/schema';
+import { listContactDirectory } from '../../src/repositories/contacts-repository';
 import { accounts, auditEvents } from '../../src/db/schema';
 import { createAccountsService } from '../../src/services/AccountService';
 import { createContactsService } from '../../src/services/ContactService';
@@ -62,6 +65,25 @@ describe.skipIf(!pgDsn)('contacts inside accounts (Story 5.2)', () => {
             organization_id: organization, account: { id: parentA.id, name: 'Directory parent A' },
         });
         expect(directory.some((contact) => contact.account.name === 'Foreign directory parent')).toBe(false);
+    });
+
+    it('filters the directory by the session Organization even on a connection that bypasses RLS', async () => {
+        const mine = await accountService.create(admin, { name: 'Explicit filter parent' });
+        const theirs = await accountService.create(otherAdmin, { name: 'Explicit filter foreign parent' });
+        const mineContact = await service.create(admin, { account_id: mine.id, name: 'Explicit filter contact' });
+        const theirContact = await service.create(otherAdmin, { account_id: theirs.id, name: 'Explicit filter foreign contact' });
+        const ops = database.rolePool('crm_ops');
+        try {
+            const unrestricted = await ops.query('SELECT id FROM public.contacts WHERE id = ANY($1::uuid[])', [[mineContact.id, theirContact.id]]);
+            expect(unrestricted.rowCount).toBe(2);
+            const ids = await drizzle(ops, { schema }).transaction(async tx => {
+                await tx.execute(sql`SELECT set_config('app.organization_id', ${organization}, true)`);
+                // The ops role is not subject to the tenant policy, so only the explicit filter can narrow this read.
+                return (await listContactDirectory(tx as unknown as ActorTransaction)).map(contact => contact.id);
+            });
+            expect(ids).toContain(mineContact.id);
+            expect(ids).not.toContain(theirContact.id);
+        } finally { await ops.end(); }
     });
 
     it('allows one primary contact per account and rejects stale concurrent revisions', async () => {
