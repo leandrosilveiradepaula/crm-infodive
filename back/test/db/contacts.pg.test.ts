@@ -49,6 +49,21 @@ describe.skipIf(!pgDsn)('contacts inside accounts (Story 5.2)', () => {
         await expect(accountService.remove(admin, { id: parent.id })).resolves.toMatchObject({ deleted: true });
     });
 
+    it('lists every Contato of the Organization with its Conta name and never another tenant', async () => {
+        const parentA = await accountService.create(seller, { name: 'Directory parent A' });
+        const parentB = await accountService.create(admin, { name: 'Directory parent B' });
+        const contactA = await service.create(seller, { account_id: parentA.id, name: 'Directory contact A' });
+        const contactB = await service.create(admin, { account_id: parentB.id, name: 'Directory contact B' });
+        const foreign = await accountService.create(otherAdmin, { name: 'Foreign directory parent' });
+        await service.create(otherAdmin, { account_id: foreign.id, name: 'Foreign directory contact' });
+        const directory = await service.listDirectory(operations);
+        expect(directory.map((contact) => contact.id)).toEqual(expect.arrayContaining([contactA.id, contactB.id]));
+        expect(directory.find((contact) => contact.id === contactA.id)).toMatchObject({
+            organization_id: organization, account: { id: parentA.id, name: 'Directory parent A' },
+        });
+        expect(directory.some((contact) => contact.account.name === 'Foreign directory parent')).toBe(false);
+    });
+
     it('allows one primary contact per account and rejects stale concurrent revisions', async () => {
         const parent = await accountService.create(admin, { name: 'Primary parent' });
         const first = await service.create(seller, { account_id: parent.id, name: 'First', is_primary: true });

@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { OpportunityItemRecord } from '../contracts/opportunity-item';
 import type { ActorTransaction } from '../db/actor';
 import { accounts, opportunityItems, type OpportunityItemRow } from '../db/schema';
@@ -15,7 +15,7 @@ function project(row: OpportunityItemRow): OpportunityItemRecord {
         ...(row.sku ? { sku: row.sku } : {}),
         ...(row.product_id ? { product_id: row.product_id } : {}),
         name: row.name, quantity: row.quantity, parent_id: row.parent_id, distributor_id: row.distributor_id,
-        is_optional: row.is_optional, category: row.category, pricing_model: row.pricing_model, is_bid: row.is_bid, is_usd: row.cost_currency === 'USD',
+        is_optional: row.is_optional, category: row.category, purchased: row.purchased, pricing_model: row.pricing_model, is_bid: row.is_bid, is_usd: row.cost_currency === 'USD',
         present_in_usd: row.present_in_usd, exchange_rate: row.exchange_rate, margin_bps: row.margin_bps,
         cost_cents: nullableCents(row.cost), usd_cost_cents: nullableCents(row.usd_cost),
         explicit_price_cents: nullableCents(row.explicit_price), effective_cost_cents: numericToCents(row.effective_cost),
@@ -23,7 +23,7 @@ function project(row: OpportunityItemRow): OpportunityItemRecord {
     };
 }
 
-type ItemValues = Omit<OpportunityItemRecord, 'id' | 'sku' | 'product_id'>;
+type ItemValues = Omit<OpportunityItemRecord, 'id' | 'sku' | 'product_id' | 'purchased'>;
 
 function dbValues(item: ItemValues) {
     const numeric = (value: number | null) => value === null ? null : centsToNumeric(value);
@@ -36,6 +36,15 @@ function dbValues(item: ItemValues) {
 export async function listItems(tx: ActorTransaction, dealId: string) {
     const rows = await tx.select().from(opportunityItems).where(byDeal(dealId)).orderBy(asc(opportunityItems.created_at), asc(opportunityItems.position));
     return rows.map(project);
+}
+
+export async function listItemsByDeal(tx: ActorTransaction, dealIds: readonly string[]) {
+    if (!dealIds.length) return new Map<string, OpportunityItemRecord[]>();
+    const rows = await tx.select().from(opportunityItems).where(and(
+        eq(opportunityItems.organization_id, org), sql`${opportunityItems.deal_id} = ANY(${sql.param(dealIds)}::uuid[])`,
+    ));
+    const byDealId = Map.groupBy(rows, row => row.deal_id);
+    return new Map(Array.from(byDealId, ([dealId, items]) => [dealId, items.map(project)]));
 }
 
 export async function isDistributor(tx: ActorTransaction, id: string) {
@@ -112,4 +121,13 @@ function itemAuditEvent(dealId: string, event: 'created' | 'updated' | 'deleted'
 function auditItem(tx: ActorTransaction, dealId: string, event: 'updated' | 'deleted',
     before: OpportunityItemRecord | null, after: OpportunityItemRecord | null) {
     return appendAuditEvent(tx, itemAuditEvent(dealId, event, before, after));
+}
+
+/** Marks the bought optional Items while the Opportunity is still open; the update policy refuses a closed one. */
+export async function markItemsPurchased(tx: ActorTransaction, dealId: string, itemIds: readonly string[]) {
+    if (!itemIds.length) return;
+    const rows = await tx.update(opportunityItems).set({ purchased: true })
+        .where(and(byDeal(dealId), inArray(opportunityItems.id, [...itemIds]))).returning({ id: opportunityItems.id });
+    await appendAuditEvents(tx, rows.map(row => ({ action: 'opportunity_item.purchased', entity: 'opportunity_items', entity_id: row.id,
+        before: { deal_id: dealId, purchased: false }, after: { deal_id: dealId, purchased: true } })));
 }

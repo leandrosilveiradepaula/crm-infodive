@@ -1,4 +1,4 @@
-import { and, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, inArray, isNull, sql } from 'drizzle-orm';
 import type { ActorTransaction } from '../db/actor';
 import { accounts, opportunities, opportunityItems, profiles, type OpportunityRow } from '../db/schema';
 import type { BillingType, OpportunityLossReason } from '../contracts/opportunity';
@@ -15,7 +15,7 @@ export function numericToCents(value: string): number {
     const [whole, fraction = ''] = value.split('.');
     return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
 }
-export async function listOpportunities(tx: ActorTransaction, scope: { ownerId?: string; wonOnly?: boolean }) {
+export async function listOpportunities(tx: ActorTransaction, scope: { ownerId?: string; wonOnly?: boolean; activeOnly?: boolean }) {
     return tx.select({ ...getTableColumns(opportunities), owner_name: profiles.name,
         has_items: sql<boolean>`EXISTS (SELECT 1 FROM ${opportunityItems}
             WHERE ${opportunityItems.deal_id} = ${opportunities.id} AND ${opportunityItems.organization_id} = ${org})`,
@@ -23,14 +23,15 @@ export async function listOpportunities(tx: ActorTransaction, scope: { ownerId?:
         .leftJoin(profiles, eq(opportunities.owner_id, profiles.id))
         .where(and(eq(opportunities.organization_id, org),
             scope.ownerId ? eq(opportunities.owner_id, scope.ownerId) : undefined,
-            scope.wonOnly ? eq(opportunities.stage, 'won') : undefined))
+            scope.wonOnly ? eq(opportunities.stage, 'won') : undefined,
+            scope.activeOnly ? isNull(opportunities.cancelled_at) : undefined))
         .orderBy(desc(opportunities.created_at), desc(opportunities.id));
 }
 /** Won Opportunities as the domain reads them for Campaign progress; RLS still limits a Seller to their own. */
 export async function listWonOpportunities(tx: ActorTransaction, scope: { ownerId?: string }) {
     const rows = await tx.select({ won_at: opportunities.won_at, currency: opportunities.currency, value: opportunities.value })
         .from(opportunities).where(and(eq(opportunities.organization_id, org), eq(opportunities.stage, 'won'),
-            scope.ownerId ? eq(opportunities.owner_id, scope.ownerId) : undefined));
+            isNull(opportunities.cancelled_at), scope.ownerId ? eq(opportunities.owner_id, scope.ownerId) : undefined));
     // deals_close_date_check guarantees won_at on every won row.
     return rows.map((row) => ({ won_at: row.won_at!, currency: row.currency, value_cents: numericToCents(row.value) }));
 }
@@ -88,14 +89,22 @@ export async function markOpportunityLost(tx: ActorTransaction, previous: Opport
     return row;
 }
 export async function markOpportunityWon(tx: ActorTransaction, previous: OpportunityRow,
-    closing: { billingType: BillingType; evidence: { fileId: string } | { proposalId: string } }, now: Date) {
-    const evidence = 'fileId' in closing.evidence
-        ? { closing_evidence_file_id: closing.evidence.fileId } : { closing_evidence_proposal_id: closing.evidence.proposalId };
+    closing: { billingType: BillingType; valueCents: number; evidenceFileId: string }, now: Date) {
     const [row] = await tx.update(opportunities).set({ stage: 'won', won_at: now, stage_changed_at: now,
-        billing_type: closing.billingType, ...evidence, revision: previous.revision + 1, updated_at: now,
+        billing_type: closing.billingType, value: centsToNumeric(closing.valueCents), closing_evidence_file_id: closing.evidenceFileId, revision: previous.revision + 1, updated_at: now,
     }).where(and(eq(opportunities.organization_id, org), eq(opportunities.id, previous.id),
         eq(opportunities.revision, previous.revision), eq(opportunities.stage, previous.stage))).returning();
     if (row) await auditOpportunity(tx, 'opportunity.won', previous, row);
+    return row;
+}
+/** FR-43: the won Opportunity stays in the database; only the cancellation fields are set. */
+export async function markOpportunityCancelled(tx: ActorTransaction, previous: OpportunityRow,
+    cancellation: { reason: string; cancelledBy: string }, now: Date) {
+    const [row] = await tx.update(opportunities).set({ cancelled_at: now, cancelled_by: cancellation.cancelledBy,
+        cancel_reason: cancellation.reason, revision: previous.revision + 1, updated_at: now,
+    }).where(and(eq(opportunities.organization_id, org), eq(opportunities.id, previous.id),
+        eq(opportunities.revision, previous.revision), eq(opportunities.stage, 'won'), isNull(opportunities.cancelled_at))).returning();
+    if (row) await auditOpportunity(tx, 'opportunity.cancelled', previous, row);
     return row;
 }
 export async function deleteOpportunityRow(tx: ActorTransaction, previous: OpportunityRow) {

@@ -7,6 +7,10 @@ import { numericToCents } from './money';
 const org = sql`NULLIF(current_setting('app.organization_id', true), '')::uuid`;
 
 export type CommissionItemRow = OwnedCommissionItem & { readonly recordId: string };
+/** An Opportunity Item also tells whether it counts toward the sale value (FR-15). */
+export type OpportunityCommissionItemRow = CommissionItemRow & {
+    readonly id: string; readonly parent_id: string | null; readonly is_optional: boolean; readonly purchased: boolean;
+};
 
 interface StoredItem {
     recordId: string;
@@ -23,16 +27,17 @@ const project = (row: StoredItem): CommissionItemRow => ({
 });
 
 /** What the commission needs from each Item: the category of its catalog Product, else the one the Seller chose. */
-export async function listOpportunityCommissionItems(tx: ActorTransaction, dealIds: string[]): Promise<CommissionItemRow[]> {
+export async function listOpportunityCommissionItems(tx: ActorTransaction, dealIds: string[]): Promise<OpportunityCommissionItemRow[]> {
     if (!dealIds.length) return [];
     const rows = await tx.select({
-        recordId: opportunityItems.deal_id, unit_price: opportunityItems.unit_price, unit_cost: opportunityItems.effective_cost,
+        id: opportunityItems.id, parent_id: opportunityItems.parent_id, is_optional: opportunityItems.is_optional,
+        purchased: opportunityItems.purchased, recordId: opportunityItems.deal_id, unit_price: opportunityItems.unit_price, unit_cost: opportunityItems.effective_cost,
         quantity: opportunityItems.quantity, pricing_model: opportunityItems.pricing_model,
         category: sql<string | null>`COALESCE(${products.category}, ${opportunityItems.category})`,
     }).from(opportunityItems)
         .leftJoin(products, and(eq(products.id, opportunityItems.product_id), eq(products.organization_id, org)))
         .where(and(eq(opportunityItems.organization_id, org), inArray(opportunityItems.deal_id, dealIds)));
-    return rows.map(project);
+    return rows.map(({ id, parent_id, is_optional, purchased, ...row }) => ({ ...project(row), id, parent_id, is_optional, purchased }));
 }
 
 export async function listOrderCommissionItems(tx: ActorTransaction, orderIds: string[]): Promise<CommissionItemRow[]> {

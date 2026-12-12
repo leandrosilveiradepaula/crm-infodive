@@ -1,3 +1,4 @@
+import { createActivityMonitoringRuleSchema, updateActivityMonitoringRuleArgsSchema, deleteActivityMonitoringRuleArgsSchema, type ActivityMonitoringWorkspace } from "../contracts/activity-monitoring";
 import { findAlertThresholds } from "../repositories/organizations-repository";
 import { CrmApiError } from "../contracts/api-rpc";
 import { createActivitySchema, updateActivitySchema, type Activity } from "../contracts/activity";
@@ -14,6 +15,7 @@ import { appendAuditEvent } from "../repositories/audit-events-repository";
 function projectActivity(row: ActivityRow): Activity {
     return {
         id: row.id, assignedTo: row.owner_id, leadId: row.lead_id ?? undefined, dealId: row.deal_id ?? undefined,
+        accountId: row.account_id ?? undefined,
         title: row.title, description: row.description, type: row.type, priority: row.priority, status: row.status,
         dueDate: row.due_date ?? undefined, dueTime: row.due_time ?? undefined, location: row.location,
         createdAt: row.created_at.toISOString(), updatedAt: row.updated_at.toISOString(),
@@ -23,7 +25,7 @@ function projectActivity(row: ActivityRow): Activity {
 
 function activitySnapshot(activity: ActivityRow) {
     return {
-        owner_id: activity.owner_id, lead_id: activity.lead_id, deal_id: activity.deal_id,
+        owner_id: activity.owner_id, lead_id: activity.lead_id, deal_id: activity.deal_id, account_id: activity.account_id,
         type: activity.type, status: activity.status, priority: activity.priority,
         due_date: activity.due_date, due_time: activity.due_time, source: activity.source,
         updated_at: activity.updated_at.toISOString(),
@@ -35,9 +37,15 @@ export function auditActivity(tx: ActorTransaction, action: string, before: Acti
         before: before && activitySnapshot(before), after: after && activitySnapshot(after) });
 }
 
-async function requireLink(tx: ActorTransaction, leadId: string | null, dealId: string | null) {
-    if (leadId && dealId) throw new CrmApiError("CRM_VALIDATION", "Escolha apenas um vínculo.");
-    if (!await repository.linkExists(tx, leadId, dealId)) throw new CrmApiError("CRM_NOT_FOUND", "Vínculo não encontrado.");
+async function requireLink(tx: ActorTransaction, leadId: string | null, dealId: string | null, accountId: string | null) {
+    if ([leadId, dealId, accountId].filter(Boolean).length > 1) throw new CrmApiError("CRM_VALIDATION", "Escolha apenas um vínculo.");
+    if (!await repository.linkExists(tx, leadId, dealId, accountId)) throw new CrmApiError("CRM_NOT_FOUND", "Vínculo não encontrado.");
+}
+
+function validatePersonalReminder(type: Activity["type"], dueDate: string | null | undefined, dealId: string | null, accountId: string | null) {
+    if (type !== "task" || !dueDate || Boolean(dealId) === Boolean(accountId)) {
+        throw new CrmApiError("CRM_VALIDATION", "Informe a data e vincule o lembrete a uma Conta ou Oportunidade.");
+    }
 }
 
 type ReminderOpportunity = Awaited<ReturnType<typeof repository.reminderOpportunities>>[number];
@@ -82,8 +90,8 @@ export function createActivityService(deps: { runWithActor?: typeof withActor; n
         async list(actor: Actor, options: { dealId?: string; upcoming?: boolean } = {}) {
             authorize(actor, "activities:read");
             return run(actor, async (tx) => (await repository.listActivities(tx, options)).map(
-                ({ activity, dealTitle, leadName, ownerName }) => ({
-                    ...projectActivity(activity), dealTitle: dealTitle ?? undefined, leadName: leadName ?? undefined, ownerName,
+                ({ activity, dealTitle, leadName, accountName, ownerName }) => ({
+                    ...projectActivity(activity), dealTitle: dealTitle ?? undefined, leadName: leadName ?? undefined, accountName: accountName ?? undefined, ownerName,
                 }),
             ));
         },
@@ -91,8 +99,8 @@ export function createActivityService(deps: { runWithActor?: typeof withActor; n
         async links(actor: Actor) {
             authorize(actor, "activities:read");
             return run(actor, async (tx) => {
-                const [leads, opportunities] = await repository.listLinks(tx);
-                return { leads, opportunities };
+                const [leads, opportunities, accounts] = await repository.listLinks(tx);
+                return { leads, opportunities, accounts };
             });
         },
 
@@ -100,11 +108,16 @@ export function createActivityService(deps: { runWithActor?: typeof withActor; n
             authorize(actor, "activities:create");
             const parsed = createActivitySchema.safeParse(input);
             if (!parsed.success) throw new CrmApiError("CRM_VALIDATION");
-            const { leadId = null, dealId = null, dueDate, dueTime, ...activity } = parsed.data;
+            const { leadId = null, dealId = null, accountId = null, dueDate, dueTime, personalReminder, ...activity } = parsed.data;
+            if (personalReminder) {
+                requireActorPermission(actor, "activities:personal_reminder", { organizationId: actor.organizationId, ownerId: actor.userId });
+                validatePersonalReminder(activity.type, dueDate, dealId, accountId);
+            } else if (accountId) throw new CrmApiError("CRM_VALIDATION");
             return run(actor, async (tx) => {
-                await requireLink(tx, leadId, dealId);
+                await requireLink(tx, leadId, dealId, accountId);
                 const row = await repository.insertActivity(tx, {
-                    ...activity, lead_id: leadId, deal_id: dealId, due_date: dueDate, due_time: dueTime,
+                    ...activity, lead_id: leadId, deal_id: dealId, account_id: accountId, due_date: dueDate, due_time: dueTime,
+                    source: personalReminder ? "personal_reminder" : undefined,
                     completed_at: activity.status === "completed" ? clock() : null,
                 });
                 await auditActivity(tx, "activity.created", null, row, row.id);
@@ -120,14 +133,25 @@ export function createActivityService(deps: { runWithActor?: typeof withActor; n
                 const previous = await repository.lockActivity(tx, id);
                 if (!previous) throw new CrmApiError("CRM_NOT_FOUND");
                 authorize(actor, "activities:edit", previous.owner_id);
-                const { leadId, dealId, dueDate, dueTime, ...activity } = parsed.data;
+                const { leadId, dealId, accountId, dueDate, dueTime, ...activity } = parsed.data;
                 const nextLead = leadId === undefined ? previous.lead_id : leadId;
                 const nextDeal = dealId === undefined ? previous.deal_id : dealId;
-                if (nextLead !== previous.lead_id || nextDeal !== previous.deal_id) await requireLink(tx, nextLead, nextDeal);
+                const nextAccount = accountId === undefined ? previous.account_id : accountId;
+                if (previous.source === "personal_reminder") {
+                    requireActorPermission(actor, "activities:personal_reminder", { organizationId: actor.organizationId, ownerId: previous.owner_id });
+                    if (previous.status === "completed") throw new CrmApiError("CRM_VALIDATION", "Lembrete concluído não pode ser editado.");
+                    if (activity.status !== undefined && activity.status !== "completed") {
+                        throw new CrmApiError("CRM_VALIDATION", "Lembrete só pode ser concluído.");
+                    }
+                    validatePersonalReminder(activity.type ?? previous.type, dueDate === undefined ? previous.due_date : dueDate, nextDeal, nextAccount);
+                } else if (nextAccount) throw new CrmApiError("CRM_VALIDATION");
+                if (nextLead !== previous.lead_id || nextDeal !== previous.deal_id || nextAccount !== previous.account_id) {
+                    await requireLink(tx, nextLead, nextDeal, nextAccount);
+                }
                 const now = clock();
                 const completedAt = activity.status === undefined ? undefined
                     : activity.status === "completed" ? previous.completed_at ?? now : null;
-                const row = await repository.updateActivity(tx, id, { ...activity, lead_id: leadId, deal_id: dealId,
+                const row = await repository.updateActivity(tx, id, { ...activity, lead_id: leadId, deal_id: dealId, account_id: accountId,
                     due_date: dueDate, due_time: dueTime, completed_at: completedAt, updated_at: now });
                 if (!row) throw new CrmApiError("CRM_NOT_FOUND");
                 await auditActivity(tx, "activity.updated", previous, row, id);
@@ -141,8 +165,60 @@ export function createActivityService(deps: { runWithActor?: typeof withActor; n
                 const previous = await repository.lockActivity(tx, id);
                 if (!previous) throw new CrmApiError("CRM_NOT_FOUND");
                 authorize(actor, "activities:delete", previous.owner_id);
+                if (previous.source === "personal_reminder") throw new CrmApiError("CRM_FORBIDDEN");
                 if (!await repository.deleteActivity(tx, id)) throw new CrmApiError("CRM_NOT_FOUND");
                 await auditActivity(tx, "activity.deleted", previous, null, id);
+                return null;
+            });
+        },
+
+        async monitoring(actor: Actor): Promise<ActivityMonitoringWorkspace> {
+            requireActorPermission(actor, "activities:monitor", { organizationId: actor.organizationId });
+            return run(actor, async (tx) => {
+                const sellers = await repository.listMonitoringSellers(tx);
+                const rules = await repository.listMonitoringRules(tx);
+                const alerts = rules.length > 0 ? await repository.listMonitoringAlerts(tx, commercialDate(clock())) : [];
+                return { sellers, rules, alerts };
+            });
+        },
+
+        async createMonitoring(actor: Actor, input: unknown) {
+            requireActorPermission(actor, "activities:monitor", { organizationId: actor.organizationId });
+            const parsed = createActivityMonitoringRuleSchema.safeParse(input);
+            if (!parsed.success) throw new CrmApiError("CRM_VALIDATION");
+            const { sellerId, inactivityDays } = parsed.data;
+            return run(actor, async (tx) => {
+                const id = await repository.insertMonitoringRule(tx, sellerId, inactivityDays);
+                if (id === null) throw new CrmApiError("CRM_NOT_FOUND", "Vendedor ativo não encontrado.");
+                if (!id) throw new CrmApiError("CRM_CONFLICT", "Já existe um monitoramento para este Vendedor.");
+                await appendAuditEvent(tx, { action: "activity_monitoring.created", entity: "activity_monitoring_rules",
+                    entity_id: id, before: null, after: { seller_id: sellerId, inactivity_days: inactivityDays } });
+                return { id };
+            });
+        },
+
+        async updateMonitoring(actor: Actor, id: string, input: unknown) {
+            requireActorPermission(actor, "activities:monitor", { organizationId: actor.organizationId });
+            const parsed = updateActivityMonitoringRuleArgsSchema.safeParse([id, input]);
+            if (!parsed.success) throw new CrmApiError("CRM_VALIDATION");
+            const days = parsed.data[1].inactivityDays;
+            return run(actor, async (tx) => {
+                const row = await repository.updateMonitoringRule(tx, id, days);
+                if (!row) throw new CrmApiError("CRM_NOT_FOUND");
+                await appendAuditEvent(tx, { action: "activity_monitoring.updated", entity: "activity_monitoring_rules",
+                    entity_id: id, before: null, after: { seller_id: row.seller_id, inactivity_days: row.inactivity_days } });
+                return null;
+            });
+        },
+
+        async deleteMonitoring(actor: Actor, id: string) {
+            requireActorPermission(actor, "activities:monitor", { organizationId: actor.organizationId });
+            if (!deleteActivityMonitoringRuleArgsSchema.safeParse([id]).success) throw new CrmApiError("CRM_VALIDATION");
+            return run(actor, async (tx) => {
+                const row = await repository.deleteMonitoringRule(tx, id);
+                if (!row) throw new CrmApiError("CRM_NOT_FOUND");
+                await appendAuditEvent(tx, { action: "activity_monitoring.deleted", entity: "activity_monitoring_rules",
+                    entity_id: id, before: { seller_id: row.seller_id, inactivity_days: row.inactivity_days }, after: null });
                 return null;
             });
         },

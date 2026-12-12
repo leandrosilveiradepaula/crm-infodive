@@ -29,7 +29,7 @@ export {
 export { products, costPriceLists, costPriceListItems, type CatalogProductRow } from './catalog';
 
 export { contacts, type ContactRow } from './contacts';
-export { activities, activityReminders, type ActivityRow, type ActivityReminderRow } from "./activities";
+export { activities, activityReminders, activityMonitoringRules, type ActivityRow, type ActivityReminderRow } from "./activities";
 export { opportunityItems, type OpportunityItemRow } from './opportunity-items';
 export { campaigns, type CampaignRow } from './campaigns';
 export { proposals, proposalVersions, proposalNumberCounters, type ProposalRow, type ProposalVersionRow } from './proposals';
@@ -37,11 +37,5 @@ export { planningScenarios, type PlanningScenarioRow } from './planning-scenario
 export { contactSuggestions, contactSuggestionBlocks } from './contact-suggestions';
 export { salesOrders, salesOrderItems, salesOrderInstallments, type SalesOrderRow } from './sales-orders';
 export { deliveryChecklists, deliveryChecklistTemplates, type DeliveryChecklistRow } from './delivery-checklists';
-export {
-    proposalLinks, publicLinkReadsLink, publicLinkReadsProposal, publicLinkMarksViewed, publicLinkReadsVersion,
-    publicLinkReadsOpportunity, publicLinkReadsLogo, publicLinkAuditsView, publicLinkReadsCounter,
-    publicLinkCreatesCounter, publicLinkIncrementsCounter,
-} from './proposal-links';
-export {
-    proposalSignatures, publicLinkReadsSignature, publicLinkCreatesSignature, publicLinkSignsProposal, publicLinkAuditsSignature,
-} from './proposal-signatures';
+export { proposalLinks } from './proposal-links';
+export { proposalSignatures } from './proposal-signatures';

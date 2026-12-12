@@ -64,7 +64,8 @@ describe('commission statement (Story 9.4)', () => {
 
     it('asks only for the own records of a Seller and drops any other that comes back', async () => {
         const statement = await service.get(actor('vendedor', me));
-        expect(repo.listOpportunities).toHaveBeenCalledWith(expect.anything(), { ownerId: me });
+        // Cancelled sales (FR-43) are left out of the predicted lines.
+        expect(repo.listOpportunities).toHaveBeenCalledWith(expect.anything(), { ownerId: me, activeOnly: true });
         expect(repo.listStatementPayments).toHaveBeenCalledWith(expect.anything(), { sellerId: me });
         expect(summary(statement.entries)).toEqual([
             ['d-mine', 'predicted', 37_920], ['o-mine', 'pending', 37_920], ['o-paid', 'paid', 12_345],

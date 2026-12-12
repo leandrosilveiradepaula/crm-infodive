@@ -53,6 +53,9 @@ O helper `enforceLoginRateLimit` está pronto para a história 4.1, antes do log
 
 > **História 7.4 — Assinatura pelo Link público:** `0033_proposal_signature` cria `proposal_signatures` (uma por proposta; `crm_app` só lê) e a função `SECURITY DEFINER` `sign_proposal_link`, a única escrita de `crm_public`: assina só proposta liberada com assinatura autorizada, calcula no banco o hash da versão e limita a 5 tentativas por hora por token. A imagem da assinatura (PNG, JPEG ou WEBP, até 500 KB) fica no Postgres. `deals` ganha `closing_evidence_proposal_id`: a Evidência de fechamento é um arquivo ou uma proposta assinada pelo link, nunca os dois. O IP só é gravado com `CRM_TRUSTED_PROXY=vercel`. A rota antiga `/api/proposals/sign` saiu do app. Agentes só aplicam esta migration no Postgres local/CI, nunca em banco hospedado.
 
+> **História 13.1 — Link público retirado (2026-12-11):** `0041_retire_public_link` remove as duas funções `SECURITY DEFINER` `read_proposal_link` e `sign_proposal_link`, as policies que só elas usavam e o `USAGE` de `crm_public` no schema `public`. Tabelas, linhas e assinaturas já gravadas ficam como histórico. `crm_public` continua existindo **sem login**, porque as migrations 0032 e 0033 o citam; `DATABASE_URL_PUBLIC` e `CRM_PUBLIC_PASSWORD` saíram do ambiente. Em produção, a senha de `crm_public` pode ser descartada e o papel deve ficar `NOLOGIN` (o bootstrap faz isso em banco novo e em banco existente).
+> **História 13.9 — Cancelar venda (2026-12-11):** `0037_cancel_sale` acrescenta `organizations.allow_sale_cancellation` (padrão desligado), `deals.cancelled_at/cancelled_by/cancel_reason` e `sales_orders.cancelled_at`. Nada é apagado: a venda cancelada fica no banco e sai de Painel, Metas e Comissão. Sem migração de dados; a regra começa desligada em todas as Organizações.
+
 O repositório **não bate 1:1** com o histórico do banco de produção. Havia 72 SQLs no repo contra 55 versões registradas. As migrations históricas que faltam **não podem** ser reaplicadas em massa. Nunca rode `supabase db push`, `db reset` nem replay do diretório inteiro contra produção.
 
 Para verificar: `supabase migration list --linked` ou `select version from supabase_migrations.schema_migrations order by 1`.
@@ -135,6 +138,8 @@ Todos rodam em **modo relatório** por padrão. Para escrever, é preciso `--app
 | `crm-service-desk-escalations.mjs` | `CRM_SD_ESCALATION_` (+ `_RECIPIENT`) | Escalonamento de SLA vencido para gestor |
 | `crm-storage-maintenance.mjs` | `CRM_STORAGE_MAINTENANCE_` | Limpeza de uploads órfãos/ambíguos. Uploads ambíguos com mais de 24h exigem conciliação manual |
 | `crm-legacy-proposal-reconcile.py` | `CRM_LEGACY_REPAIR_` | Corrige as propostas duplicadas. Subcomandos `plan`, `apply`, `verify` e `rollback`. Exige DSN direta com TLS `verify-full` e plano revisado; guarde plano e recibos fora do repo (permissão 0600) |
+
+**Seed inicial (Story 11.2):** `npm run db:seed` (em `back/`) cria a Organização e os perfis (1 a 50, ao menos um Admin) sem `ms_oid`; o vínculo com a conta Microsoft acontece no primeiro login, por e-mail (`resolve_actor`). Informe `SEED_DATABASE_URL` (papel `crm_ops`) e `SEED_FILE` (JSON fora do repo, modelo em `back/db/seed/seed.example.json`, ou `*.local.json`, ignorado pelo git) ou `SEED_ORGANIZATION_NAME` + `SEED_USERS_JSON`. Host não local exige `SEED_ALLOW_REMOTE=true`. Rodar de novo não duplica nem altera perfis existentes.
 
 **Agendamento:** nenhum timer está ativo em produção. Quando for ligar, use um host confiável, comece em modo relatório e só ative `--apply` depois de conferir os recibos. A configuração de cron/VPS não está documentada.
 

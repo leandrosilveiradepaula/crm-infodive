@@ -36,6 +36,10 @@ export function decimalInputToCents(value: string): number {
     return cents;
 }
 const saoPauloDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit' });
+export function businessMonth(instant: Date) {
+    const parts = saoPauloDate.formatToParts(instant);
+    return { year: Number(parts.find(part => part.type === 'year')!.value), month: Number(parts.find(part => part.type === 'month')!.value) };
+}
 type OpportunityPeriodDates = Pick<OpportunityRecord, 'stage' | 'won_at' | 'lost_at' | 'expected_close_date'>;
 export function opportunityPeriodDate(deal: OpportunityPeriodDates): string | null {
     return deal.stage === 'won' ? deal.won_at : deal.stage === 'lost' ? deal.lost_at : deal.expected_close_date;
@@ -53,9 +57,7 @@ export function businessQuarter(date: string | null): string | null {
     } else {
         const instant = new Date(date);
         if (!Number.isFinite(instant.getTime())) return null;
-        const parts = saoPauloDate.formatToParts(instant);
-        year = Number(parts.find((part) => part.type === 'year')!.value);
-        month = Number(parts.find((part) => part.type === 'month')!.value);
+        ({ year, month } = businessMonth(instant));
     }
     return `${year}-Q${Math.ceil(month / 3)}`;
 }
@@ -84,4 +86,25 @@ export function totalOpportunities(deals: readonly Pick<OpportunityRecord, 'stag
         }
         return [{ currency, total_cents: Number(total), weighted_cents: roundCommissionRatio(weighted, BigInt(100)) }];
     });
+}
+
+/** What a clone keeps from its source. Evidência, Pedidos, Comissão and Propostas are never copied (FR-44). */
+export interface ClonableOpportunity {
+    title: string;
+    company: string;
+    account_id: string | null;
+    description: string;
+    value_cents: number;
+    currency: 'BRL' | 'USD';
+    expected_close_date: string | null;
+    is_new_client: boolean;
+}
+
+/** FR-44 (13.10): the copy opens in the first stage, with the same Conta and the same Items. */
+export function cloneOpportunityValues(source: ClonableOpportunity) {
+    return {
+        title: source.title, company: source.company, account_id: source.account_id, description: source.description,
+        stage: 'qualification' as const, value_cents: source.value_cents, currency: source.currency,
+        expected_close_date: source.expected_close_date, is_new_client: source.is_new_client,
+    };
 }
