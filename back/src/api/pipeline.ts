@@ -7,7 +7,7 @@ import { CrmApiError } from '../contracts/api-rpc';
 import { roleAllowsPermission } from '../domain/permission-matrix';
 import { cloneOpportunityArgsSchema, createOpportunityArgsSchema, deleteOpportunityArgsSchema, listOpportunitiesArgsSchema, loseOpportunityArgsSchema, opportunityStagesArgsSchema, updateOpportunityArgsSchema, winOpportunityArgsSchema, requestClosingEvidenceUploadArgsSchema, confirmClosingEvidenceUploadArgsSchema } from '../contracts/opportunity';
 import type { ClosingEvidenceUploadInput, CreateOpportunityInput, UpdateOpportunityInput } from '../contracts/opportunity';
-import { createOpportunitiesService } from '../services/OpportunitiesService';
+import { createOpportunitiesService } from '../services/DealService';
 import { createClosingEvidenceService } from '../services/ClosingEvidenceService';
 import { createOpportunityDocumentsService } from '../services/OpportunityDocumentsService';
 import {

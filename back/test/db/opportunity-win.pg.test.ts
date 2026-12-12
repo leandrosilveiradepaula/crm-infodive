@@ -7,7 +7,7 @@ import type { OpportunityItemInput } from '../../src/contracts/opportunity-item'
 import { createActorDatabase, type Actor } from '../../src/db/actor';
 import type { StorageBucketPort } from '../../src/repositories/storage-bucket-repository';
 import { createClosingEvidenceService } from '../../src/services/ClosingEvidenceService';
-import { createOpportunitiesService } from '../../src/services/OpportunitiesService';
+import { createOpportunitiesService } from '../../src/services/DealService';
 import fixture from '../../../test/fixtures/characterization/closing/deal-closing-cases.json';
 import { pgDsn, useFoundationDatabase } from './pg-harness';
 
