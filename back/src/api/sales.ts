@@ -27,7 +27,6 @@ import {
     type DistributorOrderExtraData,
 } from '../services/DistributorOrderService';
 import { DocumentService } from '../services/DocumentService';
-import type { DocumentCategory } from '../contracts/document';
 import { createAdminClient } from '../lib/supabase/admin';
 import { readCommercialScope } from '../lib/commercial-read-scope';
 import { logOperationalError } from '../lib/operational-telemetry';
@@ -118,43 +117,6 @@ export async function downloadDistributorOrderAction(
     }
 }
 
-// Sales Order Documents (via deal entity — multitenant safe)
-
-export async function getSalesOrderDocuments(dealId: string) {
-    const { userId, organizationId } = await requireSessionContext();
-    return await DocumentService.getDocuments(userId, organizationId, 'deal', dealId);
-}
-
-export async function uploadSalesOrderDocument(dealId: string, formData: FormData) {
-    const { userId, organizationId } = await requirePermission('deals:edit');
-
-    const file = formData.get('file') as File | null;
-    if (!file) throw new Error('Nenhum arquivo enviado.');
-
-    const category = (formData.get('category') as DocumentCategory) || 'outro';
-    const description = (formData.get('description') as string) || '';
-    const arrayBuffer = await file.arrayBuffer();
-
-    return await DocumentService.uploadDocument(
-        userId,
-        organizationId,
-        'deal',
-        dealId,
-        { name: file.name, type: file.type, size: file.size, arrayBuffer },
-        { category, description },
-    );
-}
-
-export async function getSalesDocumentSignedUrl(documentId: string) {
-    const { userId, organizationId } = await requireSessionContext();
-    return await DocumentService.getSignedUrl(userId, organizationId, documentId);
-}
-
-export async function deleteSalesDocument(documentId: string) {
-    const { userId, organizationId } = await requirePermission('deals:edit');
-    return await DocumentService.deleteDocument(userId, organizationId, documentId);
-}
-
 export function createSalesApi(deps: {
     requestActor?: () => Promise<Actor>;
     service?: ReturnType<typeof createOrdersService>;
@@ -212,10 +174,6 @@ export function createSalesApi(deps: {
                 service.payCommission(await requestActor(), tx, id, payment) }),
         convertDealToSalesOrdersAction,
         downloadDistributorOrderAction,
-        getSalesOrderDocuments,
-        uploadSalesOrderDocument,
-        getSalesDocumentSignedUrl,
-        deleteSalesDocument,
     }, { withActor: deps.runWithActor });
 }
 
