@@ -7,6 +7,7 @@ export async function listSellerGoals({ year, currency }: { year: number; curren
     return sellers.map((seller, i) => ({
         id: 'qa-synthetic-goal-' + i, seller_id: seller.id, seller_name: seller.name,
         year, period: 'year', period_number: 1, currency, target_cents: 40_000_000, revision: 0,
+        achieved_cents: 20_000_000, progress_bps: 5000,
     }));
 }
 export async function getSellerGoalsSummary() {

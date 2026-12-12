@@ -1,22 +1,21 @@
-import { createAdminClient } from '../lib/supabase/admin';
-import { sortProductsHierarchically } from '../contracts/productSorting';
 import { normalizeCasing } from '../contracts/string-utils';
-import { Deal, DealProduct } from '../contracts/deal';
-import { Profile } from '../contracts/profile';
-import { Account } from '../contracts/account';
-import { logOperationalError } from '../lib/operational-telemetry';
 import { z } from 'zod';
 import { CrmApiError } from '../contracts/api-rpc';
 import { opportunityItemMutationSchema, type OpportunityItemRecord, type OpportunityItemsSnapshot } from '../contracts/opportunity-item';
-import { countedOpportunityItems, priceOpportunityItem, resolvePurchasedItemIds, totalOpportunityItems } from '../domain/opportunity-item';
+import { countedOpportunityItems, priceOpportunityItem, requireItemCategory, resolvePurchasedItemIds, totalOpportunityItems } from '../domain/opportunity-item';
 import { quoteItemImportSchema, type QuoteItemImportReport } from '../contracts/quote-item-import';
 import { prepareQuoteItem } from '../domain/quote-item-import';
 import { findCatalogProductsBySku } from '../repositories/catalog-repository';
 import * as itemRepository from '../repositories/opportunity-items-repository';
 import { buildClosingOrders, missingClosingRequirements } from '../domain/opportunity-closing';
-import { insertClosingOrder } from '../repositories/sales-orders-repository';
+import { buildCommissionSnapshot } from '../domain/commission';
+import { listCampaigns } from '../repositories/campaigns-repository';
+import { listCommissionRules } from '../repositories/commission-rules-repository';
+import { cancelDealOrders, insertClosingOrder, listDealPaymentEvidence } from '../repositories/sales-orders-repository';
+import { findOrganization } from '../repositories/organizations-repository';
+import { saleCancellationRefusal } from '../domain/sale-cancellation';
 import { findStoredFileById } from '../repositories/stored-files-repository';
-import { createOpportunitySchema, loseOpportunitySchema, opportunityPeriodSchema, updateOpportunitySchema, winOpportunitySchema, type WonOpportunity, type OpportunityRecord, type OpportunitySnapshot, type OpportunityStage } from '../contracts/opportunity';
+import { cancelOpportunitySchema, createOpportunitySchema, loseOpportunitySchema, opportunityPeriodSchema, updateOpportunitySchema, winOpportunitySchema, type WonOpportunity, type OpportunityRecord, type OpportunitySnapshot, type OpportunityStage } from '../contracts/opportunity';
 import { ActorUnavailableError, withActor, type Actor, type ActorTransaction } from '../db/actor';
 import { canTransitionOpportunity, cloneOpportunityValues, decimalInputToCents, isOpenOpportunity, matchesOpportunityPeriod, OPPORTUNITY_STAGES, opportunityProbability, opportunityStagnation, totalOpportunities } from '../domain/opportunity';
 import { permissionScope } from '../domain/permission-matrix';
@@ -71,7 +70,7 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
             account_id: row.account_id, title: row.title, company: row.company, description: row.description,
             stage: row.stage, probability: opportunityProbability(row.stage), value_cents: opportunityRepository.numericToCents(row.value),
             currency: row.currency, is_new_client: row.is_new_client, expected_close_date: row.expected_close_date, won_at: iso(row.won_at), lost_at: iso(row.lost_at),
-            loss_reason: row.loss_reason, loss_notes: row.loss_notes,
+            loss_reason: row.loss_reason, loss_notes: row.loss_notes, cancelled_at: iso(row.cancelled_at), cancel_reason: row.cancel_reason,
             stage_changed_at: new Date(row.stage_changed_at).toISOString(), ...opportunityStagnation(row.stage, new Date(row.stage_changed_at), now(), stagnationDays),
             has_items: row.has_items, revision: row.revision, created_at: new Date(row.created_at).toISOString(), updated_at: new Date(row.updated_at).toISOString() };
     }
@@ -213,6 +212,7 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
                     if (change.item.distributor_id && !await itemRepository.isDistributor(tx, change.item.distributor_id)) {
                         throw new CrmApiError('CRM_VALIDATION', 'Selecione um Distribuidor da organização.');
                     }
+                    requireItemCategory(change.item, Boolean(previous?.product_id));
                     const item = priceOpportunityItem(change.item, previous);
                     if (previous) {
                         if (!await itemRepository.editItem(tx, id, previous, item)) throw new CrmApiError('CRM_CONFLICT');
@@ -239,7 +239,7 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
                 for (const row of rows) {
                     try {
                         const product = products.get(row.sku.trim().toLowerCase());
-                        const { item, sku } = prepareQuoteItem(row, product?.name);
+                        const { item, sku } = prepareQuoteItem(row, product?.name, Boolean(product));
                         const priced = priceOpportunityItem(item);
                         totalOpportunityItems([{ ...priced, id: String(row.line), purchased: false }], deal.currency);
                         accepted.push({ item: priced, sku, productId: product?.id ?? null });
@@ -299,9 +299,36 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
             const row = await opportunityRepository.markOpportunityWon(tx, previous, { billingType, valueCents: totalOpportunityItems(items, previous.currency), evidenceFileId: evidence!.id }, now());
             if (!row) throw new CrmApiError('CRM_CONFLICT');
             const orders: WonOpportunity['orders'] = [];
-            for (const order of closingOrders) orders.push(await insertClosingOrder(tx, id, order));
+            // The Orders keep the commission rules of today: the payment uses these, whatever changes later (Story 13.5).
+            const snapshot = buildCommissionSnapshot({ ownerId: row.owner_id, isNewAccount: row.is_new_client,
+                rules: await listCommissionRules(tx), campaigns: await listCampaigns(tx, { activeOnly: true }) });
+            for (const order of closingOrders) orders.push(await insertClosingOrder(tx, id, order, snapshot));
             const opportunity = project({ ...row, has_items: true, owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) });
             return { opportunity, orders };
+        },
+        /** FR-43: the Admin cancels a won sale. Nothing is deleted; the Opportunity and its Orders are marked. */
+        async cancelSale(actor: Actor, id: string, input: unknown): Promise<OpportunityRecord> {
+            const parsed = cancelOpportunitySchema.safeParse(input);
+            if (!parsed.success) throw new CrmApiError('CRM_VALIDATION', 'Informe o motivo do cancelamento.');
+            return run(actor, async (tx) => {
+                const previous = await opportunityRepository.lockOpportunity(tx, id);
+                if (!previous) throw new CrmApiError('CRM_NOT_FOUND');
+                if (previous.revision !== parsed.data.revision) throw new CrmApiError('CRM_CONFLICT');
+                const organization = await findOrganization(tx);
+                const payments = await listDealPaymentEvidence(tx, id);
+                const refusal = saleCancellationRefusal({
+                    enabledByOrganization: organization.allow_sale_cancellation, isAdmin: actor.role === 'admin',
+                    stage: previous.stage, alreadyCancelled: previous.cancelled_at !== null, reason: parsed.data.reason,
+                    orderStatuses: payments.statuses, receivedCents: payments.receivedCents,
+                });
+                if (refusal) throw new CrmApiError(refusal.code, refusal.message);
+                const row = await opportunityRepository.markOpportunityCancelled(tx, previous,
+                    { reason: parsed.data.reason.trim(), cancelledBy: actor.userId }, now());
+                if (!row) throw new CrmApiError('CRM_CONFLICT');
+                await cancelDealOrders(tx, id, now());
+                return project({ ...row, has_items: await opportunityRepository.opportunityHasItems(tx, id),
+                    owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) });
+            });
         },
         async delete(actor: Actor, id: string, revision: number) {
             requireActorPermission(actor, 'deals:delete', { organizationId: actor.organizationId, hasLinks: false });
@@ -316,84 +343,4 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
             });
         },
     };
-}
-
-/**
- * DealService handles all business logic and database interactions for Deals and Pipeline.
- * Uses service role client + explicit organization_id filter for tenant isolation.
- */
-export class DealService {
-
-    static async getDealDetails(userId: string, dealId: string, organizationId: string): Promise<Deal | null> {
-        const supabase = createAdminClient();
-
-        // 1. Get user role
-        const { data: profile_role, error: profileError } = await supabase.from('profiles')
-            .select('role,status').eq('id',userId).eq('organization_id',organizationId).single();
-        if (profileError || profile_role?.status !== 'active') throw new Error('Perfil indisponível.');
-        const isAdminOrManager = ['admin','manager'].includes(profile_role.role);
-
-        // 2. Fetch deal with role-based restriction
-        let query = supabase
-            .from('deals')
-            .select('*')
-            .eq('id', dealId)
-            .eq('organization_id', organizationId);
-        
-        if (!isAdminOrManager) {
-            query = query.eq('owner_id', userId);
-        }
-
-        const { data: deal, error } = await query.single();
-
-        if (error) {
-            logOperationalError('service.deal.fetch_details', error);
-            return null;
-        }
-
-        const { data: products } = await supabase
-            .from('deal_products')
-            .select('*')
-            .eq('deal_id', dealId)
-            .eq('organization_id', organizationId)
-            .order('display_order', { ascending: true });
-
-        let account: Account | null = null;
-        if (deal.account_id) {
-            const { data: acc } = await supabase
-                .from('accounts')
-                .select('*')
-                .eq('id', deal.account_id)
-                .eq('organization_id', organizationId)
-                .single();
-            if (acc) {
-                const { data: contacts } = await supabase
-                    .from('account_contacts')
-                    .select('*')
-                    .eq('account_id', acc.id)
-                    .eq('organization_id', organizationId);
-                account = { ...(acc as unknown as Account), contacts: (contacts || []) as unknown as Account['contacts'] };
-            }
-        }
-
-        let owner_profile: Profile | null = null;
-        if (deal.owner_id) {
-            const { data: profile } = await supabase
-                .from('profiles')
-                .select('id, full_name, avatar_url, commission_rules')
-                .eq('id', deal.owner_id)
-                .single();
-            if (profile) {
-                owner_profile = profile as Profile;
-            }
-        }
-
-        return {
-            ...deal,
-            owner_profile,
-            deal_products: products ? sortProductsHierarchically(products as DealProduct[]) : [],
-            account: account
-        } as Deal;
-    }
-
 }

@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, date, index, integer, numeric, pgPolicy, pgRole, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, index, integer, jsonb, numeric, pgPolicy, pgRole, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import type { CommissionSnapshot } from '../../contracts/commission-rules';
 import type { OpportunityItemInput } from '../../contracts/opportunity-item';
 import type { OrderBillingEntity, OrderInstallmentRecord, OrderStatus } from '../../contracts/order';
 import { accounts } from './accounts';
@@ -29,11 +30,15 @@ export const salesOrders = pgTable('sales_orders', {
     created_by: uuid('created_by').notNull().default(user).references(() => profiles.id, { onDelete: 'restrict' }),
     /** True for the exceptional Order the Admin creates outside a closing. */
     is_manual: boolean('is_manual').notNull().default(false),
+    /** Commission rules of the day the Order was created by a win; null for Orders created before or by hand. */
+    commission_snapshot: jsonb('commission_snapshot').$type<CommissionSnapshot>(),
     revision: integer('revision').notNull().default(1),
     billed_at: timestamp('billed_at', { withTimezone: true }),
     invoice_file_id: uuid('invoice_file_id').references(() => storedFiles.id, { onDelete: 'restrict' }),
     invoice_number: text('invoice_number'),
     delivered_at: timestamp('delivered_at', { withTimezone: true }),
+    /** Set when the Order is cancelled with its sale (FR-43). */
+    cancelled_at: timestamp('cancelled_at', { withTimezone: true }),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => {
@@ -87,6 +92,7 @@ export const salesOrderItems = pgTable('sales_order_items', {
     quantity: integer('quantity').notNull(),
     pricing_model: text('pricing_model').$type<OpportunityItemInput['pricing_model']>().notNull(),
     is_optional: boolean('is_optional').notNull(),
+    category: text('category').$type<'hardware' | 'software' | 'services'>(),
     unit_price: numeric('unit_price', { precision: 14, scale: 2 }).notNull(),
     unit_cost: numeric('unit_cost', { precision: 14, scale: 2 }).notNull(),
     margin_bps: integer('margin_bps'),
@@ -111,6 +117,7 @@ export const salesOrderItems = pgTable('sales_order_items', {
         check('sales_order_items_quantity_check', sql`${table.quantity} BETWEEN 1 AND 100000`),
         check('sales_order_items_recurrence_check', sql`${table.pricing_model} IN ('one_time', 'monthly', 'annual')`),
         check('sales_order_items_amount_check', sql`${table.unit_price} >= 0 AND ${table.unit_cost} >= 0`),
+        check('sales_order_items_category_check', sql`${table.category} IN ('hardware', 'software', 'services')`),
         pgPolicy('sales_order_items_read', { for: 'select', to: app, using: sql`${tenant} AND ${visibleOrder}` }),
         pgPolicy('sales_order_items_closing_insert', { for: 'insert', to: app, withCheck: sql`${tenant} AND ${closingOrder}` }),
         pgPolicy('sales_order_items_manual_insert', { for: 'insert', to: app, withCheck: sql`${tenant} AND ${draftOrder}` }),

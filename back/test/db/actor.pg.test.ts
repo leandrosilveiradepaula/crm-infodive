@@ -160,7 +160,7 @@ describe.skipIf(!pgDsn)('profiles and actor isolation (PostgreSQL 18.7, Story 3.
         await expect(app.withActor(actor, (tx) => createProfile(tx, { ...fields, email: `${role}@example.invalid` })))
             .rejects.toMatchObject({ cause: { code: '42501' } });
         await expect(app.withActor(actor, (tx) => updateProfile(tx, actor.userId, { ...fields, role: 'admin' })))
-            .rejects.toThrow('sem permissão');
+            .rejects.toMatchObject({ cause: { code: '42501', message: expect.stringContaining('sem permissão') } });
         const own = await app.withActor(actor, (tx) => findProfileById(tx, actor.userId));
         expect(own?.role).toBe(role);
     });

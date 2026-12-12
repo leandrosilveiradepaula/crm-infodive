@@ -39,6 +39,10 @@ export const opportunities = pgTable('deals', {
     closing_evidence_file_id: uuid('closing_evidence_file_id').references(() => storedFiles.id, { onDelete: 'restrict' }),
     /** The Proposal the client signed by the public link, when it is the closing evidence. */
     closing_evidence_proposal_id: uuid('closing_evidence_proposal_id'),
+    /** Set when an Admin cancels a won sale (FR-43). The row stays; reports and Commission skip it. */
+    cancelled_at: timestamp('cancelled_at', { withTimezone: true }),
+    cancelled_by: uuid('cancelled_by').references(() => profiles.id, { onDelete: 'restrict' }),
+    cancel_reason: text('cancel_reason'),
     stage_changed_at: timestamp('stage_changed_at', { withTimezone: true }).notNull().defaultNow(),
     revision: integer('revision').notNull().default(1),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -65,6 +69,10 @@ export const opportunities = pgTable('deals', {
         check('deals_loss_reason_check', sql`${table.loss_reason} IN ('price', 'competitor', 'feature', 'timing', 'ghosted', 'other')`),
         check('deals_loss_check', sql`(${table.stage} = 'lost') = (${table.loss_reason} IS NOT NULL)`),
         check('deals_loss_notes_check', sql`length(${table.loss_notes}) <= 2000`),
+        check('deals_cancel_check', sql`(${table.cancelled_at} IS NULL) = (${table.cancel_reason} IS NULL)
+            AND (${table.cancelled_at} IS NULL) = (${table.cancelled_by} IS NULL)
+            AND (${table.cancelled_at} IS NULL OR ${table.stage} = 'won')
+            AND (${table.cancel_reason} IS NULL OR length(btrim(${table.cancel_reason})) BETWEEN 1 AND 500)`),
         check('deals_billing_type_check', sql`${table.billing_type} IN ('direct', 'indirect')`),
         foreignKey({ name: 'deals_closing_evidence_proposal_fk', columns: [table.organization_id, table.closing_evidence_proposal_id],
             foreignColumns: [proposals.organization_id, proposals.id] }).onDelete('restrict'),

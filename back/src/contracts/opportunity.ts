@@ -57,6 +57,13 @@ export const updateOpportunityArgsSchema = z.tuple([z.uuid(), updateOpportunityS
 export const deleteOpportunityArgsSchema = z.tuple([z.uuid(), z.number().int().positive()]);
 
 /** The reason is checked by the service, which answers a missing one with its own message. */
+/** FR-43 (D2): cancels a won sale. The reason is required; the rule that refuses it lives in domain/sale-cancellation. */
+export const cancelOpportunitySchema = z.strictObject({
+    revision: z.number().int().positive(),
+    reason: z.string().max(500),
+});
+export const cancelOpportunityArgsSchema = z.tuple([z.uuid(), cancelOpportunitySchema]);
+export type CancelOpportunityInput = z.input<typeof cancelOpportunitySchema>;
 export const loseOpportunityArgsSchema = z.tuple([z.uuid(), loseOpportunitySchema.extend({ reason: z.string().max(40).optional() })]);
 
 /** Same categories crm_close_deal_atomic accepts (20261129171349_crm_commercial_transactions.sql). */
@@ -121,6 +128,9 @@ export interface OpportunityRecord {
     lost_at: string | null;
     loss_reason: OpportunityLossReason | null;
     loss_notes: string;
+    /** Set when an Admin cancels a won sale (FR-43); the record stays. */
+    cancelled_at: string | null;
+    cancel_reason: string | null;
     stage_changed_at: string;
     days_in_stage: number;
     is_stagnant: boolean;

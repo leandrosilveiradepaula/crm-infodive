@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { OpportunityItemInput, OpportunityItemRecord } from '../src/contracts/opportunity-item';
-import { priceOpportunityItem, resolvePurchasedItemIds, totalOpportunityItems } from '../src/domain/opportunity-item';
+import { priceOpportunityItem, requireItemCategory, resolvePurchasedItemIds, totalOpportunityItems } from '../src/domain/opportunity-item';
 import fixture from '../../test/fixtures/characterization/deal-value/deal-value-cases.json';
 
 const baseItem: OpportunityItemInput = {
-    name: 'Item sintético', quantity: 1, pricing_model: 'one_time', is_optional: false,
+    name: 'Item sintético', quantity: 1, pricing_model: 'one_time', is_optional: false, category: 'hardware',
     parent_id: null, distributor_id: null, is_bid: false, is_usd: false, present_in_usd: false,
     cost_cents: 10_000, usd_cost_cents: null, exchange_rate: null, margin_bps: 2_000, explicit_price_cents: null,
 };
@@ -74,6 +74,12 @@ describe('server opportunity pricing', () => {
             { ...root, purchased: false, id: 'parent', parent_id: 'child' },
             { ...root, purchased: false, id: 'child', parent_id: 'parent' },
         ], 'BRL')).toThrow('conter a si mesmo');
+    });
+
+    it('requires a category for an Item outside the catalog (Story 13.4)', () => {
+        expect(() => requireItemCategory({ category: null }, false)).toThrow('Escolha a categoria');
+        expect(() => requireItemCategory({ category: 'services' }, false)).not.toThrow();
+        expect(() => requireItemCategory({ category: null }, true)).not.toThrow();
     });
 
     describe('single sale value (Story 6.8)', () => {

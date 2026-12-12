@@ -13,6 +13,7 @@ import { ThemeInput, ThemeLabel, ThemeSelect } from '@/components/ui/theme/Theme
 import { formatCurrency } from '@/utils/format';
 import { QuoteImportPanel } from './QuoteImportPanel';
 
+const categories = { hardware: 'Hardware', software: 'Software', services: 'Serviços' } as const;
 const recurrence = { one_time: 'Única', monthly: 'Mensal', annual: 'Anual' } as const;
 type Distributor = { id: string; name: string };
 type ItemChange = Omit<Extract<OpportunityItemMutation, { action: 'add' }>, 'revision'>
@@ -45,6 +46,13 @@ function ItemForm({ item, items, distributors, disabled }: {
             <div>
                 <ThemeLabel htmlFor={id + '-quantity'}>Quantidade</ThemeLabel>
                 <ThemeInput id={id + '-quantity'} name="quantity" type="number" min={1} max={100000} defaultValue={item?.quantity ?? 1} required />
+            </div>
+            <div>
+                <ThemeLabel htmlFor={id + '-category'}>Categoria</ThemeLabel>
+                <ThemeSelect id={id + '-category'} name="category" required={!item?.product_id} defaultValue={item?.category ?? ''}>
+                    {!item?.category && <option value="">Selecione</option>}
+                    {Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </ThemeSelect>
             </div>
             <div>
                 <ThemeLabel htmlFor={id + '-recurrence'}>Recorrência</ThemeLabel>
@@ -170,6 +178,7 @@ export function OpportunityItemsDialog({ deal, editable, onClose, onSaved }: {
             parent_id: optional('parent_id'),
             distributor_id: optional('distributor_id'),
             is_optional: fields.has('is_optional'),
+            category: optional('category') as OpportunityItemInput['category'],
             is_bid: fields.has('is_bid'),
             is_usd: fields.has('is_usd'),
             present_in_usd: fields.has('present_in_usd'),

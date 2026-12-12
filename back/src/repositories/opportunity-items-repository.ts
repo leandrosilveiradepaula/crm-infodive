@@ -15,7 +15,7 @@ function project(row: OpportunityItemRow): OpportunityItemRecord {
         ...(row.sku ? { sku: row.sku } : {}),
         ...(row.product_id ? { product_id: row.product_id } : {}),
         name: row.name, quantity: row.quantity, parent_id: row.parent_id, distributor_id: row.distributor_id,
-        is_optional: row.is_optional, purchased: row.purchased, pricing_model: row.pricing_model, is_bid: row.is_bid, is_usd: row.cost_currency === 'USD',
+        is_optional: row.is_optional, category: row.category, purchased: row.purchased, pricing_model: row.pricing_model, is_bid: row.is_bid, is_usd: row.cost_currency === 'USD',
         present_in_usd: row.present_in_usd, exchange_rate: row.exchange_rate, margin_bps: row.margin_bps,
         cost_cents: nullableCents(row.cost), usd_cost_cents: nullableCents(row.usd_cost),
         explicit_price_cents: nullableCents(row.explicit_price), effective_cost_cents: numericToCents(row.effective_cost),
@@ -36,6 +36,15 @@ function dbValues(item: ItemValues) {
 export async function listItems(tx: ActorTransaction, dealId: string) {
     const rows = await tx.select().from(opportunityItems).where(byDeal(dealId)).orderBy(asc(opportunityItems.created_at), asc(opportunityItems.position));
     return rows.map(project);
+}
+
+export async function listItemsByDeal(tx: ActorTransaction, dealIds: readonly string[]) {
+    if (!dealIds.length) return new Map<string, OpportunityItemRecord[]>();
+    const rows = await tx.select().from(opportunityItems).where(and(
+        eq(opportunityItems.organization_id, org), sql`${opportunityItems.deal_id} = ANY(${sql.param(dealIds)}::uuid[])`,
+    ));
+    const byDealId = Map.groupBy(rows, row => row.deal_id);
+    return new Map(Array.from(byDealId, ([dealId, items]) => [dealId, items.map(project)]));
 }
 
 export async function isDistributor(tx: ActorTransaction, id: string) {
@@ -62,12 +71,12 @@ export async function addItems(tx: ActorTransaction, dealId: string, items: read
         const rows = items.slice(offset, offset + batchSize).map(({ item, sku, productId }) => {
             const values = dbValues(item);
             return sql`(${dealId}, ${values.parent_id}, ${values.distributor_id}, ${values.name}, ${values.quantity},
-                ${values.pricing_model}, ${values.is_optional}, ${values.is_bid}, ${values.cost_currency}, ${values.present_in_usd},
+                ${values.pricing_model}, ${values.is_optional}, ${values.category}, ${values.is_bid}, ${values.cost_currency}, ${values.present_in_usd},
                 ${values.cost}, ${values.usd_cost}, ${values.exchange_rate}, ${values.margin_bps}, ${values.explicit_price},
                 ${values.effective_cost}, ${values.unit_price}, ${sku ?? null}, ${productId ?? null})`;
         });
         const result = await tx.execute<OpportunityItemRow>(sql`INSERT INTO ${opportunityItems}
-            (deal_id, parent_id, distributor_id, name, quantity, pricing_model, is_optional, is_bid, cost_currency, present_in_usd,
+            (deal_id, parent_id, distributor_id, name, quantity, pricing_model, is_optional, category, is_bid, cost_currency, present_in_usd,
              cost, usd_cost, exchange_rate, margin_bps, explicit_price, effective_cost, unit_price, sku, product_id)
             VALUES ${sql.join(rows, sql`, `)} RETURNING *`);
         const batch = result.rows.map(project);

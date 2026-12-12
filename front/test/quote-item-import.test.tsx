@@ -37,14 +37,20 @@ describe('quotation import (Story 6.4)', () => {
         const sheet = await readQuoteSheet(await xlsx(quote));
         expect(sheet.mapping).toEqual({ sku: 0, name: 1, quantity: 2, cost: 3, margin: 4, price: 5 });
         expect(buildQuoteRows(sheet, sheet.mapping)).toEqual([
-            { line: 3, sku: 'SYN-1', name: 'Roteador sintético', quantity: '2', cost: '400.3', margin: '20', price: '', exchange_rate: '' },
-            { line: 5, sku: 'SYN-2', name: 'Licença sintética', quantity: '1', cost: '', margin: '', price: 'R$ 90,00', exchange_rate: '' },
+            { line: 3, sku: 'SYN-1', name: 'Roteador sintético', quantity: '2', cost: '400.3', margin: '20', price: '', exchange_rate: '', category: '' },
+            { line: 5, sku: 'SYN-2', name: 'Licença sintética', quantity: '1', cost: '', margin: '', price: 'R$ 90,00', exchange_rate: '', category: '' },
         ]);
     });
 
     it('keeps CSV line numbers too', async () => {
         const sheet = await readQuoteSheet(new File(['SKU,Produto,Qtd,Custo\n\nCSV-1,Access Point,3,950\n'], 'cotacao.csv'));
         expect(buildQuoteRows(sheet, sheet.mapping)).toMatchObject([{ line: 3, sku: 'CSV-1', quantity: '3', cost: '950' }]);
+    });
+
+    it('reads the category column of the sheet (Story 13.4)', async () => {
+        const sheet = await readQuoteSheet(new File(['SKU,Produto,Qtd,Custo,Categoria\n,Suporte,1,100,Serviços\n'], 'cotacao.csv'));
+        expect(sheet.mapping.category).toBe(4);
+        expect(buildQuoteRows(sheet, sheet.mapping)).toMatchObject([{ name: 'Suporte', category: 'Serviços' }]);
     });
 
     it('refuses a file without data lines', async () => {

@@ -15,9 +15,11 @@ const origin = 'https://settings.synthetic.invalid';
 const minioEndpoint = process.env.CRM_STORAGE_MINIO_ENDPOINT?.trim();
 
 function editable(organization: Organization) {
-    const { id, updated_at, ...fields } = organization;
+    // allow_sale_cancellation is read-only here: only setSaleCancellation changes it (FR-43).
+    const { id, updated_at, allow_sale_cancellation, ...fields } = organization;
     void id;
     void updated_at;
+    void allow_sale_cancellation;
     return fields;
 }
 

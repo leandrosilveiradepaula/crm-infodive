@@ -5,12 +5,14 @@ import { DragDropContext, Droppable, type DropResult } from '@hello-pangea/dnd';
 import { CalendarDays, ChevronDown, Coins, Copy, List, Loader2, Pencil, Plus, Sparkles, Trash2, TrendingUp, Trophy, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import type { OpenOpportunityStage, OpportunityLossReason, OpportunityRecord, OpportunitySnapshot, OpportunityStage, OpportunityTotals } from '@crm/back/contracts/opportunity';
-import { cloneOpportunity, deleteOpportunity, getOpportunities, loseOpportunity, updateOpportunity } from '@/api-clients/opportunities';
+import { cancelSale, cloneOpportunity, deleteOpportunity, getOpportunities, loseOpportunity, updateOpportunity } from '@/api-clients/opportunities';
+import { getOrganization } from '@/api-clients/settings';
 import { usePermissions } from '@/hooks/usePermissions';
 import { DealCard } from '@/components/pipeline/DealCard';
 import { DealFormModal } from '@/components/pipeline/DealFormModal';
 import { OpportunityItemsDialog } from '@/components/pipeline/OpportunityItemsDialog';
 import { LostDealModal } from '@/components/pipeline/LostDealModal';
+import { CancelSaleModal } from '@/components/pipeline/CancelSaleModal';
 import { WinOpportunityDialog } from '@/components/pipeline/WinOpportunityDialog';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatsGrid } from '@/components/layout/StatsGrid';
@@ -65,7 +67,19 @@ function PipelineWorkspace() {
     const [lossError, setLossError] = useState('');
     const lossAttempt = useRef<{ payload: string; key: string } | null>(null);
     const [winning, setWinning] = useState<OpportunityRecord | null>(null);
+    const [cancelling, setCancelling] = useState<OpportunityRecord | null>(null);
+    const [cancelError, setCancelError] = useState('');
+    const [saleCancellationOn, setSaleCancellationOn] = useState(false);
+    const canManageOrganization = can('settings:manage_organization');
     const version = useRef(0);
+
+    // Only the Admin sees the option; the server checks the role and the setting again.
+    useEffect(() => {
+        if (!canManageOrganization) return;
+        getOrganization()
+            .then((organization) => setSaleCancellationOn(organization.allow_sale_cancellation))
+            .catch(() => setSaleCancellationOn(false)); // Without the setting the menu omits the action; the server still refuses.
+    }, [canManageOrganization]);
 
     const load = useCallback(async () => {
         const requestVersion = ++version.current;
@@ -138,6 +152,18 @@ function PipelineWorkspace() {
         await load();
         setMutating(null);
     };
+    const cancelDealSale = async (deal: OpportunityRecord, reason: string) => {
+        setMutating(deal.id); setCancelError('');
+        try {
+            await cancelSale(deal.id, { revision: deal.revision, reason });
+            setCancelling(null);
+            toast.success('Venda cancelada.');
+        } catch (failure) {
+            setCancelError(failure instanceof Error ? failure.message : 'Não foi possível cancelar a venda.');
+        }
+        await load();
+        setMutating(null);
+    };
     const onDragEnd = ({ destination, source, draggableId }: DropResult) => {
         if (!destination || destination.droppableId === source.droppableId) return;
         const deal = snapshot.deals.find((row) => row.id === draggableId);
@@ -153,6 +179,7 @@ function PipelineWorkspace() {
             can('deals:close') && isOpen(deal.stage) && { label: 'Marcar como ganha', icon: Trophy, onAction: () => setWinning(deal) },
             can('deals:close') && isOpen(deal.stage) && { label: 'Marcar como perdida', icon: XCircle, onAction: () => { setLossError(''); setLosing(deal); } },
             can('deals:create') && !isOpen(deal.stage) && { label: 'Clonar oportunidade', icon: Copy, onAction: () => void clone(deal) },
+            canManageOrganization && saleCancellationOn && deal.stage === 'won' && !deal.cancelled_at && { label: 'Cancelar venda', icon: XCircle, destructive: true, onAction: () => { setCancelError(''); setCancelling(deal); } },
             can('deals:delete') && isOpen(deal.stage) && { label: 'Excluir', destructive: true, icon: Trash2, onAction: () => void remove(deal) },
         ].filter((entry) => !!entry);
         return entries.length > 0
@@ -310,6 +337,9 @@ function PipelineWorkspace() {
             {losing && <LostDealModal key={losing.id} deal={losing} isOpen busy={mutating === losing.id} error={lossError}
                 onClose={() => setLosing(null)}
                 onConfirm={(reason, notes) => void lose(snapshot.deals.find((row) => row.id === losing.id) ?? losing, reason, notes)} />}
+            {cancelling && <CancelSaleModal key={cancelling.id} title={cancelling.title} busy={mutating === cancelling.id} error={cancelError}
+                onClose={() => setCancelling(null)}
+                onConfirm={(reason) => void cancelDealSale(snapshot.deals.find((row) => row.id === cancelling.id) ?? cancelling, reason)} />}
         </WorkspaceFrame>
     );
 }

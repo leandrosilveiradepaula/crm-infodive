@@ -1,4 +1,4 @@
-import { and, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, inArray, isNull, sql } from 'drizzle-orm';
 import type { ActorTransaction } from '../db/actor';
 import { accounts, opportunities, opportunityItems, profiles, type OpportunityRow } from '../db/schema';
 import type { BillingType, OpportunityLossReason } from '../contracts/opportunity';
@@ -26,7 +26,7 @@ function isFirstPurchase(accountId: string | null, dealId: string | null) {
 /** A won Opportunity keeps the classification it had when it was won; an open one follows the Account's history. */
 const liveNewClient = sql<boolean>`CASE WHEN ${opportunities.stage} = 'won' THEN ${opportunities.is_new_client}
     ELSE NOT public.account_has_won_sale(${opportunities.account_id}, ${opportunities.id}) END`;
-export async function listOpportunities(tx: ActorTransaction, scope: { ownerId?: string; wonOnly?: boolean }) {
+export async function listOpportunities(tx: ActorTransaction, scope: { ownerId?: string; wonOnly?: boolean; activeOnly?: boolean }) {
     return tx.select({ ...getTableColumns(opportunities), is_new_client: liveNewClient, owner_name: profiles.name,
         has_items: sql<boolean>`EXISTS (SELECT 1 FROM ${opportunityItems}
             WHERE ${opportunityItems.deal_id} = ${opportunities.id} AND ${opportunityItems.organization_id} = ${org})`,
@@ -34,14 +34,15 @@ export async function listOpportunities(tx: ActorTransaction, scope: { ownerId?:
         .leftJoin(profiles, eq(opportunities.owner_id, profiles.id))
         .where(and(eq(opportunities.organization_id, org),
             scope.ownerId ? eq(opportunities.owner_id, scope.ownerId) : undefined,
-            scope.wonOnly ? eq(opportunities.stage, 'won') : undefined))
+            scope.wonOnly ? eq(opportunities.stage, 'won') : undefined,
+            scope.activeOnly ? isNull(opportunities.cancelled_at) : undefined))
         .orderBy(desc(opportunities.created_at), desc(opportunities.id));
 }
 /** Won Opportunities as the domain reads them for Campaign progress; RLS still limits a Seller to their own. */
 export async function listWonOpportunities(tx: ActorTransaction, scope: { ownerId?: string }) {
     const rows = await tx.select({ won_at: opportunities.won_at, currency: opportunities.currency, value: opportunities.value })
         .from(opportunities).where(and(eq(opportunities.organization_id, org), eq(opportunities.stage, 'won'),
-            scope.ownerId ? eq(opportunities.owner_id, scope.ownerId) : undefined));
+            isNull(opportunities.cancelled_at), scope.ownerId ? eq(opportunities.owner_id, scope.ownerId) : undefined));
     // deals_close_date_check guarantees won_at on every won row.
     return rows.map((row) => ({ won_at: row.won_at!, currency: row.currency, value_cents: numericToCents(row.value) }));
 }
@@ -106,6 +107,16 @@ export async function markOpportunityWon(tx: ActorTransaction, previous: Opportu
     }).where(and(eq(opportunities.organization_id, org), eq(opportunities.id, previous.id),
         eq(opportunities.revision, previous.revision), eq(opportunities.stage, previous.stage))).returning();
     if (row) await auditOpportunity(tx, 'opportunity.won', previous, row);
+    return row;
+}
+/** FR-43: the won Opportunity stays in the database; only the cancellation fields are set. */
+export async function markOpportunityCancelled(tx: ActorTransaction, previous: OpportunityRow,
+    cancellation: { reason: string; cancelledBy: string }, now: Date) {
+    const [row] = await tx.update(opportunities).set({ cancelled_at: now, cancelled_by: cancellation.cancelledBy,
+        cancel_reason: cancellation.reason, revision: previous.revision + 1, updated_at: now,
+    }).where(and(eq(opportunities.organization_id, org), eq(opportunities.id, previous.id),
+        eq(opportunities.revision, previous.revision), eq(opportunities.stage, 'won'), isNull(opportunities.cancelled_at))).returning();
+    if (row) await auditOpportunity(tx, 'opportunity.cancelled', previous, row);
     return row;
 }
 export async function deleteOpportunityRow(tx: ActorTransaction, previous: OpportunityRow) {

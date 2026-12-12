@@ -12,7 +12,7 @@ import fixture from '../../../test/fixtures/characterization/closing/deal-closin
 import { pgDsn, useFoundationDatabase } from './pg-harness';
 
 const item: OpportunityItemInput = {
-    name: 'Synthetic item', quantity: 1, pricing_model: 'one_time', is_optional: false, parent_id: null,
+    name: 'Synthetic item', quantity: 1, pricing_model: 'one_time', is_optional: false, category: 'hardware', parent_id: null,
     distributor_id: null, is_bid: false, is_usd: false, present_in_usd: false, cost_cents: 5_000,
     usd_cost_cents: null, exchange_rate: null, margin_bps: null, explicit_price_cents: 10_000,
 };
@@ -130,6 +130,10 @@ describe.skipIf(!pgDsn)('winning an opportunity: evidence, orders per distributo
         const expectedOrders = testCase.expectedOrders.map(order => ({ ...order, ...(rule?.totals[order.distributorKey ?? ''] ?? {}) }));
         expect(actual.sort(byDistributor)).toEqual(expectedOrders.sort(byDistributor));
         for (const row of rows) expect(row.items_total).toBe(row.total);
+        // Story 13.5: every Order keeps the commission rules of the day it was won.
+        const kept = (await ops.query('SELECT commission_snapshot FROM sales_orders WHERE deal_id = $1', [deal.id])).rows;
+        expect(kept).toHaveLength(rows.length);
+        for (const row of kept) expect(row.commission_snapshot).toMatchObject({ version: 1, owner_id: seller.userId, deduction_bps: 2100 });
         // Winning stores the single sale value: the same sum as the Orders (equal to the funnel value in the unchanged cases).
         expect(Number((await stored(deal.id)).value)).toBe(rule
             ? expectedOrders.reduce((sum, order) => sum + order.totalValue, 0) : testCase.expectedFunnelValue);

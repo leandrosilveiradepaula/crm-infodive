@@ -6,7 +6,7 @@ import { PipelineClientPage } from '@/app/(dashboard)/pipeline/client-page';
 import { CommandBar } from '@/components/layout/CommandBar';
 import { PipelineSettings } from '@/components/settings/PipelineSettings';
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), stages: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), lose: vi.fn(), win: vi.fn(), evidence: vi.fn(), accounts: vi.fn(), items: vi.fn(), mutateItems: vi.fn(), proposals: vi.fn(),
+const mocks = vi.hoisted(() => ({ get: vi.fn(), stages: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), lose: vi.fn(), win: vi.fn(), cancel: vi.fn(), organization: vi.fn(), evidence: vi.fn(), accounts: vi.fn(), items: vi.fn(), mutateItems: vi.fn(), proposals: vi.fn(),
     permissions: new Set<string>(['deals:read', 'deals:create', 'deals:edit']),
     drop: null as null | ((result: unknown) => void) }));
 vi.mock('@hello-pangea/dnd', async (importOriginal) => {
@@ -17,9 +17,10 @@ vi.mock('@hello-pangea/dnd', async (importOriginal) => {
     } };
 });
 vi.mock('@/api-clients/opportunities', () => ({ getOpportunities: mocks.get, getOpportunityStages: mocks.stages,
-    createOpportunity: mocks.create, updateOpportunity: mocks.update, deleteOpportunity: mocks.remove, loseOpportunity: mocks.lose, winOpportunity: mocks.win, uploadClosingEvidence: mocks.evidence,
+    createOpportunity: mocks.create, updateOpportunity: mocks.update, deleteOpportunity: mocks.remove, loseOpportunity: mocks.lose, winOpportunity: mocks.win, cancelSale: mocks.cancel, uploadClosingEvidence: mocks.evidence,
     listOpportunityItems: mocks.items, mutateOpportunityItems: mocks.mutateItems }));
 vi.mock('@/api-clients/proposals', () => ({ listProposals: mocks.proposals }));
+vi.mock('@/api-clients/settings', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/api-clients/settings')>()), getOrganization: mocks.organization }));
 vi.mock('@/api-clients/customers', () => ({ getAccounts: mocks.accounts }));
 vi.mock('@/api-clients/dashboard', () => ({ searchGlobal: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -53,6 +54,7 @@ describe('opportunities on the new database (Story 6.1)', () => {
         vi.clearAllMocks(); mocks.permissions = new Set(['deals:read', 'deals:create', 'deals:edit']);
         mocks.get.mockResolvedValue(snapshot([deal])); mocks.stages.mockResolvedValue(stages); mocks.accounts.mockResolvedValue([]);
         mocks.proposals.mockResolvedValue([]);
+        mocks.organization.mockResolvedValue({ allow_sale_cancellation: false });
     });
     it('shows fixed stages, server totals and stagnation in board and list, and sends period filtering to the server', async () => {
         const user = userEvent.setup(); render(<PipelineClientPage />);
@@ -105,6 +107,7 @@ describe('opportunities on the new database (Story 6.1)', () => {
         const itemsDialog = within(await screen.findByRole('dialog', { name: 'Itens da oportunidade' }));
         await user.click(await itemsDialog.findByRole('button', { name: 'Adicionar Item' }));
         await user.type(itemsDialog.getByLabelText('Nome do Item'), 'Servidor Sintético');
+        await user.selectOptions(itemsDialog.getByLabelText('Categoria'), 'software');
         await user.type(itemsDialog.getByLabelText('Custo unitário (BRL)'), '600');
         await user.type(itemsDialog.getByLabelText('Margem (%)'), '20');
         mocks.get.mockResolvedValue(snapshot([{ ...deal, has_items: true, revision: 2, value_cents: 87564 }]));
@@ -113,7 +116,7 @@ describe('opportunities on the new database (Story 6.1)', () => {
         expect(await itemsDialog.findByRole('row', { name: /Servidor Sintético/ })).toHaveTextContent('875,64');
         expect(mocks.mutateItems).toHaveBeenCalledExactlyOnceWith(deal.id, { action: 'add', revision: 1, item: {
             name: 'Servidor Sintético', quantity: 1, pricing_model: 'one_time', parent_id: null, distributor_id: null,
-            is_optional: false, is_bid: false, is_usd: false, present_in_usd: false,
+            is_optional: false, category: 'software', is_bid: false, is_usd: false, present_in_usd: false,
             cost_cents: 60000, usd_cost_cents: null, exchange_rate: null, margin_bps: 2000, explicit_price_cents: null,
         } });
         await user.click(itemsDialog.getByRole('button', { name: 'Fechar' }));
@@ -198,6 +201,32 @@ describe('opportunities on the new database (Story 6.1)', () => {
         await user.click(screen.getByRole('button', { name: 'Ações da oportunidade Projeto Sintético' }));
         expect(await screen.findByRole('menuitem', { name: 'Clonar oportunidade' })).toBeInTheDocument();
         expect(screen.queryByRole('menuitem', { name: 'Marcar como perdida' })).toBeNull();
+    });
+    it('lets the Admin cancel a won sale with a reason, sending the revision and the trimmed reason (FR-43)', async () => {
+        const user = userEvent.setup(); mocks.permissions.add('settings:manage_organization');
+        mocks.organization.mockResolvedValue({ allow_sale_cancellation: true });
+        const won = { ...deal, stage: 'won' as const, won_at: '2026-12-01T12:00:00Z', revision: 2 };
+        mocks.get.mockResolvedValue(snapshot([won]));
+        mocks.cancel.mockResolvedValue({ ...won, revision: 3, cancelled_at: '2026-12-11T12:00:00Z', cancel_reason: 'Ganhei por engano' });
+        render(<PipelineClientPage />); await screen.findByText(deal.title);
+        await user.click(screen.getByRole('button', { name: 'Ações da oportunidade Projeto Sintético' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Cancelar venda' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Cancelar venda' });
+        const confirm = within(dialog).getByRole('button', { name: 'Cancelar venda' });
+        expect(confirm).toBeDisabled();
+        await user.type(within(dialog).getByLabelText('Motivo do cancelamento'), '  Ganhei por engano  ');
+        await user.click(confirm);
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Cancelar venda' })).toBeNull());
+        expect(mocks.cancel).toHaveBeenCalledExactlyOnceWith(won.id, { revision: 2, reason: 'Ganhei por engano' });
+    });
+    it('does not offer Cancelar venda when the organization keeps it off', async () => {
+        const user = userEvent.setup(); mocks.permissions.add('settings:manage_organization');
+        mocks.organization.mockResolvedValue({ allow_sale_cancellation: false });
+        mocks.get.mockResolvedValue(snapshot([{ ...deal, stage: 'won' as const, won_at: '2026-12-01T12:00:00Z' }]));
+        render(<PipelineClientPage />); await screen.findByText(deal.title);
+        await user.click(screen.getByRole('button', { name: 'Ações da oportunidade Projeto Sintético' }));
+        expect(await screen.findByRole('menuitem', { name: 'Clonar oportunidade' })).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', { name: 'Cancelar venda' })).toBeNull();
     });
     it('keeps the loss dialog open with the server message and reuses the key when the same request is retried', async () => {
         const user = userEvent.setup(); mocks.permissions.add('deals:close');

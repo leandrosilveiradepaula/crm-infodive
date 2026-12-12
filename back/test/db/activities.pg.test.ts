@@ -230,4 +230,73 @@ describe.skipIf(!pgDsn)('activities, reminders and role parity (Story 10.3)', ()
         await expect(service.decide(seller, reminder.id, "accepted")).rejects.toMatchObject({ code: "CRM_CONFLICT" });
     });
 
+    it('keeps personal reminders private, completable only by the owner, and linked to exactly one record', async () => {
+        const dealId = await seedDeal(seller);
+        const accountId = randomUUID();
+        await ops.query("INSERT INTO accounts (id, organization_id, name) VALUES ($1, $2, 'Conta sintética')", [accountId, seller.organizationId]);
+        const reminder = { title: 'Ligar de volta', type: 'task' as const, dueDate: '2026-12-15', personalReminder: true };
+
+        const onDeal = await service.create(seller, { ...reminder, dealId });
+        const onAccount = await service.create(seller, { ...reminder, accountId });
+        expect(onDeal).toMatchObject({ source: 'personal_reminder', dealId });
+        expect(onAccount).toMatchObject({ accountId });
+        await expect(service.create(seller, { ...reminder, dealId, accountId })).rejects.toMatchObject({ code: 'CRM_VALIDATION' });
+        await expect(service.create(seller, { ...reminder, dueDate: undefined, dealId })).rejects.toMatchObject({ code: 'CRM_VALIDATION' });
+        await expect(service.create(seller, reminder)).rejects.toMatchObject({ code: 'CRM_VALIDATION' });
+        await expect(service.create(admin, { ...reminder, dealId })).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+
+        expect((await service.list(colleague)).map(({ id }) => id)).not.toContain(onDeal.id);
+        expect((await service.list(admin)).map(({ id }) => id)).toContain(onDeal.id);
+        await expect(service.update(colleague, onDeal.id, { title: 'Invasão' })).rejects.toBeDefined();
+        await expect(service.update(admin, onDeal.id, { title: 'Invasão' })).rejects.toBeDefined();
+        await expect(service.remove(seller, onDeal.id)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+
+        await expect(service.update(seller, onDeal.id, { status: 'in_progress' })).rejects.toMatchObject({ code: 'CRM_VALIDATION' });
+        await service.update(seller, onDeal.id, { status: 'completed' });
+        await expect(service.update(seller, onDeal.id, { title: 'Depois de concluir' })).rejects.toMatchObject({ code: 'CRM_VALIDATION' });
+    });
+
+    it('alerts only the Admin who created the rule when a Vendedor leaves an Opportunity idle past the limit', async () => {
+        const idle = await seedDeal(seller, '2026-12-30', '2026-11-20T12:00:00Z');
+        await ops.query("UPDATE deals SET updated_at = '2026-11-20T12:00:00Z' WHERE id = $1", [idle]);
+        const moved = await seedDeal(seller, '2026-12-30', '2026-11-20T12:00:00Z');
+        await ops.query("UPDATE deals SET updated_at = '2026-11-20T12:00:00Z' WHERE id = $1", [moved]);
+        const done = await service.create(seller, { title: 'Contato feito', type: 'call', dealId: moved });
+        await service.update(seller, done.id, { status: 'completed' });
+
+        await expect(service.createMonitoring(seller, { sellerId: seller.userId, inactivityDays: 7 })).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        await expect(service.createMonitoring(admin, { sellerId: seller.userId, inactivityDays: 0 })).rejects.toMatchObject({ code: 'CRM_VALIDATION' });
+        await expect(service.createMonitoring(admin, { sellerId: operations.userId, inactivityDays: 7 })).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });
+        await service.createMonitoring(admin, { sellerId: seller.userId, inactivityDays: 7 });
+        await expect(service.createMonitoring(admin, { sellerId: seller.userId, inactivityDays: 7 })).rejects.toMatchObject({ code: 'CRM_CONFLICT' });
+
+        const { alerts } = await service.monitoring(admin);
+        expect(alerts.map(({ dealId }) => dealId)).toContain(idle);
+        expect(alerts.map(({ dealId }) => dealId)).not.toContain(moved);
+        await expect(service.monitoring(seller)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+    });
+
+    it('lets only the owning Admin change and remove a monitoring rule', async () => {
+        const org = await seedOrganization();
+        const owner = await seedActor(org, 'admin');
+        const otherAdmin = await seedActor(org, 'admin');
+        const sellerInOrg = await seedActor(org, 'vendedor');
+        const foreign = await seedActor(await seedOrganization(), 'admin');
+        const { id } = await service.createMonitoring(owner, { sellerId: sellerInOrg.userId, inactivityDays: 7 });
+
+        for (const actor of [otherAdmin, foreign]) {
+            await expect(service.updateMonitoring(actor, id, { inactivityDays: 3 })).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });
+            await expect(service.deleteMonitoring(actor, id)).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });
+        }
+        await expect(service.updateMonitoring(sellerInOrg, id, { inactivityDays: 3 })).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        await expect(service.deleteMonitoring(sellerInOrg, id)).rejects.toMatchObject({ code: 'CRM_FORBIDDEN' });
+        expect((await service.monitoring(otherAdmin)).rules).toEqual([]);
+        expect((await service.monitoring(foreign)).rules).toEqual([]);
+
+        await expect(service.updateMonitoring(owner, id, { inactivityDays: 0 })).rejects.toMatchObject({ code: 'CRM_VALIDATION' });
+        await service.updateMonitoring(owner, id, { inactivityDays: 3 });
+        expect((await service.monitoring(owner)).rules).toMatchObject([{ id, inactivityDays: 3 }]);
+        await service.deleteMonitoring(owner, id);
+        expect((await service.monitoring(owner)).rules).toEqual([]);
+    });
 });

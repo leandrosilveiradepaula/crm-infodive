@@ -1,8 +1,8 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, lt, sql } from 'drizzle-orm';
 import { CrmApiError } from '../contracts/api-rpc';
-import { sellerGoalSchema, type SellerGoalCreate, type SellerGoalFilters, type SellerGoalUpdate } from '../contracts/seller-goals';
+import { sellerGoalSchema, type SellerGoal, type SellerGoalCreate, type SellerGoalFilters, type SellerGoalUpdate } from '../contracts/seller-goals';
 import type { Actor, ActorTransaction } from '../db/actor';
-import { profiles, sellerGoals, type SellerGoalRow } from '../db/schema';
+import { opportunities, profiles, sellerGoals, type SellerGoalRow } from '../db/schema';
 import { appendAuditEvent } from './audit-events-repository';
 import { centsToNumeric, numericToCents } from './money';
 
@@ -29,6 +29,27 @@ export async function listSellerGoals(tx: ActorTransaction, actor: Actor, filter
             filters.currency ? eq(sellerGoals.currency, filters.currency) : undefined))
         .orderBy(sellerGoals.year, profiles.name, sellerGoals.period, sellerGoals.period_number, sellerGoals.currency);
     return rows.map(({ goal, name }) => project(goal, name));
+}
+
+/** Único filtro de venda que conta para Meta. Cancelamento (13.9) acrescenta a condição aqui. */
+const countedGoalSale = () => and(eq(opportunities.stage, 'won'), isNotNull(opportunities.won_at));
+
+export async function listGoalSales(tx: ActorTransaction, goals: readonly SellerGoal[]) {
+    if (!goals.length) return [];
+    const years = goals.map(goal => goal.year);
+    const localYearStart = (year: number) => sql`make_date(${year}, 1, 1)::timestamp AT TIME ZONE 'America/Sao_Paulo'`;
+
+    const rows = await tx.select({
+        id: opportunities.id, owner_id: opportunities.owner_id, currency: opportunities.currency,
+        won_at: opportunities.won_at,
+    }).from(opportunities).where(and(
+        eq(opportunities.organization_id, organizationId), countedGoalSale(),
+        inArray(opportunities.owner_id, [...new Set(goals.map(goal => goal.seller_id))]),
+        inArray(opportunities.currency, [...new Set(goals.map(goal => goal.currency))]),
+        gte(opportunities.won_at, localYearStart(Math.min(...years))),
+        lt(opportunities.won_at, localYearStart(Math.max(...years) + 1)),
+    ));
+    return rows.flatMap(row => (row.won_at ? [{ ...row, won_at: row.won_at }] : []));
 }
 
 async function sellerName(tx: ActorTransaction, id: string, requireActive = false) {
