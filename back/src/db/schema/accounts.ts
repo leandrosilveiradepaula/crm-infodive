@@ -16,6 +16,7 @@ import { profiles } from './profiles';
 import { storedFiles } from './stored-files';
 
 const crmAppRole = pgRole('crm_app').existing();
+const migratorRole = pgRole('crm_migrator').existing();
 const currentOrganizationId = sql`NULLIF(current_setting('app.organization_id', true), '')::uuid`;
 const currentUserId = sql`NULLIF(current_setting('app.user_id', true), '')::uuid`;
 
@@ -122,6 +123,10 @@ export const accounts = pgTable(
             using: sql`${table.organization_id} = ${currentOrganizationId} AND (${ownsAccount(table.responsible_seller_id)} OR ${activeOperations})`,
             withCheck: sql`${table.organization_id} = ${currentOrganizationId} AND (${activeAdmin} OR ${activeOperations} OR ${activeSeller})`,
         }),
+        // Sole owner exception for transfer_account_seller() under FORCE RLS: only the session's organization.
+        pgPolicy('accounts_seller_transfer_read', { for: 'select', to: migratorRole, using: sql`${table.organization_id} = ${currentOrganizationId}` }),
+        pgPolicy('accounts_seller_transfer_update', { for: 'update', to: migratorRole,
+            using: sql`${table.organization_id} = ${currentOrganizationId}`, withCheck: sql`${table.organization_id} = ${currentOrganizationId}` }),
         pgPolicy('accounts_admin_delete', {
             for: 'delete',
             to: crmAppRole,

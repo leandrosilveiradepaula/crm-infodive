@@ -35,7 +35,7 @@ import {
     listAccounts,
     listAccountSellers,
     lockAccountSeller,
-    setAccountSeller,
+    transferAccountSeller,
     lockAccountAggregate,
     lockAccountByCnpj,
     softDeleteAccountDocument,
@@ -45,7 +45,6 @@ import {
 } from '../repositories/accounts-repository';
 import { appendAuditEvent } from '../repositories/audit-events-repository';
 import { insertContact, listContacts } from '../repositories/contacts-repository';
-import { transferAccountOpportunities } from '../repositories/opportunities-repository';
 import { createS3StorageBucketRepository, type StorageBucketPort } from '../repositories/storage-bucket-repository';
 import { createDatabaseStoredFilesStore } from '../repositories/stored-files-repository';
 import { createFileStorageService } from './FileStorageService';
@@ -426,15 +425,12 @@ export function createAccountsService(deps: {
                 throw new CrmApiError('CRM_VALIDATION', 'Somente Contas cliente podem ter um vendedor responsável.');
             }
             if (account.responsible_seller_id !== seller_id) {
-                await setAccountSeller(tx, id, seller_id, revision);
                 const previous = account.responsible_seller_id;
-                const moved = previous
-                    ? await transferAccountOpportunities(tx, id, { fromProfileId: previous, toProfileId: seller_id })
-                    : 0;
+                const moved = await transferAccountSeller(tx, id, seller_id);
                 await appendAuditEvent(tx, {
                     action: 'account.seller_transferred', entity: 'accounts', entity_id: id,
                     before: { responsible_seller_id: previous },
-                    after: { responsible_seller_id: seller_id, open_opportunities_transferred: moved },
+                    after: { responsible_seller_id: seller_id, open_opportunities_transferred: moved.length },
                 });
             }
             const saved = await findAccountById(tx, id);

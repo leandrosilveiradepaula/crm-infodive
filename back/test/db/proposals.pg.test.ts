@@ -155,6 +155,53 @@ describe.skipIf(!pgDsn)('proposals: versions, numbering, ownership and the froze
         } }]);
     });
 
+    it('limits transfer_account_seller to the Admin or the responsible seller, within one organization', async () => {
+        const accounts = createAccountsService({ runWithActor: app.withActor });
+        const thirdSeller = await seedActor('vendedor');
+        const account = await accounts.create(seller, { name: 'Conta do teste da função' });
+        const ownOpenId = await dealWithItem(seller, account.id);
+        const closedId = await dealWithItem(seller, account.id);
+        const thirdOpenId = await dealWithItem(thirdSeller, account.id);
+        await ops.query("UPDATE deals SET stage='won', won_at=now() WHERE id=$1", [closedId]);
+        const call = (actor: Actor, accountId: string, to: string) => app.withActor(actor, async tx =>
+            (await tx.execute(sql`SELECT public.transfer_account_seller(${accountId}::uuid, ${to}::uuid) AS moved`)).rows[0] as { moved: string[] });
+        const state = async (accountId: string) => ({
+            responsible: (await fixtures.query('SELECT responsible_seller_id FROM accounts WHERE id=$1', [accountId])).rows[0].responsible_seller_id,
+            owners: Object.fromEntries((await fixtures.query('SELECT id, owner_id FROM deals WHERE account_id=$1', [accountId])).rows.map(row => [row.id, row.owner_id])),
+        });
+        const initial = { responsible: seller.userId, owners: { [ownOpenId]: seller.userId, [closedId]: seller.userId, [thirdOpenId]: thirdSeller.userId } };
+
+        // Another seller, operations and a missing session are refused and nothing changes.
+        for (const actor of [thirdSeller, operations]) {
+            await expect(call(actor, account.id, thirdSeller.userId)).rejects.toMatchObject({ cause: { code: '42501' } });
+        }
+        await expect(database.rolePool('crm_app').query('SELECT public.transfer_account_seller($1, $2)', [account.id, otherSeller.userId]))
+            .rejects.toMatchObject({ code: '42501' });
+        expect(await state(account.id)).toEqual(initial);
+
+        // An Account of another organization is out of reach, even for an Admin.
+        const org2 = randomUUID();
+        await ops.query(`INSERT INTO organizations(id,name,slug,cnpj,primary_color) VALUES ($1,'Other brand',$1,'00.000.000/0002-00','#445566')`, [org2]);
+        const email2 = `${randomUUID()}@example.invalid`; const seller2Id = randomUUID();
+        await ops.query(`INSERT INTO profiles (id, organization_id, name, email, role) VALUES ($1,$2,'Synthetic actor',$3,'vendedor')`, [seller2Id, org2, email2]);
+        const seller2 = await app.resolveActor({ authUserId: randomUUID(), msOid: randomUUID(), email: email2 });
+        const foreign = await accounts.create(seller2, { name: 'Conta de outra organização' });
+        const foreignDealId = (await opportunities.create(seller2, { title: 'Outra', company: 'Outra', account_id: foreign.id })).id;
+        await expect(call(admin, foreign.id, seller.userId)).rejects.toMatchObject({ cause: { code: '42501' } });
+        expect(await state(foreign.id)).toEqual({ responsible: seller2.userId, owners: { [foreignDealId]: seller2.userId } });
+
+        // The responsible seller moves only their own open Opportunities; the Admin then moves the new owner's.
+        const moved = await call(seller, account.id, otherSeller.userId);
+        expect(moved.moved).toEqual([ownOpenId]);
+        expect(await state(account.id)).toEqual({ responsible: otherSeller.userId,
+            owners: { [ownOpenId]: otherSeller.userId, [closedId]: seller.userId, [thirdOpenId]: thirdSeller.userId } });
+        await expect(call(seller, account.id, seller.userId)).rejects.toMatchObject({ cause: { code: '42501' } });
+        await expect(call(admin, account.id, operations.userId)).rejects.toMatchObject({ cause: { code: '22023' } });
+        expect((await call(admin, account.id, thirdSeller.userId)).moved).toEqual([ownOpenId]);
+        expect(await state(account.id)).toEqual({ responsible: thirdSeller.userId,
+            owners: { [ownOpenId]: thirdSeller.userId, [closedId]: seller.userId, [thirdOpenId]: thirdSeller.userId } });
+    });
+
     it('records a manual acceptance with audit and freezes the Proposal, in the service and in the database', async () => {
         const proposal = await createProposal(await dealWithItem());
         await expect(service.changeStatus(otherSeller, proposal.id, { status: 'signed', revision: 1 })).rejects.toMatchObject({ code: 'CRM_NOT_FOUND' });

@@ -824,16 +824,16 @@ export function listAccountSellers(tx: ActorTransaction) {
         .orderBy(asc(profiles.name), asc(profiles.id));
 }
 
-export async function setAccountSeller(tx: ActorTransaction, accountId: string, sellerId: string, revision: number) {
+/** Changes the responsible seller through the database function; returns the ids of the Opportunities it moved. */
+export async function transferAccountSeller(tx: ActorTransaction, accountId: string, sellerId: string): Promise<string[]> {
     try {
-        const result = await tx.update(accounts)
-            .set({ responsible_seller_id: sellerId })
-            .where(and(eq(accounts.id, accountId), eq(accounts.revision, revision)));
-        if (result.rowCount !== 1) throw new CrmApiError('CRM_CONFLICT');
+        const result = await tx.execute(sql`SELECT public.transfer_account_seller(${accountId}::uuid, ${sellerId}::uuid) AS moved`);
+        const moved = (result.rows[0] as { moved: string[] | null } | undefined)?.moved;
+        return moved ?? [];
     } catch (error) {
-        if (extractPgErrorCode(error) === '22023') {
-            throw new CrmApiError('CRM_VALIDATION', 'Escolha um vendedor ativo da organização.');
-        }
+        const code = extractPgErrorCode(error);
+        if (code === '42501') throw new CrmApiError('CRM_FORBIDDEN');
+        if (code === '22023') throw new CrmApiError('CRM_VALIDATION', 'Escolha um vendedor ativo da organização.');
         rethrowConstraintConflict(error);
     }
 }

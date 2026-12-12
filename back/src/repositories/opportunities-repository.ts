@@ -120,16 +120,3 @@ export async function transferOpenOpportunities(tx: ActorTransaction, owners: { 
             inArray(opportunities.stage, [...OPEN_OPPORTUNITY_STAGES]))).returning({ id: opportunities.id });
     return moved.length;
 }
-
-/** Moves the Account's open Opportunities owned by the previous seller; other sellers' and closed ones keep their owner. */
-export async function transferAccountOpportunities(
-    tx: ActorTransaction, accountId: string, owners: { fromProfileId: string; toProfileId: string },
-) {
-    // No RETURNING: the read policy would hide rows that now belong to the destination seller.
-    const moved = await tx.update(opportunities)
-        .set({ owner_id: owners.toProfileId, updated_at: new Date(), revision: sql`${opportunities.revision} + 1` })
-        .where(and(eq(opportunities.organization_id, org), eq(opportunities.account_id, accountId),
-            eq(opportunities.owner_id, owners.fromProfileId),
-            inArray(opportunities.stage, [...OPEN_OPPORTUNITY_STAGES])));
-    return moved.rowCount ?? 0;
-}

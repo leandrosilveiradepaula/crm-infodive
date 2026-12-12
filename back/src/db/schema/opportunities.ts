@@ -8,6 +8,7 @@ import { storedFiles } from './stored-files';
 import { proposals } from './proposals';
 
 const app = pgRole('crm_app').existing();
+const migrator = pgRole('crm_migrator').existing();
 const org = sql`NULLIF(current_setting('app.organization_id', true), '')::uuid`;
 const user = sql`NULLIF(current_setting('app.user_id', true), '')::uuid`;
 const actorRole = (role: string) => sql`EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id = ${user}
@@ -45,10 +46,6 @@ export const opportunities = pgTable('deals', {
 // The return type is written out: the foreign key to proposals, which refers back here, would make it circular.
 }, (table): PgTableExtraConfigValue[] => {
     const commercial = sql`${table.organization_id} = ${org} AND (${admin} OR (${seller} AND ${table.owner_id} = ${user}))`;
-    // A seller may hand an open deal to the Account's current responsible seller (portfolio transfer).
-    const toAccountSeller = sql`${table.stage} IN ('qualification','proposal','negotiation') AND EXISTS (
-        SELECT 1 FROM public.accounts transfer_account WHERE transfer_account.id = ${table.account_id}
-            AND transfer_account.organization_id = ${org} AND transfer_account.responsible_seller_id = ${table.owner_id})`;
     const relations = sql`EXISTS (SELECT 1 FROM public.profiles owner WHERE owner.id = ${table.owner_id} AND owner.organization_id = ${org})
         AND (${table.account_id} IS NULL OR EXISTS (SELECT 1 FROM public.accounts account WHERE account.id = ${table.account_id} AND account.organization_id = ${org}))`;
     return [
@@ -79,7 +76,13 @@ export const opportunities = pgTable('deals', {
         pgPolicy('deals_role_read', { for: 'select', to: app, using: sql`${commercial} OR (${table.organization_id} = ${org} AND ${operations} AND ${table.stage} = 'won')` }),
         pgPolicy('deals_commercial_insert', { for: 'insert', to: app, withCheck: sql`${commercial} AND ${relations} AND ${table.stage} IN ('qualification','proposal','negotiation')` }),
         pgPolicy('deals_commercial_update', { for: 'update', to: app, using: commercial,
-            withCheck: sql`(${commercial} OR (${toAccountSeller})) AND ${relations} AND (${table.stage} <> 'won' OR num_nonnulls(${table.closing_evidence_file_id}, ${table.closing_evidence_proposal_id}) = 1)` }),
+            withCheck: sql`${commercial} AND ${relations} AND (${table.stage} <> 'won' OR num_nonnulls(${table.closing_evidence_file_id}, ${table.closing_evidence_proposal_id}) = 1)` }),
+        // Sole owner exception for transfer_account_seller() under FORCE RLS: only the session's organization,
+        // and only open Opportunities can be written.
+        pgPolicy('deals_account_transfer_read', { for: 'select', to: migrator, using: sql`${table.organization_id} = ${org}` }),
+        pgPolicy('deals_account_transfer_update', { for: 'update', to: migrator,
+            using: sql`${table.organization_id} = ${org} AND ${table.stage} IN ('qualification','proposal','negotiation')`,
+            withCheck: sql`${table.organization_id} = ${org} AND ${table.stage} IN ('qualification','proposal','negotiation')` }),
         pgPolicy('deals_admin_delete', { for: 'delete', to: app, using: sql`${table.organization_id} = ${org} AND ${admin} AND ${table.stage} IN ('qualification','proposal','negotiation')` }),
     ];
 });
