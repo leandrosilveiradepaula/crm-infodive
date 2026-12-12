@@ -6,6 +6,8 @@ import { accounts, contacts, type ContactRow } from '../db/schema';
 import type { AccountLinkChecker } from './accounts-repository';
 import { appendAuditEvent } from './audit-events-repository';
 
+const currentOrganization = sql`NULLIF(current_setting('app.organization_id', true), '')::uuid`;
+
 /** O INSERT cru devolve timestamps como texto; as consultas do Drizzle devolvem Date. */
 export function serializeContactRow(row: ContactRow): ContactRecord {
     return contactRecordSchema.parse({ ...row,
@@ -33,6 +35,7 @@ export async function listContacts(tx: ActorTransaction, accountId: string): Pro
 export async function listContactDirectory(tx: ActorTransaction): Promise<ContactDirectoryRecord[]> {
     const rows = await tx.select({ contact: contacts, account: { id: accounts.id, name: accounts.name } })
         .from(contacts).innerJoin(accounts, eq(accounts.id, contacts.account_id))
+        .where(and(eq(contacts.organization_id, currentOrganization), eq(accounts.organization_id, currentOrganization)))
         .orderBy(asc(contacts.name), asc(contacts.id));
     return rows.map(({ contact, account }) => contactDirectoryRecordSchema.parse({ ...serializeContactRow(contact), account }));
 }

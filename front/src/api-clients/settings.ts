@@ -1,4 +1,3 @@
-import type { OrgSettings } from '@crm/back/contracts/settings';
 import type { Organization, OrganizationSettingsInput } from '@crm/back/contracts/organization';
 import type { PresignedDownloadGrant, PresignedUploadGrant, StoredFileRecord } from '@crm/back/contracts/stored-file';
 import { callDomainApi, RpcClientError } from './rpc-client';
@@ -10,10 +9,6 @@ export async function updateMyProfile(data: {
     phone?: string;
 }): Promise<{ success: true }> {
     return callDomainApi(ENDPOINT, 'updateMyProfile', [data]);
-}
-
-export async function getOrgSettings(): Promise<OrgSettings> {
-    return callDomainApi<OrgSettings>(ENDPOINT, 'getOrgSettings', []);
 }
 
 export async function saveOrgSettings(
