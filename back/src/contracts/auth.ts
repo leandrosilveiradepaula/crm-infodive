@@ -10,6 +10,8 @@ export type Permission =
     | 'deals:close'
     | 'clients:edit_billing'
     | 'clients:import'
+    | 'clients:transfer'
+    | 'clients:delete_document'
     | 'commissions:read'
     | 'commissions:pay'
     | 'dashboard:read'
