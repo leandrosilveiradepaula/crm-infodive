@@ -181,7 +181,7 @@ describe.skipIf(!pgDsn)('proposals: versions, numbering, ownership and the froze
 
         // An Account of another organization is out of reach, even for an Admin.
         const org2 = randomUUID();
-        await ops.query(`INSERT INTO organizations(id,name,slug,cnpj,primary_color) VALUES ($1,'Other brand',$1,'00.000.000/0002-00','#445566')`, [org2]);
+        await ops.query(`INSERT INTO organizations(id,name,slug,cnpj,primary_color) VALUES ($1,'Other brand',$2,'00.000.000/0002-00','#445566')`, [org2, org2]);
         const email2 = `${randomUUID()}@example.invalid`; const seller2Id = randomUUID();
         await ops.query(`INSERT INTO profiles (id, organization_id, name, email, role) VALUES ($1,$2,'Synthetic actor',$3,'vendedor')`, [seller2Id, org2, email2]);
         const seller2 = await app.resolveActor({ authUserId: randomUUID(), msOid: randomUUID(), email: email2 });
