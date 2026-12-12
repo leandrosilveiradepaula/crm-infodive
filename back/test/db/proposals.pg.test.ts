@@ -130,19 +130,6 @@ describe.skipIf(!pgDsn)('proposals: versions, numbering, ownership and the froze
             await migrator.end();
         }
 
-        const info = await app.withActor(seller, async tx => {
-            await tx.execute(sql`UPDATE public.accounts SET responsible_seller_id = ${otherSeller.userId} WHERE id = ${account.id}`);
-            const seen = (await tx.execute(sql`SELECT responsible_seller_id, organization_id FROM public.accounts WHERE id = ${account.id}`)).rows;
-            const deal = (await tx.execute(sql`SELECT owner_id, stage, account_id, organization_id FROM public.deals WHERE id = ${openId}`)).rows;
-            const org = (await tx.execute(sql`SELECT current_setting('app.organization_id', true) AS org, current_user AS u`)).rows;
-            const prof = (await tx.execute(sql`SELECT id FROM public.profiles WHERE id = ${otherSeller.userId}`)).rows;
-            let result = 'ok';
-            try { await tx.execute(sql`SAVEPOINT s1`); await tx.execute(sql`UPDATE public.deals SET owner_id = ${otherSeller.userId} WHERE id = ${openId}`); }
-            catch (error) { result = String(error).slice(0, 80); }
-            return { seen, deal, org, prof, result };
-        });
-        const pol = await fixtures.query("select polcmd, pg_get_expr(polwithcheck, polrelid) as wc from pg_policy where polrelid='public.deals'::regclass and polname='deals_commercial_update'");
-        throw new Error('DIAG2 ' + pol.rows[0].wc.replace(/\s+/g, ' ') + JSON.stringify(info).length);
         await expect(accounts.transfer(seller, change)).resolves.toMatchObject({
             responsible_seller_id: otherSeller.userId, revision: account.revision + 1,
         });
