@@ -1,4 +1,3 @@
-import { createAdminClient } from '../lib/supabase/admin';
 import type { OrgSettings } from '../contracts/settings';
 import { CrmApiError } from '../contracts/api-rpc';
 import { organizationLogoUploadInputSchema, organizationSettingsInputSchema, saleCancellationSettingSchema } from '../contracts/organization';
@@ -11,22 +10,7 @@ import { createFileStorageService } from './FileStorageService';
 
 export type { OrgSettings };
 
-export class SettingsService {
-    static async getOrgSettings(organizationId: string): Promise<OrgSettings> {
-        const supabase = createAdminClient();
-        const { data, error } = await supabase
-            .from('app_settings')
-            .select('value')
-            .eq('key', 'organization')
-            .eq('organization_id', organizationId)
-            .maybeSingle();
-
-        if (error || !data) return { name: '', support_email: '' };
-        return (data.value ?? { name: '', support_email: '' }) as unknown as OrgSettings;
-    }
-}
-
-/** New-DB settings. Legacy reads above remain for domains awaiting their own port. */
+/** Organization settings on the new database. */
 export function createOrganizationSettingsService(deps: {
     runWithActor?: typeof withActor;
     bucket?: StorageBucketPort;
