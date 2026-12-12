@@ -1,35 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { parseInvoiceXml, parseInvoicePdfText, validInvoiceDate } from '../src/lib/invoice-extraction';
 import { validateGoalMutation, validateDistributionWeights } from '../src/contracts/goal-mutation-validation';
 import { roleAllowsPermission } from '../src/domain/permission-matrix';
 import { frozenCommissionValue } from '../src/contracts/commissionCalculator';
 
-const mock = vi.hoisted(() => ({ createAdminClient: vi.fn() }));
-vi.mock('../src/lib/supabase/admin', () => ({ createAdminClient: mock.createAdminClient }));
-import { SalesService } from '../src/services/SalesService';
 
 const ORG = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-const USER = '11111111-1111-4111-8111-111111111111';
-beforeEach(() => vi.resetAllMocks());
-describe('commercial transaction RPC boundaries', () => {
-    it('uses a single closure RPC including the selected evidence, accepts a durable replay',async()=>{
-        const rpc=vi.fn().mockResolvedValue({data:{success:true,orders:[{id:'order'}],won_at:'2026-11-29T12:00:00Z',replayed:true},error:null});
-        const from=vi.fn();
-        mock.createAdminClient.mockReturnValue({rpc,from});
-        await expect(SalesService.convertDealToSalesOrders(USER,ORG,'deal','evidence')).resolves.toMatchObject({success:true,replayed:true});
-        expect(rpc).toHaveBeenCalledTimes(1);
-        expect(rpc).toHaveBeenCalledWith('crm_close_deal_atomic',{p_org:ORG,p_actor:USER,p_deal:'deal',p_evidence:'evidence'});
-        expect(from).not.toHaveBeenCalled();
-    });
-    it.each([{data:null,error:{message:'CRM_DEAL_DENIED'}},{data:{success:true,orders:[]},error:null},{data:{success:true,orders:[{id:'order'}]},error:null}])('rejects a failed or incomplete closure receipt (%#)',async response=>{
-        const rpc=vi.fn().mockResolvedValue(response);
-        const from=vi.fn();
-        mock.createAdminClient.mockReturnValue({rpc,from});
-        await expect(SalesService.convertDealToSalesOrders(USER,ORG,'deal','evidence')).rejects.toThrow();
-        expect(from).not.toHaveBeenCalled();
-    });
-});
-
 const xml='<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe><ide><nNF>123</nNF><dhEmi>2026-11-29T09:10:00-03:00</dhEmi></ide><emit><xNome>Empresa &amp; Cia</xNome></emit><total><ICMSTot><vNF>1234.56</vNF></ICMSTot></total></infNFe></NFe></nfeProc>';
 function accessKey() {
     const body='35'+'2611'+'12345678000199'+'55'+'001'+'000000123'+'1'+'00000000';

@@ -21,7 +21,7 @@ export async function findOrganization(tx: ActorTransaction): Promise<Organizati
     return serializeOrganization(row);
 }
 
-/** FR-43 (D2): only the Admin reaches this, through SettingsService, which checks the role first. */
+/** FR-43 (D2): only the Admin reaches this, through createOrganizationSettingsService, which checks the role first. */
 export async function setSaleCancellationEnabled(tx: ActorTransaction, enabled: boolean): Promise<Organization> {
     const [previous] = await tx.select().from(organizations).where(eq(organizations.id, currentOrganizationId)).for('update');
     if (!previous) throw new CrmApiError('CRM_NOT_FOUND', 'Organização não encontrada.');

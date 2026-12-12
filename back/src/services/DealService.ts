@@ -1,10 +1,4 @@
-import { createAdminClient } from '../lib/supabase/admin';
-import { sortProductsHierarchically } from '../contracts/productSorting';
 import { normalizeCasing } from '../contracts/string-utils';
-import { Deal, DealProduct } from '../contracts/deal';
-import { Profile } from '../contracts/profile';
-import { Account } from '../contracts/account';
-import { logOperationalError } from '../lib/operational-telemetry';
 import { z } from 'zod';
 import { CrmApiError } from '../contracts/api-rpc';
 import { opportunityItemMutationSchema, type OpportunityItemRecord, type OpportunityItemsSnapshot } from '../contracts/opportunity-item';
@@ -342,84 +336,4 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
             });
         },
     };
-}
-
-/**
- * DealService handles all business logic and database interactions for Deals and Pipeline.
- * Uses service role client + explicit organization_id filter for tenant isolation.
- */
-export class DealService {
-
-    static async getDealDetails(userId: string, dealId: string, organizationId: string): Promise<Deal | null> {
-        const supabase = createAdminClient();
-
-        // 1. Get user role
-        const { data: profile_role, error: profileError } = await supabase.from('profiles')
-            .select('role,status').eq('id',userId).eq('organization_id',organizationId).single();
-        if (profileError || profile_role?.status !== 'active') throw new Error('Perfil indisponível.');
-        const isAdminOrManager = ['admin','manager'].includes(profile_role.role);
-
-        // 2. Fetch deal with role-based restriction
-        let query = supabase
-            .from('deals')
-            .select('*')
-            .eq('id', dealId)
-            .eq('organization_id', organizationId);
-        
-        if (!isAdminOrManager) {
-            query = query.eq('owner_id', userId);
-        }
-
-        const { data: deal, error } = await query.single();
-
-        if (error) {
-            logOperationalError('service.deal.fetch_details', error);
-            return null;
-        }
-
-        const { data: products } = await supabase
-            .from('deal_products')
-            .select('*')
-            .eq('deal_id', dealId)
-            .eq('organization_id', organizationId)
-            .order('display_order', { ascending: true });
-
-        let account: Account | null = null;
-        if (deal.account_id) {
-            const { data: acc } = await supabase
-                .from('accounts')
-                .select('*')
-                .eq('id', deal.account_id)
-                .eq('organization_id', organizationId)
-                .single();
-            if (acc) {
-                const { data: contacts } = await supabase
-                    .from('account_contacts')
-                    .select('*')
-                    .eq('account_id', acc.id)
-                    .eq('organization_id', organizationId);
-                account = { ...(acc as unknown as Account), contacts: (contacts || []) as unknown as Account['contacts'] };
-            }
-        }
-
-        let owner_profile: Profile | null = null;
-        if (deal.owner_id) {
-            const { data: profile } = await supabase
-                .from('profiles')
-                .select('id, full_name, avatar_url, commission_rules')
-                .eq('id', deal.owner_id)
-                .single();
-            if (profile) {
-                owner_profile = profile as Profile;
-            }
-        }
-
-        return {
-            ...deal,
-            owner_profile,
-            deal_products: products ? sortProductsHierarchically(products as DealProduct[]) : [],
-            account: account
-        } as Deal;
-    }
-
 }

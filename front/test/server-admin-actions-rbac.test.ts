@@ -10,9 +10,6 @@ const mocked = vi.hoisted(() => ({
   profileSelf: {
     updateMyProfile:vi.fn(),
   },
-  settingsService: {
-    getOrgSettings:vi.fn(),
-  },
 }));
 
 vi.mock('@crm/back/lib/server-authorization',()=>({requirePermission:mocked.requirePermission}));
@@ -22,9 +19,6 @@ vi.mock('@crm/back/db/actor',()=>({withActor:mocked.withActor}));
 vi.mock('@crm/back/repositories/profiles-repository',()=>({findProfileById:vi.fn()}));
 vi.mock('@crm/back/lib/supabase/admin',()=>({createAdminClient:mocked.createAdminClient}));
 vi.mock('@crm/back/services/ProfileSelfService',()=>({createProfileSelfService:()=>mocked.profileSelf}));
-vi.mock('@crm/back/services/SettingsService', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@crm/back/services/SettingsService')>(), SettingsService: mocked.settingsService,
-}));
 vi.mock('next/cache',()=>({revalidatePath:vi.fn()}));
 
 import * as settings from '@crm/back/api/settings';
