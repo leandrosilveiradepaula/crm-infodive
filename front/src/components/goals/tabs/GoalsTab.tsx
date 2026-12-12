@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Target, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import type { GoalSeller, SellerGoal, SellerGoalCreate, SellerGoalsSummary } from '@crm/back/contracts/seller-goals';
+import type { GoalSeller, SellerGoal, SellerGoalCreate, SellerGoalsSummary, SellerGoalWithProgress } from '@crm/back/contracts/seller-goals';
 import {
     createSellerGoal,
     deleteSellerGoal,
@@ -37,6 +37,8 @@ const periodKey = ({ period, period_number }: Period) => `${period}:${period_num
 const formatCents = (cents: number, currency: Currency) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency }).format(cents / 100);
 
+const percent = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 2 });
+
 const errorMessage = (error: unknown) =>
     error instanceof Error && error.message ? error.message : 'Não foi possível concluir. Tente novamente.';
 
@@ -57,7 +59,7 @@ function GoalsWorkspace() {
     const [currency, setCurrency] = useState<Currency>('BRL');
     const [selectedPeriod, setSelectedPeriod] = useState(periodKey(PERIODS[0]));
     const [data, setData] = useState<{
-        key: string; goals: SellerGoal[]; summary: SellerGoalsSummary; sellers: GoalSeller[];
+        key: string; goals: SellerGoalWithProgress[]; summary: SellerGoalsSummary; sellers: GoalSeller[];
     } | null>(null);
     const [loadError, setLoadError] = useState<{ key: string; message: string } | null>(null);
     const [savingSellerId, setSavingSellerId] = useState<string | null>(null);
@@ -159,11 +161,6 @@ function GoalsWorkspace() {
                 </FilterControls>
             </FilterBar>
 
-            <p className="rounded-[var(--radius-panel)] border border-border bg-surface-subtle p-3 ds-type-metadata text-muted-foreground">
-                Realizado, progresso, ranking e o gráfico Meta x Realizado estão indisponíveis: eles voltam quando
-                Oportunidades e Pedidos forem portados.
-            </p>
-
             {data?.key === dataKey && total && (
                 <StatsGrid label="Resumo das metas" items={[{
                     label: `Meta total (${period.label})`,
@@ -230,8 +227,13 @@ function GoalsWorkspace() {
                                                 </p>
                                             )}
                                         </td>
-                                        <td className="px-3 py-2.5 text-center ds-type-metadata text-muted-foreground">Indisponível</td>
-                                        <td className="px-3 py-2.5 text-center ds-type-metadata text-muted-foreground">Indisponível</td>
+                                        <td className="px-3 py-2.5 text-center ds-type-record tabular-nums">
+                                            {goal ? formatCents(goal.achieved_cents, goal.currency) : '—'}
+                                        </td>
+                                        <td className="px-3 py-2.5 text-center ds-type-record tabular-nums">
+                                            {goal && (goal.progress_bps === null ? 'Indisponível' : percent.format(goal.progress_bps / 10000))}
+                                            {!goal && '—'}
+                                        </td>
                                         {canDelete && (
                                             <td className="px-3 py-2.5 text-right">
                                                 <RowActionsMenu

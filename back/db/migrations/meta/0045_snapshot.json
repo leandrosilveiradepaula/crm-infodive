@@ -1,6 +1,6 @@
 {
-  "id": "e807f4c7-ae08-40f9-a6cb-aaa95ddd180c",
-  "prevId": "dfd56906-322b-46c2-8ea0-04d9a7130dc5",
+  "id": "536690db-77ed-4c9e-8eef-df01631265c8",
+  "prevId": "d2be1047-f912-4500-818e-54769aac8e5a",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -5874,6 +5874,18 @@
           "notNull": true,
           "default": "'active'"
         },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "theme_preference": {
+          "name": "theme_preference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "auth_user_id": {
           "name": "auth_user_id",
           "type": "text",
@@ -5990,6 +6002,16 @@
           ],
           "withCheck": "\"profiles\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid AND EXISTS (\n    SELECT 1 FROM public.profiles AS actor\n    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::uuid\n      AND actor.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid\n      AND actor.status = 'active' AND actor.role = 'admin'\n)"
         },
+        "profiles_self_update": {
+          "name": "profiles_self_update",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "crm_app"
+          ],
+          "using": "\"profiles\".\"id\" = NULLIF(current_setting('app.user_id', true), '')::uuid AND \"profiles\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid",
+          "withCheck": "\"profiles\".\"id\" = NULLIF(current_setting('app.user_id', true), '')::uuid AND \"profiles\".\"organization_id\" = NULLIF(current_setting('app.organization_id', true), '')::uuid"
+        },
         "profiles_admin_update": {
           "name": "profiles_admin_update",
           "as": "PERMISSIVE",
@@ -6017,6 +6039,10 @@
         "profiles_status_check": {
           "name": "profiles_status_check",
           "value": "\"profiles\".\"status\" IN ('active', 'archived')"
+        },
+        "profiles_theme_preference_check": {
+          "name": "profiles_theme_preference_check",
+          "value": "\"profiles\".\"theme_preference\" IS NULL OR \"profiles\".\"theme_preference\" IN ('light', 'dark')"
         },
         "profiles_identity_pair_check": {
           "name": "profiles_identity_pair_check",
