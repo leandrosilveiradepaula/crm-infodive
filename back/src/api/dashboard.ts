@@ -1,8 +1,7 @@
 import { z } from 'zod';
 import { dashboardArgsSchema, dashboardPeriodSchema, type DashboardPeriod } from '../contracts/dashboard';
-import { requireSessionContext } from '../lib/auth-server';
 import { requireRequestActor } from '../lib/request-actor';
-import { createDashboardService, DashboardService } from '../services/DashboardService';
+import { createDashboardService } from '../services/DashboardService';
 import { createDomainRpcHandler, declareRpcOperation } from './rpc-handler';
 
 const dashboard = createDashboardService();
@@ -12,8 +11,7 @@ export async function getDashboardWorkspace(period: DashboardPeriod) {
 }
 
 async function searchGlobal(query: string) {
-    const { userId, organizationId } = await requireSessionContext();
-    return DashboardService.searchGlobal(userId, organizationId, query);
+    return dashboard.searchGlobal(await requireRequestActor(), query);
 }
 
 export const handleDashboardApi = createDomainRpcHandler('dashboard', {
