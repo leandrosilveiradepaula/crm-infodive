@@ -61,6 +61,20 @@ describe.skipIf(!pgDsn)('first purchase of an Account sees the whole Organizatio
         expect(await hasWonSale(bruno, shared.id, own.id)).toBe(true);
     });
 
+    it('does not count a cancelled sale as a purchase: the next sale of the Account is new again', async () => {
+        const cancelled = await account(admin, '60746948000112');
+        const saleId = randomUUID();
+        await asOps(orgA, admin.userId,
+            `INSERT INTO public.deals (id, title, company, account_id, stage, won_at, owner_id, cancelled_at, cancelled_by, cancel_reason)
+             VALUES ($1, 'Synthetic cancelled sale', 'Synthetic', $2, 'won', now(), $3, now(), $4, 'Cancelamento sintético')`,
+            [saleId, cancelled.id, ana.userId, admin.userId]);
+        const own = await opportunities.create(bruno, { title: 'Synthetic sale after a cancelled one', company: cancelled.name, account_id: cancelled.id });
+        expect(own.is_new_client).toBe(true);
+        expect(await hasWonSale(bruno, cancelled.id, own.id)).toBe(false);
+        await wonSale(orgA, admin.userId, cancelled.id, ana.userId);
+        expect(await hasWonSale(bruno, cancelled.id, own.id)).toBe(true);
+    });
+
     it('keeps the first sale of an Account new, and does not count the sale being classified', async () => {
         const fresh = await account(admin, '45723174000110');
         const first = await opportunities.create(ana, { title: 'Synthetic first sale', company: fresh.name, account_id: fresh.id });

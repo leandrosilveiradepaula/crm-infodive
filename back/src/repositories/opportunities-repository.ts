@@ -17,7 +17,7 @@ export function numericToCents(value: string): number {
 }
 /**
  * FR-9 and FR-27: a customer is new until its first purchase, so the system decides. It is new when the Account has no other
- * won Opportunity (a Lead converted into an Account has none). The lookup is a database function because the Seller's RLS hides other Sellers' sales. A cancelled sale will not count either, once cancelling exists.
+ * won Opportunity (a Lead converted into an Account has none). The lookup is a database function because the Seller's RLS hides other Sellers' sales. A cancelled sale does not count as a purchase.
  * `deal` is the Opportunity being classified; its own win never counts against it.
  */
 function isFirstPurchase(accountId: string | null, dealId: string | null) {

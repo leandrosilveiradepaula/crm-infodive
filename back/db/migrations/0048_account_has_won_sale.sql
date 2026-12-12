@@ -12,7 +12,7 @@ AS $$
     SELECT EXISTS (
         SELECT 1 FROM public.deals AS d
         WHERE d.organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid
-          AND d.account_id = p_account AND d.stage = 'won' AND (p_exclude IS NULL OR d.id <> p_exclude)
+          AND d.account_id = p_account AND d.stage = 'won' AND d.cancelled_at IS NULL AND (p_exclude IS NULL OR d.id <> p_exclude)
     );
 $$;
 --> statement-breakpoint
