@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fixture from '../../test/fixtures/characterization/commission/commission-calculation.cases.json';
 import type { CommissionRule } from '../src/contracts/commission-rules';
-import { calculateOwnerCommission, commissionCategoryFor, totalPredictedCommission } from '../src/domain/commission';
+import { buildCommissionSnapshot, calculateOwnerCommission, calculateSnapshotCommission, commissionCategoryFor, totalPredictedCommission } from '../src/domain/commission';
 
 const OWNER = '22222222-2222-4222-8222-222222222222';
 const OTHER = '11111111-1111-4111-8111-111111111111';
@@ -55,5 +55,13 @@ describe('commission of the Opportunity owner (Story 9.2)', () => {
             { stage: 'proposal', probability: 50, commissionCents: 1 },
             { stage: 'qualification', probability: 30, commissionCents: 5 },
         ])).toEqual({ projected_cents: 3, won_cents: 0 });
+    });
+
+    it('keeps the rules of the day and calculates with them, whatever the current rules say (Story 13.5)', () => {
+        const kept = buildCommissionSnapshot({ ownerId: OWNER, isNewAccount: false, rules: rulesOf(OWNER), campaigns: [] });
+        expect(kept).toMatchObject({ version: 1, owner_id: OWNER, account_classification: 'base', deduction_bps: 2100 });
+        const changed = rulesOf(OWNER).map(rule => ({ ...rule, rate_bps: 5_000 }));
+        expect(calculateSnapshotCommission(items, kept)).toBe(calculateOwnerCommission({ ownerId: OWNER, isNewAccount: false, items, rules: rulesOf(OWNER) }));
+        expect(calculateSnapshotCommission(items, kept)).not.toBe(calculateOwnerCommission({ ownerId: OWNER, isNewAccount: false, items, rules: changed }));
     });
 });

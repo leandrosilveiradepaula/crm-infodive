@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, date, index, integer, numeric, pgPolicy, pgRole, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, index, integer, jsonb, numeric, pgPolicy, pgRole, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import type { CommissionSnapshot } from '../../contracts/commission-rules';
 import type { OpportunityItemInput } from '../../contracts/opportunity-item';
 import type { OrderBillingEntity, OrderInstallmentRecord, OrderStatus } from '../../contracts/order';
 import { accounts } from './accounts';
@@ -29,6 +30,8 @@ export const salesOrders = pgTable('sales_orders', {
     created_by: uuid('created_by').notNull().default(user).references(() => profiles.id, { onDelete: 'restrict' }),
     /** True for the exceptional Order the Admin creates outside a closing. */
     is_manual: boolean('is_manual').notNull().default(false),
+    /** Commission rules of the day the Order was created by a win; null for Orders created before or by hand. */
+    commission_snapshot: jsonb('commission_snapshot').$type<CommissionSnapshot>(),
     revision: integer('revision').notNull().default(1),
     billed_at: timestamp('billed_at', { withTimezone: true }),
     invoice_file_id: uuid('invoice_file_id').references(() => storedFiles.id, { onDelete: 'restrict' }),

@@ -36,7 +36,7 @@ export function createOrdersService(deps: { runWithActor?: typeof withActor; now
     /** An Order without an Opportunity has no owner, so no commission. */
     function calculateCommissions(tx: ActorTransaction, rows: orderRepository.StoredOrder[]) {
         return calculateOrderCommissions(tx, rows.flatMap(row => row.owner_id
-            ? [{ id: row.id, ownerId: row.owner_id, isNewAccount: row.is_new_client === true }] : []));
+            ? [{ id: row.id, ownerId: row.owner_id, isNewAccount: row.is_new_client === true, snapshot: row.commission_snapshot }] : []));
     }
 
     /** A paid commission shows the frozen amount and is never recalculated. */

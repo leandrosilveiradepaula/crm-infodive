@@ -14,6 +14,7 @@ vi.mock('../src/repositories/commission-items-repository', () => ({ listOrderCom
 vi.mock('../src/repositories/commission-rules-repository', () => ({ listCommissionRules: calculation.listCommissionRules }));
 
 import { createSalesApi } from '../src/api/sales';
+import { buildCommissionSnapshot } from '../src/domain/commission';
 import { createOrdersService } from '../src/services/OrderService';
 
 const organizationId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -30,7 +31,7 @@ function stored(change: Partial<StoredOrder> = {}): StoredOrder {
         id: orderId, organization_id: organizationId, deal_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', distributor_id: null,
         status: 'cliente_pagou', billing_entity: 'infodive', total: '20000.00', is_manual: false, revision: 3,
         billed_at: null, delivered_at: null, cancelled_at: null, created_by: ownerId, created_at: now, updated_at: now, invoice_file_id: null,
-        invoice_number: null, owner_id: ownerId, is_new_client: false, deal_title: 'Pedido sintético',
+        invoice_number: null, commission_snapshot: null, owner_id: ownerId, is_new_client: false, deal_title: 'Pedido sintético',
         customer_name: 'Conta sintética', seller_name: 'Vendedor sintético', items: [], installments: [], ...change,
     };
 }
@@ -55,6 +56,18 @@ describe('mark a commission as paid (Story 9.3)', () => {
         expect(payments.insertCommissionPayment).toHaveBeenCalledExactlyOnceWith(tx,
             { orderId, sellerId: ownerId, amountCents: 37_920 });
         expect(orders.updateOrderStatus).toHaveBeenCalledWith(tx, stored(), 'comissao_paga', now);
+    });
+
+    it('pays with the rules kept when the Order was won, not with today\'s (Story 13.5)', async () => {
+        const kept = buildCommissionSnapshot({ ownerId, isNewAccount: false, campaigns: [], rules: [
+            { id: 'r1', revision: 0, seller_id: ownerId, category: 'hardware', account_classification: 'base', rate_bps: 500 },
+        ] });
+        orders.lockOrder.mockResolvedValue(stored({ commission_snapshot: kept }));
+        orders.listOrders.mockResolvedValue([stored({ commission_snapshot: kept })]);
+        await pay();
+        // Today's rule is 8% (37.920); the kept one is 5%.
+        expect(payments.insertCommissionPayment).toHaveBeenCalledExactlyOnceWith(tx,
+            { orderId, sellerId: ownerId, amountCents: 23_700 });
     });
 
     it('also pays once the distributor paid, which comes after the customer paid', async () => {

@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { WonOpportunity } from '../contracts/opportunity';
+import type { CommissionSnapshot } from '../contracts/commission-rules';
 import type { OpportunityItemRecord } from '../contracts/opportunity-item';
 import type { InvoiceInstallment } from '../contracts/invoice';
 import type { ManualOrderInput, OrderInstallmentRecord, OrderItemRecord, OrderStatus } from '../contracts/order';
@@ -195,10 +196,12 @@ export async function insertClosingOrder(
     tx: ActorTransaction,
     dealId: string,
     order: ClosingOrder<OpportunityItemRecord>,
+    commissionSnapshot: CommissionSnapshot,
 ): Promise<WonOpportunity['orders'][number]> {
     // Explicit columns keep the column grants: organization, author and status come from DEFAULTs.
-    const { rows: [row] } = await tx.execute<SalesOrderRow>(sql`INSERT INTO ${salesOrders} (deal_id, distributor_id, billing_entity, total)
-        VALUES (${dealId}, ${order.distributor_id}, ${order.billing_entity}, ${centsToNumeric(order.total_cents)}::numeric)
+    const { rows: [row] } = await tx.execute<SalesOrderRow>(sql`INSERT INTO ${salesOrders} (deal_id, distributor_id, billing_entity, total, commission_snapshot)
+        VALUES (${dealId}, ${order.distributor_id}, ${order.billing_entity}, ${centsToNumeric(order.total_cents)}::numeric,
+            ${JSON.stringify(commissionSnapshot)}::jsonb)
         RETURNING *`);
     const items = order.items.map((item, position) => sql`(${row.id}, ${item.id}, ${item.product_id ?? null}, ${item.sku ?? null},
         ${item.name}, ${item.quantity}, ${item.pricing_model}, ${item.is_optional}, ${item.category},

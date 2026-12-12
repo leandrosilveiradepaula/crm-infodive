@@ -30,7 +30,7 @@ async function pendingEntries(tx: ActorTransaction, ownerId?: string): Promise<C
         && (!ownerId || order.owner_id === ownerId) && order.status !== 'comissao_paga'
         ? [{ ...order, ownerId: order.owner_id }] : []);
     const commissions = await calculateOrderCommissions(tx,
-        unpaid.map((order) => ({ id: order.id, ownerId: order.ownerId, isNewAccount: order.is_new_client === true })));
+        unpaid.map((order) => ({ id: order.id, ownerId: order.ownerId, isNewAccount: order.is_new_client === true, snapshot: order.commission_snapshot })));
     return unpaid.flatMap((order) => {
         const amount = commissions.get(order.id);
         return amount === undefined ? [] : [{

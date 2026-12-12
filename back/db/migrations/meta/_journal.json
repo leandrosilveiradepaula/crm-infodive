@@ -309,6 +309,13 @@
       "when": 1797045134397,
       "tag": "0046_item_category",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797048184082,
+      "tag": "0047_order_commission_snapshot",
+      "breakpoints": true
     }
   ]
 }

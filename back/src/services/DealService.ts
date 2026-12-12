@@ -8,6 +8,9 @@ import { prepareQuoteItem } from '../domain/quote-item-import';
 import { findCatalogProductsBySku } from '../repositories/catalog-repository';
 import * as itemRepository from '../repositories/opportunity-items-repository';
 import { buildClosingOrders, missingClosingRequirements } from '../domain/opportunity-closing';
+import { buildCommissionSnapshot } from '../domain/commission';
+import { listCampaigns } from '../repositories/campaigns-repository';
+import { listCommissionRules } from '../repositories/commission-rules-repository';
 import { cancelDealOrders, insertClosingOrder, listDealPaymentEvidence } from '../repositories/sales-orders-repository';
 import { findOrganization } from '../repositories/organizations-repository';
 import { saleCancellationRefusal } from '../domain/sale-cancellation';
@@ -296,7 +299,10 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
             const row = await opportunityRepository.markOpportunityWon(tx, previous, { billingType, valueCents: totalOpportunityItems(items, previous.currency), evidenceFileId: evidence!.id }, now());
             if (!row) throw new CrmApiError('CRM_CONFLICT');
             const orders: WonOpportunity['orders'] = [];
-            for (const order of closingOrders) orders.push(await insertClosingOrder(tx, id, order));
+            // The Orders keep the commission rules of today: the payment uses these, whatever changes later (Story 13.5).
+            const snapshot = buildCommissionSnapshot({ ownerId: row.owner_id, isNewAccount: row.is_new_client,
+                rules: await listCommissionRules(tx), campaigns: await listCampaigns(tx, { activeOnly: true }) });
+            for (const order of closingOrders) orders.push(await insertClosingOrder(tx, id, order, snapshot));
             const opportunity = project({ ...row, has_items: true, owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) });
             return { opportunity, orders };
         },
