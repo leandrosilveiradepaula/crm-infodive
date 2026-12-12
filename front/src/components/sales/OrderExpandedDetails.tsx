@@ -2,12 +2,13 @@
 
 import { CheckCircle2, DollarSign, FileText, FolderOpen, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
+import { usePermissions } from '@/hooks/usePermissions';
 import {
-    deleteSalesDocument,
-    getSalesDocumentSignedUrl,
-    getSalesOrderDocuments,
-    uploadSalesOrderDocument,
-} from '@/api-clients/sales';
+    deleteOpportunityDocument,
+    getOpportunityDocumentSignedUrl,
+    listOpportunityDocuments,
+    uploadOpportunityDocument,
+} from '@/api-clients/opportunities';
 import { InstallmentPaymentDialog } from '@/components/sales/InstallmentPaymentDialog';
 import { DeliveryChecklistSection, type DeliveryPermissions } from '@/components/sales/DeliveryChecklistSection';
 import { reverseInstallment } from '@/components/sales/reverse-installment';
@@ -30,6 +31,7 @@ export function OrderExpandedDetails({
     deliveryPermissions,
     onReload,
 }: OrderExpandedDetailsProps) {
+    const { can } = usePermissions();
     const [payingId, setPayingId] = useState<string | null>(null);
     const sortedInstallments = [...order.installments].sort(
         (a, b) => new Date(a.due_date).getTime() - new Date(b.due_date).getTime(),
@@ -116,11 +118,12 @@ export function OrderExpandedDetails({
                             <DocumentsTab
                                 entityType="deal"
                                 entityId={order.deal_id}
-                                fetchDocuments={(id) => getSalesOrderDocuments(id)}
-                                uploadDocument={(id, fd) => uploadSalesOrderDocument(id, fd)}
-                                getSignedUrl={(docId) => getSalesDocumentSignedUrl(docId)}
+                                canDelete={can('files:delete')}
+                                fetchDocuments={(id) => listOpportunityDocuments(id)}
+                                uploadDocument={(id, fd) => uploadOpportunityDocument(id, fd)}
+                                getSignedUrl={(docId) => getOpportunityDocumentSignedUrl(docId)}
                                 deleteDocument={async (docId) => {
-                                    await deleteSalesDocument(docId);
+                                    await deleteOpportunityDocument(docId);
                                     return true;
                                 }}
                             />

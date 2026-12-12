@@ -1,6 +1,6 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, isNull, or } from 'drizzle-orm';
 import type { Actor, ActorTransaction } from '../db/actor';
-import { opportunities, opportunityItems, salesOrderInstallments, salesOrders } from '../db/schema';
+import { accounts, opportunities, opportunityItems, salesOrderInstallments, salesOrders } from '../db/schema';
 import { countedOpportunityItems } from '../domain/opportunity-item';
 import { listActivities } from './activity-repository';
 import { numericToCents } from './money';
@@ -62,4 +62,35 @@ export async function readDashboardOperations(tx: ActorTransaction, actor: Actor
         installments: installments.map(({ amount, ...row }) => ({ ...row,
             currency: 'BRL' as const, value_cents: numericToCents(amount) })),
     };
+}
+
+/** Escapa curingas do LIKE para o termo digitado virar texto literal. */
+function likePattern(term: string): string {
+    return `%${term.replace(/[\\%_]/g, '\\$&')}%`;
+}
+
+export async function searchOpportunitiesForGlobalSearch(
+    tx: ActorTransaction,
+    actor: Actor,
+    filter: { term: string; ownerId?: string },
+) {
+    const pattern = likePattern(filter.term);
+    const rows = await tx.select({
+        id: opportunities.id, title: opportunities.title, company: opportunities.company,
+        stage: opportunities.stage, value: opportunities.value,
+    }).from(opportunities)
+        .where(and(eq(opportunities.organization_id, actor.organizationId),
+            or(ilike(opportunities.title, pattern), ilike(opportunities.company, pattern)),
+            filter.ownerId ? eq(opportunities.owner_id, filter.ownerId) : undefined))
+        .orderBy(desc(opportunities.created_at), desc(opportunities.id))
+        .limit(5);
+    return rows.map(({ value, ...row }) => ({ ...row, value_cents: numericToCents(value) }));
+}
+
+export async function searchAccountsForGlobalSearch(tx: ActorTransaction, actor: Actor, term: string) {
+    return tx.select({ id: accounts.id, name: accounts.name, segment: accounts.segment, status: accounts.status })
+        .from(accounts)
+        .where(and(eq(accounts.organization_id, actor.organizationId), ilike(accounts.name, likePattern(term))))
+        .orderBy(asc(accounts.name), asc(accounts.id))
+        .limit(5);
 }

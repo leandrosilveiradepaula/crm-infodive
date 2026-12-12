@@ -1,24 +1,10 @@
-import { DASHBOARD_CSV_FILENAME, type DashboardPeriod } from '@crm/back/contracts/dashboard';
+import { DASHBOARD_CSV_FILENAME, type DashboardPeriod, type GlobalSearchResult } from '@crm/back/contracts/dashboard';
 import { downloadFile } from './file-download';
 import { callDomainApi } from "./rpc-client";
 
 const ENDPOINT = "/api/crm/dashboard";
 
-export interface GlobalSearchResult {
-    deals: Array<{
-        id: string;
-        title: string;
-        company: string;
-        stage: string;
-        value: number;
-    }>;
-    customers: Array<{
-        id: string;
-        name: string;
-        segment: string | null;
-        status: string | null;
-    }>;
-}
+export type { GlobalSearchResult } from '@crm/back/contracts/dashboard';
 
 export async function searchGlobal(query: string): Promise<GlobalSearchResult> {
     return callDomainApi<GlobalSearchResult>(ENDPOINT, 'searchGlobal', [query]);

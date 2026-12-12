@@ -7,59 +7,18 @@ import { CrmApiError } from '../contracts/api-rpc';
 import { roleAllowsPermission } from '../domain/permission-matrix';
 import { cancelOpportunityArgsSchema, type CancelOpportunityInput, cloneOpportunityArgsSchema, createOpportunityArgsSchema, deleteOpportunityArgsSchema, listOpportunitiesArgsSchema, loseOpportunityArgsSchema, opportunityStagesArgsSchema, updateOpportunityArgsSchema, winOpportunityArgsSchema, requestClosingEvidenceUploadArgsSchema, confirmClosingEvidenceUploadArgsSchema } from '../contracts/opportunity';
 import type { ClosingEvidenceUploadInput, CreateOpportunityInput, UpdateOpportunityInput } from '../contracts/opportunity';
-import { requireSessionContext } from '../lib/auth-server';
-import { requirePermission } from '../lib/server-authorization';
 import { createOpportunitiesService } from '../services/DealService';
 import { createClosingEvidenceService } from '../services/ClosingEvidenceService';
-import { DocumentService } from '../services/DocumentService';
-import type { DocumentCategory } from '../contracts/document';
-// Deal Documents (using generic DocumentService)
-
-export async function getDealDocuments(dealId: string) {
-    const { userId, organizationId } = await requireSessionContext();
-    return await DocumentService.getDocuments(userId, organizationId, 'deal', dealId);
-}
-
-export async function uploadDealDocument(dealId: string, formData: FormData) {
-    const { userId, organizationId } = await requirePermission('deals:edit');
-
-    const file = formData.get('file') as File | null;
-    if (!file) throw new Error('Nenhum arquivo enviado.');
-
-    const category = (formData.get('category') as DocumentCategory) || 'outro';
-    const description = (formData.get('description') as string) || '';
-
-    const arrayBuffer = await file.arrayBuffer();
-
-    return await DocumentService.uploadDocument(
-        userId,
-        organizationId,
-        'deal',
-        dealId,
-        {
-            name: file.name,
-            type: file.type,
-            size: file.size,
-            arrayBuffer,
-        },
-        { category, description },
-    );
-}
-
-export async function getDealDocumentSignedUrl(documentId: string) {
-    const { userId, organizationId } = await requireSessionContext();
-    return await DocumentService.getSignedUrl(userId, organizationId, documentId);
-}
-
-export async function deleteDealDocument(documentId: string) {
-    const { userId, organizationId } = await requirePermission('deals:edit');
-    return await DocumentService.deleteDocument(userId, organizationId, documentId);
-}
-
-export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; service?: ReturnType<typeof createOpportunitiesService>; evidence?: ReturnType<typeof createClosingEvidenceService>; runWithActor?: typeof withActor } = {}) {
+import { createOpportunityDocumentsService } from '../services/OpportunityDocumentsService';
+import {
+    confirmOpportunityDocumentUploadArgsSchema, listOpportunityDocumentsArgsSchema, opportunityDocumentFileArgsSchema,
+    requestOpportunityDocumentUploadArgsSchema, type OpportunityDocumentUploadInput,
+} from '../contracts/opportunity-document';
+export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; service?: ReturnType<typeof createOpportunitiesService>; evidence?: ReturnType<typeof createClosingEvidenceService>; documents?: ReturnType<typeof createOpportunityDocumentsService>; runWithActor?: typeof withActor } = {}) {
     const requestActor = deps.requestActor ?? requireRequestActor;
     const service = deps.service ?? createOpportunitiesService();
     const evidence = deps.evidence ?? createClosingEvidenceService();
+    const documents = deps.documents ?? createOpportunityDocumentsService();
     return createDomainRpcHandler('pipeline', {
     getOpportunities: declareRpcOperation({ kind: 'read', schema: listOpportunitiesArgsSchema,
         handler: async (input) => service.list(await requestActor(), input) }),
@@ -99,10 +58,16 @@ export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; s
         handler: async (id: string) => service.listItems(await requestActor(), id) }),
     mutateOpportunityItems: declareRpcOperation({ kind: 'write', schema: mutateOpportunityItemsArgsSchema,
         handler: async (id: string, input: OpportunityItemMutation) => service.mutateItems(await requestActor(), id, input) }),
-    getDealDocuments,
-    uploadDealDocument,
-    getDealDocumentSignedUrl,
-    deleteDealDocument,
+    listOpportunityDocuments: declareRpcOperation({ kind: 'read', schema: listOpportunityDocumentsArgsSchema,
+        handler: async (dealId: string) => documents.list(await requestActor(), dealId) }),
+    requestOpportunityDocumentUpload: declareRpcOperation({ kind: 'write', schema: requestOpportunityDocumentUploadArgsSchema,
+        handler: async (dealId: string, input: OpportunityDocumentUploadInput) => documents.requestUpload(await requestActor(), dealId, input) }),
+    confirmOpportunityDocumentUpload: declareRpcOperation({ kind: 'write', schema: confirmOpportunityDocumentUploadArgsSchema,
+        handler: async (dealId: string, fileId: string) => documents.confirmUpload(await requestActor(), dealId, fileId) }),
+    getOpportunityDocumentDownload: declareRpcOperation({ kind: 'read', schema: opportunityDocumentFileArgsSchema,
+        handler: async (fileId: string) => documents.downloadUrl(await requestActor(), fileId) }),
+    deleteOpportunityDocument: declareRpcOperation({ kind: 'write', schema: opportunityDocumentFileArgsSchema,
+        handler: async (fileId: string) => documents.remove(await requestActor(), fileId) }),
     }, { withActor: deps.runWithActor });
 }
 export const handlePipelineApi = createPipelineApi();
