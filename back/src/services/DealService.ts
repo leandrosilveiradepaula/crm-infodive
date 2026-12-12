@@ -14,9 +14,11 @@ import { prepareQuoteItem } from '../domain/quote-item-import';
 import { findCatalogProductsBySku } from '../repositories/catalog-repository';
 import * as itemRepository from '../repositories/opportunity-items-repository';
 import { buildClosingOrders, missingClosingRequirements } from '../domain/opportunity-closing';
-import { insertClosingOrder } from '../repositories/sales-orders-repository';
+import { cancelDealOrders, insertClosingOrder, listDealPaymentEvidence } from '../repositories/sales-orders-repository';
+import { findOrganization } from '../repositories/organizations-repository';
+import { saleCancellationRefusal } from '../domain/sale-cancellation';
 import { findStoredFileById } from '../repositories/stored-files-repository';
-import { createOpportunitySchema, loseOpportunitySchema, opportunityPeriodSchema, updateOpportunitySchema, winOpportunitySchema, type WonOpportunity, type OpportunityRecord, type OpportunitySnapshot, type OpportunityStage } from '../contracts/opportunity';
+import { cancelOpportunitySchema, createOpportunitySchema, loseOpportunitySchema, opportunityPeriodSchema, updateOpportunitySchema, winOpportunitySchema, type WonOpportunity, type OpportunityRecord, type OpportunitySnapshot, type OpportunityStage } from '../contracts/opportunity';
 import { ActorUnavailableError, withActor, type Actor, type ActorTransaction } from '../db/actor';
 import { canTransitionOpportunity, cloneOpportunityValues, decimalInputToCents, isOpenOpportunity, matchesOpportunityPeriod, OPPORTUNITY_STAGES, opportunityProbability, opportunityStagnation, totalOpportunities } from '../domain/opportunity';
 import { permissionScope } from '../domain/permission-matrix';
@@ -302,6 +304,30 @@ export function createOpportunitiesService(deps: { runWithActor?: typeof withAct
             for (const order of closingOrders) orders.push(await insertClosingOrder(tx, id, order));
             const opportunity = project({ ...row, has_items: true, owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) });
             return { opportunity, orders };
+        },
+        /** FR-43: the Admin cancels a won sale. Nothing is deleted; the Opportunity and its Orders are marked. */
+        async cancelSale(actor: Actor, id: string, input: unknown): Promise<OpportunityRecord> {
+            const parsed = cancelOpportunitySchema.safeParse(input);
+            if (!parsed.success) throw new CrmApiError('CRM_VALIDATION', 'Informe o motivo do cancelamento.');
+            return run(actor, async (tx) => {
+                const previous = await opportunityRepository.lockOpportunity(tx, id);
+                if (!previous) throw new CrmApiError('CRM_NOT_FOUND');
+                if (previous.revision !== parsed.data.revision) throw new CrmApiError('CRM_CONFLICT');
+                const organization = await findOrganization(tx);
+                const payments = await listDealPaymentEvidence(tx, id);
+                const refusal = saleCancellationRefusal({
+                    enabledByOrganization: organization.allow_sale_cancellation, isAdmin: actor.role === 'admin',
+                    stage: previous.stage, alreadyCancelled: previous.cancelled_at !== null, reason: parsed.data.reason,
+                    orderStatuses: payments.statuses, receivedCents: payments.receivedCents,
+                });
+                if (refusal) throw new CrmApiError(refusal.code, refusal.message);
+                const row = await opportunityRepository.markOpportunityCancelled(tx, previous,
+                    { reason: parsed.data.reason.trim(), cancelledBy: actor.userId }, now());
+                if (!row) throw new CrmApiError('CRM_CONFLICT');
+                await cancelDealOrders(tx, id, now());
+                return project({ ...row, has_items: await opportunityRepository.opportunityHasItems(tx, id),
+                    owner_name: await opportunityRepository.opportunityOwnerName(tx, row.owner_id) });
+            });
         },
         async delete(actor: Actor, id: string, revision: number) {
             requireActorPermission(actor, 'deals:delete', { organizationId: actor.organizationId, hasLinks: false });

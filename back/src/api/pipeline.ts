@@ -5,7 +5,7 @@ import { requireRequestActor } from '../lib/request-actor';
 import { withActor, type Actor, type ActorTransaction } from '../db/actor';
 import { CrmApiError } from '../contracts/api-rpc';
 import { roleAllowsPermission } from '../domain/permission-matrix';
-import { cloneOpportunityArgsSchema, createOpportunityArgsSchema, deleteOpportunityArgsSchema, listOpportunitiesArgsSchema, loseOpportunityArgsSchema, opportunityStagesArgsSchema, updateOpportunityArgsSchema, winOpportunityArgsSchema, requestClosingEvidenceUploadArgsSchema, confirmClosingEvidenceUploadArgsSchema } from '../contracts/opportunity';
+import { cancelOpportunityArgsSchema, type CancelOpportunityInput, cloneOpportunityArgsSchema, createOpportunityArgsSchema, deleteOpportunityArgsSchema, listOpportunitiesArgsSchema, loseOpportunityArgsSchema, opportunityStagesArgsSchema, updateOpportunityArgsSchema, winOpportunityArgsSchema, requestClosingEvidenceUploadArgsSchema, confirmClosingEvidenceUploadArgsSchema } from '../contracts/opportunity';
 import type { ClosingEvidenceUploadInput, CreateOpportunityInput, UpdateOpportunityInput } from '../contracts/opportunity';
 import { createOpportunitiesService } from '../services/DealService';
 import { createClosingEvidenceService } from '../services/ClosingEvidenceService';
@@ -44,6 +44,8 @@ export function createPipelineApi(deps: { requestActor?: () => Promise<Actor>; s
             return actor;
         } },
         handler: async (tx: ActorTransaction, id: string, input: unknown) => service.win(await requestActor(), tx, id, input) }),
+    cancelSale: declareRpcOperation({ kind: 'write', schema: cancelOpportunityArgsSchema,
+        handler: async (id: string, input: CancelOpportunityInput) => service.cancelSale(await requestActor(), id, input) }),
     requestClosingEvidenceUpload: declareRpcOperation({ kind: 'write', schema: requestClosingEvidenceUploadArgsSchema,
         handler: async (id: string, input: ClosingEvidenceUploadInput) => evidence.requestUpload(await requestActor(), id, input) }),
     confirmClosingEvidenceUpload: declareRpcOperation({ kind: 'write', schema: confirmClosingEvidenceUploadArgsSchema,

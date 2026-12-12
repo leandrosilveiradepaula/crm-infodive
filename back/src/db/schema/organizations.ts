@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, integer, pgPolicy, pgRole, pgTable, text, timestamp, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { boolean, check, integer, pgPolicy, pgRole, pgTable, text, timestamp, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { DEFAULT_ALERT_THRESHOLDS } from "../../contracts/alert-thresholds";
 import { storedFiles } from './stored-files';
 
@@ -30,6 +30,8 @@ export const organizations = pgTable(
         primary_color: text('primary_color'),
         secondary_color: text('secondary_color'),
         logo_file_id: uuid('logo_file_id').references((): AnyPgColumn => storedFiles.id, { onDelete: 'restrict' }),
+        /** FR-43 (D2): the Admin turns sale cancellation on; it starts off. */
+        allow_sale_cancellation: boolean('allow_sale_cancellation').default(false).notNull(),
         order_invoice_alert_days: integer("order_invoice_alert_days").default(DEFAULT_ALERT_THRESHOLDS.order_invoice_alert_days).notNull(),
         order_invoice_high_alert_days: integer("order_invoice_high_alert_days").default(DEFAULT_ALERT_THRESHOLDS.order_invoice_high_alert_days).notNull(),
         order_delivery_alert_days: integer("order_delivery_alert_days").default(DEFAULT_ALERT_THRESHOLDS.order_delivery_alert_days).notNull(),
